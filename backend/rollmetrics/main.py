@@ -3206,8 +3206,10 @@ async def _proxy_gcs_video_range(
 
 def _upload_reel_to_gcs(local_path: Path, filename: str, settings: Settings) -> bool:
     bucket = (settings.gcs_bucket or "").strip()
+    if not bucket or not local_path.is_file():
+        return False
     token = _get_gcs_bearer_token()
-    if not bucket or not token or not local_path.is_file():
+    if not token:
         return False
     from urllib.parse import quote
 
@@ -3231,8 +3233,10 @@ def _upload_reel_to_gcs(local_path: Path, filename: str, settings: Settings) -> 
 
 def _gcs_reel_exists(filename: str, settings: Settings) -> bool:
     bucket = (settings.gcs_bucket or "").strip()
+    if not bucket:
+        return False
     token = _get_gcs_bearer_token()
-    if not bucket or not token:
+    if not token:
         return False
     import httpx
 
@@ -3252,7 +3256,7 @@ async def _proxy_gcs_reel_range(
     download: bool = False,
 ) -> Response:
     bucket = (settings.gcs_bucket or "").strip()
-    token = _get_gcs_bearer_token()
+    token = _get_gcs_bearer_token() if bucket else None
     if not bucket or not token:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
