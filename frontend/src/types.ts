@@ -442,3 +442,45 @@ export interface CurriculaResponse {
   count: number;
   curricula: CurriculumEntry[];
 }
+
+export type HighlightAspectRatio = "9:16" | "16:9";
+export type HighlightAthleteFilter = "both" | "A" | "B";
+
+export interface HighlightReelClip {
+  event_id: string;
+  start_sec: number;
+  end_sec: number;
+  duration_sec: number;
+  actor: "A" | "B" | string;
+  actor_name: string;
+  call: string;
+  detail: string;
+  score_label: string;
+  priority: number;
+  selected: boolean;
+}
+
+export interface HighlightReelPlanResponse {
+  match_id: string;
+  athlete_a_name: string;
+  athlete_b_name: string;
+  clips: HighlightReelClip[];
+  total_duration_sec: number;
+}
+
+export interface HighlightReelJobResponse {
+  job_id: string;
+  match_id: string;
+  status: "queued" | "rendering" | "completed" | "failed";
+  progress: number;
+  stage: string;
+  cached: boolean;
+  filename: string;
+  url: string;
+  download_url: string;
+  aspect_ratio: HighlightAspectRatio;
+  clip_count: number;
+  duration_sec: number;
+  size_bytes?: number;
+  error?: string;
+}

@@ -511,4 +511,46 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  planHighlightReel: (
+    matchId: string,
+    opts?: { athlete_filter?: "both" | "A" | "B"; include_all?: boolean },
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.athlete_filter) params.set("athlete_filter", opts.athlete_filter);
+    if (opts?.include_all) params.set("include_all", "true");
+    const qs = params.toString();
+    return apiFetch<import("./types").HighlightReelPlanResponse>(
+      `/api/media/highlight-reel/plan/${encodeURIComponent(matchId)}${qs ? `?${qs}` : ""}`,
+    );
+  },
+  createHighlightReel: (payload: {
+    match_id: string;
+    video_path?: string;
+    aspect_ratio: "9:16" | "16:9";
+    athlete_filter: "both" | "A" | "B";
+    smart_crop: boolean;
+    keep_audio: boolean;
+    show_overlays: boolean;
+    show_watermark?: boolean;
+    include_all: boolean;
+    clips?: Array<{
+      event_id: string;
+      start_sec: number;
+      end_sec: number;
+      actor: string;
+      actor_name: string;
+      call: string;
+      detail: string;
+      score_label: string;
+      selected: boolean;
+    }>;
+  }) =>
+    apiFetch<import("./types").HighlightReelJobResponse>("/api/media/highlight-reel", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getHighlightReelJob: (jobId: string) =>
+    apiFetch<import("./types").HighlightReelJobResponse>(
+      `/api/media/highlight-reel/jobs/${encodeURIComponent(jobId)}`,
+    ),
 };

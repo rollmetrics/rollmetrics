@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, getStoredToken, mapAdjudicatedSnapshotToMatch, setStoredToken, withAuthUrl } from "./api";
 import { EmbeddedReferenceVideo } from "./components/EmbeddedReferenceVideo";
+import { HighlightReelModal } from "./components/HighlightReelModal";
 import { LandingPage } from "./components/LandingPage";
 import { AppAdminView } from "./views/AppAdminView";
 import type {
@@ -390,6 +391,7 @@ export function App() {
   const [shareCopiedMsg, setShareCopiedMsg] = useState<string>("");
 
   const [uploadModalOpen, setUploadModalOpen] = useState<boolean>(false);
+  const [highlightReelOpen, setHighlightReelOpen] = useState<boolean>(false);
   const [uploadTab, setUploadTab] = useState<"file" | "link" | "live">("file");
   const [profileNameInput, setProfileNameInput] = useState<string>("");
   const [profilePictureInput, setProfilePictureInput] = useState<string>("");
@@ -2948,6 +2950,15 @@ export function App() {
                 <button
                   type="button"
                   className="mini-btn"
+                  data-testid="open-highlight-reel-btn"
+                  aria-label="Create Match Highlight Reel"
+                  onClick={() => setHighlightReelOpen(true)}
+                >
+                  Reel
+                </button>
+                <button
+                  type="button"
+                  className="mini-btn"
                   data-testid="share-match-btn"
                   aria-label="Share Breakdown Link"
                   onClick={() => void handleShareMatch()}
@@ -4094,6 +4105,13 @@ export function App() {
             )}
           </div>
         </div>
+      )}
+
+      {highlightReelOpen && activeMatch && (
+        <HighlightReelModal
+          match={activeMatch}
+          onClose={() => setHighlightReelOpen(false)}
+        />
       )}
 
       {/* Shared On-Page Reference Video Modal (Overview Home Gameplan & Film Study Scouting) */}
