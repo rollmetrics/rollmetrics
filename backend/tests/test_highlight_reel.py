@@ -33,9 +33,10 @@ from rollmetrics.video.highlight_reel import (
     render_highlight_reel,
     select_highlight_clips,
 )
+from rollmetrics.video.ingest import validate_video_file
 
 
-def _make_test_mp4(dest: Path, *, duration: float = 8.0, with_audio: bool = True) -> Path:
+def _make_test_mp4(dest: Path, *, duration: float = 8.0, with_audio: bool = True, size: str = "640x360") -> Path:
     env_path = f"/opt/homebrew/bin:/usr/local/bin:{os.environ.get('PATH', '')}"
     ffmpeg = shutil.which("ffmpeg", path=env_path)
     assert ffmpeg is not None, "ffmpeg is required for highlight reel tests"
@@ -45,7 +46,7 @@ def _make_test_mp4(dest: Path, *, duration: float = 8.0, with_audio: bool = True
         "-f",
         "lavfi",
         "-i",
-        f"testsrc2=duration={duration}:size=640x360:rate=30",
+        f"testsrc2=duration={duration}:size={size}:rate=30",
     ]
     if with_audio:
         cmd.extend(["-f", "lavfi", "-i", f"sine=frequency=440:duration={duration}"])
@@ -517,3 +518,61 @@ def test_highlight_reel_remaining_branch_coverage(
             keep_audio=False,
             show_overlays=True,
         )
+
+
+def test_render_highlight_reel_native_portrait_full_bleed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    src_portrait = _make_test_mp4(
+        tmp_path / "portrait_360x640.mp4",
+        duration=4.0,
+        with_audio=True,
+        size="360x640",
+    )
+
+    filter_complexes: list[str] = []
+    orig_run = subprocess.run
+
+    def _capture_ffmpeg(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(cmd, list) and "-filter_complex" in cmd:
+            fc_idx = cmd.index("-filter_complex")
+            if fc_idx + 1 < len(cmd):
+                filter_complexes.append(str(cmd[fc_idx + 1]))
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _capture_ffmpeg)
+
+    out_path = tmp_path / "reel_portrait_916.mp4"
+    res = render_highlight_reel(
+        src_portrait,
+        clips=[
+            {
+                "start_sec": 0.5,
+                "end_sec": 2.5,
+                "actor_name": "Alex",
+                "call": "SWEEP (+2)",
+                "detail": "Scissor sweep",
+                "score_label": "2 - 0",
+            }
+        ],
+        output_path=out_path,
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=True,
+        show_watermark=True,
+    )
+
+    assert Path(res["output_path"]).is_file()
+    assert res["width"] == 720 and res["height"] == 1280
+    assert res["size_bytes"] > 1000
+
+    out_meta = validate_video_file(out_path)
+    assert out_meta.width == 720 and out_meta.height == 1280
+
+    assert len(filter_complexes) == 1
+    fc = filter_complexes[0]
+    assert "scale=720:1280" in fc
+    assert "gblur=" not in fc
+    assert "scale=720:600" not in fc

@@ -28,6 +28,11 @@ import type {
 
 const TOKEN_STORAGE_KEY = "rollmetrics_google_id_token";
 let memoryToken = "";
+let onUnauthorizedHandler: (() => void) | null = null;
+
+export function setOnUnauthorizedHandler(fn: (() => void) | null): void {
+  onUnauthorizedHandler = fn;
+}
 
 export function getStoredToken(): string {
   try {
@@ -62,17 +67,25 @@ export function withAuthUrl(path: string, token?: string): string {
   return `${path}${sep}token=${encodeURIComponent(activeToken)}`;
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function apiFetch<T>(
+  path: string,
+  init: RequestInit & { skipUnauthorized?: boolean } = {},
+): Promise<T> {
+  const { skipUnauthorized, ...fetchInit } = init;
   const token = getStoredToken();
-  const headers = new Headers(init.headers || {});
+  const headers = new Headers(fetchInit.headers || {});
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+  if (fetchInit.body && !(fetchInit.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const resp = await fetch(path, { ...init, headers });
+  const resp = await fetch(path, { credentials: "include", ...fetchInit, headers });
   if (!resp.ok) {
+    if (resp.status === 401 && !skipUnauthorized) {
+      setStoredToken("");
+      onUnauthorizedHandler?.();
+    }
     let detail = `HTTP ${resp.status}`;
     try {
       const errJson = await resp.json();
@@ -238,14 +251,41 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  exchangeGoogleToken: (idToken: string) =>
+    apiFetch<{ token: string; user: AuthUser }>("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ id_token: idToken, credential: idToken }),
+      skipUnauthorized: true,
+    }),
+  startEmailOtp: (email: string) =>
+    apiFetch<{ ok: boolean; sent: boolean; dev_code?: string; detail?: string }>(
+      "/api/auth/email/start",
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+        skipUnauthorized: true,
+      },
+    ),
+  verifyEmailOtp: (email: string, code: string) =>
+    apiFetch<{ token: string; user: AuthUser }>("/api/auth/email/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+      skipUnauthorized: true,
+    }),
+  logout: () =>
+    apiFetch<{ ok: boolean }>("/api/auth/logout", {
+      method: "POST",
+      skipUnauthorized: true,
+    }),
   demoLogin: () =>
     apiFetch<{ token: string; user: AuthUser }>("/api/auth/demo-login", {
       method: "POST",
+      skipUnauthorized: true,
     }),
   getMatches: () =>
     apiFetch<{ default_match_id: string; matches: ShowcaseMatch[] }>("/api/matches"),
   getPersonalCoachingSummary: () =>
-    apiFetch<PersonalCoachingSummary>("/api/me/coaching-summary"),
+    apiFetch<PersonalCoachingSummary>("/api/me/coaching-summary", { skipUnauthorized: true }),
   getFilmStudySummary: (athlete: string) =>
     apiFetch<FilmStudySummary>(
       `/api/film-study/summary?athlete=${encodeURIComponent(athlete)}`,
@@ -297,7 +337,7 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
-  getMyAcademy: () => apiFetch<AcademyProfile>("/api/academies/me"),
+  getMyAcademy: () => apiFetch<AcademyProfile>("/api/academies/me", { skipUnauthorized: true }),
   updateMyAcademy: (payload: { academy_name: string; academy_id?: string }) =>
     apiFetch<AcademyProfile>("/api/academies/me", {
       method: "PUT",
@@ -521,11 +561,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  analyzeUpload: (file: File, profile: ModelProfile) => {
+  analyzeUpload: (file: File, profile: ModelProfile, divisionJson?: string) => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("profile", profile);
     fd.append("sample_fps", "0.5");
+    if (divisionJson) {
+      fd.append("division_json", divisionJson);
+    }
     return apiFetch<Record<string, unknown>>("/api/analyze/upload", {
       method: "POST",
       body: fd,

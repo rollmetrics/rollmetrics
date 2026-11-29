@@ -33,4 +33,4 @@ COPY --from=frontend-builder /build/frontend/dist ./frontend/dist
 RUN mkdir -p /app/data/runtime /app/data/uploads /app/data/renders
 
 EXPOSE 8080
-CMD ["sh", "-c", "exec uvicorn rollmetrics.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "exec uvicorn rollmetrics.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips=\"*\""]

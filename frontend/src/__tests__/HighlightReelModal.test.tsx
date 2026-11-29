@@ -153,4 +153,79 @@ describe("HighlightReelModal", () => {
       expect(screen.getByTestId("reel-error")).toHaveTextContent("Render server busy");
     });
   });
+
+  it("nudges clip start/end trim and clears stale preview when athlete filter changes", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 20,
+          end_sec: 26,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "GUARD PASS (+3)",
+          detail: "Knee cut pass",
+          score_label: "3 - 0",
+          priority: 75,
+          selected: true,
+        },
+      ],
+    });
+    const createSpy = vi.spyOn(api, "createHighlightReel").mockResolvedValue({
+      job_id: "reel_trim_1",
+      match_id: "mc9_semifinal",
+      status: "completed",
+      progress: 100,
+      stage: "Ready",
+      cached: false,
+      filename: "reel_trimmed.mp4",
+      url: "/api/media/reels/reel_trimmed.mp4",
+      download_url: "/api/media/reels/reel_trimmed.mp4?download=1",
+      aspect_ratio: "9:16",
+      clip_count: 1,
+      duration_sec: 8.0,
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-clip-list")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("reel-clip-time-0")).toHaveTextContent("0:20 - 0:26");
+    expect(screen.getByTestId("reel-total-duration")).toHaveTextContent("Est. 6.0s");
+
+    // Nudge start -1s (19s) and end +1s (27s) -> 8.0s total
+    fireEvent.click(screen.getByTestId("reel-clip-trim-start-minus-0"));
+    fireEvent.click(screen.getByTestId("reel-clip-trim-end-plus-0"));
+    expect(screen.getByTestId("reel-clip-time-0")).toHaveTextContent("0:19 - 0:27");
+    expect(screen.getByTestId("reel-total-duration")).toHaveTextContent("Est. 8.0s");
+
+    // Generate and confirm trimmed bounds are sent
+    fireEvent.click(screen.getByTestId("reel-generate-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-preview-box")).toBeInTheDocument();
+    });
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clips: [
+          expect.objectContaining({
+            event_id: "e1",
+            start_sec: 19,
+            end_sec: 27,
+          }),
+        ],
+      }),
+    );
+
+    // Changing athlete filter clears stale preview immediately
+    fireEvent.click(screen.getByTestId("reel-filter-a"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("reel-preview-box")).not.toBeInTheDocument();
+    });
+  });
 });

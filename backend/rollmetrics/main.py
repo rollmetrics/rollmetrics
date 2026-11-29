@@ -41,9 +41,13 @@ from pydantic import BaseModel, Field
 from rollmetrics.auth import (
     DEMO_SEBASTIAN_EMAIL,
     DEMO_SEBASTIAN_TOKEN,
+    SESSION_COOKIE_NAME,
+    authenticate_token_or_bypass,
     authenticate_websocket,
     build_demo_sebastian_user,
     check_and_record_daily_quota,
+    create_email_otp_challenge,
+    create_session_token,
     get_app_settings,
     get_daily_cloud_budget_status,
     is_admin_user,
@@ -52,6 +56,7 @@ from rollmetrics.auth import (
     update_user_academy,
     update_user_profile,
     upsert_user_profile,
+    verify_email_otp_challenge,
 )
 from rollmetrics.config import REPO_ROOT, Settings, get_settings
 from rollmetrics.rules.legality_matrix import FOUL_CATALOG, check_technique_legality
@@ -111,6 +116,19 @@ class AnalyzeUrlRequest(BaseModel):
     division: MatchDivisionConfig = Field(default_factory=MatchDivisionConfig)
     profile: str | None = None
     sample_fps: float = Field(default=0.5, gt=0.0, le=5.0)
+
+
+class GoogleAuthExchangeRequest(BaseModel):
+    credential: str = Field(..., min_length=8)
+
+
+class EmailOtpStartRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class EmailOtpVerifyRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    code: str = Field(..., min_length=4, max_length=12)
 
 
 class AnalyzeEventsRequest(BaseModel):
@@ -3008,7 +3026,7 @@ def _get_gcs_bearer_token() -> str | None:
 
         if _GCS_ADC_CREDS is None:
             _GCS_ADC_CREDS, _ = google.auth.default(
-                scopes=["https://www.googleapis.com/auth/devstorage.read_only"]
+                scopes=["https://www.googleapis.com/auth/devstorage.read_write"]
             )
         if not _GCS_ADC_CREDS.valid or not _GCS_ADC_CREDS.token:
             _GCS_ADC_CREDS.refresh(GoogleAuthRequest())
@@ -3551,13 +3569,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = cfg
     application.state.active_profile = cfg.profile
 
+    cors_origins = (
+        [cfg.public_url.rstrip("/")]
+        if cfg.environment == "cloud" and (cfg.public_url or "").strip()
+        else ["*"]
+    )
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.middleware("http")
+    async def add_coop_header(request: Request, call_next: Any) -> Response:
+        resp: Response = await call_next(request)
+        if "text/html" in (resp.headers.get("content-type") or ""):
+            resp.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        return resp
 
     @application.get("/api/health")
     @application.get("/healthz")
@@ -3581,6 +3611,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "google_client_id": app_cfg.google_client_id,
             "allow_local_dev_bypass": bypass_enabled,
             "allow_open_signup": app_cfg.allow_open_signup,
+            "email_otp_enabled": True,
             "auth_required": not bypass_enabled,
             "public_url": app_cfg.public_url,
             "default_profile": getattr(application.state, "active_profile", app_cfg.profile),
@@ -3603,6 +3634,68 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         demo_user = upsert_user_profile(app_cfg, build_demo_sebastian_user())
         _record_usage_event(app_cfg, DEMO_SEBASTIAN_EMAIL)
         return {"token": DEMO_SEBASTIAN_TOKEN, "user": demo_user}
+
+    def _attach_session_cookie(response: Response, token: str, app_cfg: Settings) -> None:
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            max_age=max(3600, int(app_cfg.session_ttl_days) * 86400),
+            httponly=True,
+            secure=app_cfg.environment == "cloud",
+            samesite="lax",
+            path="/",
+        )
+
+    @application.post("/api/auth/google")
+    async def auth_exchange_google(
+        payload: GoogleAuthExchangeRequest,
+        response: Response,
+        app_cfg: SettingsDep,
+    ) -> dict[str, Any]:
+        user = authenticate_token_or_bypass(payload.credential.strip(), app_cfg)
+        email = str(user.get("email") or "").strip().lower()
+        session_token = create_session_token(
+            email=email,
+            name=str(user.get("name") or email),
+            settings=app_cfg,
+            picture=str(user.get("picture") or ""),
+            auth_method="google",
+        )
+        _attach_session_cookie(response, session_token, app_cfg)
+        if email:
+            _record_usage_event(app_cfg, email)
+        return {"token": session_token, "user": user}
+
+    @application.post("/api/auth/email/start")
+    async def auth_email_start(
+        payload: EmailOtpStartRequest,
+        app_cfg: SettingsDep,
+    ) -> dict[str, Any]:
+        return create_email_otp_challenge(app_cfg, payload.email)
+
+    @application.post("/api/auth/email/verify")
+    async def auth_email_verify(
+        payload: EmailOtpVerifyRequest,
+        response: Response,
+        app_cfg: SettingsDep,
+    ) -> dict[str, Any]:
+        result = verify_email_otp_challenge(app_cfg, payload.email, payload.code)
+        _attach_session_cookie(response, str(result["token"]), app_cfg)
+        email = str((result.get("user") or {}).get("email") or "").strip().lower()
+        if email:
+            _record_usage_event(app_cfg, email)
+        return result
+
+    @application.post("/api/auth/logout")
+    async def auth_logout(response: Response, app_cfg: SettingsDep) -> dict[str, Any]:
+        response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            secure=app_cfg.environment == "cloud",
+            samesite="lax",
+        )
+        return {"ok": True}
 
     @application.get("/api/system/status")
     async def system_status(
@@ -4188,8 +4281,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: UserDep,
     ) -> dict[str, Any]:
         email = str(user.get("email") or "").strip().lower()
-        meta_map = _load_uploads_meta(app_cfg)
-        meta = meta_map.get(payload.upload_id)
+        from rollmetrics.storage import RuntimeStateStore
+
+        meta = RuntimeStateStore(app_cfg).get_record("uploads_meta", payload.upload_id)
+        if not meta:
+            meta = _load_uploads_meta(app_cfg).get(payload.upload_id)
         if not meta or str(meta.get("owner_email") or "").lower() != email:
             raise HTTPException(status_code=404, detail="Upload session not found.")
 
@@ -4220,6 +4316,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         local_path.write_bytes(dl_resp.content)
 
         division = MatchDivisionConfig(
+            ruleset=str(meta.get("ruleset") or "ibjjf_v6"),
             uniform=UniformType(meta.get("uniform") or "gi"),
             belt=BeltRank(meta.get("belt") or "white"),
             athlete_a_name=str(meta.get("athlete_a_name") or "Athlete A"),
@@ -5082,6 +5179,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sample_fps: Annotated[float, Form()] = 0.5,
     ) -> dict[str, Any]:
         email = str(user.get("email") or "").strip().lower()
+        if app_cfg.environment == "cloud":
+            check_and_record_daily_quota(app_cfg, user)
         if email:
             _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
             _record_usage_event(app_cfg, email, counter_field="analyses_run")
@@ -5129,6 +5228,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: UserDep,
     ) -> dict[str, Any]:
         email = str(user.get("email") or "").strip().lower()
+        if app_cfg.environment == "cloud":
+            check_and_record_daily_quota(app_cfg, user)
         if email:
             _record_usage_event(app_cfg, email, counter_field="analyses_run")
         chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
