@@ -56,6 +56,7 @@ from rollmetrics.auth import (
     update_user_academy,
     update_user_profile,
     upsert_user_profile,
+    verify_email_magic_token,
     verify_email_otp_challenge,
 )
 from rollmetrics.config import REPO_ROOT, Settings, get_settings
@@ -264,6 +265,7 @@ class UploadCompleteRequest(BaseModel):
     upload_id: str = Field(..., min_length=1, max_length=120)
     profile: str | None = Field(default=None, pattern="^(cloud|local)$")
     sample_fps: float = Field(default=0.5, gt=0.0, le=5.0)
+    async_mode: bool = False
 
 
 class GoogleDriveUploadRequest(BaseModel):
@@ -3762,6 +3764,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             _record_usage_event(app_cfg, email)
         return result
 
+    @application.get("/api/auth/email/magic")
+    async def auth_email_magic(
+        app_cfg: SettingsDep,
+        email: str = Query(default=""),
+        token: str = Query(default=""),
+    ) -> RedirectResponse:
+        try:
+            result = verify_email_magic_token(app_cfg, email, token)
+        except HTTPException:
+            return RedirectResponse(url="/?auth_error=magic_expired", status_code=status.HTTP_303_SEE_OTHER)
+        redir = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+        _attach_session_cookie(redir, str(result["token"]), app_cfg)
+        clean_email = str((result.get("user") or {}).get("email") or "").strip().lower()
+        if clean_email:
+            _record_usage_event(app_cfg, clean_email)
+        return redir
+
     @application.post("/api/auth/logout")
     async def auth_logout(response: Response, app_cfg: SettingsDep) -> dict[str, Any]:
         response.delete_cookie(
@@ -4409,28 +4428,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         local_path = app_cfg.runtime_dir / "uploads" / f"{payload.upload_id}{suffix}"
         local_path.parent.mkdir(parents=True, exist_ok=True)
         gcs_object = str(meta.get("gcs_object") or "")
-        if gcs_object and not local_path.is_file() and app_cfg.gcs_bucket:
-            with contextlib.suppress(Exception):
-                from urllib.parse import quote
-
-                import google.auth
-                import httpx
-                from google.auth.transport import requests as google_auth_requests
-
-                creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/devstorage.read_only"])
-                creds.refresh(google_auth_requests.Request())
-                gcs_dl_url = (
-                    f"https://storage.googleapis.com/storage/v1/b/{app_cfg.gcs_bucket}"
-                    f"/o/{quote(gcs_object, safe='')}?alt=media"
-                )
-                async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
-                    dl_resp = await client.get(
-                        gcs_dl_url,
-                        headers={"Authorization": f"Bearer {creds.token}"},
-                    )
-                    if dl_resp.status_code == 200 and dl_resp.content:
-                        local_path.write_bytes(dl_resp.content)
-
+        chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
         division = MatchDivisionConfig(
             ruleset=str(meta.get("ruleset") or "ibjjf_v6"),
             uniform=UniformType(meta.get("uniform") or "gi"),
@@ -4438,38 +4436,161 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             athlete_a_name=str(meta.get("athlete_a_name") or "Athlete A"),
             athlete_b_name=str(meta.get("athlete_b_name") or "Athlete B"),
         )
-        chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
-        analysis_res: dict[str, Any] = {"snapshot": {"division": division.model_dump(), "timeline": []}}
-        if local_path.is_file() and local_path.stat().st_size > 0:
-            from rollmetrics.video.analyzer import MatchAnalyzer
 
-            analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
-            analysis_res = await analyzer.analyze_video(
-                local_path,
-                division=division,
-                profile=chosen_profile,
-                sample_fps=payload.sample_fps,
-            )
+        async def _execute_upload_analysis(progress_cb: Any = None) -> dict[str, Any]:
+            max_upload_bytes = 500 * 1024 * 1024
+            if gcs_object and not local_path.is_file() and app_cfg.gcs_bucket:
+                if progress_cb:
+                    progress_cb(22, "Streaming video from cloud storage")
+                with contextlib.suppress(Exception):
+                    from urllib.parse import quote
 
-        _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
-        _record_usage_event(app_cfg, email, counter_field="analyses_run")
-        match_entry = _persist_analyzed_match(
-            app_cfg,
-            analysis_res,
-            owner_email=email,
-            bucket=str(meta.get("bucket") or "my_matches"),
-            title=str(meta.get("title") or "Uploaded Match"),
-            belt=BeltRank(meta.get("belt") or "white"),
-            uniform=str(meta.get("uniform") or "gi"),
-            athlete_a_name=str(meta.get("athlete_a_name") or "Athlete A"),
-            athlete_b_name=str(meta.get("athlete_b_name") or "Athlete B"),
-            athlete_a_gi=str(meta.get("athlete_a_gi") or "white"),
-            athlete_b_gi=str(meta.get("athlete_b_gi") or "blue"),
-            video_path=str(local_path),
-            video_url=f"/api/media/files/{local_path.name}",
-            gcs_object=gcs_object,
-        )
-        return {"match": match_entry, "snapshot": analysis_res.get("snapshot", analysis_res)}
+                    import httpx
+
+                    token = _get_gcs_bearer_token()
+                    if token:
+                        gcs_dl_url = (
+                            f"https://storage.googleapis.com/storage/v1/b/{app_cfg.gcs_bucket}"
+                            f"/o/{quote(gcs_object, safe='')}?alt=media"
+                        )
+                        tmp_dl = local_path.with_suffix(f".{uuid.uuid4().hex[:6]}.part")
+                        written = 0
+                        async with (
+                            httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client,
+                            client.stream("GET", gcs_dl_url, headers={"Authorization": f"Bearer {token}"}) as dl_resp,
+                        ):
+                            if dl_resp.status_code == 200:
+                                with tmp_dl.open("wb") as fh:
+                                    async for chunk in dl_resp.aiter_bytes(chunk_size=1024 * 1024):
+                                        written += len(chunk)
+                                        if written > max_upload_bytes:
+                                            raise HTTPException(
+                                                status_code=413,
+                                                detail="Uploaded video exceeds 500 MiB limit.",
+                                            )
+                                        fh.write(chunk)
+                                if written > 0:
+                                    tmp_dl.replace(local_path)
+                                else:
+                                    tmp_dl.unlink(missing_ok=True)
+
+            analysis_res: dict[str, Any] = {"snapshot": {"division": division.model_dump(), "timeline": []}}
+            try:
+                if local_path.is_file() and local_path.stat().st_size > 0:
+                    if progress_cb:
+                        progress_cb(55, "Analyzing grappling timeline")
+                    from rollmetrics.video.analyzer import MatchAnalyzer
+
+                    analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
+                    analysis_res = await analyzer.analyze_video(
+                        local_path,
+                        division=division,
+                        profile=chosen_profile,
+                        sample_fps=payload.sample_fps,
+                    )
+
+                if progress_cb:
+                    progress_cb(90, "Saving match breakdown")
+                _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
+                _record_usage_event(app_cfg, email, counter_field="analyses_run")
+                match_entry = _persist_analyzed_match(
+                    app_cfg,
+                    analysis_res,
+                    owner_email=email,
+                    bucket=str(meta.get("bucket") or "my_matches"),
+                    title=str(meta.get("title") or "Uploaded Match"),
+                    belt=BeltRank(meta.get("belt") or "white"),
+                    uniform=str(meta.get("uniform") or "gi"),
+                    athlete_a_name=str(meta.get("athlete_a_name") or "Athlete A"),
+                    athlete_b_name=str(meta.get("athlete_b_name") or "Athlete B"),
+                    athlete_a_gi=str(meta.get("athlete_a_gi") or "white"),
+                    athlete_b_gi=str(meta.get("athlete_b_gi") or "blue"),
+                    video_path=str(local_path),
+                    video_url=f"/api/media/files/{local_path.name}",
+                    gcs_object=gcs_object,
+                )
+                return {"match": match_entry, "snapshot": analysis_res.get("snapshot", analysis_res)}
+            finally:
+                if gcs_object and app_cfg.environment == "cloud":
+                    local_path.unlink(missing_ok=True)
+
+        if not payload.async_mode:
+            return await _execute_upload_analysis()
+
+        job_id = f"up_{uuid.uuid4().hex[:12]}"
+        job_store = RuntimeStateStore(app_cfg)
+        initial_job: dict[str, Any] = {
+            "job_id": job_id,
+            "upload_id": payload.upload_id,
+            "owner_email": email,
+            "status": "queued",
+            "progress": 10,
+            "stage": "Queued for analysis",
+            "match": None,
+            "error": "",
+        }
+        job_store.put_record("upload_jobs", job_id, initial_job)
+
+        def _run_bg_upload() -> None:
+            import asyncio as _asyncio
+
+            bg_store = RuntimeStateStore(app_cfg)
+
+            def _cb(pct: int, stage: str) -> None:
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {**initial_job, "status": "analyzing", "progress": pct, "stage": stage},
+                )
+
+            try:
+                done = _asyncio.run(_execute_upload_analysis(progress_cb=_cb))
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "completed",
+                        "progress": 100,
+                        "stage": "Ready",
+                        "match": done["match"],
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "failed",
+                        "progress": 100,
+                        "stage": "Failed",
+                        "error": str(exc)[:400],
+                    },
+                )
+
+        import threading
+
+        threading.Thread(target=_run_bg_upload, daemon=True, name=f"rollmetrics-{job_id}").start()
+        return initial_job
+
+    @application.get("/api/uploads/jobs/{job_id}")
+    async def get_upload_job_status(
+        job_id: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not SAFE_FILENAME_RE.match(job_id) or ".." in job_id:
+            raise HTTPException(status_code=400, detail="Invalid upload job identifier.")
+        from rollmetrics.storage import RuntimeStateStore
+
+        record = RuntimeStateStore(app_cfg).get_record("upload_jobs", job_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Upload job not found.")
+        req_email = str(user.get("email") or "").strip().lower()
+        if record.get("owner_email") and str(record.get("owner_email")).lower() != req_email:
+            raise HTTPException(status_code=403, detail="Upload job belongs to another user.")
+        return record
 
     @application.post("/api/uploads/google-drive")
     async def upload_from_google_drive(

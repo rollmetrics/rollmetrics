@@ -629,3 +629,111 @@ def test_cloud_quota_enforced_on_analyze_upload_and_url(
     )
     assert url_blocked.status_code == 429
 
+
+
+def test_magic_link_auth_and_async_streaming_upload_job(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+    from rollmetrics.auth import create_email_otp_challenge, verify_email_magic_token
+    from rollmetrics.main import create_app
+
+    cfg = Settings(
+        environment="local",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        session_secret="magic-link-test-secret",
+        public_url="https://rollmetrics.ca",
+        runtime_dir=tmp_path / "rt_magic",
+    )
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    # Validation errors on verify_email_magic_token
+    with pytest.raises(HTTPException) as bad_exc:
+        verify_email_magic_token(cfg, "bad-email", "")
+    assert bad_exc.value.status_code == 400
+
+    # Start magic link challenge -> gets dev_magic_token in local mode
+    start_resp = client.post("/api/auth/email/start", json={"email": "magic@example.com"})
+    assert start_resp.status_code == 200
+    magic_token = start_resp.json()["dev_magic_token"]
+    assert len(magic_token) > 16
+
+    # Wrong token redirects with ?auth_error=magic_expired
+    bad_redir = client.get(
+        "/api/auth/email/magic?email=magic@example.com&token=wrong_token",
+        follow_redirects=False,
+    )
+    assert bad_redir.status_code == 303
+    assert "auth_error=magic_expired" in (bad_redir.headers.get("location") or "")
+
+    # Valid one-click magic link sets 30-day HttpOnly cookie & redirects to /
+    ok_redir = client.get(
+        f"/api/auth/email/magic?email=magic@example.com&token={magic_token}",
+        follow_redirects=False,
+    )
+    assert ok_redir.status_code == 303
+    assert ok_redir.headers.get("location") == "/"
+    assert ok_redir.cookies.get("rollmetrics_session")
+
+    # Cookie now authenticates /api/auth/me seamlessly
+    me_resp = client.get("/api/auth/me")
+    assert me_resp.status_code == 200
+    assert me_resp.json()["email"] == "magic@example.com"
+
+    # Reusing already-consumed magic link fails cleanly
+    reuse_redir = client.get(
+        f"/api/auth/email/magic?email=magic@example.com&token={magic_token}",
+        follow_redirects=False,
+    )
+    assert reuse_redir.status_code == 303
+    assert "auth_error=magic_expired" in (reuse_redir.headers.get("location") or "")
+
+    # Allowlist check on verify_email_magic_token when open signup turned off after challenge
+    strict_cfg = cfg.model_copy(update={"allow_open_signup": False, "allowlist_emails": "only@example.com"})
+    ch_start = create_email_otp_challenge(cfg, "blocked@example.com")
+    with pytest.raises(HTTPException) as forb:
+        verify_email_magic_token(strict_cfg, "blocked@example.com", ch_start["dev_magic_token"])
+    assert forb.value.status_code == 403
+
+    # Async streaming upload complete + job status poll
+    init_resp = client.post(
+        "/api/uploads/init",
+        json={
+            "filename": "tourney.mp4",
+            "content_type": "video/mp4",
+            "size_bytes": 1024,
+            "bucket": "my_matches",
+            "uniform": "gi",
+            "belt": "blue",
+            "athlete_a_name": "Alex",
+            "athlete_b_name": "Rival",
+            "ruleset": "adcc",
+        },
+    )
+    assert init_resp.status_code == 200
+    upload_id = init_resp.json()["upload_id"]
+
+    # Bad / missing job IDs
+    assert client.get("/api/uploads/jobs/bad$id").status_code == 400
+    assert client.get("/api/uploads/jobs/missing_job").status_code == 404
+
+    comp_resp = client.post(
+        "/api/uploads/complete",
+        json={"upload_id": upload_id, "async_mode": True},
+    )
+    assert comp_resp.status_code == 200
+    job_id = comp_resp.json()["job_id"]
+
+    final_job: dict[str, Any] = comp_resp.json()
+    for _ in range(40):
+        poll = client.get(f"/api/uploads/jobs/{job_id}")
+        assert poll.status_code == 200
+        final_job = poll.json()
+        if final_job["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.05)
+    assert final_job["status"] == "completed"
+    assert final_job["match"] is not None

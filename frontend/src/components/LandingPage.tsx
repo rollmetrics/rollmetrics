@@ -137,11 +137,11 @@ export function LandingPage({
       setOtpStep("code");
       setOtpCode("");
       if (res.dev_code) {
-        setOtpInfo(`Login code sent to ${cleaned} (dev code: ${res.dev_code}).`);
+        setOtpInfo(`Magic link sent to ${cleaned} (dev code: ${res.dev_code}).`);
       } else if (res.detail) {
         setOtpInfo(res.detail);
       } else {
-        setOtpInfo(`6-digit login code sent to ${cleaned}.`);
+        setOtpInfo(`Magic link sent to ${cleaned}. Click the link in your email or enter the 6-digit code below.`);
       }
     } catch (err) {
       setOtpError((err as Error)?.message || "Could not send login code.");
@@ -288,7 +288,7 @@ export function LandingPage({
                       data-testid="email-otp-send-btn"
                       disabled={otpBusy}
                     >
-                      {otpBusy ? "Sending..." : "Send Login Code"}
+                      {otpBusy ? "Sending..." : "Send Magic Link"}
                     </button>
                   </form>
                 ) : (
