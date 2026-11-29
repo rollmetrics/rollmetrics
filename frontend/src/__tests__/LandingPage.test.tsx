@@ -115,11 +115,32 @@ describe("LandingPage Email OTP & GIS fallback", () => {
         formatAuthGateError={(raw) => raw}
         onNavigateLegal={vi.fn()}
         gisUnavailable
+        appVersion="0.1.0"
+        buildSha="76c3338"
       />,
     );
 
     expect(screen.getByTestId("gis-unavailable-note")).toHaveTextContent(
       "Google Sign-In unavailable in this browser. Use Email Code below.",
     );
+    expect(screen.getByTestId("landing-footer-version")).toHaveTextContent(
+      "RollMetrics v0.1.0 · 76c3338",
+    );
+
+    const scrubber = screen.getByTestId("landing-timeline");
+    vi.spyOn(scrubber, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 340,
+      height: 10,
+      right: 340,
+      bottom: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.click(scrubber, { clientX: 310 });
+    expect(screen.getByTestId("landing-moment-3")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("00:50");
   });
 });

@@ -2885,6 +2885,7 @@ body:has(.landing-page) {
   background: var(--border-hairline);
   border-radius: 2px;
   position: relative;
+  cursor: pointer;
 }
 
 .landing-scrubber-fill {

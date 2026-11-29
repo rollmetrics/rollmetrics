@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from "react";
+import { useRef, useState, type FormEvent, type MouseEvent, type RefObject } from "react";
 import { api } from "../api";
 import type { AuthUser } from "../types";
 
@@ -11,6 +11,8 @@ interface LandingPageProps {
   demoLoginBusy?: boolean;
   onEmailOtpSuccess?: (token: string, user: AuthUser) => void;
   gisUnavailable?: boolean;
+  appVersion?: string;
+  buildSha?: string;
 }
 
 interface LandingMoment {
@@ -28,61 +30,61 @@ interface LandingMoment {
 }
 
 const GITHUB_URL = "https://github.com/rollmetrics/rollmetrics";
-const CLIP_DURATION_SEC = 11.0;
-const CLIP_START_CLOCK_SEC = 154; // 02:34
+const CLIP_DURATION_SEC = 34.0;
+const CLIP_START_CLOCK_SEC = 81; // 01:21 at clip t=0.0s (source 617.0s..651.0s)
 
 const LANDING_MOMENTS: LandingMoment[] = [
   {
-    id: "sweep-top",
-    videoSec: 0.5,
-    leftPct: 10,
+    id: "terra-sweep",
+    videoSec: 2.0,
+    leftPct: 5.9,
     tone: "adv",
-    label: "Sweep reversal to top (02:34)",
+    label: "Caio Terra sweeps from seated guard (01:19)",
     shortTag: "SWEEP",
     tagClass: "adv",
-    title: "Sweep reversal to top",
-    clock: "02:34",
-    scoreA: [2, 2, 2],
-    scoreB: [2, 2, 2],
+    title: "Caio Terra sweeps from seated guard",
+    clock: "01:19",
+    scoreA: [4, 2, 2],
+    scoreB: [4, 2, 2],
   },
   {
-    id: "stab-hold",
-    videoSec: 3.5,
-    leftPct: 36,
-    tone: "adv",
-    label: "Top base stabilization (02:31)",
-    shortTag: "3s HOLD",
-    tagClass: "adv",
-    title: "Top base stabilization",
-    clock: "02:31",
-    scoreA: [2, 2, 2],
-    scoreB: [2, 2, 2],
-  },
-  {
-    id: "lead-4-2",
-    videoSec: 6.5,
-    leftPct: 64,
+    id: "terra-lead-6-4",
+    videoSec: 10.3,
+    leftPct: 30.3,
     tone: "win",
-    label: "Caio Terra takes 4-2 lead (02:28)",
+    label: "Caio Terra takes 6-4 lead (01:11)",
     shortTag: "+2 PTS",
     tagClass: "win",
-    title: "Caio Terra takes 4-2 lead",
-    clock: "02:28",
-    scoreA: [4, 2, 2],
-    scoreB: [2, 2, 2],
+    title: "Terra stabilizes top for 6-4 lead",
+    clock: "01:11",
+    scoreA: [6, 2, 2],
+    scoreB: [4, 2, 2],
   },
   {
-    id: "top-pass",
-    videoSec: 9.5,
-    leftPct: 88,
+    id: "malfacine-reversal",
+    videoSec: 24.0,
+    leftPct: 70.6,
+    tone: "adv",
+    label: "Malfacine wrestle-up single-leg sweep (00:57)",
+    shortTag: "SWEEP",
+    tagClass: "blue",
+    title: "Malfacine wrestle-up single-leg sweep",
+    clock: "00:57",
+    scoreA: [6, 2, 2],
+    scoreB: [4, 2, 2],
+  },
+  {
+    id: "malfacine-tie-6-6",
+    videoSec: 31.0,
+    leftPct: 91.2,
     tone: "win",
-    label: "Collar-and-pant pass pressure (02:25)",
-    shortTag: "PASS",
+    label: "Malfacine top control ties match 6-6 (00:50)",
+    shortTag: "+2 PTS",
     tagClass: "win",
-    title: "Collar-and-pant pass pressure",
-    clock: "02:25",
-    scoreA: [4, 2, 2],
-    scoreB: [2, 2, 2],
+    title: "Malfacine top control ties match 6-6",
+    clock: "00:50",
+    scoreA: [6, 2, 2],
+    scoreB: [6, 2, 2],
   },
 ];
 
@@ -102,11 +104,13 @@ export function LandingPage({
   demoLoginBusy,
   onEmailOtpSuccess,
   gisUnavailable,
+  appVersion,
+  buildSha,
 }: LandingPageProps) {
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [activeIdx, setActiveIdx] = useState(2);
-  const [progressPct, setProgressPct] = useState(LANDING_MOMENTS[2].leftPct);
-  const [liveClock, setLiveClock] = useState(LANDING_MOMENTS[2].clock);
+  const [activeIdx, setActiveIdx] = useState(1);
+  const [progressPct, setProgressPct] = useState(LANDING_MOMENTS[1].leftPct);
+  const [liveClock, setLiveClock] = useState(LANDING_MOMENTS[1].clock);
 
   const [otpEmail, setOtpEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -165,6 +169,17 @@ export function LandingPage({
     }
   };
 
+  const syncFromTime = (tRaw: number) => {
+    const t = Math.max(0, Math.min(CLIP_DURATION_SEC, tRaw));
+    setProgressPct(Math.round((t / CLIP_DURATION_SEC) * 1000) / 10);
+    setLiveClock(formatClockSec(CLIP_START_CLOCK_SEC - Math.floor(t)));
+    let matchedIdx = 0;
+    for (let i = 0; i < LANDING_MOMENTS.length; i += 1) {
+      if (t >= LANDING_MOMENTS[i].videoSec - 0.05) matchedIdx = i;
+    }
+    setActiveIdx(matchedIdx);
+  };
+
   const selectMoment = (idx: number) => {
     const next = LANDING_MOMENTS[idx];
     setActiveIdx(idx);
@@ -175,18 +190,24 @@ export function LandingPage({
     }
   };
 
+  const handleScrubberClick = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const seekSec = ratio * CLIP_DURATION_SEC;
+    syncFromTime(seekSec);
+    if (previewVideoRef.current) {
+      previewVideoRef.current.currentTime = seekSec;
+    }
+  };
+
   const handleVideoTimeUpdate = () => {
     const v = previewVideoRef.current;
     if (!v) return;
-    const t = Math.max(0, Math.min(CLIP_DURATION_SEC, v.currentTime || 0));
-    setProgressPct(Math.round((t / CLIP_DURATION_SEC) * 100));
-    setLiveClock(formatClockSec(CLIP_START_CLOCK_SEC - t));
-    let matchedIdx = 0;
-    for (let i = 0; i < LANDING_MOMENTS.length; i += 1) {
-      if (t >= LANDING_MOMENTS[i].videoSec) matchedIdx = i;
-    }
-    setActiveIdx(matchedIdx);
+    syncFromTime(v.currentTime || 0);
   };
+
+  const resolvedVersion = appVersion || "0.1.0";
 
   return (
     <div className="landing-page" data-testid="cloud-signin-gate">
@@ -344,8 +365,8 @@ export function LandingPage({
               <div className="landing-video-preview" data-testid="landing-video-preview">
                 <video
                   ref={previewVideoRef}
-                  src="/landing-preview.mp4"
-                  poster="/landing-preview-poster.jpg"
+                  src="/landing-preview.mp4?v=2"
+                  poster="/landing-preview-poster.jpg?v=2"
                   autoPlay
                   loop
                   muted
@@ -361,6 +382,7 @@ export function LandingPage({
                 data-testid="landing-timeline"
                 role="group"
                 aria-label="Interactive match moment markers"
+                onClick={handleScrubberClick}
               >
                 <div
                   className="landing-scrubber-fill"
@@ -375,7 +397,10 @@ export function LandingPage({
                     data-testid={`landing-pin-${idx}`}
                     aria-label={m.label}
                     aria-pressed={idx === activeIdx}
-                    onClick={() => selectMoment(idx)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selectMoment(idx);
+                    }}
                   />
                 ))}
               </div>
@@ -433,7 +458,10 @@ export function LandingPage({
 
       <footer className="landing-footer">
         <div className="landing-footer-inner">
-          <span className="landing-footer-copy">RollMetrics</span>
+          <span className="landing-footer-copy" data-testid="landing-footer-version">
+            RollMetrics v{resolvedVersion}
+            {buildSha ? ` · ${buildSha}` : ""}
+          </span>
           <div className="legal-links-row" data-testid="signin-legal-links">
             <button
               type="button"
