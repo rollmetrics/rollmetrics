@@ -735,10 +735,15 @@ export function App() {
         gisInitializedClientRef.current = authConfig.google_client_id;
       }
       if (gisButtonRef.current.childElementCount === 0) {
+        const slotWidth = Math.min(
+          360,
+          Math.max(220, Math.floor((gisButtonRef.current.clientWidth || 348) - 2)),
+        );
         window.google.accounts.id.renderButton(gisButtonRef.current, {
-          theme: "filled_black",
+          theme: "outline",
           size: "large",
-          shape: "pill",
+          shape: "rectangular",
+          width: slotWidth,
         });
       }
       return true;
