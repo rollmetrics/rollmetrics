@@ -1,3 +1,4 @@
+import { EncyclopediaVaultPanel } from "../components/EncyclopediaVaultPanel";
 import type { AdminOverviewResponse, AuthConfig } from "../types";
 
 interface AppAdminViewProps {
@@ -204,6 +205,8 @@ export function AppAdminView({
               </table>
             </div>
           </section>
+
+          <EncyclopediaVaultPanel />
         </>
       )}
 

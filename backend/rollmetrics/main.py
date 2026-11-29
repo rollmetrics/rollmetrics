@@ -3942,6 +3942,94 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _record_usage_event(app_cfg, email)
         return _load_admin_overview_payload(app_cfg, email)
 
+    @application.get("/api/admin/encyclopedia/stats")
+    async def get_admin_encyclopedia_stats(
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin access requires an allowlisted administrator account.",
+            )
+        from rollmetrics.encyclopedia.store import EncyclopediaStore
+
+        db_path = app_cfg.runtime_dir / "encyclopedia" / "catalog.sqlite"
+        if not db_path.exists():
+            return {"available": False, "total_videos": 0, "total_matches": 0}
+        with EncyclopediaStore(db_path) as store:
+            return {"available": True, **store.stats()}
+
+    @application.get("/api/admin/encyclopedia/matches")
+    async def list_admin_encyclopedia_matches(
+        app_cfg: SettingsDep,
+        user: UserDep,
+        q: str = "",
+        belt: str = "",
+        uniform: str = "",
+        footage_type: str = "",
+        source: str = "",
+        gcs_only: bool = False,
+        segmented_only: bool = False,
+        annotated_only: bool = False,
+        limit: int = 80,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin access requires an allowlisted administrator account.",
+            )
+        from rollmetrics.encyclopedia.store import EncyclopediaStore
+
+        db_path = app_cfg.runtime_dir / "encyclopedia" / "catalog.sqlite"
+        if not db_path.exists():
+            return {"items": [], "count": 0}
+        with EncyclopediaStore(db_path) as store:
+            items = store.admin_list_matches(
+                query=q,
+                belt=belt or None,
+                uniform=uniform or None,
+                footage_type=footage_type or None,
+                source=source or None,
+                gcs_only=gcs_only,
+                segmented_only=segmented_only,
+                annotated_only=annotated_only,
+                limit=max(1, min(limit, 250)),
+            )
+        return {"items": items, "count": len(items)}
+
+    @application.patch("/api/admin/encyclopedia/matches/{match_id}")
+    async def patch_admin_encyclopedia_match(
+        match_id: str,
+        payload: dict[str, Any],
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin access requires an allowlisted administrator account.",
+            )
+        from rollmetrics.encyclopedia.store import EncyclopediaStore
+
+        db_path = app_cfg.runtime_dir / "encyclopedia" / "catalog.sqlite"
+        if not db_path.exists():
+            raise HTTPException(status_code=404, detail="Encyclopedia catalog not found.")
+        with EncyclopediaStore(db_path) as store:
+            updated = store.update_match_metadata(
+                match_id,
+                belt=payload.get("belt"),
+                uniform=payload.get("uniform"),
+                tags=payload.get("tags"),
+                notes=payload.get("notes"),
+                active_bout_start_sec=payload.get("active_bout_start_sec"),
+                active_bout_end_sec=payload.get("active_bout_end_sec"),
+                crop_box_json=payload.get("crop_box_json"),
+            )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Match not found in encyclopedia.")
+        return updated.model_dump()
+
     @application.api_route(
         "/api/matches/{match_id}/video",
         methods=["GET", "HEAD"],

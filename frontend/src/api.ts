@@ -6,6 +6,8 @@ import type {
   AuthConfig,
   AuthUser,
   ConnectionTestResult,
+  EncyclopediaMatchRow,
+  EncyclopediaStats,
   FilmStudySummary,
   LocalAcademyImportResponse,
   LocalFolderScanResponse,
@@ -250,6 +252,51 @@ export const api = {
     ),
   getAdminOverview: () => apiFetch<AdminOverviewResponse>("/api/admin/overview"),
   getMlAdminOverview: () => apiFetch<AdminOverviewResponse>("/api/ml/overview"),
+  getAdminEncyclopediaStats: () =>
+    apiFetch<EncyclopediaStats>("/api/admin/encyclopedia/stats"),
+  getAdminEncyclopediaMatches: (params: {
+    q?: string;
+    belt?: string;
+    uniform?: string;
+    footage_type?: string;
+    source?: string;
+    gcs_only?: boolean;
+    segmented_only?: boolean;
+    annotated_only?: boolean;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set("q", params.q);
+    if (params.belt) qs.set("belt", params.belt);
+    if (params.uniform) qs.set("uniform", params.uniform);
+    if (params.footage_type) qs.set("footage_type", params.footage_type);
+    if (params.source) qs.set("source", params.source);
+    if (params.gcs_only) qs.set("gcs_only", "true");
+    if (params.segmented_only) qs.set("segmented_only", "true");
+    if (params.annotated_only) qs.set("annotated_only", "true");
+    if (params.limit) qs.set("limit", String(params.limit));
+    return apiFetch<{ items: EncyclopediaMatchRow[]; count: number }>(
+      `/api/admin/encyclopedia/matches?${qs.toString()}`,
+    );
+  },
+  patchAdminEncyclopediaMatch: (
+    matchId: string,
+    payload: {
+      belt?: string;
+      uniform?: string;
+      tags?: string;
+      notes?: string;
+      active_bout_start_sec?: number | null;
+      active_bout_end_sec?: number | null;
+    },
+  ) =>
+    apiFetch<EncyclopediaMatchRow>(
+      `/api/admin/encyclopedia/matches/${encodeURIComponent(matchId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    ),
   getMyAcademy: () => apiFetch<AcademyProfile>("/api/academies/me"),
   updateMyAcademy: (payload: { academy_name: string; academy_id?: string }) =>
     apiFetch<AcademyProfile>("/api/academies/me", {

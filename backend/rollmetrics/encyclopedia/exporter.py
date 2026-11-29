@@ -29,11 +29,25 @@ def export_scoreboard_v2(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     ingested = store.list_ingested_matches(unannotated_only=False, limit=5000)
+
+    # Deduplicate same video_id + timestamp window across harvest sources (prefer official channels + richer labels)
+    source_rank = {"FloGrappling": 3, "IBJJF": 2, "YouTube_ColoredBelt": 1}
+    deduped_by_key: dict[tuple[str, int, int], Any] = {}
+    for match in ingested:
+        key = (match.video_id, round(match.start_sec), round(match.end_sec))
+        has_ocr = 1 if store.get_ocr_label_json(match.match_id) else 0
+        has_ann = 1 if store.get_annotation(match.match_id) is not None else 0
+        score = (has_ocr, has_ann, source_rank.get(match.source, 0), match.tier)
+        prev = deduped_by_key.get(key)
+        if prev is None or score > prev[0]:
+            deduped_by_key[key] = (score, match)
+
+    unique_ingested = [item[1] for item in deduped_by_key.values()]
     manifest_entries: list[MatchManifestEntry] = []
     ocr_labels: list[GroundTruthMatchLabel] = []
     annotations_rows: list[str] = []
 
-    for match in ingested:
+    for match in unique_ingested:
         entry = _match_to_manifest_entry(match)
         entry.license_note = (
             f"Public YouTube reference metadata only; raw and masked clips stored privately in {bucket}."

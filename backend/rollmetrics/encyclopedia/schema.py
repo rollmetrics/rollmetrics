@@ -63,7 +63,12 @@ class MatchRecord(BaseModel):
     in_scoreboard_v1: bool = False
     gcs_raw_uri: str = ""
     gcs_masked_uri: str = ""
+    gcs_segmented_uri: str = ""
     gcs_annotation_uri: str = ""
+    active_bout_start_sec: float | None = None
+    active_bout_end_sec: float | None = None
+    crop_box_json: str = ""
+    tags: str = ""
     title_raw: str = ""
     notes: str = ""
 

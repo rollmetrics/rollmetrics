@@ -54,7 +54,12 @@ CREATE TABLE IF NOT EXISTS matches (
     in_scoreboard_v1 INTEGER NOT NULL DEFAULT 0,
     gcs_raw_uri TEXT NOT NULL DEFAULT '',
     gcs_masked_uri TEXT NOT NULL DEFAULT '',
+    gcs_segmented_uri TEXT NOT NULL DEFAULT '',
     gcs_annotation_uri TEXT NOT NULL DEFAULT '',
+    active_bout_start_sec REAL,
+    active_bout_end_sec REAL,
+    crop_box_json TEXT NOT NULL DEFAULT '',
+    tags TEXT NOT NULL DEFAULT '',
     title_raw TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     FOREIGN KEY (video_id) REFERENCES videos(video_id)
@@ -147,7 +152,24 @@ class EncyclopediaStore:
         self._conn = sqlite3.connect(str(self.db_path), timeout=30.0)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA_SQL)
+        self._migrate_columns()
         self._conn.commit()
+
+    def _migrate_columns(self) -> None:
+        existing = {
+            str(r["name"])
+            for r in self._conn.execute("PRAGMA table_info(matches)").fetchall()
+        }
+        migrations = [
+            ("gcs_segmented_uri", "TEXT NOT NULL DEFAULT ''"),
+            ("active_bout_start_sec", "REAL"),
+            ("active_bout_end_sec", "REAL"),
+            ("crop_box_json", "TEXT NOT NULL DEFAULT ''"),
+            ("tags", "TEXT NOT NULL DEFAULT ''"),
+        ]
+        for col, spec in migrations:
+            if col not in existing:
+                self._conn.execute(f"ALTER TABLE matches ADD COLUMN {col} {spec}")
 
     def close(self) -> None:
         self._conn.close()
@@ -413,6 +435,140 @@ class EncyclopediaStore:
         rows = self._conn.execute(sql, (limit,)).fetchall()
         return [self._row_to_match(r) for r in rows]
 
+    def list_unsegmented_matches(self, *, limit: int = 500) -> list[MatchRecord]:
+        rows = self._conn.execute(
+            "SELECT * FROM matches WHERE gcs_raw_uri != '' AND gcs_segmented_uri = '' "
+            "ORDER BY match_id ASC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [self._row_to_match(r) for r in rows]
+
+    def update_match_segmentation(
+        self,
+        match_id: str,
+        *,
+        active_bout_start_sec: float,
+        active_bout_end_sec: float,
+        crop_box_json: str,
+        gcs_segmented_uri: str,
+    ) -> None:
+        self._conn.execute(
+            """
+            UPDATE matches
+            SET active_bout_start_sec = ?,
+                active_bout_end_sec = ?,
+                crop_box_json = ?,
+                gcs_segmented_uri = ?
+            WHERE match_id = ?
+            """,
+            (active_bout_start_sec, active_bout_end_sec, crop_box_json, gcs_segmented_uri, match_id),
+        )
+        self._conn.commit()
+
+    def update_match_metadata(
+        self,
+        match_id: str,
+        *,
+        belt: str | None = None,
+        uniform: str | None = None,
+        tags: str | None = None,
+        notes: str | None = None,
+        active_bout_start_sec: float | None = None,
+        active_bout_end_sec: float | None = None,
+        crop_box_json: str | None = None,
+    ) -> MatchRecord | None:
+        sets: list[str] = []
+        params: list[Any] = []
+        if belt is not None:
+            sets.append("belt = ?")
+            params.append(belt)
+        if uniform is not None:
+            sets.append("uniform = ?")
+            params.append(uniform)
+        if tags is not None:
+            sets.append("tags = ?")
+            params.append(tags)
+        if notes is not None:
+            sets.append("notes = ?")
+            params.append(notes)
+        if active_bout_start_sec is not None:
+            sets.append("active_bout_start_sec = ?")
+            params.append(active_bout_start_sec)
+        if active_bout_end_sec is not None:
+            sets.append("active_bout_end_sec = ?")
+            params.append(active_bout_end_sec)
+        if crop_box_json is not None:
+            sets.append("crop_box_json = ?")
+            params.append(crop_box_json)
+        if sets:
+            params.append(match_id)
+            self._conn.execute(f"UPDATE matches SET {', '.join(sets)} WHERE match_id = ?", params)
+            match = self.get_match(match_id)
+            if match is not None:
+                row = self._conn.execute(
+                    "SELECT tags_text FROM annotations WHERE match_id = ?", (match_id,)
+                ).fetchone()
+                ann_tags = str(row["tags_text"]) if row else ""
+                merged_tags = " ".join(part for part in (ann_tags, match.tags, match.notes) if part).strip()
+                self._sync_fts_row(match, tags_text=merged_tags)
+            self._conn.commit()
+        return self.get_match(match_id)
+
+    def admin_list_matches(
+        self,
+        *,
+        query: str = "",
+        belt: str | None = None,
+        uniform: str | None = None,
+        footage_type: str | None = None,
+        source: str | None = None,
+        gcs_only: bool = False,
+        segmented_only: bool = False,
+        annotated_only: bool = False,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        matches = self.search(
+            query,
+            belt=belt,
+            uniform=uniform,
+            footage_type=footage_type,
+            source=source,
+            limit=max(limit * 4, 250) if (gcs_only or segmented_only or annotated_only) else limit,
+        )
+        out: list[dict[str, Any]] = []
+        for m in matches:
+            if gcs_only and not m.gcs_raw_uri:
+                continue
+            if segmented_only and not m.gcs_segmented_uri:
+                continue
+            ocr_row = self._conn.execute(
+                "SELECT winner, method, event_count FROM ocr_labels WHERE match_id = ?",
+                (m.match_id,),
+            ).fetchone()
+            ann_row = self._conn.execute(
+                "SELECT annotator_id, ocr_agreement_score, payload_json FROM annotations WHERE match_id = ?",
+                (m.match_id,),
+            ).fetchone()
+            if annotated_only and ann_row is None:
+                continue
+            summary = ""
+            if ann_row is not None:
+                try:
+                    summary = str(json.loads(str(ann_row["payload_json"])).get("summary") or "")
+                except json.JSONDecodeError:
+                    summary = ""
+            row_dict = m.model_dump()
+            row_dict["has_ocr"] = ocr_row is not None
+            row_dict["ocr_winner"] = str(ocr_row["winner"]) if ocr_row else ""
+            row_dict["ocr_method"] = str(ocr_row["method"]) if ocr_row else ""
+            row_dict["ocr_events"] = int(ocr_row["event_count"]) if ocr_row else 0
+            row_dict["has_annotation"] = ann_row is not None
+            row_dict["annotation_summary"] = summary
+            out.append(row_dict)
+            if len(out) >= limit:
+                break
+        return out
+
     def commit(self) -> None:
         self._conn.commit()
 
@@ -533,6 +689,8 @@ class EncyclopediaStore:
         v1_overlap = int(self._conn.execute("SELECT COUNT(*) FROM matches WHERE in_scoreboard_v1 = 1").fetchone()[0])
         gcs_ingested = int(self._conn.execute("SELECT COUNT(*) FROM matches WHERE gcs_raw_uri != ''").fetchone()[0])
         gcs_masked = int(self._conn.execute("SELECT COUNT(*) FROM matches WHERE gcs_masked_uri != ''").fetchone()[0])
+        gcs_segmented = int(self._conn.execute("SELECT COUNT(*) FROM matches WHERE gcs_segmented_uri != ''").fetchone()[0])
+        ocr_count = int(self._conn.execute("SELECT COUNT(*) FROM ocr_labels").fetchone()[0])
         annotated = int(self._conn.execute("SELECT COUNT(*) FROM annotations").fetchone()[0])
 
         return {
@@ -542,6 +700,8 @@ class EncyclopediaStore:
             "scoreboard_v1_overlap": v1_overlap,
             "gcs_ingested_raw": gcs_ingested,
             "gcs_ingested_masked": gcs_masked,
+            "gcs_segmented": gcs_segmented,
+            "ocr_labels": ocr_count,
             "annotated_matches": annotated,
             "videos_by_kind": _group("video_kind", table="videos"),
             "matches_by_source": _group("source"),

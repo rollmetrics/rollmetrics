@@ -181,6 +181,10 @@ def test_annotator_coercion_ocr_agreement_and_export_v2(tmp_path: Path) -> None:
         assert bundle.ocr_agreement_score == 1.0
         store.upsert_annotation(bundle)
 
+        # Duplicate video_id from a secondary search source should be deduplicated on export
+        dup = m.model_copy(update={"match_id": "youtube-colo-vidtest0001", "source": "YouTube_ColoredBelt"})
+        store.upsert_match(dup)
+
         out_dir = tmp_path / "scoreboard_v2"
         manifest = export_scoreboard_v2(store, target_dir=out_dir)
         assert manifest["total_matches"] == 1
@@ -191,3 +195,50 @@ def test_annotator_coercion_ocr_agreement_and_export_v2(tmp_path: Path) -> None:
         assert (out_dir / "annotations.jsonl").exists()
         splits = json.loads((out_dir / "splits.json").read_text(encoding="utf-8"))
         assert splits["benchmark_id"] == "rollmetrics-scoreboard-v2"
+
+
+def test_segmenter_bout_window_and_admin_metadata_updates(tmp_path: Path) -> None:
+    import json
+
+    from rollmetrics.encyclopedia.schema import MatchRecord
+    from rollmetrics.encyclopedia.segmenter import detect_active_bout_window
+
+    db_path = tmp_path / "seg.sqlite"
+    with EncyclopediaStore(db_path) as store:
+        m = MatchRecord(
+            match_id="ibjjf-seg-1",
+            video_id="segvid00001",
+            url="https://www.youtube.com/watch?v=segvid00001",
+            start_sec=0.0,
+            end_sec=400.0,
+            duration_sec=400.0,
+            athlete_a="Fighter A",
+            athlete_b="Fighter B",
+            belt="purple",
+            uniform="gi",
+            source="IBJJF",
+            footage_type="matside_raw",
+            gcs_raw_uri="gs://rollmetrics-ibjjf-vault/clips/ibjjf-seg-1/raw.mp4",
+        )
+        store.upsert_match(m)
+
+        ocr_payload = json.dumps({"active_bout_start_sec": 22.0, "active_bout_end_sec": 340.0})
+        t0, t1, src = detect_active_bout_window(m, ocr_label_json=ocr_payload)
+        assert src == "ocr_scoreboard_clock"
+        assert t0 == 20.0
+        assert t1 == 343.0
+
+        store.update_match_segmentation(
+            m.match_id,
+            active_bout_start_sec=t0,
+            active_bout_end_sec=t1,
+            crop_box_json='{"x0":0.08,"y0":0.12,"x1":0.92,"y1":0.90}',
+            gcs_segmented_uri="gs://rollmetrics-ibjjf-vault/clips/ibjjf-seg-1/segmented.mp4",
+        )
+        updated = store.update_match_metadata(m.match_id, tags="berimbolo,priority", notes="Great matside angle")
+        assert updated is not None
+        assert updated.tags == "berimbolo,priority"
+
+        admin_rows = store.admin_list_matches(query="berimbolo", segmented_only=True)
+        assert len(admin_rows) == 1
+        assert admin_rows[0]["gcs_segmented_uri"].endswith("segmented.mp4")

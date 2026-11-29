@@ -563,6 +563,49 @@ def _cmd_encyclopedia_annotate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_encyclopedia_segment(args: argparse.Namespace) -> int:
+    from rollmetrics.encyclopedia.gcs_vault import GCSVault
+    from rollmetrics.encyclopedia.segmenter import segment_cohort_parallel
+    from rollmetrics.encyclopedia.store import EncyclopediaStore
+
+    settings = get_settings()
+    db_path = _encyclopedia_db_path(args)
+    scratch_root = settings.runtime_dir / "encyclopedia" / "tmp"
+    vault = GCSVault(bucket=args.bucket)
+
+    with EncyclopediaStore(db_path) as store:
+        cohort = store.list_unsegmented_matches(limit=int(args.limit))
+
+    results = segment_cohort_parallel(
+        cohort,
+        db_path=db_path,
+        vault=vault,
+        scratch_root=scratch_root,
+        workers=int(args.workers),
+        backup_every=int(args.backup_every),
+    )
+
+    if args.backup_catalog:
+        vault.backup_catalog(db_path)
+    with EncyclopediaStore(db_path) as store:
+        stats = store.stats()
+
+    ok_count = sum(1 for r in results if r.get("status") == "ok")
+    _print_json(
+        {
+            "bucket": vault.bucket,
+            "requested": int(args.limit),
+            "processed": len(results),
+            "ok_count": ok_count,
+            "error_count": len(results) - ok_count,
+            "results": results,
+            "stats": stats,
+        },
+        args.output,
+    )
+    return 0
+
+
 def _cmd_encyclopedia_export_v2(args: argparse.Namespace) -> int:
     from rollmetrics.encyclopedia.exporter import export_scoreboard_v2
     from rollmetrics.encyclopedia.store import EncyclopediaStore
@@ -778,6 +821,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_enc_ann.add_argument("--db", default=None)
     p_enc_ann.add_argument("--output", default=None)
     p_enc_ann.set_defaults(func=_cmd_encyclopedia_annotate)
+
+    p_enc_seg = enc_sub.add_parser("segment", help="Time-trim and space-crop GCS vault clips into segmented.mp4.")
+    p_enc_seg.add_argument("--bucket", default="gs://rollmetrics-ibjjf-vault")
+    p_enc_seg.add_argument("--limit", type=int, default=50)
+    p_enc_seg.add_argument("--workers", type=int, default=3)
+    p_enc_seg.add_argument("--backup-every", type=int, default=25)
+    p_enc_seg.add_argument("--backup-catalog", action="store_true")
+    p_enc_seg.add_argument("--db", default=None)
+    p_enc_seg.add_argument("--output", default=None)
+    p_enc_seg.set_defaults(func=_cmd_encyclopedia_segment)
 
     p_enc_exp = enc_sub.add_parser("export-v2", help="Export verified cohort into knowledge_base/evals/scoreboard_v2.")
     p_enc_exp.add_argument("--bucket", default="gs://rollmetrics-ibjjf-vault")
