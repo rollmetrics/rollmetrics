@@ -484,3 +484,53 @@ export interface HighlightReelJobResponse {
   size_bytes?: number;
   error?: string;
 }
+
+export interface EncyclopediaStats {
+  available: boolean;
+  total_videos: number;
+  total_matches: number;
+  scoreboard_v1_overlap?: number;
+  gcs_ingested_raw?: number;
+  gcs_ingested_masked?: number;
+  gcs_segmented?: number;
+  ocr_labels?: number;
+  annotated_matches?: number;
+  matches_by_source?: Record<string, number>;
+  matches_by_belt?: Record<string, number>;
+  matches_by_uniform?: Record<string, number>;
+  matches_by_footage_type?: Record<string, number>;
+}
+
+export interface EncyclopediaMatchRow {
+  match_id: string;
+  video_id: string;
+  url: string;
+  start_sec: number;
+  end_sec: number;
+  duration_sec: number;
+  athlete_a: string;
+  athlete_b: string;
+  event_name: string;
+  event_year: number | null;
+  belt: string;
+  uniform: string;
+  source: string;
+  footage_type: string;
+  tier: number;
+  gcs_raw_uri: string;
+  gcs_masked_uri: string;
+  gcs_segmented_uri: string;
+  gcs_annotation_uri: string;
+  active_bout_start_sec: number | null;
+  active_bout_end_sec: number | null;
+  crop_box_json: string;
+  tags: string;
+  notes: string;
+  title_raw: string;
+  has_ocr: boolean;
+  ocr_winner: string;
+  ocr_method: string;
+  ocr_events: number;
+  has_annotation: boolean;
+  annotation_summary: string;
+}

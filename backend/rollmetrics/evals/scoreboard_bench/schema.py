@@ -18,12 +18,13 @@ class HoldoutContaminationError(RuntimeError):
 
 
 class NormalizedBox(BaseModel):
-    """Normalized [0.0, 1.0] rectangle (x0, y0, x1, y1)."""
+    """Normalized [0.0, 1.0] rectangle (x0, y0, x1, y1), optionally time-gated via active_until_sec."""
 
     x0: float = Field(..., ge=0.0, le=1.0)
     y0: float = Field(..., ge=0.0, le=1.0)
     x1: float = Field(..., ge=0.0, le=1.0)
     y1: float = Field(..., ge=0.0, le=1.0)
+    active_until_sec: float | None = Field(default=None, ge=0.0)
 
     @model_validator(mode="after")
     def _validate_bounds(self) -> NormalizedBox:
@@ -55,8 +56,8 @@ OVERLAY_PRESETS: dict[str, OverlayPreset] = {
         mask_boxes=[
             # Full lower scoreboard bar + athlete names + division header
             NormalizedBox(x0=0.05, y0=0.79, x1=0.95, y1=0.99),
-            # Left athlete walkout / accomplishment lower-third card
-            NormalizedBox(x0=0.01, y0=0.63, x1=0.42, y1=0.95),
+            # Left athlete walkout / accomplishment lower-third card (only shown during walkout)
+            NormalizedBox(x0=0.01, y0=0.63, x1=0.42, y1=0.95, active_until_sec=20.0),
             # Top-right broadcaster watermark bug
             NormalizedBox(x0=0.87, y0=0.02, x1=0.98, y1=0.11),
         ],

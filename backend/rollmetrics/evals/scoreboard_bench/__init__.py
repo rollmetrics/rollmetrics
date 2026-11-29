@@ -21,6 +21,12 @@ from rollmetrics.evals.scoreboard_bench.metrics import (
     match_score_events_f1,
     score_match_prediction,
 )
+from rollmetrics.evals.scoreboard_bench.ref_ablation import (
+    RefLeakageEvalReport,
+    detect_standing_referee_box,
+    evaluate_pre_signal_cutoff,
+    render_ref_ablated_clip,
+)
 from rollmetrics.evals.scoreboard_bench.runner import (
     DEFAULT_SCOREBOARD_MODELS,
     adjudicate_raw_events_to_prediction,
@@ -67,6 +73,7 @@ __all__ = [
     "NormalizedBox",
     "OverlayPreset",
     "PredictedScoreEvent",
+    "RefLeakageEvalReport",
     "ScoreDeltaEvent",
     "ScoreboardBenchMetrics",
     "ScoreboardLeakageError",
@@ -81,7 +88,9 @@ __all__ = [
     "create_masked_video_clip",
     "crop_scoreboard_only",
     "derive_events_from_readings",
+    "detect_standing_referee_box",
     "enforce_split_discipline",
+    "evaluate_pre_signal_cutoff",
     "extract_scoreboard_strip_sheets",
     "label_match_from_scoreboard_crops",
     "label_match_from_scoreboard_crops_local_ocr",
@@ -91,6 +100,7 @@ __all__ = [
     "mask_frame_scoreboard",
     "match_score_events_f1",
     "render_masked_video",
+    "render_ref_ablated_clip",
     "run_scoreboard_bench",
     "score_masked_match_live",
     "score_masked_video_agentic",

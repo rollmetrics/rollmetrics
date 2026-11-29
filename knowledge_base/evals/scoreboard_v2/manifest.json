@@ -1,0 +1,16 @@
+{
+  "benchmark_id": "rollmetrics-scoreboard-v2",
+  "gcs_vault_bucket": "gs://rollmetrics-ibjjf-vault",
+  "total_matches": 239,
+  "ocr_ground_truth_labels": 81,
+  "four_layer_annotations": 239,
+  "calibration_count": 73,
+  "heldout_count": 166,
+  "splits_content_hash": "2475118521b651ee49f75e9e478254a7fa3593e24d30e82188420b8e0406358e",
+  "files": {
+    "matches.jsonl": "2ac0a2c520e1dae5c33fbfb0ee5d84a91baa8012255c7fb6610b1e8f7ef5f6bd",
+    "labels.jsonl": "1c88c9006eb68be5bc2dabf75c0ff0a73d6539c85b3e3d71ca25aca7b66a23c6",
+    "annotations.jsonl": "725184723a0d30e8b84dee534e8a79469478378e8d4f2a4882950b7ed69b2850",
+    "splits.json": "2129209f39ddc5ccb2691eaa484fb2e302f929d7230d751b0a4baa16f8b30d1c"
+  }
+}

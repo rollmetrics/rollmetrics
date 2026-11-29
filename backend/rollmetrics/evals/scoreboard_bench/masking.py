@@ -183,11 +183,21 @@ def create_masked_video_clip(
     # Always blackout all scoreboard boxes in full-frame coordinates BEFORE any mat crop
     vf_parts: list[str] = []
     for box in preset.mask_boxes:
-        vf_parts.append(
-            f"drawbox=x='iw*{box.x0:.4f}':y='ih*{box.y0:.4f}':"
-            f"w='iw*{(box.x1 - box.x0):.4f}':h='ih*{(box.y1 - box.y0):.4f}':"
-            "color=black@1.0:t=fill"
-        )
+        if box.active_until_sec is not None:
+            if start_sec >= box.active_until_sec:
+                continue
+            rem = max(0.5, box.active_until_sec - start_sec)
+            vf_parts.append(
+                f"drawbox=x='iw*{box.x0:.4f}':y='ih*{box.y0:.4f}':"
+                f"w='iw*{(box.x1 - box.x0):.4f}':h='ih*{(box.y1 - box.y0):.4f}':"
+                f"color=black@1.0:t=fill:enable='lte(t,{rem:.2f})'"
+            )
+        else:
+            vf_parts.append(
+                f"drawbox=x='iw*{box.x0:.4f}':y='ih*{box.y0:.4f}':"
+                f"w='iw*{(box.x1 - box.x0):.4f}':h='ih*{(box.y1 - box.y0):.4f}':"
+                "color=black@1.0:t=fill"
+            )
     if crop_box is not None:
         cw = crop_box.x1 - crop_box.x0
         ch = crop_box.y1 - crop_box.y0
@@ -247,12 +257,15 @@ def create_masked_video_clip(
                 capture_output=True,
             )
             with Image.open(tmp_jpg) as frame_im:
+                abs_ts = max(0.0, start_sec) + off
                 if crop_box is None:
                     audit_checks.append(assert_frame_leakage_free(frame_im, preset_name=preset_name))
                 else:
                     rgb = frame_im.convert("RGB")
                     fw, fh = rgb.size
                     for b_idx, mbox in enumerate(preset.mask_boxes):
+                        if mbox.active_until_sec is not None and abs_ts > mbox.active_until_sec:
+                            continue
                         proj = _project_box_into_crop(mbox, crop_box)
                         if proj is None:
                             continue
