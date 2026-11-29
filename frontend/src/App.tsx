@@ -2131,6 +2131,8 @@ export function App() {
         onDemoLogin={() => void handleDemoLogin()}
         demoLoginBusy={demoLoginBusy}
         gisUnavailable={gisUnavailable}
+        appVersion={authConfig.app_version}
+        buildSha={authConfig.build_sha}
         onEmailOtpSuccess={(token, authedUser) => {
           if (token) setStoredToken(token);
           setUser(authedUser);

@@ -220,38 +220,41 @@ describe("Wave 3 100% Frontend Coverage", () => {
     });
     // Interactive landing page video preview (#288): static list of all 4 moments + two-way sync with timeline diamonds
     expect(screen.queryByTestId("landing-slowmo-toggle")).not.toBeInTheDocument();
+    expect(screen.getByTestId("landing-footer-version")).toHaveTextContent("RollMetrics v");
     expect(screen.getByTestId("landing-moment-0")).toBeInTheDocument();
-    expect(screen.getByTestId("landing-moment-1")).toBeInTheDocument();
-    expect(screen.getByTestId("landing-moment-2")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-moment-1")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-moment-2")).toBeInTheDocument();
     expect(screen.getByTestId("landing-moment-3")).toBeInTheDocument();
-    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("422");
-    expect(screen.getByTestId("landing-score-b")).toHaveTextContent("222");
+    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("622");
+    expect(screen.getByTestId("landing-score-b")).toHaveTextContent("422");
 
     fireEvent.click(screen.getByTestId("landing-pin-0"));
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("02:34");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:19");
     expect(screen.getByTestId("landing-moment-0")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("422");
 
     fireEvent.click(screen.getByTestId("landing-pin-1"));
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("02:31");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:11");
     expect(screen.getByTestId("landing-moment-1")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByTestId("landing-pin-2"));
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("02:28");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("00:57");
     expect(screen.getByTestId("landing-moment-2")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByTestId("landing-pin-3"));
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("02:25");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("00:50");
     expect(screen.getByTestId("landing-moment-3")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-score-b")).toHaveTextContent("622");
 
     // Clicking a moment row in the static list syncs video + diamond
     fireEvent.click(screen.getByTestId("landing-moment-0"));
     expect(screen.getByTestId("landing-pin-0")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("02:34");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:19");
 
     const landingVid = cloudContainer.querySelector("video") as HTMLVideoElement;
-    Object.defineProperty(landingVid, "currentTime", { value: 6.5, writable: true, configurable: true });
+    Object.defineProperty(landingVid, "currentTime", { value: 24.0, writable: true, configurable: true });
     fireEvent.timeUpdate(landingVid);
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("02:28");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("00:57");
     expect(screen.getByTestId("landing-moment-2")).toHaveAttribute("aria-pressed", "true");
     // Trigger GIS polling interval tick
     await new Promise((r) => setTimeout(r, 260));

@@ -54,7 +54,7 @@ async function saveFailureScreenshot(page, name) {
 }
 
 async function verifyLandingPage(browser, serverIsCloud) {
-  const expectedClocks = ["02:34", "02:31", "02:28", "02:25"];
+  const expectedClocks = ["01:19", "01:11", "00:57", "00:50"];
 
   for (const vp of [
     { name: "desktop", width: 1440, height: 820 },
@@ -75,7 +75,16 @@ async function verifyLandingPage(browser, serverIsCloud) {
               auth_required: true,
               public_url: BASE_URL,
               default_profile: "cloud",
+              app_version: "0.1.0",
+              build_sha: "e2e0000",
             }),
+          });
+        });
+        await page.route("**/api/auth/me", async (route) => {
+          await route.fulfill({
+            status: 401,
+            contentType: "application/json",
+            body: JSON.stringify({ detail: "Unauthorized" }),
           });
         });
       }
@@ -157,11 +166,16 @@ async function verifyLandingPage(browser, serverIsCloud) {
         );
       }
 
-      // Moment 2 shows Caio Terra winning 4-2
-      await page.locator('[data-testid="landing-moment-2"]').click();
+      // Moment 1 shows Caio Terra leading 6-4, Moment 3 shows 6-6 tie, and footer displays version
+      await page.locator('[data-testid="landing-moment-1"]').click();
       const scoreA = ((await page.locator('[data-testid="landing-score-a"]').textContent()) || "").replace(/\s+/g, "");
       const scoreB = ((await page.locator('[data-testid="landing-score-b"]').textContent()) || "").replace(/\s+/g, "");
-      assert(scoreA.startsWith("4") && scoreB.startsWith("2"), `Landing (${vp.name}): expected Terra 4 vs Malfacine 2, got ${scoreA} vs ${scoreB}`);
+      assert(scoreA.startsWith("6") && scoreB.startsWith("4"), `Landing (${vp.name}): expected Terra 6 vs Malfacine 4, got ${scoreA} vs ${scoreB}`);
+      await page.locator('[data-testid="landing-moment-3"]').click();
+      const tieB = ((await page.locator('[data-testid="landing-score-b"]').textContent()) || "").replace(/\s+/g, "");
+      assert(tieB.startsWith("6"), `Landing (${vp.name}): expected Malfacine 6 on moment 3, got ${tieB}`);
+      const footerVer = ((await page.locator('[data-testid="landing-footer-version"]').textContent()) || "").trim();
+      assert(footerVer.startsWith("RollMetrics v"), `Landing (${vp.name}): missing footer version, got ${footerVer}`);
 
       await assertNoHorizontalOverflow(page, `Landing (${vp.name})`);
     } catch (err) {
