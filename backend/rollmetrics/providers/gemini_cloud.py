@@ -286,52 +286,225 @@ class GeminiCloudProvider(VisionProvider):
         division: MatchDivisionConfig,
         sample_fps: float = 0.5,
         burst_frames: list[tuple[float, bytes]] | None = None,
+        use_sliding_windows: bool = True,
+        chunk_sec: float = 40.0,
+        overlap_sec: float = 5.0,
     ) -> VideoVisionResult:
         del sample_fps, burst_frames
+        import contextlib
+        import shutil
+        import subprocess
+        import tempfile
+
+        from rollmetrics.rules.temporal_smoother import (
+            deduplicate_overlapping_raw_events,
+            smooth_scoring_events,
+        )
+
         tracker_model = self._tracker_model_id()
-        uploaded = await asyncio.to_thread(self.client.files.upload, file=str(video_path))
-        active_file = await self._wait_for_file_active(uploaded)
-        file_uri = (
-            active_file.get("uri")
-            if isinstance(active_file, dict)
-            else getattr(active_file, "uri", "")
-        )
 
-        prompt = (
-            f"{build_division_context_prompt(division)}\n"
-            "Inspect the full BJJ match video chronologically. Detect every IBJJF scoring transition "
-            "(takedown, sweep, knee_on_belly, guard_pass, mount, back_control), exact in-bounds "
-            "stabilization duration in seconds (3.0s threshold), advantages, minor or serious technical "
-            "fouls with canonical technique_slug, and submissions. Also generate CTA professor "
-            "coaching_notes keyed to exact timestamps."
-        )
-        interaction, tracker_tel = await self._create_interaction(
-            model=tracker_model,
-            input_items=[
-                {
-                    "type": "video",
-                    "uri": file_uri,
-                    "mime_type": "video/mp4",
-                    "processing": "agentic",
-                },
-                {
-                    "type": "text",
-                    "text": prompt,
-                },
-            ],
-            thinking_level="medium",
-            schema=VIDEO_ANALYSIS_JSON_SCHEMA,
-        )
-        parsed = parse_json_lenient(extract_interaction_text(interaction))
+        def _find_bin(name: str) -> str | None:
+            for cand in (shutil.which(name), f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}"):
+                if cand and Path(cand).is_file():
+                    return cand
+            return None
+
+        def _probe_duration(path: Path) -> float | None:
+            ffprobe = _find_bin("ffprobe")
+            if not ffprobe or not path.is_file():
+                return None
+            try:
+                proc = subprocess.run(
+                    [
+                        ffprobe,
+                        "-v",
+                        "error",
+                        "-show_entries",
+                        "format=duration",
+                        "-of",
+                        "default=noprint_wrappers=1:nokey=1",
+                        str(path),
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                val = float((proc.stdout or "").strip())
+                return val if val > 0 else None
+            except (OSError, subprocess.SubprocessError, ValueError):
+                return None
+
+        windows: list[tuple[float, float]] = []
+        ffmpeg_bin = _find_bin("ffmpeg") if use_sliding_windows else None
+        if use_sliding_windows and ffmpeg_bin is not None:
+            dur = _probe_duration(video_path)
+            if dur is not None and dur > (chunk_sec + 15.0):
+                stride = max(10.0, chunk_sec - overlap_sec)
+                t_cur = 0.0
+                while t_cur < dur:
+                    t_end = min(dur, t_cur + chunk_sec)
+                    if (t_end - t_cur) >= 8.0 or not windows:
+                        windows.append((round(t_cur, 2), round(t_end, 2)))
+                    if t_end >= dur:
+                        break
+                    t_cur += stride
+
         events: list[RawObservedEvent] = []
-        for item in parsed.get("events", []) or []:
-            ev = coerce_raw_event(item)
-            if ev is not None:
-                events.append(ev)
+        coaching_notes: list[dict[str, Any]] = []
+        parsed: dict[str, Any] = {}
+        total_latency_ms = 0.0
+        total_in_tok = 0
+        total_out_tok = 0
 
-        coaching_notes = [
-            n for n in (parsed.get("coaching_notes") or []) if isinstance(n, dict)
-        ]
+        if len(windows) >= 2 and ffmpeg_bin is not None:
+            sem = asyncio.Semaphore(4)
+            with tempfile.TemporaryDirectory() as tmp_str:
+                tmp_dir = Path(tmp_str)
+                chunk_specs: list[tuple[int, float, float, Path]] = []
+                for idx, (ws, we) in enumerate(windows):
+                    cp = tmp_dir / f"chunk_{idx:02d}.mp4"
+                    await asyncio.to_thread(
+                        subprocess.run,
+                        [
+                            ffmpeg_bin,
+                            "-y",
+                            "-ss",
+                            f"{ws:.2f}",
+                            "-i",
+                            str(video_path),
+                            "-t",
+                            f"{we - ws:.2f}",
+                            "-c:v",
+                            "libx264",
+                            "-preset",
+                            "fast",
+                            "-crf",
+                            "23",
+                            "-an",
+                            str(cp),
+                        ],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    chunk_specs.append((idx, ws, we, cp))
+
+                async def _analyze_chunk(
+                    spec: tuple[int, float, float, Path],
+                ) -> tuple[list[RawObservedEvent], list[dict[str, Any]], float, int, int]:
+                    _idx, ws, we, cp = spec
+                    async with sem:
+                        up = await asyncio.to_thread(self.client.files.upload, file=str(cp))
+                        try:
+                            act = await self._wait_for_file_active(up)
+                            uri = act.get("uri") if isinstance(act, dict) else getattr(act, "uri", "")
+                            c_prompt = (
+                                f"{build_division_context_prompt(division)}\n"
+                                f"Inspect this {we - ws:.0f}-second BJJ match segment (global time {ws:.0f}s to {we:.0f}s) "
+                                "chronologically. Detect EVERY IBJJF scoring transition for BOTH athletes "
+                                "(takedown, sweep, knee_on_belly, guard_pass, mount, back_control), exact in-bounds "
+                                "stabilization duration in seconds (3.0s threshold), advantages, minor or serious technical "
+                                "fouls, and submissions. Emit timestamp_sec relative to the start of THIS segment (0s to "
+                                f"{we - ws:.0f}s)."
+                            )
+                            inter, tel = await self._create_interaction(
+                                model=tracker_model,
+                                input_items=[
+                                    {"type": "video", "uri": uri, "mime_type": "video/mp4", "processing": "agentic"},
+                                    {"type": "text", "text": c_prompt},
+                                ],
+                                thinking_level="medium",
+                                schema=VIDEO_ANALYSIS_JSON_SCHEMA,
+                            )
+                            c_parsed = parse_json_lenient(extract_interaction_text(inter))
+                            c_evs: list[RawObservedEvent] = []
+                            for item in c_parsed.get("events", []) or []:
+                                ev = coerce_raw_event(item)
+                                if ev is not None:
+                                    c_evs.append(
+                                        ev.model_copy(update={"timestamp_sec": round(ws + ev.timestamp_sec, 1)})
+                                    )
+                            c_notes = [
+                                {**n, "timestamp_sec": round(ws + float(n.get("timestamp_sec", 0.0) or 0.0), 1)}
+                                for n in (c_parsed.get("coaching_notes") or [])
+                                if isinstance(n, dict)
+                            ]
+                            return (
+                                c_evs,
+                                c_notes,
+                                float(tel["latency_ms"]),
+                                int(tel["input_tokens"]),
+                                int(tel["output_tokens"]),
+                            )
+                        finally:
+                            up_name = up.get("name") if isinstance(up, dict) else getattr(up, "name", "")
+                            if up_name:
+                                with contextlib.suppress(Exception):
+                                    await asyncio.to_thread(self.client.files.delete, name=up_name)
+
+                chunk_results = await asyncio.gather(*(_analyze_chunk(spec) for spec in chunk_specs))
+                raw_merged: list[RawObservedEvent] = []
+                for c_evs, c_notes, c_lat, c_in, c_out in chunk_results:
+                    raw_merged.extend(c_evs)
+                    coaching_notes.extend(c_notes)
+                    total_latency_ms = max(total_latency_ms, c_lat)
+                    total_in_tok += c_in
+                    total_out_tok += c_out
+                deduped = deduplicate_overlapping_raw_events(raw_merged, merge_window_sec=4.0)
+                events = smooth_scoring_events(deduped, merge_window_sec=2.0, min_hold_sec=3.0)
+                parsed = {
+                    "summary": (
+                        f"Analyzed video with {tracker_model} across {len(windows)} overlapping "
+                        f"{int(chunk_sec)}s/{int(overlap_sec)}s sliding windows."
+                    )
+                }
+        else:
+            uploaded = await asyncio.to_thread(self.client.files.upload, file=str(video_path))
+            active_file = await self._wait_for_file_active(uploaded)
+            file_uri = (
+                active_file.get("uri")
+                if isinstance(active_file, dict)
+                else getattr(active_file, "uri", "")
+            )
+
+            prompt = (
+                f"{build_division_context_prompt(division)}\n"
+                "Inspect the full BJJ match video chronologically. Detect every IBJJF scoring transition "
+                "(takedown, sweep, knee_on_belly, guard_pass, mount, back_control), exact in-bounds "
+                "stabilization duration in seconds (3.0s threshold), advantages, minor or serious technical "
+                "fouls with canonical technique_slug, and submissions. Also generate CTA professor "
+                "coaching_notes keyed to exact timestamps."
+            )
+            interaction, tracker_tel = await self._create_interaction(
+                model=tracker_model,
+                input_items=[
+                    {
+                        "type": "video",
+                        "uri": file_uri,
+                        "mime_type": "video/mp4",
+                        "processing": "agentic",
+                    },
+                    {
+                        "type": "text",
+                        "text": prompt,
+                    },
+                ],
+                thinking_level="medium",
+                schema=VIDEO_ANALYSIS_JSON_SCHEMA,
+            )
+            parsed = parse_json_lenient(extract_interaction_text(interaction))
+            for item in parsed.get("events", []) or []:
+                ev = coerce_raw_event(item)
+                if ev is not None:
+                    events.append(ev)
+
+            coaching_notes = [
+                n for n in (parsed.get("coaching_notes") or []) if isinstance(n, dict)
+            ]
+            total_latency_ms = float(tracker_tel["latency_ms"])
+            total_in_tok = int(tracker_tel["input_tokens"])
+            total_out_tok = int(tracker_tel["output_tokens"])
 
         ambiguous_indices = [
             idx
@@ -341,10 +514,6 @@ class GeminiCloudProvider(VisionProvider):
             or ev.kind in (EventKind.SERIOUS_FOUL, EventKind.MINOR_FOUL)
             or (2.3 <= ev.hold_duration_sec < 3.4)
         ]
-
-        total_latency_ms = float(tracker_tel["latency_ms"])
-        total_in_tok = int(tracker_tel["input_tokens"])
-        total_out_tok = int(tracker_tel["output_tokens"])
         dispute_rulings: list[dict[str, Any]] = []
         adjudicator_used = ""
         if ambiguous_indices:
@@ -392,6 +561,8 @@ class GeminiCloudProvider(VisionProvider):
             "latency_ms": total_latency_ms,
             "input_tokens": total_in_tok,
             "output_tokens": total_out_tok,
+            "sliding_windows_count": len(windows) if len(windows) >= 2 else 1,
+            "sliding_window_mode": f"{int(chunk_sec)}s_{int(overlap_sec)}s_overlap" if len(windows) >= 2 else "single_pass",
         }
         self.last_telemetry = dict(combined_tel)
         return VideoVisionResult(
