@@ -238,6 +238,7 @@ export const api = {
       articles: Array<{ id: string; article: string; title: string; text: string; source_url: string }>;
     }>("/api/rules/ibjjf-v6-1"),
   getMe: () => apiFetch<AuthUser>("/api/auth/me"),
+  probeSession: () => apiFetch<AuthUser>("/api/auth/me", { skipUnauthorized: true }),
   updateMyProfile: (payload: {
     name?: string;
     picture?: string;

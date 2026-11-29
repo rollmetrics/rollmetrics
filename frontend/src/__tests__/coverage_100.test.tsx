@@ -153,7 +153,7 @@ describe("Wave 3 100% Frontend Coverage", () => {
     let demoFail = true;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/api/auth/config")) {
           return new Response(
@@ -189,6 +189,10 @@ describe("Wave 3 100% Frontend Coverage", () => {
           );
         }
         if (url.includes("/api/auth/me")) {
+          const authHdr = new Headers(init?.headers || {}).get("Authorization");
+          if (!authHdr) {
+            return new Response(JSON.stringify({ detail: "Unauthorized" }), { status: 401 });
+          }
           return new Response(
             JSON.stringify({
               email: "demo@example.com",
