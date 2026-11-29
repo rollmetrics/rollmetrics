@@ -449,6 +449,7 @@ export function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [momentLoopActive, setMomentLoopActive] = useState<boolean>(false);
   const [videoBuffering, setVideoBuffering] = useState<boolean>(false);
   const [videoError, setVideoError] = useState<boolean>(false);
   const [videoRetryKey, setVideoRetryKey] = useState<number>(0);
@@ -1153,6 +1154,11 @@ export function App() {
         const base = activeMomentIndexForKeys >= 0 ? activeMomentIndexForKeys : 0;
         const nextIdx = (base + delta + displayedEventsForKeys.length) % displayedEventsForKeys.length;
         handleSeekToEvent(displayedEventsForKeys[nextIdx]);
+        return;
+      }
+      if (e.key === "l" || e.key === "L") {
+        e.preventDefault();
+        setMomentLoopActive((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -2939,7 +2945,20 @@ export function App() {
                   setVideoDuration(e.currentTarget.duration);
                 }
               }}
-              onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+              onTimeUpdate={(e) => {
+                const t = e.currentTarget.currentTime;
+                if (momentLoopActive && activeMomentIndex >= 0 && displayedEvents[activeMomentIndex]) {
+                  const anchor = displayedEvents[activeMomentIndex].video_sec;
+                  const loopStart = Math.max(0, anchor - 3.0);
+                  const loopEnd = anchor + 3.0;
+                  if (t >= loopEnd) {
+                    e.currentTarget.currentTime = loopStart;
+                    setCurrentTime(loopStart);
+                    return;
+                  }
+                }
+                setCurrentTime(t);
+              }}
             />
             {seekPreviewUrl && !videoError && !liveCameraActive && (
               <img
@@ -3105,6 +3124,29 @@ export function App() {
                 </div>
 
                 <div className="transport-right-group">
+                  {displayedEvents.length > 0 && (
+                    <button
+                      type="button"
+                      className={`transport-speed-btn ${momentLoopActive ? "active-loop" : ""}`}
+                      data-testid="moment-loop-btn"
+                      aria-pressed={momentLoopActive}
+                      aria-label="Loop active moment (6s window)"
+                      title="Loop 6s around active moment (shortcut: L)"
+                      onClick={() => {
+                        setMomentLoopActive((prev) => {
+                          const next = !prev;
+                          if (next && videoRef.current && displayedEvents[activeMomentIndex]) {
+                            const start = Math.max(0, displayedEvents[activeMomentIndex].video_sec - 3.0);
+                            videoRef.current.currentTime = start;
+                            setCurrentTime(start);
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      Loop
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="transport-speed-btn"
