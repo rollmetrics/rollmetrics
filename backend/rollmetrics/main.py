@@ -3033,7 +3033,7 @@ def _get_gcs_bearer_token() -> str | None:
         if not _GCS_ADC_CREDS.valid or not _GCS_ADC_CREDS.token:
             _GCS_ADC_CREDS.refresh(GoogleAuthRequest())
         return str(_GCS_ADC_CREDS.token) if _GCS_ADC_CREDS.token else None
-    except RECOVERABLE_SUBSYSTEM_ERRORS:
+    except Exception:  # noqa: BLE001
         return None
 
 
