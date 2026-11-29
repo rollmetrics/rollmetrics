@@ -705,7 +705,7 @@ def render_highlight_reel(
 
             src_w = meta.width or 1280
             src_h = meta.height or 720
-            is_framed_vertical = aspect_ratio == "9:16"
+            is_framed_vertical = aspect_ratio == "9:16" and src_w >= src_h
             fg_w, fg_h = (target_w, 600) if is_framed_vertical else (target_w, target_h)
             frame_y = (target_h - fg_h) // 2 - 20 if is_framed_vertical else 0
 

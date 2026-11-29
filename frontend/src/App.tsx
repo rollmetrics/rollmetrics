@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, getStoredToken, mapAdjudicatedSnapshotToMatch, setStoredToken, withAuthUrl } from "./api";
+import {
+  api,
+  getStoredToken,
+  mapAdjudicatedSnapshotToMatch,
+  setOnUnauthorizedHandler,
+  setStoredToken,
+  withAuthUrl,
+} from "./api";
 import { EmbeddedReferenceVideo } from "./components/EmbeddedReferenceVideo";
 import { HighlightReelModal } from "./components/HighlightReelModal";
 import { LandingPage } from "./components/LandingPage";
@@ -357,8 +364,13 @@ function formatAuthGateError(raw: string): string {
   if (lower.includes("allowlist") || lower.includes("403") || lower.includes("outside the authorized")) {
     return "This account doesn't have access.";
   }
+  if (lower.includes("session expired")) {
+    return raw;
+  }
   return "Sign-in failed. Please try again.";
 }
+
+const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5] as const;
 
 function slugifyName(name: string): string {
   return name
@@ -381,6 +393,7 @@ export function App() {
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authError, setAuthError] = useState<string>("");
+  const [gisUnavailable, setGisUnavailable] = useState<boolean>(false);
 
   const [shareToken, setShareToken] = useState<string>(() =>
     typeof window !== "undefined" ? extractShareTokenFromPath(window.location.pathname) : "",
@@ -427,6 +440,7 @@ export function App() {
   const [videoDuration, setVideoDuration] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [videoBuffering, setVideoBuffering] = useState<boolean>(false);
   const [videoError, setVideoError] = useState<boolean>(false);
   const [videoRetryKey, setVideoRetryKey] = useState<number>(0);
@@ -616,10 +630,34 @@ export function App() {
         });
       setAuthError("");
     } catch (err) {
+      const msg = (err as Error)?.message || "";
+      const lower = msg.toLowerCase();
+      const isAuthFailure =
+        lower.includes("401") ||
+        lower.includes("403") ||
+        lower.includes("unauthorized") ||
+        lower.includes("allowlist") ||
+        lower.includes("outside the authorized") ||
+        lower.includes("forbidden") ||
+        lower.includes("expired") ||
+        lower.includes("invalid");
+      if (isAuthFailure) {
+        setStoredToken("");
+        setUser(null);
+      }
+      setAuthError(msg);
+    }
+  }, []);
+
+  useEffect(() => {
+    setOnUnauthorizedHandler(() => {
       setStoredToken("");
       setUser(null);
-      setAuthError((err as Error).message);
-    }
+      setAuthError("Session expired. Please sign in again.");
+    });
+    return () => {
+      setOnUnauthorizedHandler(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -652,13 +690,24 @@ export function App() {
 
     const tryMountGis = (): boolean => {
       if (cancelled || !window.google?.accounts?.id || !gisButtonRef.current) return false;
+      setGisUnavailable(false);
       if (gisInitializedClientRef.current !== authConfig.google_client_id) {
         window.google.accounts.id.initialize({
           client_id: authConfig.google_client_id,
           callback: (resp) => {
             if (resp.credential) {
-              setStoredToken(resp.credential);
-              void loadWorkspace();
+              const rawCred = resp.credential;
+              api
+                .exchangeGoogleToken(rawCred)
+                .then((res) => {
+                  setStoredToken(res.token || rawCred);
+                  if (res.user) setUser(res.user);
+                  void loadWorkspace();
+                })
+                .catch(() => {
+                  setStoredToken(rawCred);
+                  void loadWorkspace();
+                });
             }
           },
         });
@@ -677,8 +726,12 @@ export function App() {
     if (tryMountGis()) return;
     const timer = window.setInterval(() => {
       attempts += 1;
-      if (tryMountGis() || attempts >= 25) {
+      const mounted = tryMountGis();
+      if (mounted || attempts >= 25) {
         window.clearInterval(timer);
+        if (!mounted && !cancelled && !window.google?.accounts?.id) {
+          setGisUnavailable(true);
+        }
       }
     }, 150);
     return () => {
@@ -946,17 +999,102 @@ export function App() {
     }
   };
 
+  const cyclePlaybackRate = useCallback(() => {
+    setPlaybackRate((prev) => {
+      const idx = PLAYBACK_SPEEDS.indexOf(prev as (typeof PLAYBACK_SPEEDS)[number]);
+      const next = PLAYBACK_SPEEDS[(idx + 1) % PLAYBACK_SPEEDS.length];
+      if (videoRef.current) {
+        videoRef.current.playbackRate = next;
+      }
+      return next;
+    });
+  }, []);
+
+  const seekByDelta = useCallback(
+    (deltaSec: number) => {
+      if (liveCameraActive) return;
+      const v = videoRef.current;
+      const base = v ? v.currentTime || 0 : currentTime;
+      const nextSec = Math.max(0, Math.min(effectiveDuration, base + deltaSec));
+      setCurrentTime(nextSec);
+      if (v) {
+        v.currentTime = nextSec;
+      }
+    },
+    [currentTime, effectiveDuration, liveCameraActive],
+  );
+
+  const handleSeekToEvent = useCallback(
+    (ev: ShowcaseEvent) => {
+      setSelectedEventId(ev.id);
+      setCurrentTime(ev.video_sec);
+      if (videoRef.current && !liveCameraActive) {
+        videoRef.current.currentTime = ev.video_sec;
+      }
+      if (typeof window !== "undefined" && window.innerWidth <= 960) {
+        videoRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      }
+    },
+    [liveCameraActive],
+  );
+
+  const displayedEventsForKeys = liveSimActive ? liveEvents : activeMatch.events;
+  const activeMomentIndexForKeys =
+    displayedEventsForKeys.length === 0
+      ? -1
+      : Math.max(
+          0,
+          displayedEventsForKeys.findIndex((ev) => ev.id === (selectedEventId || highlightedEventId)),
+        );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Space") return;
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button") return;
-      e.preventDefault();
-      togglePlayPause();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (e.code === "Space") {
+        if (tag === "button") return;
+        e.preventDefault();
+        togglePlayPause();
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        seekByDelta(-5);
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        seekByDelta(5);
+        return;
+      }
+      if (e.key === ",") {
+        e.preventDefault();
+        seekByDelta(-0.04);
+        return;
+      }
+      if (e.key === ".") {
+        e.preventDefault();
+        seekByDelta(0.04);
+        return;
+      }
+      if (e.key === "[" || e.key === "]") {
+        if (displayedEventsForKeys.length === 0) return;
+        e.preventDefault();
+        const delta = e.key === "[" ? -1 : 1;
+        const base = activeMomentIndexForKeys >= 0 ? activeMomentIndexForKeys : 0;
+        const nextIdx = (base + delta + displayedEventsForKeys.length) % displayedEventsForKeys.length;
+        handleSeekToEvent(displayedEventsForKeys[nextIdx]);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlayPause]);
+  }, [
+    activeMomentIndexForKeys,
+    displayedEventsForKeys,
+    handleSeekToEvent,
+    seekByDelta,
+    togglePlayPause,
+  ]);
 
   const stopLiveSession = useCallback(() => {
     if (liveLoopTimerRef.current !== null) {
@@ -1018,14 +1156,6 @@ export function App() {
     const target = matches.find((m) => m.id === matchId);
     if (target && target.events.length > 0) {
       setSelectedEventId(target.events[0].id);
-    }
-  };
-
-  const handleSeekToEvent = (ev: ShowcaseEvent) => {
-    setSelectedEventId(ev.id);
-    setCurrentTime(ev.video_sec);
-    if (videoRef.current && !liveCameraActive) {
-      videoRef.current.currentTime = ev.video_sec;
     }
   };
 
@@ -1398,7 +1528,14 @@ export function App() {
         const done = await api.completeUpload({ upload_id: init.upload_id, profile });
         newMatch = done.match;
       } else {
-        const res = await api.analyzeUpload(file, profile);
+        const divisionJson = JSON.stringify({
+          ruleset: uploadRuleset,
+          uniform: uploadUniform,
+          belt: uploadBelt,
+          athlete_a_name: athA,
+          athlete_b_name: athB,
+        });
+        const res = await api.analyzeUpload(file, profile, divisionJson);
         newMatch = {
           ...mapAdjudicatedSnapshotToMatch(res, uploadTitle.trim() || file.name.replace(/\.[^.]+$/, "")),
           bucket: uploadBucket,
@@ -1458,6 +1595,7 @@ export function App() {
   const handleAnalyzeUrl = async () => {
     if (!urlInput.trim()) return;
     setIngestBusy(true);
+    setUploadError("");
     try {
       const res = await api.analyzeUrl(urlInput.trim(), profile);
       const customMatch: ShowcaseMatch = {
@@ -1470,6 +1608,8 @@ export function App() {
       navigateViewMode("player");
       setUrlInput("");
       setUploadModalOpen(false);
+    } catch (err) {
+      setUploadError((err as Error)?.message || "URL analysis failed.");
     } finally {
       setIngestBusy(false);
     }
@@ -1698,6 +1838,7 @@ export function App() {
         // Ignore unimplemented media pause in headless test environments
       }
     }
+    void api.logout().catch(() => {});
     setStoredToken("");
     setUser(null);
     setSettingsOpen(false);
@@ -1893,6 +2034,13 @@ export function App() {
         onNavigateLegal={navigateViewMode}
         onDemoLogin={() => void handleDemoLogin()}
         demoLoginBusy={demoLoginBusy}
+        gisUnavailable={gisUnavailable}
+        onEmailOtpSuccess={(token, authedUser) => {
+          if (token) setStoredToken(token);
+          setUser(authedUser);
+          setAuthError("");
+          void loadWorkspace();
+        }}
       />
     );
   }
@@ -2666,7 +2814,7 @@ export function App() {
               poster={posterSrc}
               playsInline
               {...({ "webkit-playsinline": "true" } as Record<string, string>)}
-              preload="auto"
+              preload="metadata"
               style={{ cursor: "pointer" }}
               onClick={togglePlayPause}
               onWaiting={() => setVideoBuffering(true)}
@@ -2690,6 +2838,7 @@ export function App() {
                 setVideoError(true);
               }}
               onLoadedMetadata={(e) => {
+                e.currentTarget.playbackRate = playbackRate;
                 if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
                   setVideoDuration(e.currentTarget.duration);
                 }
@@ -2851,6 +3000,17 @@ export function App() {
                 </div>
 
                 <div className="transport-right-group">
+                  <button
+                    type="button"
+                    className="transport-speed-btn"
+                    data-testid="playback-speed-btn"
+                    aria-label={`Playback speed ${playbackRate}x`}
+                    title="Cycle playback speed (0.25x, 0.5x, 0.75x, 1x, 1.5x)"
+                    onClick={cyclePlaybackRate}
+                  >
+                    {playbackRate}x
+                  </button>
+
                   <span className="transport-time" data-testid="transport-time">
                     {formatCountdown(currentTime)} / {formatCountdown(effectiveDuration)}
                   </span>
@@ -3910,7 +4070,11 @@ export function App() {
                     accept="video/*"
                     data-testid="camera-roll-file-input"
                     style={{ display: "none" }}
-                    onChange={(e) => void handleDirectUploadFile(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      e.target.value = "";
+                      void handleDirectUploadFile(file);
+                    }}
                   />
                 </label>
                 {ingestBusy && (
@@ -4086,6 +4250,7 @@ export function App() {
                     style={{ display: "none" }}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
+                      e.target.value = "";
                       if (f) startLiveSim(simMatchId, f);
                     }}
                   />

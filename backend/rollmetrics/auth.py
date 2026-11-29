@@ -1,19 +1,150 @@
-"""Google Sign-In OAuth2 ID token verification and email allowlist enforcement."""
+"""Google Sign-In OAuth2 ID tokens, passwordless Email OTP, and first-party session tokens."""
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import contextlib
+import hashlib
+import hmac
 import json
 import os
+import re
+import secrets
+import smtplib
 import time
+from email.message import EmailMessage
 from typing import Annotated, Any
 
+import httpx
 from fastapi import Depends, HTTPException, Request, WebSocket, status
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 
 from rollmetrics.config import Settings, get_settings
+
+SESSION_COOKIE_NAME = "rollmetrics_session"
+_SESSION_PREFIX = "rm_sess"
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+_MAX_OTP_ATTEMPTS = 5
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+
+def _email_state_key(email: str) -> str:
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:32]
+
+
+def _hash_otp_code(code: str, salt: str) -> str:
+    return hashlib.sha256(f"{salt}:{code}".encode()).hexdigest()
+
+
+def _derive_session_secret(settings: Settings) -> bytes:
+    explicit = settings.session_secret.strip()
+    if explicit:
+        return explicit.encode("utf-8")
+    if settings.environment in ("local", "test"):
+        seed = f"rollmetrics-local-session:{settings.public_url}"
+        return hashlib.sha256(seed.encode("utf-8")).digest()
+    fallback = settings.gemini_api_key.strip() or settings.google_client_id.strip()
+    if fallback:
+        return hashlib.sha256(f"rollmetrics-cloud-session:{fallback}".encode()).digest()
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Session signing secret is not configured.",
+    )
+
+
+def create_session_token(
+    email: str,
+    name: str,
+    settings: Settings,
+    picture: str = "",
+    auth_method: str = "email_otp",
+) -> str:
+    """Mint a first-party HMAC-SHA256 signed RollMetrics session token."""
+    clean_email = email.strip().lower()
+    now = int(time.time())
+    ttl_sec = max(60, int(settings.session_ttl_days) * 86400)
+    payload = {
+        "sub": clean_email,
+        "email": clean_email,
+        "name": (name or clean_email.split("@")[0]).strip(),
+        "picture": (picture or "").strip(),
+        "auth_method": auth_method,
+        "iat": now,
+        "exp": now + ttl_sec,
+    }
+    payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    sig = hmac.new(_derive_session_secret(settings), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    return f"{_SESSION_PREFIX}.{payload_b64}.{_b64url_encode(sig)}"
+
+
+def verify_session_token(token: str, settings: Settings) -> dict[str, Any]:
+    """Verify an HMAC-SHA256 signed RollMetrics session token and return normalized claims."""
+    parts = token.split(".")
+    if len(parts) != 3 or parts[0] != _SESSION_PREFIX or not parts[1] or not parts[2]:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid session token format.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    _, payload_b64, sig_b64 = parts
+    expected_sig = _b64url_encode(
+        hmac.new(_derive_session_secret(settings), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    )
+    if not hmac.compare_digest(expected_sig, sig_b64):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid session token signature.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Malformed session token payload.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Malformed session token payload.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    exp = int(payload.get("exp") or 0)
+    if exp <= int(time.time()):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session token expired.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    email = str(payload.get("email") or payload.get("sub") or "").strip().lower()
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session token missing email claim.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {
+        "email": email,
+        "name": str(payload.get("name") or email.split("@")[0]),
+        "picture": str(payload.get("picture") or ""),
+        "auth_mode": str(payload.get("auth_method") or "session_token"),
+    }
 
 
 def _extract_bearer_token(auth_header: str | None, query_token: str | None = None) -> str:
@@ -24,6 +155,213 @@ def _extract_bearer_token(auth_header: str | None, query_token: str | None = Non
     if query_token and query_token.strip():
         return query_token.strip()
     return ""
+
+
+def extract_bearer_token(request: Request) -> str:
+    """Extract a Bearer header or ?token= query credential from a FastAPI request."""
+    return _extract_bearer_token(
+        request.headers.get("authorization"),
+        request.query_params.get("token"),
+    )
+
+
+def extract_session_cookie(request: Request) -> str:
+    """Extract the HttpOnly first-party session cookie from a FastAPI request."""
+    return (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
+
+
+def _is_email_authorized(email: str, settings: Settings) -> bool:
+    if settings.allow_open_signup:
+        return True
+    allowlist = settings.parsed_allowlist()
+    owner = settings.owner_email.strip().lower()
+    return email in allowlist or (bool(owner) and email == owner)
+
+
+def send_otp_email(settings: Settings, email: str, code: str) -> str:
+    """Deliver a 6-digit OTP code via Resend, SMTP STARTTLS, or local_dev fallback."""
+    subject = f"Your RollMetrics sign-in code: {code}"
+    body = (
+        f"Your RollMetrics sign-in code is {code}.\n\n"
+        f"This code expires in {max(1, settings.email_otp_ttl_sec // 60)} minutes."
+    )
+
+    resend_key = settings.resend_api_key.strip()
+    if resend_key:
+        try:
+            resp = httpx.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {resend_key}"},
+                json={
+                    "from": settings.auth_email_from,
+                    "to": [email],
+                    "subject": subject,
+                    "text": body,
+                },
+                timeout=15.0,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to send sign-in code via Resend.",
+            ) from exc
+        if resp.status_code not in (200, 201, 202):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to send sign-in code via Resend.",
+            )
+        return "resend"
+
+    smtp_host = settings.smtp_host.strip()
+    if smtp_host:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = settings.auth_email_from
+        msg["To"] = email
+        msg.set_content(body)
+        try:
+            with smtplib.SMTP(smtp_host, settings.smtp_port, timeout=15) as server:
+                server.starttls()
+                if settings.smtp_user.strip():
+                    server.login(settings.smtp_user.strip(), settings.smtp_password)
+                server.send_message(msg)
+        except (OSError, smtplib.SMTPException) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to send sign-in code via SMTP.",
+            ) from exc
+        return "smtp"
+
+    if settings.environment in ("local", "test"):
+        return "local_dev"
+
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Email delivery is not configured on this server.",
+    )
+
+
+def create_email_otp_challenge(settings: Settings, email: str) -> dict[str, Any]:
+    """Create and send a 6-digit passwordless email OTP challenge."""
+    clean_email = (email or "").strip().lower()
+    if not _EMAIL_RE.match(clean_email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enter a valid email address.",
+        )
+    if not _is_email_authorized(clean_email, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Account '{clean_email}' is outside the authorized RollMetrics allowlist.",
+        )
+
+    from rollmetrics.storage import RuntimeStateStore
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    salt = secrets.token_hex(16)
+    ttl_sec = max(60, int(settings.email_otp_ttl_sec))
+    expires_at = int(time.time()) + ttl_sec
+    key = _email_state_key(clean_email)
+    RuntimeStateStore(settings).put_record(
+        "auth_challenges",
+        key,
+        {
+            "email": clean_email,
+            "salt": salt,
+            "code_hash": _hash_otp_code(code, salt),
+            "expires_at": expires_at,
+            "attempts": 0,
+        },
+    )
+    delivery = send_otp_email(settings, clean_email, code)
+    response: dict[str, Any] = {
+        "email": clean_email,
+        "delivery": delivery,
+        "expires_in_sec": ttl_sec,
+    }
+    if delivery == "local_dev":
+        response["dev_code"] = code
+    return response
+
+
+def verify_email_otp_challenge(settings: Settings, email: str, code: str) -> dict[str, Any]:
+    """Verify a 6-digit email OTP code, upsert the user profile, and mint a session token."""
+    clean_email = (email or "").strip().lower()
+    clean_code = (code or "").strip()
+    if not _EMAIL_RE.match(clean_email) or not clean_code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Valid email and 6-digit code are required.",
+        )
+
+    from rollmetrics.storage import RuntimeStateStore
+
+    store = RuntimeStateStore(settings)
+    key = _email_state_key(clean_email)
+    record = store.get_record("auth_challenges", key)
+    if not record:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active sign-in code found. Request a new code.",
+        )
+
+    if int(record.get("expires_at") or 0) <= int(time.time()):
+        store.delete_record("auth_challenges", key)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sign-in code expired. Request a new code.",
+        )
+
+    attempts = int(record.get("attempts") or 0)
+    if attempts >= _MAX_OTP_ATTEMPTS:
+        store.delete_record("auth_challenges", key)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed attempts. Request a new sign-in code.",
+        )
+
+    expected_hash = str(record.get("code_hash") or "")
+    candidate_hash = _hash_otp_code(clean_code, str(record.get("salt") or ""))
+    if not hmac.compare_digest(expected_hash, candidate_hash):
+        next_attempts = attempts + 1
+        record["attempts"] = next_attempts
+        if next_attempts >= _MAX_OTP_ATTEMPTS:
+            store.delete_record("auth_challenges", key)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed attempts. Request a new sign-in code.",
+            )
+        store.put_record("auth_challenges", key, record)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid sign-in code.",
+        )
+
+    store.delete_record("auth_challenges", key)
+    if not _is_email_authorized(clean_email, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Account '{clean_email}' is outside the authorized RollMetrics allowlist.",
+        )
+
+    display_name = clean_email.split("@")[0].replace(".", " ").replace("_", " ").title()
+    user = upsert_user_profile(
+        settings,
+        {
+            "email": clean_email,
+            "name": display_name,
+            "picture": "",
+            "auth_mode": "email_otp",
+        },
+    )
+    token = create_session_token(
+        email=clean_email,
+        name=str(user.get("name") or display_name),
+        settings=settings,
+        picture=str(user.get("picture") or ""),
+        auth_method="email_otp",
+    )
+    return {"user": user, "token": token}
 
 
 def verify_google_token_and_allowlist(token: str, settings: Settings) -> dict[str, Any]:
@@ -80,15 +418,23 @@ def verify_google_token_and_allowlist(token: str, settings: Settings) -> dict[st
 
 
 def load_user_profiles(settings: Settings) -> dict[str, dict[str, Any]]:
-    """Load persisted multi-user profiles from data/runtime/users.json."""
+    """Load persisted multi-user profiles from users.json hydrated with RuntimeStateStore."""
+    profiles: dict[str, dict[str, Any]] = {}
     path = settings.runtime_dir / "users.json"
-    if not path.is_file():
-        return {}
-    with contextlib.suppress(OSError, json.JSONDecodeError):
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(raw, dict):
-            return {str(k).lower(): v for k, v in raw.items() if isinstance(v, dict)}
-    return {}
+    if path.is_file():
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                profiles = {str(k).lower(): v for k, v in raw.items() if isinstance(v, dict)}
+
+    from rollmetrics.storage import RuntimeStateStore
+
+    with contextlib.suppress(OSError, ValueError):
+        for record in RuntimeStateStore(settings).list_records("users", hydrate_cloud=not path.is_file()):
+            rec_email = str(record.get("email") or "").strip().lower()
+            if rec_email and rec_email not in profiles:
+                profiles[rec_email] = dict(record)
+    return profiles
 
 
 DEMO_SEBASTIAN_TOKEN = "demo-sebastian-bussieres"
@@ -126,11 +472,12 @@ def is_admin_user(user: dict[str, Any], settings: Settings) -> bool:
 
 
 def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, Any]:
-    """Persist or update a signed-in user profile (including role, teams, and academy) in users.json."""
+    """Persist or update a signed-in user profile in users.json and RuntimeStateStore."""
     email = str(user.get("email") or "").strip().lower()
     if not email:
         return user
     from rollmetrics.knowledge.academies import default_academy_for_email, get_academy
+    from rollmetrics.storage import RuntimeStateStore
 
     default_acad_id, default_acad_name = default_academy_for_email(email, settings=settings)
     now_str = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
@@ -148,6 +495,7 @@ def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, A
         else []
     )
     resolved_teams: list[str] = list(default_teams)
+    profiles: dict[str, dict[str, Any]] = {}
     with contextlib.suppress(OSError):
         profiles = load_user_profiles(settings)
         existing = profiles.get(email, {})
@@ -166,7 +514,7 @@ def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, A
         raw_teams = user.get("teams") if isinstance(user.get("teams"), list) else existing.get("teams")
         if isinstance(raw_teams, list) and raw_teams:
             resolved_teams = [str(t).strip() for t in raw_teams if str(t).strip()]
-        profiles[email] = {
+        profile_record = {
             "email": email,
             "name": str(user.get("name") or existing.get("name") or email.split("@")[0]),
             "picture": str(user.get("picture") or existing.get("picture") or ""),
@@ -180,9 +528,11 @@ def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, A
             "created_at": str(existing.get("created_at") or now_str),
             "last_seen": now_str,
         }
+        profiles[email] = profile_record
         out_path = settings.runtime_dir / "users.json"
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
+        RuntimeStateStore(settings).put_record("users", _email_state_key(email), profile_record)
     return {
         **user,
         "name": str(profiles.get(email, {}).get("name") or user.get("name") or email.split("@")[0]),
@@ -234,7 +584,7 @@ def update_user_profile(
     out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
     from rollmetrics.storage import RuntimeStateStore
 
-    RuntimeStateStore(settings).put_record("users", clean_email, updated)
+    RuntimeStateStore(settings).put_record("users", _email_state_key(clean_email), updated)
     return updated
 
 
@@ -244,7 +594,7 @@ def update_user_academy(
     academy_id: str,
     academy_name: str,
 ) -> dict[str, Any]:
-    """Updates a user's active academy_id and academy_name in data/runtime/users.json."""
+    """Update a user's active academy_id and academy_name in users.json and RuntimeStateStore."""
     clean_email = (email or "").strip().lower()
     profiles = load_user_profiles(settings)
     existing = profiles.get(clean_email, {"email": clean_email, "name": clean_email.split("@")[0]})
@@ -261,6 +611,9 @@ def update_user_academy(
     out_path = settings.runtime_dir / "users.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record("users", _email_state_key(clean_email), updated)
     return updated
 
 
@@ -271,6 +624,14 @@ def authenticate_token_or_bypass(
     """Authenticate an incoming token or permit local bypass strictly in local/test modes."""
     if token == DEMO_SEBASTIAN_TOKEN:
         return upsert_user_profile(settings, build_demo_sebastian_user())
+    if token.startswith(f"{_SESSION_PREFIX}."):
+        claims = verify_session_token(token, settings)
+        if not _is_email_authorized(claims["email"], settings):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Account '{claims['email']}' is outside the authorized RollMetrics allowlist.",
+            )
+        return upsert_user_profile(settings, claims)
     if token:
         return upsert_user_profile(settings, verify_google_token_and_allowlist(token, settings))
 
@@ -291,7 +652,7 @@ def authenticate_token_or_bypass(
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required: provide a valid Google Sign-In Bearer token.",
+        detail="Authentication required: provide a valid sign-in token or session cookie.",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -308,28 +669,34 @@ async def require_user(
     request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> dict[str, Any]:
-    """FastAPI dependency protecting /api/* routes."""
-    token = _extract_bearer_token(
-        request.headers.get("authorization"),
-        request.query_params.get("token"),
-    )
+    """FastAPI dependency protecting /api/* routes via Bearer header, ?token=, or HttpOnly cookie."""
+    token = extract_bearer_token(request) or extract_session_cookie(request)
+    if token and token != DEMO_SEBASTIAN_TOKEN and not token.startswith(f"{_SESSION_PREFIX}."):
+        return await asyncio.to_thread(authenticate_token_or_bypass, token, settings)
     return authenticate_token_or_bypass(token, settings)
 
 
 async def authenticate_websocket(websocket: WebSocket, settings: Settings) -> dict[str, Any]:
-    """Authenticate /ws/live via ?token= query parameter or Authorization Bearer header."""
-    token = _extract_bearer_token(
-        websocket.headers.get("authorization"),
-        websocket.query_params.get("token"),
+    """Authenticate /ws/live via ?token=, Authorization Bearer header, or HttpOnly session cookie."""
+    token = (
+        _extract_bearer_token(
+            websocket.headers.get("authorization"),
+            websocket.query_params.get("token"),
+        )
+        or (websocket.cookies.get(SESSION_COOKIE_NAME) or "").strip()
     )
+    if token and token != DEMO_SEBASTIAN_TOKEN and not token.startswith(f"{_SESSION_PREFIX}."):
+        return await asyncio.to_thread(authenticate_token_or_bypass, token, settings)
     return authenticate_token_or_bypass(token, settings)
 
 
 def has_unlimited_quota(user: dict[str, Any], settings: Settings) -> bool:
-    """Return True for admins, coaches, team members, or local dev bypass sessions."""
+    """Return True for admins, coaches, team members, or local dev bypass sessions (never demo)."""
+    role = str(user.get("role") or "").strip().lower()
+    if role == "demo" or user.get("auth_mode") == "demo_session":
+        return False
     if is_admin_user(user, settings):
         return True
-    role = str(user.get("role") or "").strip().lower()
     if role == "coach":
         return True
     teams = user.get("teams")

@@ -37,6 +37,7 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [renderError, setRenderError] = useState<string>("");
   const pollTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef<boolean>(true);
 
   const clearPoll = () => {
     if (pollTimerRef.current !== null) {
@@ -47,6 +48,9 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
 
   useEffect(() => {
     let cancelled = false;
+    clearPoll();
+    setJob(null);
+    setRenderError("");
     setLoadingPlan(true);
     setPlanError("");
     api
@@ -71,7 +75,9 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
   }, [match.id, athleteFilter, includeAll]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       clearPoll();
     };
   }, []);
@@ -91,11 +97,42 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
     );
   };
 
+  const nudgeClipTrim = (idx: number, edge: "start" | "end", deltaSec: number) => {
+    const maxSec =
+      Number.isFinite(match.video_duration_sec) && match.video_duration_sec > 0
+        ? match.video_duration_sec
+        : Number.POSITIVE_INFINITY;
+    setClips((prev) =>
+      prev.map((clip, i) => {
+        if (i !== idx) return clip;
+        let nextStart = clip.start_sec;
+        let nextEnd = clip.end_sec;
+        if (edge === "start") {
+          nextStart = Math.max(0, Math.min(clip.end_sec - 1, clip.start_sec + deltaSec));
+        } else {
+          nextEnd = Math.min(maxSec, Math.max(clip.start_sec + 1, clip.end_sec + deltaSec));
+        }
+        nextStart = Math.round(nextStart * 10) / 10;
+        nextEnd = Math.round(nextEnd * 10) / 10;
+        const nextDur = Math.round(Math.max(1, nextEnd - nextStart) * 10) / 10;
+        return {
+          ...clip,
+          start_sec: nextStart,
+          end_sec: nextEnd,
+          duration_sec: nextDur,
+        };
+      }),
+    );
+  };
+
   const pollJob = (jobId: string) => {
     clearPoll();
+    if (!mountedRef.current) return;
     pollTimerRef.current = window.setTimeout(async () => {
+      if (!mountedRef.current) return;
       try {
         const next = await api.getHighlightReelJob(jobId);
+        if (!mountedRef.current) return;
         setJob(next);
         if (next.status === "queued" || next.status === "rendering") {
           pollJob(jobId);
@@ -103,6 +140,7 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
           setRenderError(next.error || "Highlight reel render failed.");
         }
       } catch (err) {
+        if (!mountedRef.current) return;
         setRenderError((err as Error)?.message || "Failed to check render progress.");
       }
     }, 800);
@@ -299,20 +337,21 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
           ) : (
             <div className="highlight-clip-list" data-testid="reel-clip-list">
               {clips.map((clip, idx) => (
-                <label
+                <div
                   key={`${clip.event_id}-${idx}`}
                   className={`highlight-clip-row ${clip.selected ? "selected" : ""}`}
                 >
                   <input
                     type="checkbox"
                     checked={clip.selected}
+                    aria-label={`Include ${clip.call}`}
                     data-testid={`reel-clip-checkbox-${idx}`}
                     onChange={() => toggleClip(idx)}
                   />
                   <div className="highlight-clip-main">
                     <div className="highlight-clip-top">
                       <strong>{clip.call}</strong>
-                      <span className="highlight-clip-time">
+                      <span className="highlight-clip-time" data-testid={`reel-clip-time-${idx}`}>
                         {fmtSec(clip.start_sec)} - {fmtSec(clip.end_sec)}
                       </span>
                     </div>
@@ -321,8 +360,52 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
                       {clip.score_label ? <span>Score {clip.score_label}</span> : null}
                       <span>{clip.duration_sec.toFixed(1)}s</span>
                     </div>
+                    <div className="highlight-clip-trim-row">
+                      <span className="highlight-trim-group">
+                        <span className="highlight-trim-label">In</span>
+                        <button
+                          type="button"
+                          className="highlight-trim-btn"
+                          data-testid={`reel-clip-trim-start-minus-${idx}`}
+                          aria-label={`Trim clip ${idx + 1} start earlier by 1 second`}
+                          onClick={() => nudgeClipTrim(idx, "start", -1)}
+                        >
+                          -1s
+                        </button>
+                        <button
+                          type="button"
+                          className="highlight-trim-btn"
+                          data-testid={`reel-clip-trim-start-plus-${idx}`}
+                          aria-label={`Trim clip ${idx + 1} start later by 1 second`}
+                          onClick={() => nudgeClipTrim(idx, "start", 1)}
+                        >
+                          +1s
+                        </button>
+                      </span>
+                      <span className="highlight-trim-group">
+                        <span className="highlight-trim-label">Out</span>
+                        <button
+                          type="button"
+                          className="highlight-trim-btn"
+                          data-testid={`reel-clip-trim-end-minus-${idx}`}
+                          aria-label={`Trim clip ${idx + 1} end earlier by 1 second`}
+                          onClick={() => nudgeClipTrim(idx, "end", -1)}
+                        >
+                          -1s
+                        </button>
+                        <button
+                          type="button"
+                          className="highlight-trim-btn"
+                          data-testid={`reel-clip-trim-end-plus-${idx}`}
+                          aria-label={`Trim clip ${idx + 1} end later by 1 second`}
+                          onClick={() => nudgeClipTrim(idx, "end", 1)}
+                        >
+                          +1s
+                        </button>
+                      </span>
+                    </div>
                   </div>
-                </label>
+                </div>
               ))}
             </div>
           )}

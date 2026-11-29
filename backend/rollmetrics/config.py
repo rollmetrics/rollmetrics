@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = Field(default_factory=lambda: int(os.environ.get("PORT", "8090")))
 
-    # Authentication: Google Sign-In ID token verification + email allowlist / open signup
+    # Authentication: Google Sign-In ID token verification, Email OTP, and session tokens
     google_client_id: str = ""
     firebase_project_id: str = ""
     allowlist_emails: str = ""
@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     default_academy_id: str = "osjj-roadmap"
     allow_open_signup: bool = False
     allow_local_dev_bypass: bool = True
+    session_secret: str = ""
+    session_ttl_days: int = 30
+    resend_api_key: str = ""
+    auth_email_from: str = "RollMetrics <login@rollmetrics.ca>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_otp_ttl_sec: int = 600
 
     # Model profile: 'local' (Ollama Gemma 4 default) or 'cloud' (Gemini 4 Hydrogen + Neon)
     profile: Literal["cloud", "local"] = "local"

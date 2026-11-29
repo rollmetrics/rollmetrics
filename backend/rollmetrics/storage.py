@@ -28,14 +28,32 @@ def _safe_segment(value: str, label: str) -> str:
     return cleaned
 
 
+_GCS_CRED_CACHE: dict[str, Any] = {"default_fn": None, "creds": None}
+
+
+def _clear_gcs_token_cache() -> None:
+    """Reset the cached GCS ADC credentials."""
+    _GCS_CRED_CACHE["default_fn"] = None
+    _GCS_CRED_CACHE["creds"] = None
+
+
 def _get_gcs_bearer_token() -> str | None:
-    """Obtain an ADC bearer token for GCS JSON API calls, returning None when unavailable."""
+    """Obtain and cache an ADC bearer token for GCS JSON API calls, returning None when unavailable."""
     try:
         import google.auth
         import google.auth.transport.requests as g_requests
 
-        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/devstorage.read_write"])
-        if not getattr(creds, "valid", False) or not getattr(creds, "token", None):
+        default_fn = google.auth.default
+        creds = _GCS_CRED_CACHE["creds"] if _GCS_CRED_CACHE["default_fn"] is default_fn else None
+        if creds is None:
+            creds, _ = default_fn(scopes=["https://www.googleapis.com/auth/devstorage.read_write"])
+            _GCS_CRED_CACHE["default_fn"] = default_fn
+            _GCS_CRED_CACHE["creds"] = creds
+        if (
+            not getattr(creds, "valid", False)
+            or getattr(creds, "expired", False)
+            or not getattr(creds, "token", None)
+        ):
             creds.refresh(g_requests.Request())
         token = getattr(creds, "token", None)
         return str(token) if token else None
@@ -134,16 +152,28 @@ class RuntimeStateStore:
             return []
         bucket = self.settings.gcs_bucket.strip()
         prefix = f"state/{_safe_segment(collection, 'collection')}/"
-        url = (
+        base_url = (
             f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o"
             f"?prefix={quote(prefix, safe='')}"
         )
+        names: list[str] = []
+        page_token: str | None = None
         with contextlib.suppress(httpx.HTTPError, ValueError):
-            resp = httpx.get(url, headers=headers, timeout=self.timeout_sec)
-            if resp.status_code == 200:
-                items = resp.json().get("items") or []
-                return [str(item["name"]) for item in items if isinstance(item, dict) and item.get("name")]
-        return []
+            while True:
+                url = f"{base_url}&pageToken={quote(page_token, safe='')}" if page_token else base_url
+                resp = httpx.get(url, headers=headers, timeout=self.timeout_sec)
+                if resp.status_code != 200:
+                    break
+                payload = resp.json()
+                items = payload.get("items") or []
+                names.extend(
+                    str(item["name"]) for item in items if isinstance(item, dict) and item.get("name")
+                )
+                next_token = payload.get("nextPageToken")
+                if not next_token or not isinstance(next_token, str):
+                    break
+                page_token = next_token
+        return names
 
     def put_record(self, collection: str, key: str, data: dict[str, Any]) -> dict[str, Any]:
         """Atomically persist a single record locally and sync to GCS in cloud mode."""

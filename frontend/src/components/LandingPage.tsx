@@ -1,4 +1,6 @@
-import { useRef, useState, type RefObject } from "react";
+import { useRef, useState, type FormEvent, type RefObject } from "react";
+import { api } from "../api";
+import type { AuthUser } from "../types";
 
 interface LandingPageProps {
   gisButtonRef: RefObject<HTMLDivElement>;
@@ -7,6 +9,8 @@ interface LandingPageProps {
   onNavigateLegal: (mode: "privacy" | "terms") => void;
   onDemoLogin?: () => void;
   demoLoginBusy?: boolean;
+  onEmailOtpSuccess?: (token: string, user: AuthUser) => void;
+  gisUnavailable?: boolean;
 }
 
 interface LandingMoment {
@@ -101,13 +105,70 @@ export function LandingPage({
   onNavigateLegal,
   onDemoLogin,
   demoLoginBusy,
+  onEmailOtpSuccess,
+  gisUnavailable,
 }: LandingPageProps) {
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const [activeIdx, setActiveIdx] = useState(2);
   const [progressPct, setProgressPct] = useState(LANDING_MOMENTS[2].leftPct);
   const [liveClock, setLiveClock] = useState(LANDING_MOMENTS[2].clock);
 
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpStep, setOtpStep] = useState<"email" | "code">("email");
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState("");
+  const [otpInfo, setOtpInfo] = useState("");
+
   const activeMoment = LANDING_MOMENTS[activeIdx];
+
+  const handleSendOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = otpEmail.trim();
+    if (!cleaned) {
+      setOtpError("Enter your email address.");
+      return;
+    }
+    setOtpBusy(true);
+    setOtpError("");
+    setOtpInfo("");
+    try {
+      const res = await api.startEmailOtp(cleaned);
+      setOtpStep("code");
+      setOtpCode("");
+      if (res.dev_code) {
+        setOtpInfo(`Login code sent to ${cleaned} (dev code: ${res.dev_code}).`);
+      } else if (res.detail) {
+        setOtpInfo(res.detail);
+      } else {
+        setOtpInfo(`6-digit login code sent to ${cleaned}.`);
+      }
+    } catch (err) {
+      setOtpError((err as Error)?.message || "Could not send login code.");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanedEmail = otpEmail.trim();
+    const cleanedCode = otpCode.trim();
+    if (!cleanedCode) {
+      setOtpError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setOtpBusy(true);
+    setOtpError("");
+    try {
+      const res = await api.verifyEmailOtp(cleanedEmail, cleanedCode);
+      onEmailOtpSuccess?.(res.token, res.user);
+    } catch (err) {
+      setOtpError((err as Error)?.message || "Invalid or expired login code.");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
 
   const selectMoment = (idx: number) => {
     const next = LANDING_MOMENTS[idx];
@@ -200,6 +261,86 @@ export function LandingPage({
                   GitHub
                 </a>
               </div>
+              {gisUnavailable && (
+                <p className="landing-gis-fallback-note" data-testid="gis-unavailable-note">
+                  Google Sign-In unavailable in this browser. Use Email Code below.
+                </p>
+              )}
+
+              <div className="landing-email-otp" data-testid="email-otp-box">
+                <div className="landing-email-otp-label">Continue with Email</div>
+                {otpStep === "email" ? (
+                  <form className="landing-email-otp-row" onSubmit={(e) => void handleSendOtp(e)}>
+                    <input
+                      type="email"
+                      className="input-clean landing-otp-input"
+                      data-testid="email-otp-input"
+                      aria-label="Email address"
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      value={otpEmail}
+                      onChange={(e) => setOtpEmail(e.target.value)}
+                      disabled={otpBusy}
+                    />
+                    <button
+                      type="submit"
+                      className="landing-secondary-btn landing-otp-btn"
+                      data-testid="email-otp-send-btn"
+                      disabled={otpBusy}
+                    >
+                      {otpBusy ? "Sending..." : "Send Login Code"}
+                    </button>
+                  </form>
+                ) : (
+                  <form className="landing-email-otp-row" onSubmit={(e) => void handleVerifyOtp(e)}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      className="input-clean landing-otp-code-input"
+                      data-testid="email-otp-code-input"
+                      aria-label="6-digit login code"
+                      placeholder="6-digit code"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      disabled={otpBusy}
+                    />
+                    <button
+                      type="submit"
+                      className="landing-secondary-btn landing-otp-btn"
+                      data-testid="email-otp-verify-btn"
+                      disabled={otpBusy}
+                    >
+                      {otpBusy ? "Verifying..." : "Verify & Sign In"}
+                    </button>
+                    <button
+                      type="button"
+                      className="legal-link-btn"
+                      data-testid="email-otp-change-btn"
+                      onClick={() => {
+                        setOtpStep("email");
+                        setOtpCode("");
+                        setOtpError("");
+                        setOtpInfo("");
+                      }}
+                    >
+                      Change email
+                    </button>
+                  </form>
+                )}
+                {otpInfo && (
+                  <div className="landing-otp-info" data-testid="email-otp-info">
+                    {otpInfo}
+                  </div>
+                )}
+                {otpError && (
+                  <div className="auth-gate-error" role="alert" data-testid="email-otp-error">
+                    {otpError}
+                  </div>
+                )}
+              </div>
+
               {authError && (
                 <div className="auth-gate-error" role="alert">
                   {formatAuthGateError(authError)}
