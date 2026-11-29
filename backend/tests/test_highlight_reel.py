@@ -21,6 +21,7 @@ from rollmetrics.main import (
     create_app,
 )
 from rollmetrics.video.highlight_reel import (
+    _detect_mat_action_trajectory,
     _event_priority,
     _extract_motion_cluster,
     _format_score_label,
@@ -363,3 +364,104 @@ def test_highlight_reel_api_plan_async_render_cache_and_errors(tmp_path: Path) -
     dl_resp = client.get(f"{reel_url}?download=1", headers={"Range": "bytes=0-1023"})
     assert dl_resp.status_code == 206
     assert "attachment" in (dl_resp.headers.get("content-disposition") or "")
+
+
+def test_highlight_reel_auto_clips_failure_and_edge_branches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Merge branch where later clip has lower priority but carries a score_label
+    merged = select_highlight_clips(
+        [
+            {"id": "m1", "video_sec": 20.0, "actor": "A", "call": "SUBMISSION", "is_finish": True},
+            {"id": "m2", "video_sec": 22.0, "actor": "A", "call": "ADVANTAGE", "pts_a": 2, "pts_b": 0},
+        ],
+        video_duration_sec=60.0,
+    )
+    assert len(merged) == 1
+    assert merged[0].score_label == "2 - 0"
+
+    # _probe_has_audio FileNotFoundError fallback
+    monkeypatch.setattr("rollmetrics.video.highlight_reel.resolve_binary", lambda _b: (_ for _ in ()).throw(FileNotFoundError("no ffprobe")))
+    assert _probe_has_audio(tmp_path / "none.mp4") is False
+    monkeypatch.undo()
+
+    # _detect_mat_action_trajectory non-zero returncode and empty frames
+    class _FailProc:
+        returncode = 1
+        stdout = ""
+        stderr = "err"
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FailProc())
+    assert _detect_mat_action_trajectory(
+        tmp_path / "x.mp4",
+        start_sec=0.0,
+        dur_sec=2.0,
+        ffmpeg_bin="ffmpeg",
+        tmp_dir=tmp_path,
+        clip_idx=1,
+    ) is None
+    monkeypatch.undo()
+
+    # API: auto-selected clips (payload.clips=None), GCS upload on completion, and failed render branch
+    runtime_dir = tmp_path / "runtime2"
+    (runtime_dir / "uploads").mkdir(parents=True, exist_ok=True)
+    local_copy = _make_test_mp4(runtime_dir / "uploads" / "demo2.mp4", duration=6.0)
+
+    uploaded: list[str] = []
+    monkeypatch.setattr("rollmetrics.main._gcs_reel_exists", lambda *a, **kw: False)
+    monkeypatch.setattr("rollmetrics.main._upload_reel_to_gcs", lambda _p, fn, _s: uploaded.append(fn) or True)
+
+    cfg = Settings(
+        environment="local",
+        allow_local_dev_bypass=True,
+        runtime_dir=runtime_dir,
+        gcs_bucket="mock-bucket",
+    )
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    # Auto-selected clips + mocked fast render -> triggers GCS upload
+    monkeypatch.setattr(
+        "rollmetrics.video.highlight_reel.render_highlight_reel",
+        lambda **kw: (
+            Path(kw["output_path"]).write_bytes(b"fake-mp4-bytes" * 100),
+            {"duration_sec": 5.0, "size_bytes": 1400},
+        )[1],
+    )
+    auto_resp = client.post(
+        "/api/media/highlight-reel",
+        json={"match_id": "mc9_semifinal", "video_path": str(local_copy)},
+    )
+    assert auto_resp.status_code == 200
+    jid = auto_resp.json()["job_id"]
+    for _ in range(40):
+        st = client.get(f"/api/media/highlight-reel/jobs/{jid}").json()
+        if st["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.05)
+    assert st["status"] == "completed"
+    assert len(uploaded) == 1
+
+    # Failed render path -> job status becomes "failed"
+    monkeypatch.setattr(
+        "rollmetrics.video.highlight_reel.render_highlight_reel",
+        lambda **kw: (_ for _ in ()).throw(RuntimeError("ffmpeg exploded")),
+    )
+    fail_resp = client.post(
+        "/api/media/highlight-reel",
+        json={
+            "match_id": "mc9_semifinal",
+            "video_path": str(local_copy),
+            "aspect_ratio": "16:9",
+        },
+    )
+    assert fail_resp.status_code == 200
+    fjid = fail_resp.json()["job_id"]
+    for _ in range(40):
+        fst = client.get(f"/api/media/highlight-reel/jobs/{fjid}").json()
+        if fst["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.05)
+    assert fst["status"] == "failed"
+    assert "ffmpeg exploded" in fst["error"]
