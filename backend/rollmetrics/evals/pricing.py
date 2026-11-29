@@ -66,6 +66,20 @@ MODEL_PRICING_TABLE: dict[str, ModelPricing] = {
         video_input_usd_per_minute=0.072,
         notes="High-thinking frontier model reserved for 3.0s stabilization disputes and black-belt CTA study.",
     ),
+    "gemini-4-carbon": ModelPricing(
+        model_id="gemini-4-carbon",
+        display_name="Gemini 4 Carbon (Heavy Frontier Reasoning)",
+        provider="google_genai",
+        tier="frontier_heavy_reasoning",
+        recommended_role="Offline Dispute Escalation (LOW/MEDIUM Thinking Cap Recommended)",
+        input_usd_per_1m_tokens=1.50,
+        output_usd_per_1m_tokens=10.00,
+        video_input_usd_per_minute=0.072,
+        notes=(
+            "Lower-bound proxy tariff set at Neon rates ($1.50/$10.00 per 1M tokens) until official "
+            "Carbon API pricing is published; cap thinking_level at LOW/MEDIUM to prevent 15k-31k token spikes."
+        ),
+    ),
 }
 
 _MODEL_ALIASES: dict[str, str] = {

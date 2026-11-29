@@ -134,6 +134,7 @@ class OllamaLocalProvider(VisionProvider):
         images_jpeg: list[bytes] | None = None,
         system: str = "",
         model: str | None = None,
+        think: bool = False,
     ) -> tuple[dict[str, Any], str]:
         target_model = model or await self.resolve_model()
         messages: list[dict[str, Any]] = []
@@ -150,6 +151,7 @@ class OllamaLocalProvider(VisionProvider):
             "messages": messages,
             "format": "json",
             "stream": False,
+            "think": think,
             "keep_alive": "10m",
             "options": {"temperature": 0.1},
         }

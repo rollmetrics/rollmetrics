@@ -171,6 +171,8 @@ def adjudicate_raw_events_to_prediction(
     input_tokens: int,
     output_tokens: int,
     bout_duration_sec: float,
+    thought_tokens: int = 0,
+    thinking_level: str = "",
 ) -> MatchPredictionRecord:
     """Runs model-emitted RawObservedEvents through IBJJFRefereeEngine and computes USD cost."""
     div_with_dur = division.model_copy(update={"duration_sec": max(30, round(bout_duration_sec))})
@@ -233,6 +235,8 @@ def adjudicate_raw_events_to_prediction(
         latency_ms=round(latency_ms, 1),
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        thought_tokens=thought_tokens,
+        thinking_level=thinking_level,
         cost_usd=round(cost_usd, 6),
     )
 
@@ -406,8 +410,11 @@ def score_masked_match_live(
             "schema": VIDEO_ANALYSIS_JSON_SCHEMA,
         },
     }
+    chosen_thinking = ""
     if "gemma" not in model_id.lower():
-        kwargs["generation_config"] = {"thinking_level": "high" if "neon" in model_id.lower() else "low"}
+        low_mid = model_id.lower()
+        chosen_thinking = "medium" if "carbon" in low_mid else ("high" if "neon" in low_mid else "low")
+        kwargs["generation_config"] = {"thinking_level": chosen_thinking}
     t0 = time.perf_counter()
     interaction = genai_client.interactions.create(**kwargs)
     latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -415,12 +422,8 @@ def score_masked_match_live(
     parsed = parse_json_lenient(txt)
     usage = getattr(interaction, "usage", None)
     in_tok = int(getattr(usage, "total_input_tokens", 0) or 0) if usage else 0
-    out_tok = (
-        int(getattr(usage, "total_output_tokens", 0) or 0)
-        + int(getattr(usage, "total_thought_tokens", 0) or 0)
-        if usage
-        else 0
-    )
+    thought_tok = int(getattr(usage, "total_thought_tokens", 0) or 0) if usage else 0
+    out_tok = (int(getattr(usage, "total_output_tokens", 0) or 0) + thought_tok) if usage else 0
 
     raw_evs: list[RawObservedEvent] = []
     for item in parsed.get("events") or []:
@@ -438,6 +441,8 @@ def score_masked_match_live(
         input_tokens=in_tok,
         output_tokens=out_tok,
         bout_duration_sec=bout_dur,
+        thought_tokens=thought_tok,
+        thinking_level=chosen_thinking,
     )
 
 
@@ -569,7 +574,9 @@ def score_masked_video_agentic(
                 time.sleep(2.0)
                 uploaded = genai_client.files.get(name=uploaded.name)
 
-            def _run_interaction_call(call_prompt: str, call_thinking: str) -> tuple[dict[str, Any], float, int, int]:
+            def _run_interaction_call(
+                call_prompt: str, call_thinking: str
+            ) -> tuple[dict[str, Any], float, int, int, int]:
                 items_list: list[dict[str, Any]] = []
                 if anchor_jpeg is not None:
                     items_list.append(
@@ -603,15 +610,11 @@ def score_masked_video_agentic(
                 out_txt = str(getattr(resp, "output_text", "") or getattr(resp, "text", "") or "")
                 u = getattr(resp, "usage", None)
                 i_tok = int(getattr(u, "total_input_tokens", 0) or 0) if u else 0
-                o_tok = (
-                    int(getattr(u, "total_output_tokens", 0) or 0)
-                    + int(getattr(u, "total_thought_tokens", 0) or 0)
-                    if u
-                    else 0
-                )
-                return parse_json_lenient(out_txt), lat, i_tok, o_tok
+                th_tok = int(getattr(u, "total_thought_tokens", 0) or 0) if u else 0
+                o_tok = (int(getattr(u, "total_output_tokens", 0) or 0) + th_tok) if u else 0
+                return parse_json_lenient(out_txt), lat, i_tok, o_tok, th_tok
 
-            parsed, latency_ms, in_tok, out_tok = _run_interaction_call(prompt, chosen_thinking)
+            parsed, latency_ms, in_tok, out_tok, thought_tok = _run_interaction_call(prompt, chosen_thinking)
             raw_evs = [
                 ev
                 for item in (parsed.get("events") or [])
@@ -634,10 +637,11 @@ def score_masked_video_agentic(
                     "penalties, early taps/submissions, and the final referee hand-raise (observed_winner)."
                 )
                 retry_thinking = "high" if chosen_thinking != "high" else chosen_thinking
-                r_parsed, r_lat, r_in, r_out = _run_interaction_call(retry_prompt, retry_thinking)
+                r_parsed, r_lat, r_in, r_out, r_th = _run_interaction_call(retry_prompt, retry_thinking)
                 latency_ms += r_lat
                 in_tok += r_in
                 out_tok += r_out
+                thought_tok += r_th
                 retry_evs = [
                     ev
                     for item in (r_parsed.get("events") or [])
@@ -662,6 +666,8 @@ def score_masked_video_agentic(
         input_tokens=in_tok,
         output_tokens=out_tok,
         bout_duration_sec=bout_dur,
+        thought_tokens=thought_tok,
+        thinking_level=chosen_thinking,
     )
     return _reconcile_observed_winner(
         rec,

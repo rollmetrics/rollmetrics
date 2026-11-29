@@ -192,6 +192,8 @@ class MatchPredictionRecord(BaseModel):
     latency_ms: float = 0.0
     input_tokens: int = 0
     output_tokens: int = 0
+    thought_tokens: int = 0
+    thinking_level: str = ""
     cost_usd: float = 0.0
 
 

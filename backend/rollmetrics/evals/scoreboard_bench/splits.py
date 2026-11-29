@@ -20,10 +20,14 @@ def _sha256_bytes(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def compute_splits_content_hash(calibration_ids: list[str], heldout_ids: list[str]) -> str:
+def compute_splits_content_hash(
+    calibration_ids: list[str],
+    heldout_ids: list[str],
+    benchmark_id: str = "rollmetrics-scoreboard-v1",
+) -> str:
     canonical = json.dumps(
         {
-            "benchmark_id": "rollmetrics-scoreboard-v1",
+            "benchmark_id": benchmark_id,
             "calibration": sorted(calibration_ids),
             "heldout": sorted(heldout_ids),
         },
@@ -37,6 +41,7 @@ def build_deterministic_splits(
     entries: list[MatchManifestEntry],
     matches_sha256: str = "",
     calibration_ratio: float = 0.30,
+    benchmark_id: str = "rollmetrics-scoreboard-v1",
 ) -> ScoreboardSplitManifest:
     """Assigns entire video/event sources deterministically to calibration (~30%) vs heldout (~70%)."""
     if not entries:
@@ -49,7 +54,7 @@ def build_deterministic_splits(
     # Order groups deterministically by SHA256 digest of group key
     ordered_keys = sorted(
         groups.keys(),
-        key=lambda gk: hashlib.sha256(f"rollmetrics-scoreboard-v1::{gk}".encode()).hexdigest(),
+        key=lambda gk: hashlib.sha256(f"{benchmark_id}::{gk}".encode()).hexdigest(),
     )
 
     total = len(entries)
@@ -91,8 +96,9 @@ def build_deterministic_splits(
     if overlap:
         raise RuntimeError(f"Source leakage across splits for video_ids: {sorted(overlap)}")
 
-    content_sha = compute_splits_content_hash(cal_ids, held_ids)
+    content_sha = compute_splits_content_hash(cal_ids, held_ids, benchmark_id=benchmark_id)
     return ScoreboardSplitManifest(
+        benchmark_id=benchmark_id,
         calibration_ratio_target=calibration_ratio,
         total_matches=total,
         calibration_count=len(cal_ids),
@@ -121,6 +127,7 @@ def load_and_verify_splits(splits_path: Path) -> ScoreboardSplitManifest:
     expected_hash = compute_splits_content_hash(
         manifest.calibration_match_ids,
         manifest.heldout_match_ids,
+        benchmark_id=manifest.benchmark_id,
     )
     if manifest.splits_content_sha256 != expected_hash:
         raise HoldoutContaminationError(
@@ -133,6 +140,35 @@ def load_and_verify_splits(splits_path: Path) -> ScoreboardSplitManifest:
             f"Invalid splits.json: video_ids present in both calibration and heldout: {sorted(overlap)}"
         )
     return manifest
+
+
+def audit_cross_version_split_overlap(
+    v1_splits_path: Path,
+    v2_splits_path: Path,
+) -> dict[str, list[str]]:
+    """Audits video_id overlaps across scoreboard_v1 and scoreboard_v2 calibration/heldout splits."""
+    m1 = load_and_verify_splits(v1_splits_path)
+    m2 = load_and_verify_splits(v2_splits_path)
+    v1_cal, v1_held = set(m1.calibration_video_ids), set(m1.heldout_video_ids)
+    v2_cal, v2_held = set(m2.calibration_video_ids), set(m2.heldout_video_ids)
+    return {
+        "v2_cal_in_v1_heldout": sorted(v2_cal & v1_held),
+        "v1_cal_in_v2_heldout": sorted(v1_cal & v2_held),
+        "shared_heldout": sorted(v1_held & v2_held),
+    }
+
+
+def assert_no_noncommercial_vicos_in_manifest(entries: list[MatchManifestEntry]) -> None:
+    """Firewall blocking CC BY-NC-SA 4.0 ViCoS dataset entries from commercial training/eval manifests."""
+    for entry in entries:
+        haystack = (
+            f"{entry.match_id} {entry.video_id} {entry.url} "
+            f"{entry.source} {entry.event_name} {entry.event_group}"
+        ).lower()
+        if "vicos" in haystack or "data.vicos.si" in haystack or "92rnyalqjtq" in haystack:
+            raise HoldoutContaminationError(
+                f"Non-commercial ViCoS (CC BY-NC-SA 4.0) entry rejected from commercial manifest: {entry.match_id}"
+            )
 
 
 def enforce_split_discipline(
