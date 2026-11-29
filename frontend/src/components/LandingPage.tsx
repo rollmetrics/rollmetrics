@@ -19,10 +19,9 @@ interface LandingMoment {
   leftPct: number;
   tone: "adv" | "win" | "pen";
   label: string;
-  tag: string;
+  shortTag: string;
   tagClass: string;
   title: string;
-  detail: string;
   clock: string;
   scoreA: [number, number, number];
   scoreB: [number, number, number];
@@ -39,10 +38,9 @@ const LANDING_MOMENTS: LandingMoment[] = [
     leftPct: 10,
     tone: "adv",
     label: "Sweep reversal to top (02:34)",
-    tag: "SWEEP · 02:34",
+    shortTag: "SWEEP",
     tagClass: "adv",
     title: "Sweep reversal to top",
-    detail: "Caio Terra comes up on top from open guard",
     clock: "02:34",
     scoreA: [2, 2, 2],
     scoreB: [2, 2, 2],
@@ -53,10 +51,9 @@ const LANDING_MOMENTS: LandingMoment[] = [
     leftPct: 36,
     tone: "adv",
     label: "Top base stabilization (02:31)",
-    tag: "3s HOLD · 02:31",
+    shortTag: "3s HOLD",
     tagClass: "adv",
     title: "Top base stabilization",
-    detail: "IBJJF Art. 4.1 (3.0s top control verified)",
     clock: "02:31",
     scoreA: [2, 2, 2],
     scoreB: [2, 2, 2],
@@ -67,10 +64,9 @@ const LANDING_MOMENTS: LandingMoment[] = [
     leftPct: 64,
     tone: "win",
     label: "Caio Terra takes 4-2 lead (02:28)",
-    tag: "+2 PTS · 02:28",
+    shortTag: "+2 PTS",
     tagClass: "win",
     title: "Caio Terra takes 4-2 lead",
-    detail: "IBJJF Art. 4.6 (2 pts confirmed on board)",
     clock: "02:28",
     scoreA: [4, 2, 2],
     scoreB: [2, 2, 2],
@@ -81,10 +77,9 @@ const LANDING_MOMENTS: LandingMoment[] = [
     leftPct: 88,
     tone: "win",
     label: "Collar-and-pant pass pressure (02:25)",
-    tag: "TOP PASS · 02:25",
+    shortTag: "PASS",
     tagClass: "win",
     title: "Collar-and-pant pass pressure",
-    detail: "Caio Terra controls hips ahead 4-2",
     clock: "02:25",
     scoreA: [4, 2, 2],
     scoreB: [2, 2, 2],
@@ -200,13 +195,6 @@ export function LandingPage({
           <div className="landing-brand">
             <img src="/logo-mark.svg" alt="RollMetrics mark" className="landing-brand-mark" />
             <span className="landing-brand-wordmark">RollMetrics</span>
-            <span className="landing-belts" aria-hidden="true">
-              <span className="landing-belt white" />
-              <span className="landing-belt blue" />
-              <span className="landing-belt purple" />
-              <span className="landing-belt brown" />
-              <span className="landing-belt black" />
-            </span>
           </div>
           <nav className="landing-header-nav" aria-label="Primary links">
             <a
@@ -214,7 +202,7 @@ export function LandingPage({
               target="_blank"
               rel="noreferrer"
               className="landing-nav-link"
-              data-testid="landing-header-github"
+              data-testid="landing-github-cta"
             >
               GitHub
             </a>
@@ -230,45 +218,23 @@ export function LandingPage({
               Automatic scoring, key moments, and study clips from any match video.
             </p>
 
-            <div className="landing-cta-block">
-              <div className="landing-cta-row">
-                <div
-                  ref={gisButtonRef}
-                  data-testid="google-gis-slot"
-                  className="landing-gis-slot"
-                />
-                {onDemoLogin && (
-                  <a
-                    href="#demo"
-                    className="landing-secondary-btn"
-                    data-testid="demo-sebastian-btn"
-                    aria-disabled={demoLoginBusy ? "true" : undefined}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (!demoLoginBusy) onDemoLogin();
-                    }}
-                  >
-                    {demoLoginBusy ? "Opening Demo..." : "Try Demo (Sebastian)"}
-                  </a>
-                )}
-                <a
-                  href={GITHUB_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="landing-secondary-btn"
-                  data-testid="landing-github-cta"
-                >
-                  GitHub
-                </a>
-              </div>
-              {gisUnavailable && (
+            <div className="landing-auth-card">
+              <div
+                ref={gisButtonRef}
+                data-testid="google-gis-slot"
+                className={gisUnavailable ? "landing-gis-slot empty" : "landing-gis-slot"}
+              />
+              {gisUnavailable ? (
                 <p className="landing-gis-fallback-note" data-testid="gis-unavailable-note">
                   Google Sign-In unavailable in this browser. Use Email Code below.
                 </p>
+              ) : (
+                <div className="landing-auth-divider" aria-hidden="true">
+                  <span>or email</span>
+                </div>
               )}
 
               <div className="landing-email-otp" data-testid="email-otp-box">
-                <div className="landing-email-otp-label">Continue with Email</div>
                 {otpStep === "email" ? (
                   <form className="landing-email-otp-row" onSubmit={(e) => void handleSendOtp(e)}>
                     <input
@@ -288,35 +254,37 @@ export function LandingPage({
                       data-testid="email-otp-send-btn"
                       disabled={otpBusy}
                     >
-                      {otpBusy ? "Sending..." : "Send Magic Link"}
+                      {otpBusy ? "Sending..." : "Send Link"}
                     </button>
                   </form>
                 ) : (
-                  <form className="landing-email-otp-row" onSubmit={(e) => void handleVerifyOtp(e)}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      className="input-clean landing-otp-code-input"
-                      data-testid="email-otp-code-input"
-                      aria-label="6-digit login code"
-                      placeholder="6-digit code"
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      disabled={otpBusy}
-                    />
-                    <button
-                      type="submit"
-                      className="landing-secondary-btn landing-otp-btn"
-                      data-testid="email-otp-verify-btn"
-                      disabled={otpBusy}
-                    >
-                      {otpBusy ? "Verifying..." : "Verify & Sign In"}
-                    </button>
+                  <form className="landing-email-otp-code-stack" onSubmit={(e) => void handleVerifyOtp(e)}>
+                    <div className="landing-email-otp-row">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        className="input-clean landing-otp-code-input"
+                        data-testid="email-otp-code-input"
+                        aria-label="6-digit login code"
+                        placeholder="6-digit code"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        disabled={otpBusy}
+                      />
+                      <button
+                        type="submit"
+                        className="landing-secondary-btn landing-otp-btn"
+                        data-testid="email-otp-verify-btn"
+                        disabled={otpBusy}
+                      >
+                        {otpBusy ? "Verifying..." : "Verify"}
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      className="legal-link-btn"
+                      className="legal-link-btn landing-otp-change"
                       data-testid="email-otp-change-btn"
                       onClick={() => {
                         setOtpStep("email");
@@ -335,14 +303,31 @@ export function LandingPage({
                   </div>
                 )}
                 {otpError && (
-                  <div className="auth-gate-error" role="alert" data-testid="email-otp-error">
+                  <div className="auth-gate-error landing-inline-error" role="alert" data-testid="email-otp-error">
                     {otpError}
                   </div>
                 )}
               </div>
 
+              {onDemoLogin && (
+                <div className="landing-demo-wrap">
+                  <a
+                    href="#demo"
+                    className="landing-demo-btn"
+                    data-testid="demo-sebastian-btn"
+                    aria-disabled={demoLoginBusy ? "true" : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      if (!demoLoginBusy) onDemoLogin();
+                    }}
+                  >
+                    {demoLoginBusy ? "Opening Demo..." : "Try Demo (Sebastian)"}
+                  </a>
+                </div>
+              )}
+
               {authError && (
-                <div className="auth-gate-error" role="alert">
+                <div className="auth-gate-error landing-inline-error" role="alert">
                   {formatAuthGateError(authError)}
                 </div>
               )}
@@ -355,43 +340,45 @@ export function LandingPage({
               <span>Worlds 2019 · Rooster QF</span>
             </div>
 
-            <div className="landing-video-preview" data-testid="landing-video-preview">
-              <video
-                ref={previewVideoRef}
-                src="/landing-preview.mp4"
-                poster="/landing-preview-poster.jpg"
-                autoPlay
-                loop
-                muted
-                playsInline
-                onTimeUpdate={handleVideoTimeUpdate}
-                className="landing-video-thumb"
-                aria-label="Caio Terra vs Bruno Malfacine 2019 IBJJF Worlds clip"
-              />
-            </div>
-
-            <div
-              className="landing-scrubber"
-              data-testid="landing-timeline"
-              role="group"
-              aria-label="Interactive match moment markers"
-            >
-              <div
-                className="landing-scrubber-fill"
-                style={{ width: `${progressPct}%` }}
-              />
-              {LANDING_MOMENTS.map((m, idx) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`landing-pin ${m.tone}${idx === activeIdx ? " active" : ""}`}
-                  style={{ left: `${m.leftPct}%` }}
-                  data-testid={`landing-pin-${idx}`}
-                  aria-label={m.label}
-                  aria-pressed={idx === activeIdx}
-                  onClick={() => selectMoment(idx)}
+            <div className="landing-media-group">
+              <div className="landing-video-preview" data-testid="landing-video-preview">
+                <video
+                  ref={previewVideoRef}
+                  src="/landing-preview.mp4"
+                  poster="/landing-preview-poster.jpg"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  onTimeUpdate={handleVideoTimeUpdate}
+                  className="landing-video-thumb"
+                  aria-label="Caio Terra vs Bruno Malfacine 2019 IBJJF Worlds clip"
                 />
-              ))}
+              </div>
+
+              <div
+                className="landing-scrubber"
+                data-testid="landing-timeline"
+                role="group"
+                aria-label="Interactive match moment markers"
+              >
+                <div
+                  className="landing-scrubber-fill"
+                  style={{ width: `${progressPct}%` }}
+                />
+                {LANDING_MOMENTS.map((m, idx) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`landing-pin ${m.tone}${idx === activeIdx ? " active" : ""}`}
+                    style={{ left: `${m.leftPct}%` }}
+                    data-testid={`landing-pin-${idx}`}
+                    aria-label={m.label}
+                    aria-pressed={idx === activeIdx}
+                    onClick={() => selectMoment(idx)}
+                  />
+                ))}
+              </div>
             </div>
 
             <div className="landing-scoreboard" data-testid="landing-scoreboard">
@@ -432,12 +419,11 @@ export function LandingPage({
                   aria-pressed={idx === activeIdx}
                   onClick={() => selectMoment(idx)}
                 >
+                  <span className="landing-moment-time">{m.clock}</span>
                   <span className={`landing-output-tag ${m.tagClass}`}>
-                    {m.tag}
+                    {m.shortTag}
                   </span>
-                  <div className="landing-output-text">
-                    <strong>{m.title}</strong> · {m.detail}
-                  </div>
+                  <span className="landing-output-title">{m.title}</span>
                 </button>
               ))}
             </div>
@@ -449,16 +435,6 @@ export function LandingPage({
         <div className="landing-footer-inner">
           <span className="landing-footer-copy">RollMetrics</span>
           <div className="legal-links-row" data-testid="signin-legal-links">
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="legal-link-btn"
-              style={{ textDecoration: "none" }}
-            >
-              GitHub
-            </a>
-            <span>·</span>
             <button
               type="button"
               className="legal-link-btn"
