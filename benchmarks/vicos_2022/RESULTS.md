@@ -18,7 +18,8 @@ Before inference, `scripts/run_vicos_benchmark.py --mode table5` blacks out BOTH
 | :--- | :--- | :---: | ---: | ---: | :---: | ---: | ---: | ---: | :---: |
 | **Judges Ground Truth** (Table 5: `9:6`, `6:13`, `9:0`, `2:4`) | Human Judges | - | **26** | **23** | **Red** | 0.00 | - | - | Ground Truth |
 | **ViCoS 2022 Pose + NN** (Published Table 5) | 3-Camera Sync | Yes (120k frames) | 26 | 25 | Red | 1.00 | Offline | Local GPU | - |
-| **RollMetrics `gemini-4-neon-agentic`** (v0.3 Blind) | **Single Camera** | **Zero-Shot (None)** | **26** | 10 | **Red** | 6.50 | 217.2s | $0.20928 | **5/5 PASS** (`luma 2.23`) |
+| **RollMetrics `gemini-4-neon-agentic`** (v0.3 Blind, whole video) | **Single Camera** | **Zero-Shot (None)** | **26** | 10 | **Red** | 6.50 | 217.2s | $0.20928 | **5/5 PASS** (`luma 2.23`) |
+| **RollMetrics `EXP-06` (`40s/5s` sliding windows + dedup)** | **Single Camera** | **Zero-Shot (None)** | 30 | **23** | **Red** | **2.00** | **137.1s** | $0.32400 | **5/5 PASS** (`luma 2.23`) |
 | **RollMetrics `gemini-4-hydrogen-agentic`** (v0.3 Blind) | **Single Camera** | **Zero-Shot (None)** | 18 | 8 | **Red** | 11.50 | 82.5s | $0.01678 | **5/5 PASS** (`luma 2.23`) |
 
 ### Key Takeaways

@@ -95,7 +95,8 @@ On the official 325-second ViCoS Table 5 test video (`https://youtu.be/92RnyAlqJ
 | :--- | :--- | ---: | ---: | :---: | ---: | ---: |
 | **Judges Ground Truth** (Table 5) | Human Judges | `26` | `23` | `Red` | `0.0` | - |
 | **ViCoS 2022 Pose + NN** (Published) | 3-cam, trained on same gym/athletes | `26` | `25` | `Red` | `1.0` | Local GPU |
-| **RollMetrics `gemini-4-neon-agentic`** | 1-cam, zero-shot, full IBJJF v6.1 | `26`–`30` | `10` | `Red` | `6.5`–`8.5` | `~$0.20` |
+| **RollMetrics `gemini-4-neon-agentic`** (whole video) | 1-cam, zero-shot, full IBJJF v6.1 | `26`–`30` | `10` | `Red` | `6.5`–`8.5` | `~$0.20` |
+| **RollMetrics `EXP-06` (`40s/5s` sliding windows + dedup)** | **1-cam, zero-shot, full IBJJF v6.1** | **`30`** | **`23`** | **`Red`** | **`2.0`** | **`$0.32`** |
 | **RollMetrics `gemini-4-hydrogen-agentic`** | 1-cam, zero-shot, full IBJJF v6.1 | `11`–`18` | `6`–`8` | `Red` | `11.5`–`16.0` | `~$0.015` |
 
 Both zero-shot RollMetrics models predict the correct winner (`Red`) blindly from a single masked camera. The remaining point gap on Blue (`10` vs. `23`) comes from two clean engineering factors:
