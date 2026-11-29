@@ -195,3 +195,37 @@ def smooth_scoring_events(
             merged.append(ev)
 
     return merged
+
+
+def deduplicate_overlapping_raw_events(
+    events: list[RawObservedEvent],
+    *,
+    merge_window_sec: float = 4.0,
+) -> list[RawObservedEvent]:
+    """Deduplicates same (actor, kind) events emitted by overlapping sliding video windows."""
+    if not events:
+        return []
+    ordered = sorted(events, key=lambda ev: (ev.timestamp_sec, -ev.confidence))
+    deduped: list[RawObservedEvent] = []
+    for ev in ordered:
+        matched_idx: int | None = None
+        for idx in range(len(deduped) - 1, -1, -1):
+            prev = deduped[idx]
+            if (ev.timestamp_sec - prev.timestamp_sec) > merge_window_sec:
+                break
+            if prev.actor == ev.actor and prev.kind == ev.kind:
+                matched_idx = idx
+                break
+        if matched_idx is not None:
+            prev = deduped[matched_idx]
+            best = ev if ev.confidence > prev.confidence else prev
+            deduped[matched_idx] = best.model_copy(
+                update={
+                    "hold_duration_sec": round(max(prev.hold_duration_sec, ev.hold_duration_sec), 2),
+                    "confidence": round(max(prev.confidence, ev.confidence), 4),
+                    "in_bounds": prev.in_bounds or ev.in_bounds,
+                }
+            )
+        else:
+            deduped.append(ev)
+    return deduped
