@@ -677,6 +677,18 @@ export function App() {
         setProfile(cfg.default_profile || "local");
         if (!cfg.auth_required || getStoredToken()) {
           void loadWorkspace();
+        } else {
+          // Check for an active HttpOnly cookie session (e.g., after clicking an Email Magic Link)
+          void api
+            .probeSession()
+            .then((me) => {
+              if (me?.email) {
+                void loadWorkspace();
+              }
+            })
+            .catch(() => {
+              // Anonymous visitor without a session cookie: stay quietly on sign-in gate.
+            });
         }
       })
       .catch((err) => {
