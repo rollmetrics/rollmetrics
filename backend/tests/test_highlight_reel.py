@@ -465,3 +465,55 @@ def test_highlight_reel_auto_clips_failure_and_edge_branches(
         time.sleep(0.05)
     assert fst["status"] == "failed"
     assert "ffmpeg exploded" in fst["error"]
+
+
+def test_highlight_reel_remaining_branch_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Tall/narrow source with action_box hits width clamping on 9:16 and height clamping on 16:9
+    assert compute_crop_rect(400, 1000, 720, 1280, action_box=(0.1, 0.1, 0.9, 0.9))[0] % 2 == 0
+    assert compute_crop_rect(1000, 400, 1280, 720, action_box=(0.1, 0.1, 0.9, 0.9))[0] % 2 == 0
+
+    # Sparse motion cluster (< 8 active pixels) returns None
+    sparse = np.zeros((64, 96), dtype=np.float32)
+    sparse[40, 40] = 20.0
+    assert _extract_motion_cluster(sparse) is None
+
+    # GCS HTTP error paths in _upload_reel_to_gcs and _gcs_reel_exists
+    sample = tmp_path / "r.mp4"
+    sample.write_bytes(b"abc")
+    bucket_cfg = Settings(environment="cloud", runtime_dir=tmp_path, gcs_bucket="bkt")
+    monkeypatch.setattr("rollmetrics.main._get_gcs_bearer_token", lambda: "tok")
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: (_ for _ in ()).throw(httpx.ConnectError("net")))
+    monkeypatch.setattr(httpx, "head", lambda *a, **kw: (_ for _ in ()).throw(httpx.ConnectError("net")))
+    assert _upload_reel_to_gcs(sample, "r.mp4", bucket_cfg) is False
+    assert _gcs_reel_exists("r.mp4", bucket_cfg) is False
+    monkeypatch.undo()
+
+    # render_highlight_reel clip failure raises RuntimeError
+    src = _make_test_mp4(tmp_path / "src_fail.mp4", duration=3.0, with_audio=False)
+
+    class _BadRun:
+        returncode = 1
+        stdout = ""
+        stderr = "encode failed"
+
+    orig_run = subprocess.run
+
+    def _fail_ffmpeg(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+        if cmd and "ffmpeg" in str(cmd[0]):
+            return _BadRun()
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _fail_ffmpeg)
+    with pytest.raises(RuntimeError, match="render failed"):
+        render_highlight_reel(
+            src,
+            clips=[{"start_sec": 0.0, "end_sec": 1.5, "call": "Pass", "detail": "Pass"}],
+            output_path=tmp_path / "out_fail.mp4",
+            aspect_ratio="16:9",
+            smart_crop=False,
+            keep_audio=False,
+            show_overlays=True,
+        )
