@@ -3249,6 +3249,82 @@ def _upload_reel_to_gcs(local_path: Path, filename: str, settings: Settings) -> 
     return False
 
 
+def _gcs_get_cached_bytes(object_name: str, settings: Settings) -> bytes | None:
+    bucket = (settings.gcs_bucket or "").strip()
+    if not bucket:
+        return None
+    token = _get_gcs_bearer_token()
+    if not token:
+        return None
+    import httpx
+
+    url = f"https://storage.googleapis.com/{bucket}/{object_name}"
+    with contextlib.suppress(httpx.HTTPError, OSError):
+        resp = httpx.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=15.0)
+        if resp.status_code == 200 and resp.content:
+            return resp.content
+    return None
+
+
+def _gcs_put_cached_bytes(object_name: str, payload: bytes, content_type: str, settings: Settings) -> bool:
+    bucket = (settings.gcs_bucket or "").strip()
+    if not bucket or not payload:
+        return False
+    token = _get_gcs_bearer_token()
+    if not token:
+        return False
+    from urllib.parse import quote
+
+    import httpx
+
+    url = (
+        f"https://storage.googleapis.com/upload/storage/v1/b/{quote(bucket, safe='')}/o"
+        f"?uploadType=media&name={quote(object_name, safe='')}"
+    )
+    with contextlib.suppress(httpx.HTTPError, OSError):
+        resp = httpx.post(
+            url,
+            content=payload,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": content_type},
+            timeout=30.0,
+        )
+        return resp.status_code in (200, 201)
+    return False
+
+
+def _extract_keyframe_jpeg(video_file: Path, seek_sec: float, dest_path: Path) -> Path:
+    """Extracts a lightweight 640px-wide JPEG keyframe at seek_sec using fast input seeking."""
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg_bin = _resolve_ffmpeg_bin()
+    tmp_out = dest_path.with_suffix(f".{uuid.uuid4().hex[:8]}.part.jpg")
+    for candidate_sec in (max(0.0, float(seek_sec)), 0.0):
+        subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-ss",
+                f"{candidate_sec:.2f}",
+                "-i",
+                str(video_file),
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=640:-2",
+                "-q:v",
+                "5",
+                str(tmp_out),
+            ],
+            check=False,
+            capture_output=True,
+            timeout=20,
+        )
+        if tmp_out.is_file() and tmp_out.stat().st_size > 200:
+            tmp_out.replace(dest_path)
+            return dest_path
+        tmp_out.unlink(missing_ok=True)
+    raise HTTPException(status_code=404, detail="Unable to extract match keyframe.")
+
+
 def _gcs_reel_exists(filename: str, settings: Settings) -> bool:
     bucket = (settings.gcs_bucket or "").strip()
     if not bucket:
@@ -4153,6 +4229,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request.headers.get("range"),
             head_only=head_only,
         )
+
+    @application.get("/api/matches/{match_id}/keyframe", response_model=None)
+    async def get_match_keyframe(
+        match_id: str,
+        app_cfg: SettingsDep,
+        _user: UserDep,
+        t: float = Query(default=0.0, ge=0.0, le=14400.0),
+    ) -> Response:
+        if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        from rollmetrics.storage import RuntimeStateStore
+
+        stored_meta = RuntimeStateStore(app_cfg).get_record("matches", match_id)
+        if stored_meta and stored_meta.get("private_to_owner"):
+            req_email = str(_user.get("email") or "").strip().lower()
+            if req_email != str(stored_meta.get("owner_email") or "").strip().lower():
+                raise HTTPException(status_code=403, detail="Private match keyframe is restricted to its owner.")
+
+        t_ms = int(round(max(0.0, float(t)) * 2.0) * 500)
+        kf_dir = app_cfg.runtime_dir / "keyframes"
+        kf_dir.mkdir(parents=True, exist_ok=True)
+        kf_path = kf_dir / f"{match_id}_{t_ms}.jpg"
+        gcs_obj = f"keyframes/{match_id}/{t_ms}.jpg"
+        headers = {"Cache-Control": "private, max-age=86400"}
+
+        if kf_path.is_file() and kf_path.stat().st_size > 200:
+            return FileResponse(kf_path, media_type="image/jpeg", headers=headers)
+
+        import asyncio
+
+        cached_bytes = await asyncio.to_thread(_gcs_get_cached_bytes, gcs_obj, app_cfg)
+        if cached_bytes:
+            kf_path.write_bytes(cached_bytes)
+            return Response(content=cached_bytes, media_type="image/jpeg", headers=headers)
+
+        video_file = await asyncio.to_thread(_resolve_showcase_video_path, match_id, app_cfg)
+        await asyncio.to_thread(_extract_keyframe_jpeg, video_file, t_ms / 1000.0, kf_path)
+        if app_cfg.gcs_bucket.strip() and kf_path.is_file():
+            await asyncio.to_thread(_gcs_put_cached_bytes, gcs_obj, kf_path.read_bytes(), "image/jpeg", app_cfg)
+        return FileResponse(kf_path, media_type="image/jpeg", headers=headers)
 
     @application.get("/api/matches/{match_id}/poster", response_model=None)
     def get_match_poster(

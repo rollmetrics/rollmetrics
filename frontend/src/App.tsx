@@ -444,6 +444,7 @@ export function App() {
   const [videoBuffering, setVideoBuffering] = useState<boolean>(false);
   const [videoError, setVideoError] = useState<boolean>(false);
   const [videoRetryKey, setVideoRetryKey] = useState<number>(0);
+  const [seekPreviewUrl, setSeekPreviewUrl] = useState<string>("");
   const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string>("sf-4");
   const [rulePeekEventId, setRulePeekEventId] = useState<string | null>(null);
@@ -1024,18 +1025,61 @@ export function App() {
     [currentTime, effectiveDuration, liveCameraActive],
   );
 
+  const getKeyframeUrl = useCallback(
+    (matchId: string, sec: number) => {
+      const quantized = (Math.round(Math.max(0, sec) * 2) / 2).toFixed(1);
+      if (shareToken) return "";
+      return withAuthUrl(`/api/matches/${encodeURIComponent(matchId)}/keyframe?t=${quantized}`);
+    },
+    [shareToken],
+  );
+
+  // Sequentially warm moment keyframes for the active match after a short idle delay
+  // so clicking moments displays an instant frame without competing with video startup.
+  useEffect(() => {
+    setSeekPreviewUrl("");
+    if (shareToken || liveCameraActive || liveSimActive || !activeMatch?.id) return;
+    const targets = activeMatch.events
+      .slice(0, 12)
+      .map((ev) => getKeyframeUrl(activeMatch.id, ev.video_sec))
+      .filter(Boolean);
+    if (targets.length === 0) return;
+
+    let cancelled = false;
+    const startTimer = window.setTimeout(() => {
+      const loadNext = (idx: number) => {
+        if (cancelled || idx >= targets.length) return;
+        const img = new Image();
+        img.decoding = "async";
+        img.onload = () => loadNext(idx + 1);
+        img.onerror = () => loadNext(idx + 1);
+        img.src = targets[idx];
+      };
+      loadNext(0);
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+    };
+  }, [activeMatch?.id, activeMatch?.events, getKeyframeUrl, liveCameraActive, liveSimActive, shareToken]);
+
   const handleSeekToEvent = useCallback(
     (ev: ShowcaseEvent) => {
       setSelectedEventId(ev.id);
       setCurrentTime(ev.video_sec);
       if (videoRef.current && !liveCameraActive) {
+        const kfUrl = activeMatch?.id ? getKeyframeUrl(activeMatch.id, ev.video_sec) : "";
+        if (kfUrl && !liveSimBlobUrl) {
+          setSeekPreviewUrl(kfUrl);
+        }
         videoRef.current.currentTime = ev.video_sec;
       }
       if (typeof window !== "undefined" && window.innerWidth <= 960) {
         videoRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
     },
-    [liveCameraActive],
+    [activeMatch?.id, getKeyframeUrl, liveCameraActive, liveSimBlobUrl],
   );
 
   const displayedEventsForKeys = liveSimActive ? liveEvents : activeMatch.events;
@@ -2818,14 +2862,20 @@ export function App() {
               style={{ cursor: "pointer" }}
               onClick={togglePlayPause}
               onWaiting={() => setVideoBuffering(true)}
+              onSeeked={() => {
+                setVideoBuffering(false);
+                setSeekPreviewUrl("");
+              }}
               onCanPlay={() => {
                 setVideoBuffering(false);
                 setVideoError(false);
+                setSeekPreviewUrl("");
               }}
               onPlaying={() => {
                 setIsPlaying(true);
                 setVideoBuffering(false);
                 setVideoError(false);
+                setSeekPreviewUrl("");
               }}
               onPlay={() => setIsPlaying(true)}
               onPause={() => {
@@ -2845,6 +2895,15 @@ export function App() {
               }}
               onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
             />
+            {seekPreviewUrl && !videoError && !liveCameraActive && (
+              <img
+                src={seekPreviewUrl}
+                alt="Moment keyframe preview"
+                className="seek-keyframe-overlay"
+                data-testid="seek-keyframe-overlay"
+                onError={() => setSeekPreviewUrl("")}
+              />
+            )}
             {videoBuffering && !videoError && (
               <div className="video-buffering-spinner" aria-label="Buffering video" />
             )}
