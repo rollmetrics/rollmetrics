@@ -737,3 +737,129 @@ def test_magic_link_auth_and_async_streaming_upload_job(
         time.sleep(0.05)
     assert final_job["status"] == "completed"
     assert final_job["match"] is not None
+
+
+def test_smtp_html_magic_link_and_gcs_streaming_upload_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import smtplib
+
+    from fastapi.testclient import TestClient
+    from rollmetrics.auth import send_otp_email
+    from rollmetrics.main import create_app
+    from rollmetrics.storage import RuntimeStateStore
+
+    sent_msgs: list[Any] = []
+
+    class _FakeSmtp:
+        def __init__(self, *a: Any, **kw: Any) -> None:
+            pass
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+        def starttls(self) -> None:
+            return None
+
+        def login(self, _u: str, _p: str) -> None:
+            return None
+
+        def send_message(self, msg: Any) -> None:
+            sent_msgs.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSmtp)
+    smtp_cfg = Settings(
+        environment="cloud",
+        smtp_host="smtp.gmail.com",
+        smtp_port=587,
+        smtp_user="sender@example.com",
+        smtp_password="pw",
+        runtime_dir=tmp_path / "smtp_rt",
+    )
+    assert send_otp_email(smtp_cfg, "user@example.com", "123456", magic_link="https://rollmetrics.ca/m") == "smtp"
+    assert len(sent_msgs) == 1
+    assert sent_msgs[0].is_multipart()
+
+    rt = tmp_path / "gcs_up_rt"
+    cfg = Settings(
+        environment="local",
+        allow_local_dev_bypass=True,
+        runtime_dir=rt,
+        gcs_bucket="test-bkt",
+    )
+
+    class _FakeStreamResp:
+        status_code = 200
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        async def aiter_bytes(self, chunk_size: int = 1024) -> Any:
+            yield b"fake-video-chunk-1"
+            yield b"fake-video-chunk-2"
+
+    class _FakeAsyncClient:
+        def __init__(self, *a: Any, **kw: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        def stream(self, *a: Any, **kw: Any) -> _FakeStreamResp:
+            return _FakeStreamResp()
+
+    monkeypatch.setattr("rollmetrics.main._get_gcs_bearer_token", lambda: "fake-tok")
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(
+        "rollmetrics.video.analyzer.MatchAnalyzer.analyze_video",
+        lambda self, *a, **kw: (_ for _ in ()).throw(RuntimeError("boom-analyze")),
+    )
+
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+    me_email = client.get("/api/auth/me").json()["email"]
+
+    store = RuntimeStateStore(cfg)
+    store.put_record(
+        "uploads_meta",
+        "up_stream_1",
+        {
+            "upload_id": "up_stream_1",
+            "owner_email": me_email,
+            "suffix": ".mp4",
+            "gcs_object": "uploads/up_stream_1.mp4",
+            "uniform": "gi",
+            "belt": "blue",
+            "ruleset": "ibjjf_v6",
+            "athlete_a_name": "A",
+            "athlete_b_name": "B",
+        },
+    )
+    store.put_record(
+        "upload_jobs",
+        "other_job",
+        {"job_id": "other_job", "owner_email": "someoneelse@example.com", "status": "queued"},
+    )
+
+    assert client.get("/api/uploads/jobs/other_job").status_code == 403
+
+    comp = client.post("/api/uploads/complete", json={"upload_id": "up_stream_1", "async_mode": True})
+    assert comp.status_code == 200
+    jid = comp.json()["job_id"]
+    for _ in range(40):
+        st = client.get(f"/api/uploads/jobs/{jid}").json()
+        if st["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.05)
+    assert st["status"] == "failed"
+    assert "boom-analyze" in st["error"]
