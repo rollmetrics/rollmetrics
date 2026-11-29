@@ -491,6 +491,7 @@ def test_auth_endpoints_google_exchange_email_otp_cookie_logout_and_coop(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from fastapi.responses import HTMLResponse
     from fastapi.testclient import TestClient
     from rollmetrics.main import create_app
 
@@ -502,6 +503,14 @@ def test_auth_endpoints_google_exchange_email_otp_cookie_logout_and_coop(
         runtime_dir=tmp_path / "rt",
     )
     app = create_app(settings=cfg)
+
+    @app.get("/_test_html")
+    def _test_html() -> HTMLResponse:
+        return HTMLResponse("<html>ok</html>")
+
+    # Place before any catch-all SPA route registered by create_app
+    app.router.routes.insert(0, app.router.routes.pop())
+
     client = TestClient(app)
 
     # /api/auth/config exposes email_otp_enabled
@@ -509,10 +518,10 @@ def test_auth_endpoints_google_exchange_email_otp_cookie_logout_and_coop(
     assert cfg_resp.status_code == 200
     assert cfg_resp.json()["email_otp_enabled"] is True
 
-    # HTML legal route gets Cross-Origin-Opener-Policy header
-    privacy_resp = client.get("/privacy")
-    assert privacy_resp.status_code == 200
-    assert privacy_resp.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
+    # HTML route gets Cross-Origin-Opener-Policy header
+    html_resp = client.get("/_test_html")
+    assert html_resp.status_code == 200
+    assert html_resp.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
 
     # 2-step Email OTP flow sets HttpOnly session cookie that authenticates /api/auth/me
     start_resp = client.post("/api/auth/email/start", json={"email": "grappler@example.com"})
@@ -552,3 +561,71 @@ def test_auth_endpoints_google_exchange_email_otp_cookie_logout_and_coop(
     assert g_resp.status_code == 200
     assert g_resp.json()["token"].startswith("rm_sess.")
     assert g_resp.json()["user"]["email"] == "googleuser@example.com"
+
+
+def test_cloud_quota_enforced_on_analyze_upload_and_url(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+    from rollmetrics.main import create_app
+    from rollmetrics.video.analyzer import MatchAnalyzer
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        allowlist_emails="admin@example.com",
+        session_secret="cloud-quota-test-secret",
+        runtime_dir=tmp_path / "rt",
+        gcs_bucket="",
+    )
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    async def _fake_analyze_video(self: Any, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"scoreboard": {"score_a": 2, "score_b": 0}}
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_analyze_video)
+
+    token = auth_mod.create_session_token("member@example.com", "Member", cfg)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    upload_resp = client.post(
+        "/api/analyze/upload",
+        headers=headers,
+        files={"file": ("bout.mp4", b"fake-mp4-bytes", "video/mp4")},
+    )
+    assert upload_resp.status_code == 200
+
+    url_resp = client.post(
+        "/api/analyze/url",
+        headers=headers,
+        json={"url": "https://example.com/match.mp4"},
+    )
+    assert url_resp.status_code == 200
+
+    day_key = time.strftime("%Y-%m-%d", time.gmtime())
+    store = RuntimeStateStore(cfg)
+    quota_rec = store.get_record("quotas", day_key)
+    assert quota_rec is not None
+    assert quota_rec["user_counts"]["member@example.com"] == 2
+
+    # Exhaust daily per-user quota (5/day) and verify both endpoints reject with 429
+    quota_rec["user_counts"]["member@example.com"] = 5
+    store.put_record("quotas", day_key, quota_rec)
+
+    upload_blocked = client.post(
+        "/api/analyze/upload",
+        headers=headers,
+        files={"file": ("bout.mp4", b"fake-mp4-bytes", "video/mp4")},
+    )
+    assert upload_blocked.status_code == 429
+
+    url_blocked = client.post(
+        "/api/analyze/url",
+        headers=headers,
+        json={"url": "https://example.com/match.mp4"},
+    )
+    assert url_blocked.status_code == 429
+
