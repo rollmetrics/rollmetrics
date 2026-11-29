@@ -178,37 +178,62 @@ def _is_email_authorized(email: str, settings: Settings) -> bool:
     return email in allowlist or (bool(owner) and email == owner)
 
 
-def send_otp_email(settings: Settings, email: str, code: str) -> str:
-    """Deliver a 6-digit OTP code via Resend, SMTP STARTTLS, or local_dev fallback."""
-    subject = f"Your RollMetrics sign-in code: {code}"
-    body = (
-        f"Your RollMetrics sign-in code is {code}.\n\n"
-        f"This code expires in {max(1, settings.email_otp_ttl_sec // 60)} minutes."
-    )
+def send_otp_email(settings: Settings, email: str, code: str, *, magic_link: str = "") -> str:
+    """Deliver a one-click magic link and 6-digit fallback code via Resend, SMTP STARTTLS, or local_dev."""
+    ttl_min = max(1, settings.email_otp_ttl_sec // 60)
+    subject = "Sign in to RollMetrics" if magic_link else f"Your RollMetrics sign-in code: {code}"
+    if magic_link:
+        body = (
+            "Click the link below to sign in to RollMetrics:\n\n"
+            f"{magic_link}\n\n"
+            f"Or enter this 6-digit code in the app: {code}\n\n"
+            f"This sign-in link and code expire in {ttl_min} minutes."
+        )
+        html_body = (
+            "<div style='font-family:system-ui,-apple-system,sans-serif;background:#0b0e13;"
+            "color:#f8fafc;padding:28px;border-radius:12px;max-width:480px'>"
+            "<div style='font-size:18px;font-weight:700;margin-bottom:12px'>RollMetrics</div>"
+            "<p style='color:#cbd5e1;font-size:14px;line-height:1.5'>Click below to sign in to your RollMetrics account:</p>"
+            f"<p style='margin:20px 0'><a href='{magic_link}' "
+            "style='display:inline-block;background:#10b981;color:#0b0e13;font-weight:700;"
+            "text-decoration:none;padding:12px 22px;border-radius:8px'>Sign in to RollMetrics</a></p>"
+            f"<p style='color:#94a3b8;font-size:13px'>Or enter this 6-digit code: "
+            f"<strong style='color:#f8fafc;letter-spacing:2px'>{code}</strong></p>"
+            f"<p style='color:#64748b;font-size:12px'>Expires in {ttl_min} minutes.</p></div>"
+        )
+    else:
+        body = (
+            f"Your RollMetrics sign-in code is {code}.\n\n"
+            f"This code expires in {ttl_min} minutes."
+        )
+        html_body = ""
 
     resend_key = settings.resend_api_key.strip()
     if resend_key:
+        payload_json: dict[str, Any] = {
+            "from": settings.auth_email_from,
+            "to": [email],
+            "subject": subject,
+            "text": body,
+        }
+        if html_body:
+            payload_json["html"] = html_body
         try:
             resp = httpx.post(
                 "https://api.resend.com/emails",
                 headers={"Authorization": f"Bearer {resend_key}"},
-                json={
-                    "from": settings.auth_email_from,
-                    "to": [email],
-                    "subject": subject,
-                    "text": body,
-                },
+                json=payload_json,
                 timeout=15.0,
             )
         except httpx.HTTPError as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to send sign-in code via Resend.",
+                detail="Failed to send sign-in email via Resend.",
             ) from exc
         if resp.status_code not in (200, 201, 202):
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to send sign-in code via Resend.",
+                detail="Failed to send sign-in email via Resend.",
             )
         return "resend"
 
@@ -219,6 +244,8 @@ def send_otp_email(settings: Settings, email: str, code: str) -> str:
         msg["From"] = settings.auth_email_from
         msg["To"] = email
         msg.set_content(body)
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
         try:
             with smtplib.SMTP(smtp_host, settings.smtp_port, timeout=15) as server:
                 server.starttls()
@@ -228,7 +255,7 @@ def send_otp_email(settings: Settings, email: str, code: str) -> str:
         except (OSError, smtplib.SMTPException) as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to send sign-in code via SMTP.",
+                detail="Failed to send sign-in email via SMTP.",
             ) from exc
         return "smtp"
 
@@ -242,7 +269,7 @@ def send_otp_email(settings: Settings, email: str, code: str) -> str:
 
 
 def create_email_otp_challenge(settings: Settings, email: str) -> dict[str, Any]:
-    """Create and send a 6-digit passwordless email OTP challenge."""
+    """Create and send a passwordless email magic link + 6-digit OTP challenge."""
     clean_email = (email or "").strip().lower()
     if not _EMAIL_RE.match(clean_email):
         raise HTTPException(
@@ -255,9 +282,12 @@ def create_email_otp_challenge(settings: Settings, email: str) -> dict[str, Any]
             detail=f"Account '{clean_email}' is outside the authorized RollMetrics allowlist.",
         )
 
+    from urllib.parse import quote
+
     from rollmetrics.storage import RuntimeStateStore
 
     code = f"{secrets.randbelow(1_000_000):06d}"
+    magic_token = secrets.token_urlsafe(32)
     salt = secrets.token_hex(16)
     ttl_sec = max(60, int(settings.email_otp_ttl_sec))
     expires_at = int(time.time()) + ttl_sec
@@ -269,11 +299,14 @@ def create_email_otp_challenge(settings: Settings, email: str) -> dict[str, Any]
             "email": clean_email,
             "salt": salt,
             "code_hash": _hash_otp_code(code, salt),
+            "magic_hash": _hash_otp_code(magic_token, salt),
             "expires_at": expires_at,
             "attempts": 0,
         },
     )
-    delivery = send_otp_email(settings, clean_email, code)
+    base_url = (settings.public_url or "https://rollmetrics.ca").strip().rstrip("/")
+    magic_link = f"{base_url}/api/auth/email/magic?email={quote(clean_email, safe='')}&token={quote(magic_token, safe='')}"
+    delivery = send_otp_email(settings, clean_email, code, magic_link=magic_link)
     response: dict[str, Any] = {
         "email": clean_email,
         "delivery": delivery,
@@ -281,7 +314,65 @@ def create_email_otp_challenge(settings: Settings, email: str) -> dict[str, Any]
     }
     if delivery == "local_dev":
         response["dev_code"] = code
+        response["dev_magic_token"] = magic_token
     return response
+
+
+def verify_email_magic_token(settings: Settings, email: str, token: str) -> dict[str, Any]:
+    """Verify a one-click email magic link token, upsert user profile, and mint a session token."""
+    clean_email = (email or "").strip().lower()
+    clean_token = (token or "").strip()
+    if not _EMAIL_RE.match(clean_email) or not clean_token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Valid email and magic link token are required.",
+        )
+
+    from rollmetrics.storage import RuntimeStateStore
+
+    store = RuntimeStateStore(settings)
+    key = _email_state_key(clean_email)
+    record = store.get_record("auth_challenges", key)
+    if not record or int(record.get("expires_at") or 0) <= int(time.time()):
+        store.delete_record("auth_challenges", key)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Magic link expired. Request a new sign-in email.",
+        )
+
+    expected_hash = str(record.get("magic_hash") or "")
+    candidate_hash = _hash_otp_code(clean_token, str(record.get("salt") or ""))
+    if not expected_hash or not hmac.compare_digest(expected_hash, candidate_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid magic link.",
+        )
+
+    store.delete_record("auth_challenges", key)
+    if not _is_email_authorized(clean_email, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Account '{clean_email}' is outside the authorized RollMetrics allowlist.",
+        )
+
+    display_name = clean_email.split("@")[0].replace(".", " ").replace("_", " ").title()
+    user = upsert_user_profile(
+        settings,
+        {
+            "email": clean_email,
+            "name": display_name,
+            "picture": "",
+            "auth_mode": "email_magic",
+        },
+    )
+    session_token = create_session_token(
+        email=clean_email,
+        name=str(user.get("name") or display_name),
+        settings=settings,
+        picture=str(user.get("picture") or ""),
+        auth_method="email_magic",
+    )
+    return {"token": session_token, "user": user}
 
 
 def verify_email_otp_challenge(settings: Settings, email: str, code: str) -> dict[str, Any]:

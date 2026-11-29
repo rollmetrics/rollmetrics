@@ -387,11 +387,27 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  completeUpload: (payload: { upload_id: string; profile?: ModelProfile }) =>
-    apiFetch<{ match: ShowcaseMatch; snapshot: Record<string, unknown> }>("/api/uploads/complete", {
+  completeUpload: (payload: { upload_id: string; profile?: ModelProfile; async_mode?: boolean }) =>
+    apiFetch<{
+      match?: ShowcaseMatch | null;
+      snapshot?: Record<string, unknown>;
+      job_id?: string;
+      status?: string;
+      progress?: number;
+      stage?: string;
+    }>("/api/uploads/complete", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getUploadJob: (jobId: string) =>
+    apiFetch<{
+      job_id: string;
+      status: "queued" | "analyzing" | "completed" | "failed";
+      progress: number;
+      stage: string;
+      match?: ShowcaseMatch | null;
+      error?: string;
+    }>(`/api/uploads/jobs/${encodeURIComponent(jobId)}`),
   uploadGoogleDrive: (payload: {
     drive_url: string;
     title?: string;

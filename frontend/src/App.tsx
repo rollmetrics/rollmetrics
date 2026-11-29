@@ -392,7 +392,15 @@ function extractMatchIdFromPath(pathname: string): string {
 export function App() {
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [authError, setAuthError] = useState<string>("");
+  const [authError, setAuthError] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("auth_error") === "magic_expired") {
+        return "That sign-in link expired. Enter your email for a fresh link.";
+      }
+    }
+    return "";
+  });
   const [gisUnavailable, setGisUnavailable] = useState<boolean>(false);
 
   const [shareToken, setShareToken] = useState<string>(() =>
@@ -1568,9 +1576,30 @@ export function App() {
           body: file,
         });
         if (!putResp.ok) throw new Error(`Direct upload failed (${putResp.status})`);
-        setUploadProgress(80);
-        const done = await api.completeUpload({ upload_id: init.upload_id, profile });
-        newMatch = done.match;
+        setUploadProgress(60);
+        const done = await api.completeUpload({ upload_id: init.upload_id, profile, async_mode: true });
+        if (done.match) {
+          newMatch = done.match;
+        } else if (done.job_id) {
+          let jobState = done;
+          while (jobState.status === "queued" || jobState.status === "analyzing") {
+            await new Promise((r) => window.setTimeout(r, 900));
+            const next = await api.getUploadJob(done.job_id);
+            if (typeof next.progress === "number") {
+              setUploadProgress(Math.max(60, Math.min(98, next.progress)));
+            }
+            if (next.status === "failed") {
+              throw new Error(next.error || "Match analysis failed.");
+            }
+            jobState = next;
+          }
+          if (!jobState.match) {
+            throw new Error("Match analysis completed without match data.");
+          }
+          newMatch = jobState.match;
+        } else {
+          throw new Error("Upload completion did not return a match.");
+        }
       } else {
         const divisionJson = JSON.stringify({
           ruleset: uploadRuleset,
