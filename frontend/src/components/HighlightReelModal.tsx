@@ -1,0 +1,394 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, withAuthUrl } from "../api";
+import type {
+  HighlightAspectRatio,
+  HighlightAthleteFilter,
+  HighlightReelClip,
+  HighlightReelJobResponse,
+  ShowcaseMatch,
+} from "../types";
+
+interface HighlightReelModalProps {
+  match: ShowcaseMatch;
+  onClose: () => void;
+}
+
+function fmtSec(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${mins}:${rem.toString().padStart(2, "0")}`;
+}
+
+export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) {
+  const [athleteFilter, setAthleteFilter] = useState<HighlightAthleteFilter>("both");
+  const [aspectRatio, setAspectRatio] = useState<HighlightAspectRatio>("9:16");
+  const [smartCrop, setSmartCrop] = useState<boolean>(true);
+  const [keepAudio, setKeepAudio] = useState<boolean>(true);
+  const [showOverlays, setShowOverlays] = useState<boolean>(true);
+  const [showWatermark, setShowWatermark] = useState<boolean>(true);
+  const [includeAll, setIncludeAll] = useState<boolean>(false);
+
+  const [clips, setClips] = useState<HighlightReelClip[]>([]);
+  const [loadingPlan, setLoadingPlan] = useState<boolean>(true);
+  const [planError, setPlanError] = useState<string>("");
+
+  const [job, setJob] = useState<HighlightReelJobResponse | null>(null);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [renderError, setRenderError] = useState<string>("");
+  const pollTimerRef = useRef<number | null>(null);
+
+  const clearPoll = () => {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingPlan(true);
+    setPlanError("");
+    api
+      .planHighlightReel(match.id, {
+        athlete_filter: athleteFilter,
+        include_all: includeAll,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setClips(res.clips || []);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setPlanError((err as Error)?.message || "Could not load highlight clips.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlan(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [match.id, athleteFilter, includeAll]);
+
+  useEffect(() => {
+    return () => {
+      clearPoll();
+    };
+  }, []);
+
+  const selectedClips = useMemo(() => clips.filter((c) => c.selected), [clips]);
+  const totalSelectedDuration = useMemo(
+    () =>
+      Math.round(
+        selectedClips.reduce((acc, c) => acc + Math.max(0.5, c.end_sec - c.start_sec), 0) * 10,
+      ) / 10,
+    [selectedClips],
+  );
+
+  const toggleClip = (idx: number) => {
+    setClips((prev) =>
+      prev.map((clip, i) => (i === idx ? { ...clip, selected: !clip.selected } : clip)),
+    );
+  };
+
+  const pollJob = (jobId: string) => {
+    clearPoll();
+    pollTimerRef.current = window.setTimeout(async () => {
+      try {
+        const next = await api.getHighlightReelJob(jobId);
+        setJob(next);
+        if (next.status === "queued" || next.status === "rendering") {
+          pollJob(jobId);
+        } else if (next.status === "failed") {
+          setRenderError(next.error || "Highlight reel render failed.");
+        }
+      } catch (err) {
+        setRenderError((err as Error)?.message || "Failed to check render progress.");
+      }
+    }, 800);
+  };
+
+  const handleGenerate = async () => {
+    if (selectedClips.length === 0) {
+      setRenderError("Select at least one clip to generate a highlight reel.");
+      return;
+    }
+    clearPoll();
+    setSubmitting(true);
+    setRenderError("");
+    setJob(null);
+    try {
+      const created = await api.createHighlightReel({
+        match_id: match.id,
+        video_path: match.video_path,
+        aspect_ratio: aspectRatio,
+        athlete_filter: athleteFilter,
+        smart_crop: smartCrop,
+        keep_audio: keepAudio,
+        show_overlays: showOverlays,
+        show_watermark: showWatermark,
+        include_all: includeAll,
+        clips: clips.map((c) => ({
+          event_id: c.event_id,
+          start_sec: c.start_sec,
+          end_sec: c.end_sec,
+          actor: c.actor,
+          actor_name: c.actor_name,
+          call: c.call,
+          detail: c.detail,
+          score_label: c.score_label,
+          selected: c.selected,
+        })),
+      });
+      setJob(created);
+      if (created.status === "queued" || created.status === "rendering") {
+        pollJob(created.job_id);
+      } else if (created.status === "failed") {
+        setRenderError(created.error || "Highlight reel render failed.");
+      }
+    } catch (err) {
+      setRenderError((err as Error)?.message || "Could not start highlight reel render.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isRendering = submitting || job?.status === "queued" || job?.status === "rendering";
+  const isReady = job?.status === "completed" && Boolean(job.url);
+
+  return (
+    <div className="overlay-backdrop" onClick={onClose}>
+      <div
+        className="lightbox-card highlight-reel-modal"
+        data-testid="highlight-reel-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="lightbox-header">
+          <div style={{ minWidth: 0 }}>
+            <div className="lightbox-title">Match Highlight Reel</div>
+            <div className="reference-modal-sub">
+              {match.athlete_a.name} vs {match.athlete_b.name}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="mini-btn"
+            data-testid="close-highlight-reel-btn"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="highlight-reel-controls">
+          <div className="highlight-control-group">
+            <span className="highlight-control-label">Format</span>
+            <div className="highlight-pill-row">
+              <button
+                type="button"
+                className={`mini-btn ${aspectRatio === "9:16" ? "active-pill" : ""}`}
+                data-testid="reel-aspect-916"
+                onClick={() => setAspectRatio("9:16")}
+              >
+                9:16 Vertical
+              </button>
+              <button
+                type="button"
+                className={`mini-btn ${aspectRatio === "16:9" ? "active-pill" : ""}`}
+                data-testid="reel-aspect-169"
+                onClick={() => setAspectRatio("16:9")}
+              >
+                16:9 Landscape
+              </button>
+            </div>
+          </div>
+
+          <div className="highlight-control-group">
+            <span className="highlight-control-label">Focus Athlete</span>
+            <div className="highlight-pill-row">
+              <button
+                type="button"
+                className={`mini-btn ${athleteFilter === "both" ? "active-pill" : ""}`}
+                data-testid="reel-filter-both"
+                onClick={() => setAthleteFilter("both")}
+              >
+                Both
+              </button>
+              <button
+                type="button"
+                className={`mini-btn ${athleteFilter === "A" ? "active-pill" : ""}`}
+                data-testid="reel-filter-a"
+                onClick={() => setAthleteFilter("A")}
+              >
+                {match.athlete_a.name}
+              </button>
+              <button
+                type="button"
+                className={`mini-btn ${athleteFilter === "B" ? "active-pill" : ""}`}
+                data-testid="reel-filter-b"
+                onClick={() => setAthleteFilter("B")}
+              >
+                {match.athlete_b.name}
+              </button>
+            </div>
+          </div>
+
+          <div className="highlight-toggles">
+            <label className="highlight-toggle-item">
+              <input
+                type="checkbox"
+                checked={smartCrop}
+                data-testid="reel-toggle-crop"
+                onChange={(e) => setSmartCrop(e.target.checked)}
+              />
+              <span>Smart action zoom</span>
+            </label>
+            <label className="highlight-toggle-item">
+              <input
+                type="checkbox"
+                checked={keepAudio}
+                data-testid="reel-toggle-audio"
+                onChange={(e) => setKeepAudio(e.target.checked)}
+              />
+              <span>Keep mat audio</span>
+            </label>
+            <label className="highlight-toggle-item">
+              <input
+                type="checkbox"
+                checked={showOverlays}
+                data-testid="reel-toggle-overlays"
+                onChange={(e) => setShowOverlays(e.target.checked)}
+              />
+              <span>Move &amp; score tags</span>
+            </label>
+            <label className="highlight-toggle-item">
+              <input
+                type="checkbox"
+                checked={showWatermark}
+                data-testid="reel-toggle-watermark"
+                onChange={(e) => setShowWatermark(e.target.checked)}
+              />
+              <span>Top RollMetrics badge</span>
+            </label>
+            <label className="highlight-toggle-item">
+              <input
+                type="checkbox"
+                checked={includeAll}
+                data-testid="reel-toggle-all"
+                onChange={(e) => setIncludeAll(e.target.checked)}
+              />
+              <span>Include all moments</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="highlight-clips-section">
+          <div className="highlight-clips-header">
+            <span>
+              Clips ({selectedClips.length}/{clips.length})
+            </span>
+            <span data-testid="reel-total-duration">Est. {totalSelectedDuration.toFixed(1)}s</span>
+          </div>
+
+          {loadingPlan ? (
+            <div className="highlight-empty-state">Selecting top match moments...</div>
+          ) : planError ? (
+            <div className="highlight-error-banner" role="alert">
+              {planError}
+            </div>
+          ) : (
+            <div className="highlight-clip-list" data-testid="reel-clip-list">
+              {clips.map((clip, idx) => (
+                <label
+                  key={`${clip.event_id}-${idx}`}
+                  className={`highlight-clip-row ${clip.selected ? "selected" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={clip.selected}
+                    data-testid={`reel-clip-checkbox-${idx}`}
+                    onChange={() => toggleClip(idx)}
+                  />
+                  <div className="highlight-clip-main">
+                    <div className="highlight-clip-top">
+                      <strong>{clip.call}</strong>
+                      <span className="highlight-clip-time">
+                        {fmtSec(clip.start_sec)} - {fmtSec(clip.end_sec)}
+                      </span>
+                    </div>
+                    <div className="highlight-clip-sub">
+                      <span>{clip.actor_name}</span>
+                      {clip.score_label ? <span>Score {clip.score_label}</span> : null}
+                      <span>{clip.duration_sec.toFixed(1)}s</span>
+                    </div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {isRendering && (
+          <div className="highlight-progress-box" data-testid="reel-progress-box">
+            <div className="highlight-progress-meta">
+              <span>{job?.stage || "Starting render..."}</span>
+              <span>{job?.progress ?? 5}%</span>
+            </div>
+            <div className="upload-progress-track">
+              <div
+                className="upload-progress-fill"
+                style={{ width: `${Math.max(5, job?.progress ?? 5)}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {renderError && (
+          <div className="highlight-error-banner" role="alert" data-testid="reel-error">
+            {renderError}
+          </div>
+        )}
+
+        {isReady && job && (
+          <div className="highlight-preview-box" data-testid="reel-preview-box">
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              className={`highlight-preview-video ${job.aspect_ratio === "9:16" ? "vertical" : "landscape"}`}
+              data-testid="reel-preview-video"
+              src={withAuthUrl(job.url)}
+            />
+            <div className="highlight-preview-actions">
+              <span className="highlight-ready-meta">
+                {job.cached ? "Loaded from cache" : "Rendered"} · {job.clip_count} clips ·{" "}
+                {job.duration_sec.toFixed(1)}s
+              </span>
+              <a
+                href={withAuthUrl(job.download_url)}
+                download={job.filename}
+                className="analyze-trigger-btn"
+                data-testid="reel-download-btn"
+                style={{ textDecoration: "none", padding: "0.45rem 0.9rem", fontSize: "0.82rem" }}
+              >
+                Download MP4
+              </a>
+            </div>
+          </div>
+        )}
+
+        <div className="highlight-modal-footer">
+          <button
+            type="button"
+            className="analyze-trigger-btn"
+            data-testid="reel-generate-btn"
+            disabled={isRendering || loadingPlan || selectedClips.length === 0}
+            onClick={() => void handleGenerate()}
+          >
+            {isRendering ? "Rendering Reel..." : isReady ? "Re-render Reel" : "Generate Highlight Reel"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -145,6 +145,31 @@ class MediaSlowmoRequest(BaseModel):
     caption: str = ""
 
 
+class HighlightReelClipInput(BaseModel):
+    event_id: str = ""
+    start_sec: float = Field(..., ge=0.0)
+    end_sec: float = Field(..., gt=0.0)
+    actor: str = "A"
+    actor_name: str = ""
+    call: str = "Highlight"
+    detail: str = ""
+    score_label: str = ""
+    selected: bool = True
+
+
+class HighlightReelRequest(BaseModel):
+    match_id: str = Field(..., min_length=1, max_length=120)
+    video_path: str | None = None
+    aspect_ratio: str = Field(default="9:16", pattern="^(9:16|16:9)$")
+    athlete_filter: str = Field(default="both", pattern="^(both|A|B|a|b)$")
+    smart_crop: bool = True
+    keep_audio: bool = True
+    show_overlays: bool = True
+    show_watermark: bool = True
+    include_all: bool = False
+    clips: list[HighlightReelClipInput] | None = None
+
+
 class LegalityCheckRequest(BaseModel):
     technique_slug: str = ""
     belt: BeltRank = BeltRank.WHITE
@@ -3179,6 +3204,109 @@ async def _proxy_gcs_video_range(
         )
 
 
+def _upload_reel_to_gcs(local_path: Path, filename: str, settings: Settings) -> bool:
+    bucket = (settings.gcs_bucket or "").strip()
+    token = _get_gcs_bearer_token()
+    if not bucket or not token or not local_path.is_file():
+        return False
+    from urllib.parse import quote
+
+    import httpx
+
+    object_name = f"renders/{filename}"
+    url = (
+        f"https://storage.googleapis.com/upload/storage/v1/b/{quote(bucket, safe='')}/o"
+        f"?uploadType=media&name={quote(object_name, safe='')}"
+    )
+    with contextlib.suppress(httpx.HTTPError, OSError):
+        resp = httpx.post(
+            url,
+            content=local_path.read_bytes(),
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"},
+            timeout=120.0,
+        )
+        return resp.status_code in (200, 201)
+    return False
+
+
+def _gcs_reel_exists(filename: str, settings: Settings) -> bool:
+    bucket = (settings.gcs_bucket or "").strip()
+    token = _get_gcs_bearer_token()
+    if not bucket or not token:
+        return False
+    import httpx
+
+    url = f"https://storage.googleapis.com/{bucket}/renders/{filename}"
+    with contextlib.suppress(httpx.HTTPError, OSError):
+        resp = httpx.head(url, headers={"Authorization": f"Bearer {token}"}, timeout=15.0)
+        return resp.status_code == 200
+    return False
+
+
+async def _proxy_gcs_reel_range(
+    filename: str,
+    settings: Settings,
+    range_header: str | None,
+    *,
+    head_only: bool = False,
+    download: bool = False,
+) -> Response:
+    bucket = (settings.gcs_bucket or "").strip()
+    token = _get_gcs_bearer_token()
+    if not bucket or not token:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Highlight reel '{filename}' not found.",
+        )
+
+    import httpx
+
+    url = f"https://storage.googleapis.com/{bucket}/renders/{filename}"
+    auth_headers = {"Authorization": f"Bearer {token}"}
+    disp_headers = {"Content-Disposition": f'attachment; filename="{filename}"'} if download else {}
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        if head_only:
+            head_resp = await client.head(url, headers=auth_headers)
+            if head_resp.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Highlight reel '{filename}' not found in GCS.",
+                )
+            return Response(
+                status_code=status.HTTP_200_OK,
+                media_type="video/mp4",
+                headers={
+                    "Content-Length": head_resp.headers.get("content-length", "0"),
+                    "Accept-Ranges": "bytes",
+                    "Cache-Control": "private, max-age=300",
+                    **disp_headers,
+                },
+            )
+
+        start, end = _parse_bounded_range(range_header, file_size=None)
+        gcs_resp = await client.get(url, headers={**auth_headers, "Range": f"bytes={start}-{end}"})
+        if gcs_resp.status_code not in (200, 206):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Highlight reel '{filename}' unavailable from GCS ({gcs_resp.status_code}).",
+            )
+        body = gcs_resp.content
+        resp_headers = {
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(len(body)),
+            "Cache-Control": "private, max-age=300",
+            **disp_headers,
+        }
+        if gcs_resp.headers.get("content-range"):
+            resp_headers["Content-Range"] = gcs_resp.headers["content-range"]
+        return Response(
+            content=body,
+            status_code=status.HTTP_206_PARTIAL_CONTENT if gcs_resp.status_code == 206 else status.HTTP_200_OK,
+            media_type="video/mp4",
+            headers=resp_headers,
+        )
+
+
 def _resolve_media_video_path(
     raw_video_path: str | None,
     settings: Settings,
@@ -5007,6 +5135,246 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "output_path": str(final_path),
             "url": f"/api/media/files/{final_path.name}",
         }
+
+    @application.get("/api/media/highlight-reel/plan/{match_id}")
+    async def plan_highlight_reel(
+        match_id: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+        athlete_filter: str = Query(default="both", pattern="^(both|A|B|a|b)$"),
+        include_all: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        email = str(user.get("email") or "").strip().lower()
+        matches = _resolve_matches_for_user(app_cfg, email)
+        match = next((m for m in matches if m.get("id") == match_id), None)
+        if match is None:
+            raise HTTPException(status_code=404, detail=f"Match '{match_id}' not found.")
+
+        from rollmetrics.video.highlight_reel import select_highlight_clips
+
+        athlete_a_name = str((match.get("athlete_a") or {}).get("name") or "Athlete A")
+        athlete_b_name = str((match.get("athlete_b") or {}).get("name") or "Athlete B")
+        raw_dur = match.get("duration_sec")
+        vid_dur = float(raw_dur) if isinstance(raw_dur, (int, float)) and raw_dur > 0 else None
+        clips = select_highlight_clips(
+            list(match.get("events") or []),
+            video_duration_sec=vid_dur,
+            athlete_filter=athlete_filter,
+            athlete_a_name=athlete_a_name,
+            athlete_b_name=athlete_b_name,
+            include_all=include_all,
+        )
+        clip_dicts = [c.to_dict() for c in clips]
+        total_dur = round(sum(c["duration_sec"] for c in clip_dicts), 2)
+        return {
+            "match_id": match_id,
+            "athlete_a_name": athlete_a_name,
+            "athlete_b_name": athlete_b_name,
+            "clips": clip_dicts,
+            "total_duration_sec": total_dur,
+        }
+
+    @application.post("/api/media/highlight-reel")
+    async def create_highlight_reel(
+        payload: HighlightReelRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not SAFE_FILENAME_RE.match(payload.match_id) or ".." in payload.match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        email = str(user.get("email") or "").strip().lower()
+        matches = _resolve_matches_for_user(app_cfg, email)
+        match = next((m for m in matches if m.get("id") == payload.match_id), None)
+        if match is None:
+            raise HTTPException(status_code=404, detail=f"Match '{payload.match_id}' not found.")
+
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.highlight_reel import (
+            build_reel_cache_key,
+            render_highlight_reel,
+            select_highlight_clips,
+        )
+
+        athlete_a_name = str((match.get("athlete_a") or {}).get("name") or "Athlete A")
+        athlete_b_name = str((match.get("athlete_b") or {}).get("name") or "Athlete B")
+        raw_dur = match.get("duration_sec")
+        vid_dur = float(raw_dur) if isinstance(raw_dur, (int, float)) and raw_dur > 0 else None
+
+        if payload.clips is not None:
+            chosen_clips = [c.model_dump() for c in payload.clips if c.selected and c.end_sec > c.start_sec]
+        else:
+            auto = select_highlight_clips(
+                list(match.get("events") or []),
+                video_duration_sec=vid_dur,
+                athlete_filter=payload.athlete_filter,
+                athlete_a_name=athlete_a_name,
+                athlete_b_name=athlete_b_name,
+                include_all=payload.include_all,
+            )
+            chosen_clips = [c.to_dict() for c in auto]
+
+        if not chosen_clips:
+            raise HTTPException(status_code=400, detail="Select at least one clip to generate a highlight reel.")
+
+        cache_key = build_reel_cache_key(
+            payload.match_id,
+            aspect_ratio=payload.aspect_ratio,
+            smart_crop=payload.smart_crop,
+            keep_audio=payload.keep_audio,
+            show_overlays=payload.show_overlays,
+            show_watermark=payload.show_watermark,
+            clips=chosen_clips,
+        )
+        filename = f"reel_{payload.match_id}_{cache_key}.mp4"
+        out_path = app_cfg.runtime_dir / "renders" / filename
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        reel_url = f"/api/media/reels/{filename}"
+        download_url = f"{reel_url}?download=1"
+        est_duration = round(sum(max(0.5, float(c["end_sec"]) - float(c["start_sec"])) for c in chosen_clips), 2)
+
+        store = RuntimeStateStore(app_cfg)
+        is_cached = (out_path.is_file() and out_path.stat().st_size > 1024) or _gcs_reel_exists(filename, app_cfg)
+        if is_cached:
+            cached_job_id = f"cached_{cache_key}"
+            return {
+                "job_id": cached_job_id,
+                "match_id": payload.match_id,
+                "status": "completed",
+                "progress": 100,
+                "stage": "Ready from cache",
+                "cached": True,
+                "filename": filename,
+                "url": reel_url,
+                "download_url": download_url,
+                "aspect_ratio": payload.aspect_ratio,
+                "clip_count": len(chosen_clips),
+                "duration_sec": est_duration,
+            }
+
+        src_video = _resolve_media_video_path(
+            payload.video_path or match.get("video_path"),
+            app_cfg,
+            match_id=payload.match_id if not (payload.video_path or match.get("video_path")) else None,
+        )
+
+        job_id = f"reel_{uuid.uuid4().hex[:12]}"
+        initial_job: dict[str, Any] = {
+            "job_id": job_id,
+            "match_id": payload.match_id,
+            "owner_email": email,
+            "status": "queued",
+            "progress": 5,
+            "stage": "Queued for rendering",
+            "cached": False,
+            "filename": filename,
+            "url": reel_url,
+            "download_url": download_url,
+            "aspect_ratio": payload.aspect_ratio,
+            "clip_count": len(chosen_clips),
+            "duration_sec": est_duration,
+            "error": "",
+        }
+        store.put_record("highlight_reel_jobs", job_id, initial_job)
+
+        def _run_job() -> None:
+            job_store = RuntimeStateStore(app_cfg)
+
+            def _update(pct: int, stage: str) -> None:
+                job_store.put_record(
+                    "highlight_reel_jobs",
+                    job_id,
+                    {**initial_job, "status": "rendering", "progress": pct, "stage": stage},
+                )
+
+            try:
+                _update(8, "Starting ffmpeg render")
+                meta_out = render_highlight_reel(
+                    video_path=src_video,
+                    clips=chosen_clips,
+                    output_path=out_path,
+                    aspect_ratio=payload.aspect_ratio,
+                    smart_crop=payload.smart_crop,
+                    keep_audio=payload.keep_audio,
+                    show_overlays=payload.show_overlays,
+                    show_watermark=payload.show_watermark,
+                    progress_cb=_update,
+                )
+                if app_cfg.gcs_bucket.strip():
+                    _update(96, "Caching highlight reel in cloud storage")
+                    _upload_reel_to_gcs(out_path, filename, app_cfg)
+                done_payload = {
+                    **initial_job,
+                    "status": "completed",
+                    "progress": 100,
+                    "stage": "Ready",
+                    "duration_sec": meta_out.get("duration_sec", est_duration),
+                    "size_bytes": meta_out.get("size_bytes", 0),
+                }
+                job_store.put_record("highlight_reel_jobs", job_id, done_payload)
+                job_store.put_record("highlight_reels", cache_key, done_payload)
+            except Exception as exc:  # noqa: BLE001
+                job_store.put_record(
+                    "highlight_reel_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "failed",
+                        "progress": 100,
+                        "stage": "Failed",
+                        "error": str(exc)[:400],
+                    },
+                )
+
+        import threading
+
+        threading.Thread(target=_run_job, daemon=True, name=f"rollmetrics-{job_id}").start()
+        return initial_job
+
+    @application.get("/api/media/highlight-reel/jobs/{job_id}")
+    async def get_highlight_reel_job(
+        job_id: str,
+        app_cfg: SettingsDep,
+        _user: UserDep,
+    ) -> dict[str, Any]:
+        if not SAFE_FILENAME_RE.match(job_id) or ".." in job_id:
+            raise HTTPException(status_code=400, detail="Invalid job identifier.")
+        from rollmetrics.storage import RuntimeStateStore
+
+        record = RuntimeStateStore(app_cfg).get_record("highlight_reel_jobs", job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail=f"Highlight reel job '{job_id}' not found.")
+        return record
+
+    @application.api_route(
+        "/api/media/reels/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    async def stream_highlight_reel(
+        filename: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        _user: UserDep,
+        download: int = Query(default=0),
+    ) -> Response:
+        if not SAFE_FILENAME_RE.match(filename) or ".." in filename or not filename.endswith(".mp4"):
+            raise HTTPException(status_code=400, detail="Invalid highlight reel filename.")
+        head_only = request.method.upper() == "HEAD"
+        local_file = (app_cfg.runtime_dir / "renders" / filename).resolve()
+        if local_file.is_file() and local_file.stat().st_size > 0:
+            resp = _stream_file_with_range(local_file, request.headers.get("range"), head_only=head_only)
+            if download:
+                resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return resp
+        return await _proxy_gcs_reel_range(
+            filename,
+            app_cfg,
+            request.headers.get("range"),
+            head_only=head_only,
+            download=bool(download),
+        )
 
     @application.get("/api/media/files/{filename}")
     async def serve_media_file(
