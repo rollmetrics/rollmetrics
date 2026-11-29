@@ -4294,13 +4294,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         match_id: str,
         app_cfg: SettingsDep,
         _user: UserDep,
-    ) -> FileResponse:
+    ) -> Response:
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
         poster_dir = app_cfg.runtime_dir / "posters"
         poster_dir.mkdir(parents=True, exist_ok=True)
         poster_path = poster_dir / f"{match_id}.jpg"
+        gcs_obj = f"posters/{match_id}.jpg"
+        headers = {"Cache-Control": "private, max-age=86400"}
         if not poster_path.is_file() or poster_path.stat().st_size < 1000:
+            cached_bytes = _gcs_get_cached_bytes(gcs_obj, app_cfg)
+            if cached_bytes and len(cached_bytes) >= 1000:
+                poster_path.write_bytes(cached_bytes)
+                return Response(content=cached_bytes, media_type="image/jpeg", headers=headers)
             video_file = _resolve_showcase_video_path(match_id, app_cfg)
             ffmpeg_bin = _resolve_ffmpeg_bin()
             for seek_sec in (60.0, 15.0, 1.0):
@@ -4326,13 +4332,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
                 if tmp_poster.is_file() and tmp_poster.stat().st_size >= 1000:
                     tmp_poster.replace(poster_path)
+                    if app_cfg.gcs_bucket.strip():
+                        _gcs_put_cached_bytes(gcs_obj, poster_path.read_bytes(), "image/jpeg", app_cfg)
                     break
         if not poster_path.is_file() or poster_path.stat().st_size < 1000:
             raise HTTPException(status_code=404, detail="Match poster frame unavailable.")
         return FileResponse(
             poster_path,
             media_type="image/jpeg",
-            headers={"Cache-Control": "private, max-age=3600"},
+            headers=headers,
         )
 
     @application.post("/api/uploads/init")

@@ -133,3 +133,40 @@ def test_match_keyframe_endpoint_extract_cache_gcs_and_privacy(
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FailProc())
     with pytest.raises(Exception, match="Unable to extract"):
         _extract_keyframe_jpeg(src_mp4, 1.0, tmp_path / "fail.jpg")
+
+
+def test_match_poster_gcs_cache_hit_and_upload(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rt = tmp_path / "poster_rt"
+    (rt / "matches").mkdir(parents=True, exist_ok=True)
+    _make_tiny_mp4(rt / "matches" / "mc9_semifinal.mp4")
+
+    cfg = Settings(
+        environment="local",
+        allow_local_dev_bypass=True,
+        runtime_dir=rt,
+        gcs_bucket="mock-bkt",
+    )
+    uploaded: list[str] = []
+    gcs_store: dict[str, bytes] = {}
+    monkeypatch.setattr("rollmetrics.main._gcs_get_cached_bytes", lambda obj, _s: gcs_store.get(obj))
+    monkeypatch.setattr(
+        "rollmetrics.main._gcs_put_cached_bytes",
+        lambda obj, data, _ct, _s: (uploaded.append(obj), gcs_store.__setitem__(obj, data), True)[2],
+    )
+
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    # First call extracts poster via ffmpeg and caches in GCS
+    r1 = client.get("/api/matches/mc9_semifinal/poster")
+    assert r1.status_code == 200
+    assert "posters/mc9_semifinal.jpg" in uploaded
+
+    # Delete local poster -> second call serves straight from GCS cache
+    (rt / "posters" / "mc9_semifinal.jpg").unlink()
+    r2 = client.get("/api/matches/mc9_semifinal/poster")
+    assert r2.status_code == 200
+    assert len(r2.content) >= 1000
