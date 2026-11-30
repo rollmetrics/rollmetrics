@@ -4430,6 +4430,65 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Match not found in encyclopedia.")
         return updated.model_dump()
 
+    @application.get("/api/admin/annotations/queue")
+    async def get_admin_annotations_queue(
+        app_cfg: SettingsDep,
+        user: UserDep,
+        queue: str = "matside",
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.encyclopedia.annotation_studio import list_annotation_queue
+
+        return await asyncio.to_thread(list_annotation_queue, queue, app_cfg)
+
+    @application.api_route(
+        "/api/admin/annotations/video/{match_id}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    async def stream_admin_annotation_video(
+        match_id: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> Response:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.encyclopedia.annotation_studio import resolve_annotation_video_path
+
+        local_file = await asyncio.to_thread(resolve_annotation_video_path, match_id, app_cfg)
+        if local_file is None:
+            raise HTTPException(status_code=404, detail="Annotation video clip not found.")
+        return _stream_file_with_range(
+            local_file,
+            request.headers.get("range"),
+            head_only=(request.method.upper() == "HEAD"),
+        )
+
+    @application.post("/api/admin/annotations/{match_id}")
+    async def save_admin_annotation(
+        match_id: str,
+        payload: dict[str, Any],
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.encyclopedia.annotation_studio import save_human_annotation
+
+        email = str(user.get("email") or "local-admin").strip()
+        try:
+            saved = await asyncio.to_thread(save_human_annotation, match_id, payload, email, app_cfg)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "saved", "annotation": saved}
 
     @application.api_route(
         "/api/matches/{match_id}/video",

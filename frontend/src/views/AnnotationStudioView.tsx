@@ -1,0 +1,730 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, withAuthUrl } from "../api";
+
+interface AnnotationMoment {
+  video_sec: number;
+  label: string;
+}
+
+interface StampedEvent {
+  video_sec: number;
+  athlete: "A" | "B";
+  pts_delta: number;
+  adv_delta: number;
+  pen_delta: number;
+  label: string;
+}
+
+interface AnnotationItem {
+  match_id: string;
+  queue: string;
+  title: string;
+  event_name: string;
+  belt: string;
+  uniform: string;
+  youtube_url: string;
+  start_sec: number;
+  end_sec: number;
+  athlete_a_appearance: string;
+  athlete_b_appearance: string;
+  pts_a: number;
+  adv_a: number;
+  pen_a: number;
+  pts_b: number;
+  adv_b: number;
+  pen_b: number;
+  winner: string;
+  method: string;
+  notes: string;
+  moments: AnnotationMoment[];
+  human_annotated: boolean;
+  source_badge: string;
+}
+
+function fmtTime(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function suggestWinnerAndMethod(
+  pa: number,
+  aa: number,
+  pena: number,
+  pb: number,
+  ab: number,
+  penb: number,
+  curWinner: string,
+  curMethod: string,
+): { winner: string; method: string } {
+  if (curMethod === "submission" || curMethod === "dq") {
+    return { winner: curWinner || "A", method: curMethod };
+  }
+  if (pa !== pb) return { winner: pa > pb ? "A" : "B", method: "points" };
+  if (aa !== ab) return { winner: aa > ab ? "A" : "B", method: "advantages" };
+  if (pena !== penb) return { winner: pena < penb ? "A" : "B", method: "penalties" };
+  return { winner: curWinner || "A", method: curMethod || "referee_decision" };
+}
+
+export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
+  const [queue, setQueue] = useState<"matside" | "heldout">("matside");
+  const [items, setItems] = useState<AnnotationItem[]>([]);
+  const [completed, setCompleted] = useState<number>(0);
+  const [idx, setIdx] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [toast, setToast] = useState<string>("");
+  const [error, setError] = useState<string>("");
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [speed, setSpeed] = useState<number>(1.0);
+  const [curTime, setCurTime] = useState<number>(0);
+
+  // Editable form state for active match
+  const [appA, setAppA] = useState<string>("");
+  const [appB, setAppB] = useState<string>("");
+  const [ptsA, setPtsA] = useState<number>(0);
+  const [advA, setAdvA] = useState<number>(0);
+  const [penA, setPenA] = useState<number>(0);
+  const [ptsB, setPtsB] = useState<number>(0);
+  const [advB, setAdvB] = useState<number>(0);
+  const [penB, setPenB] = useState<number>(0);
+  const [winner, setWinner] = useState<string>("A");
+  const [method, setMethod] = useState<string>("points");
+  const [notes, setNotes] = useState<string>("");
+  const [stamped, setStamped] = useState<StampedEvent[]>([]);
+
+  const hydrateItem = useCallback((it: AnnotationItem | undefined) => {
+    if (!it) return;
+    setAppA(it.athlete_a_appearance);
+    setAppB(it.athlete_b_appearance);
+    setPtsA(it.pts_a);
+    setAdvA(it.adv_a);
+    setPenA(it.pen_a);
+    setPtsB(it.pts_b);
+    setAdvB(it.adv_b);
+    setPenB(it.pen_b);
+    setWinner(it.winner || "A");
+    setMethod(it.method || "points");
+    setNotes(it.notes || "");
+    setStamped([]);
+  }, []);
+
+  const loadQueue = useCallback(
+    async (targetQueue: "matside" | "heldout", keepIndex = false) => {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await api.getAdminAnnotationQueue(targetQueue);
+        setItems(res.items);
+        setCompleted(res.completed);
+        let nextIdx = keepIndex ? idx : res.items.findIndex((x) => !x.human_annotated);
+        if (nextIdx < 0 || nextIdx >= res.items.length) nextIdx = 0;
+        setIdx(nextIdx);
+        hydrateItem(res.items[nextIdx]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load annotation queue.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [hydrateItem, idx],
+  );
+
+  useEffect(() => {
+    void loadQueue(queue, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue]);
+
+  const active = items[idx];
+
+  const selectMatch = (newIdx: number) => {
+    if (newIdx < 0 || newIdx >= items.length) return;
+    setIdx(newIdx);
+    hydrateItem(items[newIdx]);
+    setToast("");
+  };
+
+  const seekTo = (sec: number, autoPlay = true) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Math.max(0, sec);
+    if (autoPlay) {
+      void v.play().catch(() => {});
+    }
+  };
+
+  const changeRate = (r: number) => {
+    setSpeed(r);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = r;
+    }
+  };
+
+  const bumpScore = (
+    side: "A" | "B",
+    field: "pts" | "adv" | "pen",
+    delta: number,
+    stampAtVideo = false,
+  ) => {
+    const nextPa = side === "A" && field === "pts" ? Math.max(0, ptsA + delta) : ptsA;
+    const nextAa = side === "A" && field === "adv" ? Math.max(0, advA + delta) : advA;
+    const nextPena = side === "A" && field === "pen" ? Math.max(0, penA + delta) : penA;
+    const nextPb = side === "B" && field === "pts" ? Math.max(0, ptsB + delta) : ptsB;
+    const nextAb = side === "B" && field === "adv" ? Math.max(0, advB + delta) : advB;
+    const nextPenb = side === "B" && field === "pen" ? Math.max(0, penB + delta) : penB;
+
+    setPtsA(nextPa);
+    setAdvA(nextAa);
+    setPenA(nextPena);
+    setPtsB(nextPb);
+    setAdvB(nextAb);
+    setPenB(nextPenb);
+
+    const sug = suggestWinnerAndMethod(nextPa, nextAa, nextPena, nextPb, nextAb, nextPenb, winner, method);
+    setWinner(sug.winner);
+    setMethod(sug.method);
+
+    if (stampAtVideo && delta > 0) {
+      const t = videoRef.current ? videoRef.current.currentTime : curTime;
+      const tag = field === "pts" ? `+${delta}p` : field === "adv" ? "+1a" : "+1pen";
+      setStamped((prev) => [
+        ...prev,
+        {
+          video_sec: Math.round(t * 10) / 10,
+          athlete: side,
+          pts_delta: field === "pts" ? delta : 0,
+          adv_delta: field === "adv" ? delta : 0,
+          pen_delta: field === "pen" ? delta : 0,
+          label: `${side} ${tag} @ ${fmtTime(t)}`,
+        },
+      ]);
+    }
+  };
+
+  const handleSaveAndNext = async () => {
+    if (!active) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api.saveAdminAnnotation(active.match_id, {
+        pts_a: ptsA,
+        adv_a: advA,
+        pen_a: penA,
+        pts_b: ptsB,
+        adv_b: advB,
+        pen_b: penB,
+        winner,
+        method,
+        athlete_a_appearance: appA,
+        athlete_b_appearance: appB,
+        start_sec: active.start_sec,
+        end_sec: active.end_sec,
+        stamped_events: stamped,
+        notes,
+      });
+      const updated = items.map((it, i) =>
+        i === idx
+          ? {
+              ...it,
+              pts_a: ptsA,
+              adv_a: advA,
+              pen_a: penA,
+              pts_b: ptsB,
+              adv_b: advB,
+              pen_b: penB,
+              winner,
+              method,
+              athlete_a_appearance: appA,
+              athlete_b_appearance: appB,
+              notes,
+              human_annotated: true,
+            }
+          : it,
+      );
+      setItems(updated);
+      const doneCount = updated.filter((x) => x.human_annotated).length;
+      setCompleted(doneCount);
+      setToast(`Saved ${active.match_id} (${doneCount}/${updated.length} complete)`);
+      const nextUnverified = updated.findIndex((x, i) => i > idx && !x.human_annotated);
+      if (nextUnverified >= 0) {
+        setIdx(nextUnverified);
+        hydrateItem(updated[nextUnverified]);
+      } else if (idx + 1 < updated.length) {
+        setIdx(idx + 1);
+        hydrateItem(updated[idx + 1]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save annotation.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main
+      data-testid="annotation-studio-view"
+      style={{
+        minHeight: "100dvh",
+        background: "#0B0E13",
+        color: "#F8FAFC",
+        padding: "0.85rem 1.25rem",
+        display: "flex",
+        flexDirection: "column",
+        gap: "0.75rem",
+      }}
+    >
+      {/* Top Header */}
+      <header
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "0.75rem",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+          paddingBottom: "0.65rem",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <img src="/logo-mark.svg" alt="" width={24} height={24} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: "1rem", letterSpacing: "-0.01em" }}>
+              RollMetrics Ground-Truth Annotation Studio
+            </div>
+            <div style={{ fontSize: "0.75rem", color: "#94A3B8" }}>
+              Athlete A = starts LEFT at t=0s · Athlete B = starts RIGHT at t=0s
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="mini-btn"
+            style={{
+              background: queue === "matside" ? "#2563EB" : "rgba(255,255,255,0.06)",
+              borderColor: queue === "matside" ? "#2563EB" : "rgba(255,255,255,0.12)",
+              color: "#F8FAFC",
+            }}
+            onClick={() => setQueue("matside")}
+            data-testid="queue-matside-btn"
+          >
+            1. Matside No-Scoreboard (Needs Points)
+          </button>
+          <button
+            type="button"
+            className="mini-btn"
+            style={{
+              background: queue === "heldout" ? "#2563EB" : "rgba(255,255,255,0.06)",
+              borderColor: queue === "heldout" ? "#2563EB" : "rgba(255,255,255,0.12)",
+              color: "#F8FAFC",
+            }}
+            onClick={() => setQueue("heldout")}
+            data-testid="queue-heldout-btn"
+          >
+            2. Gold Heldout Audit (25 Broadcast)
+          </button>
+          <span
+            style={{
+              fontFamily: "var(--font-mono, monospace)",
+              fontSize: "0.78rem",
+              padding: "0.25rem 0.6rem",
+              borderRadius: "999px",
+              background: "rgba(34,197,94,0.14)",
+              color: "#86EFAC",
+            }}
+          >
+            {completed} / {items.length} Verified
+          </span>
+          <button type="button" className="mini-btn" onClick={onBack} data-testid="annotate-back-btn">
+            Back to App
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <div style={{ background: "rgba(220,38,38,0.15)", color: "#FCA5A5", padding: "0.5rem 0.75rem", borderRadius: "8px", fontSize: "0.82rem" }}>
+          {error}
+        </div>
+      )}
+      {toast && (
+        <div style={{ background: "rgba(34,197,94,0.16)", color: "#86EFAC", padding: "0.45rem 0.75rem", borderRadius: "8px", fontSize: "0.82rem" }}>
+          {toast}
+        </div>
+      )}
+
+      {loading || !active ? (
+        <div style={{ padding: "2rem", color: "#94A3B8" }}>
+          {loading ? "Loading annotation queue..." : "No matches in queue."}
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1.55fr) minmax(330px, 1fr)",
+            gap: "1rem",
+            alignItems: "start",
+          }}
+        >
+          {/* LEFT: Video Player + Quick Jump Chips */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+            <div
+              style={{
+                background: "#05070A",
+                borderRadius: "10px",
+                border: "1px solid rgba(255,255,255,0.1)",
+                overflow: "hidden",
+              }}
+            >
+              <video
+                key={active.match_id}
+                ref={videoRef}
+                src={withAuthUrl(`/api/admin/annotations/video/${encodeURIComponent(active.match_id)}`)}
+                controls
+                playsInline
+                preload="metadata"
+                onLoadedMetadata={() => {
+                  if (videoRef.current) {
+                    videoRef.current.playbackRate = speed;
+                    videoRef.current.currentTime = Math.max(0, active.start_sec);
+                  }
+                }}
+                onTimeUpdate={(e) => setCurTime(e.currentTarget.currentTime)}
+                style={{ width: "100%", maxHeight: "62dvh", display: "block", background: "#000" }}
+              />
+            </div>
+
+            {/* Transport & Speed Controls */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
+                <button type="button" className="mini-btn" onClick={() => seekTo(active.start_sec + 2, false)}>
+                  Start ({fmtTime(active.start_sec + 2)})
+                </button>
+                <button type="button" className="mini-btn" onClick={() => seekTo(curTime - 5, true)}>
+                  -5s
+                </button>
+                <button type="button" className="mini-btn" onClick={() => seekTo(curTime + 5, true)}>
+                  +5s
+                </button>
+                <button type="button" className="mini-btn" onClick={() => seekTo(Math.max(0, active.end_sec - 4), false)}>
+                  Finish ({fmtTime(Math.max(0, active.end_sec - 4))})
+                </button>
+                <span style={{ fontSize: "0.75rem", color: "#94A3B8", marginLeft: "0.3rem" }}>Speed:</span>
+                {[0.5, 1, 1.5, 2].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className="mini-btn"
+                    style={{
+                      background: speed === r ? "rgba(248,250,252,0.18)" : "transparent",
+                      fontWeight: speed === r ? 700 : 400,
+                    }}
+                    onClick={() => changeRate(r)}
+                  >
+                    {r}x
+                  </button>
+                ))}
+              </div>
+              <a
+                href={`${active.youtube_url}${active.youtube_url.includes("?") ? "&" : "?"}t=${Math.round(active.start_sec)}s`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ fontSize: "0.76rem", color: "#93C5FD" }}
+              >
+                Open on YouTube
+              </a>
+            </div>
+
+            {/* Pre-detected Moments to Jump Straight to Action */}
+            <div
+              style={{
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(255,255,255,0.08)",
+                borderRadius: "8px",
+                padding: "0.55rem 0.7rem",
+              }}
+            >
+              <div style={{ fontSize: "0.72rem", color: "#94A3B8", marginBottom: "0.35rem" }}>
+                Jump to AI-detected exchanges (seeks 3s before each moment):
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                {active.moments.length === 0 ? (
+                  <span style={{ fontSize: "0.74rem", color: "#64748B" }}>No pre-detected scoring exchanges; scrub or use 2x speed.</span>
+                ) : (
+                  active.moments.map((m, mi) => (
+                    <button
+                      key={`${m.video_sec}-${mi}`}
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => seekTo(Math.max(0, m.video_sec - 3), true)}
+                    >
+                      {fmtTime(m.video_sec)} · {m.label}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Optional: Stamp Event at Current Playhead */}
+            <div
+              style={{
+                background: "rgba(255,255,255,0.02)",
+                border: "1px solid rgba(255,255,255,0.07)",
+                borderRadius: "8px",
+                padding: "0.5rem 0.7rem",
+              }}
+            >
+              <div style={{ fontSize: "0.72rem", color: "#94A3B8", marginBottom: "0.35rem" }}>
+                Optional: Stamp call at current playhead ({fmtTime(curTime)}) &amp; add to score:
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 2, true)}>A +2</button>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 3, true)}>A +3</button>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 4, true)}>A +4</button>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "adv", 1, true)}>A +Adv</button>
+                <span style={{ color: "#475569", alignSelf: "center" }}>|</span>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 2, true)}>B +2</button>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 3, true)}>B +3</button>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 4, true)}>B +4</button>
+                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "adv", 1, true)}>B +Adv</button>
+              </div>
+              {stamped.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", marginTop: "0.4rem" }}>
+                  {stamped.map((st, si) => (
+                    <span
+                      key={si}
+                      style={{
+                        fontSize: "0.72rem",
+                        background: "rgba(37,99,235,0.2)",
+                        padding: "0.15rem 0.45rem",
+                        borderRadius: "999px",
+                      }}
+                    >
+                      {st.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT: Clean Score & Identity Card */}
+          <div
+            style={{
+              background: "rgba(255,255,255,0.03)",
+              border: "1px solid rgba(255,255,255,0.1)",
+              borderRadius: "12px",
+              padding: "0.9rem",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.75rem",
+            }}
+          >
+            {/* Match Picker */}
+            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+              <button type="button" className="mini-btn" disabled={idx <= 0} onClick={() => selectMatch(idx - 1)}>
+                Prev
+              </button>
+              <select
+                className="input-clean"
+                value={idx}
+                onChange={(e) => selectMatch(Number(e.target.value))}
+                style={{ flex: 1, fontSize: "0.8rem" }}
+                data-testid="annotate-match-select"
+              >
+                {items.map((it, i) => (
+                  <option key={it.match_id} value={i}>
+                    #{i + 1} {it.human_annotated ? "[Done] " : ""}{it.title} ({it.belt} {it.uniform})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={idx >= items.length - 1}
+                onClick={() => selectMatch(idx + 1)}
+              >
+                Next
+              </button>
+            </div>
+
+            <div style={{ fontSize: "0.73rem", color: "#94A3B8" }}>
+              {active.source_badge} · {active.match_id}
+            </div>
+
+            {/* Athlete A Card */}
+            <div
+              style={{
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(255,255,255,0.09)",
+                borderRadius: "8px",
+                padding: "0.65rem",
+              }}
+            >
+              <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.3rem" }}>
+                Athlete A (Starts LEFT at t=0s)
+              </div>
+              <input
+                type="text"
+                className="input-clean"
+                value={appA}
+                onChange={(e) => setAppA(e.target.value)}
+                placeholder="Gi / rashguard / belt appearance"
+                style={{ width: "100%", fontSize: "0.78rem", marginBottom: "0.5rem" }}
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                <div>
+                  <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>PTS </span>
+                  <strong style={{ fontSize: "1.35rem", fontFamily: "monospace" }} data-testid="pts-a-val">{ptsA}</strong>
+                  <span style={{ marginLeft: "0.4rem", display: "inline-flex", gap: "0.2rem" }}>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", -1)}>-1</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 2)} data-testid="btn-a-plus2">+2</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 3)}>+3</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 4)}>+4</button>
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+                  <span>
+                    <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>ADV </span>
+                    <strong style={{ fontFamily: "monospace" }}>{advA}</strong>{" "}
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "adv", -1)}>-</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "adv", 1)}>+</button>
+                  </span>
+                  <span>
+                    <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>PEN </span>
+                    <strong style={{ fontFamily: "monospace" }}>{penA}</strong>{" "}
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pen", -1)}>-</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pen", 1)}>+</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Athlete B Card */}
+            <div
+              style={{
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(255,255,255,0.09)",
+                borderRadius: "8px",
+                padding: "0.65rem",
+              }}
+            >
+              <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.3rem" }}>
+                Athlete B (Starts RIGHT at t=0s)
+              </div>
+              <input
+                type="text"
+                className="input-clean"
+                value={appB}
+                onChange={(e) => setAppB(e.target.value)}
+                placeholder="Gi / rashguard / belt appearance"
+                style={{ width: "100%", fontSize: "0.78rem", marginBottom: "0.5rem" }}
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                <div>
+                  <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>PTS </span>
+                  <strong style={{ fontSize: "1.35rem", fontFamily: "monospace" }} data-testid="pts-b-val">{ptsB}</strong>
+                  <span style={{ marginLeft: "0.4rem", display: "inline-flex", gap: "0.2rem" }}>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", -1)}>-1</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 2)}>+2</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 3)}>+3</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 4)}>+4</button>
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+                  <span>
+                    <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>ADV </span>
+                    <strong style={{ fontFamily: "monospace" }}>{advB}</strong>{" "}
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "adv", -1)}>-</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "adv", 1)}>+</button>
+                  </span>
+                  <span>
+                    <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>PEN </span>
+                    <strong style={{ fontFamily: "monospace" }}>{penB}</strong>{" "}
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pen", -1)}>-</button>
+                    <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pen", 1)}>+</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Winner & Method */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
+              <div>
+                <label style={{ fontSize: "0.72rem", color: "#94A3B8", display: "block", marginBottom: "0.2rem" }}>
+                  Winner
+                </label>
+                <div style={{ display: "flex", gap: "0.35rem" }}>
+                  {(["A", "B"] as const).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      className="mini-btn"
+                      style={{
+                        flex: 1,
+                        background: winner === w ? "#2563EB" : "rgba(255,255,255,0.06)",
+                        color: "#F8FAFC",
+                        fontWeight: winner === w ? 700 : 400,
+                      }}
+                      onClick={() => setWinner(w)}
+                    >
+                      Athlete {w}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label style={{ fontSize: "0.72rem", color: "#94A3B8", display: "block", marginBottom: "0.2rem" }}>
+                  Win Method
+                </label>
+                <select
+                  className="input-clean"
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value)}
+                  style={{ width: "100%", fontSize: "0.8rem" }}
+                >
+                  <option value="points">Points</option>
+                  <option value="submission">Submission</option>
+                  <option value="advantages">Advantages</option>
+                  <option value="penalties">Penalties</option>
+                  <option value="referee_decision">Referee Decision</option>
+                  <option value="dq">Disqualification (DQ)</option>
+                </select>
+              </div>
+            </div>
+
+            <input
+              type="text"
+              className="input-clean"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional referee note (e.g. 'sweep at 2:10, triangle tap at 2:50')"
+              style={{ width: "100%", fontSize: "0.78rem" }}
+            />
+
+            <button
+              type="button"
+              onClick={() => void handleSaveAndNext()}
+              disabled={saving}
+              data-testid="save-annotation-btn"
+              style={{
+                width: "100%",
+                padding: "0.7rem 1rem",
+                borderRadius: "8px",
+                border: "none",
+                background: "#F8FAFC",
+                color: "#0B0E13",
+                fontWeight: 700,
+                fontSize: "0.9rem",
+                cursor: saving ? "wait" : "pointer",
+              }}
+            >
+              {saving ? "Saving..." : "Save Gold Label & Next ->"}
+            </button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

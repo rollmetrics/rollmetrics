@@ -4,7 +4,7 @@
 
 Brazilian Jiu-Jitsu (BJJ) is one of the hardest sports in computer vision. Athletes spend most of a match interlocked on the mat with severe self-occlusion, tangled limbs, and matching uniforms. For the past four years, the canonical academic benchmark for automated BJJ position classification and match scoring has been Valter Hudovernik and Danijel Skocaj's MMSports '22 paper, [*Video-Based Detection of Combat Positions and Automatic Scoring in Jiu-jitsu*](https://dl.acm.org/doi/10.1145/3552437.3555707), along with its open [ViCoS Brazilian Jiu-Jitsu Positions Dataset](https://vicos.si/resources/jiujitsu/) (`CC BY-NC-SA 4.0`).
 
-In this post, we audit what their metrics measure, uncover a critical sibling-camera temporal leakage trap in multi-view splits, build a modern `$0` biomechanical GBDT that beats ViCoS's MLP by `+10.0` points at zero inference cost, push `gemini-4-neon` with multi-scale 3-camera crops, supine-`50/50` + deep-half calibration, and leak-free `k-NN` pose retrieval to **`92.78%` raw 18-class accuracy (`95.00%` scoring-relevant, `0.9247` Macro F1, `100%` on 11 of 18 classes)**, and match Human Judges to the exact point across **all 4 official segments (`9:6`, `6:13`, `9:0`, `2:4` = `26:23`, `0.00` MAE)** on blind single-camera match scoring.
+In this post, we audit what their metrics measure, uncover a critical sibling-camera temporal leakage trap in multi-view splits, build a modern `$0` biomechanical GBDT that beats ViCoS's MLP by `+10.0` points at zero inference cost, push `gemini-4-neon` with multi-scale 3-camera crops, supine-`50/50` + deep-half calibration, and leak-free `k-NN` pose retrieval to **`92.78%` raw 18-class accuracy (`95.00%` scoring-relevant, `0.9247` Macro F1, `100%` on 11 of 18 classes)**, match Human Judges to the exact point across **all 4 official ViCoS segments (`9:6`, `6:13`, `9:0`, `2:4` = `26:23`, `0.00` MAE)**, and scale that exact `Motion-Pause M-E` architecture to **real IBJJF Worlds, Pans, and Crown tournament bouts (`0.73` Points MAE, `60.0%` exact final point scores)** plus **no-scoreboard `@ibjjf` matside footage (`90.0%` referee-masked winner accuracy)**.
 
 Every script and reproduction command is included in this repository (`scripts/run_vicos_table4_repro.py` and `scripts/run_vicos_benchmark.py`), with zero ViCoS images committed to Git.
 
@@ -84,7 +84,42 @@ Three concrete architectural lessons emerge for video scoring:
 
 ---
 
-## 5. Reproduce Every Result Yourself
+## 5. Scaling Beyond ViCoS Table 5: Real IBJJF Tournament Bouts & Referee-Masking (`rollmetrics-scoreboard-v2`)
+
+ViCoS Table 5 tests a single 5m 25s staged sparring video (`49` combined points, `8.9` points/minute) filmed in a quiet university lab. Real IBJJF championship bouts look very different: 6-to-13-minute tactical guard battles (`~0.5` points/minute), moving handheld cameras, matching white-on-white or black-on-black Gis with green/yellow secondary belts, advantage/penalty tie-breakers, and 4th-penalty stalling disqualifications.
+
+To test real-world generalization without data leakage, we built **`rollmetrics-scoreboard-v2`** atop a 261-match GCS video vault (`34.8 GiB`, drawn from a 1,306-match IBJJF catalog). Every evaluation clip passes a strict `100%` zero-pixel scoreboard leakage gate (including time-gated lower-third walkout masks and bottom-left IBJJF Crown overlays), and all **25 `heldout` tournament matches** were pixel-audited at `:00` regulation end plus the referee's final hand-raise (fixing a `:58` sub-minute clock truncation bug and excluding 2 sub-only Grand Prix bouts that had no point scoreboard).
+
+![Blind IBJJF Tournament Scoring Error](./tufte_gold_heldout_accuracy.png)
+
+### Gold `heldout` Tournament Results (`n = 25`, plus Paired `n = 15` Subset)
+
+| Architecture | Split Size | Winner Acc | Exact Final Points | Points MAE | Event F1 | ID Swaps | Cost / Match |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Local Ollama Gemma 4 E2B (`4.6B` Q4_K_M)** | `25` (`15`) | `36.0%` (`33.3%`) | `6/25` `24.0%` (`26.7%`) | `1.72` (`1.70`) | `0.000` | `0` | `$0.0000` |
+| **Hybrid Motion-Pause (`Hydrogen` + `Neon` Verifier)** | `25` (`15`) | `56.0%` (`60.0%`) | `9/25` `36.0%` (`40.0%`) | `1.48` (`1.07`) | `0.098` | `1` (`4%`) | `$0.0873` |
+| **`gemini-4-neon` Whole-Video (`id_locked_v2`)** | `25` (`15`) | `48.0%` (`53.3%`) | `11/25` `44.0%` (`46.7%`) | `1.28` (`0.90`) | `0.188` | `2` (`8%`) | `$0.0770` |
+| **`gemini-4-hydrogen` Whole-Video (`id_locked_v2`)** | `25` (`15`) | **`68.0%`** (`66.7%`) | `11/25` `44.0%` (`46.7%`) | `0.92` (`0.80`) | `0.158` | `1` (`4%`) | **`$0.0088`** |
+| **RollMetrics `Neon Motion-Pause M-E` (2/3/4-pt Verifier)** | `15`* | **`66.7%`** | **`9/15` (`60.0%`)** | **`0.73`** | **`0.218`** | **`0` (`0%`)** | `$0.3603` |
+
+*\*Parentheses show exact paired metrics on the same 15 `heldout` bouts completed by `Neon Motion-Pause M-E` prior to hitting the AI Studio project monthly spend cap.*
+
+### With vs. Without the Referee in Frame (Gym-Sparring Generalization)
+
+Because tournament cameras include a center referee who raises 2, 3, or 4 fingers after a 3-second hold, a fair evaluation must separate **referee gesture reading** from **true grappling understanding**. We evaluated two referee-free regimes:
+1. **Paired Referee Masking (`n = 25` Gold `heldout`)**: Detecting and blacking out the standing referee (`ref_masked`) while prompting strictly on body mechanics (`grappling_only`).
+2. **No-Scoreboard `@ibjjf` HD Matside Transfer (`n = 10`, exact `5 A / 5 B` starting-side balance)**: Official `@ibjjf` matside camera uploads that have **zero on-screen scoreboard**, trimmed 2 to 5 seconds *before* the post-bout hand-raise and with the standing referee blacked out.
+
+![Winner Accuracy With vs. Without the Referee](./tufte_ref_visible_vs_masked.png)
+
+Three practical lessons stand out when moving from lab sparring to real IBJJF tournaments:
+1. **Extending Stage-2 biomechanical verification to all `2pt`, `3pt`, and `4pt` transitions cuts tournament MAE to `0.73` (`60.0%` exact point scores, `0` ID swaps):** On ViCoS Table 5 (`8.9` pts/min), Stage-2 only needed to verify `4pt` mounts and back takes. On tactical 10-minute IBJJF Worlds matches (`~0.5` pts/min), unverified chunk proposals over-score `2pt` sweeps and `3pt` guard passes during brief scrambles. Adding 64-second motion-pause windows plus a 4-frame (`t-2s` entry + `[25%, 55%, 85%]` hold span) `Neon` biomechanical verifier across all scoring classes lifts `Neon` from `53.3%` whole-video winner accuracy (`0.90` MAE, `46.7%` exact) to **`66.7%` winner accuracy, `0.73` Points MAE, and `60.0%` exact final point scores (`9/15`, including exact `0-9`, `2-4`, `0-4`, and `2-0` calls)** on the paired subset.
+2. **Sub-cent `Hydrogen Whole-Video` (`$0.0088/match`) is a remarkably strong fast baseline:** With `t=3s` anchor-frame identity locking and an 8-second duplicate-event cooldown, single-pass `gemini-4-hydrogen` hits **`68.0%` winner accuracy (`17/25`) and `0.92` Points MAE** at `41x` lower cost than `Neon Motion-Pause M-E`.
+3. **Pure grappling mechanics generalize cleanly to referee-free matside video (`90.0%` on `n = 10`):** Masking the referee on 10-minute broadcast bouts reduces `Hydrogen` winner accuracy by `8.0` points (`68.0% -> 60.0%`), largely on `0-0` advantage/stalling tie-breakers that depend on referee discretion. On decisive no-scoreboard `@ibjjf` matside bouts (`5 A / 5 B`) trimmed before the hand-raise with the referee masked, **`Neon Motion-Pause M-E` reaches `9/10` (`90.0%`) winner accuracy** purely from grappling control.
+
+---
+
+## 6. Reproduce Every Result Yourself
 
 All ViCoS assets stay strictly outside Git (`/tmp/vicos_eval/`) under `CC BY-NC-SA 4.0`.
 
@@ -110,4 +145,14 @@ PYTHONPATH=backend .venv/bin/python scripts/run_vicos_benchmark.py \
   --video /tmp/vicos_eval/92RnyAlqJtQ.mp4 \
   --models gemini-4-neon-agentic \
   --output-json /tmp/vicos_eval/table5_repro_results.json
+
+# 3. Run GCS-backed scoreboard_v2 Gold heldout evaluation (Whole-Video or Motion-Pause M-E + Ref-Masking)
+.venv/bin/rollmetrics encyclopedia eval-v2 \
+  --split heldout \
+  --final-heldout \
+  --model gemini-4-neon \
+  --prompt-variant id_locked_v2 \
+  --strategy motion_pause_me \
+  --dedupe-cooldown 8.0 \
+  --output benchmarks/scoreboard_v2/06_neon_motion_pause_me_vis.json
 ```

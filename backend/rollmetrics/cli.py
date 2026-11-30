@@ -616,10 +616,12 @@ def _cmd_encyclopedia_eval_v2(args: argparse.Namespace) -> int:
         split=args.split,
         model_id=args.model,
         prompt_variant=args.prompt_variant,
+        strategy=args.strategy,
         ref_masked=bool(args.ref_masked),
         dedupe_cooldown_sec=float(args.dedupe_cooldown),
         zoom_verifier_model=str(args.zoom_verifier or ""),
         max_matches=args.max_matches,
+        parallel_matches=int(args.workers),
         tuning_mode=not bool(args.final_heldout),
         bucket=args.bucket,
         force_recompute=bool(args.force),
@@ -863,6 +865,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["standard_ref_aware", "grappling_only", "id_locked_v2"],
         default="standard_ref_aware",
     )
+    p_enc_eval.add_argument(
+        "--strategy",
+        choices=["whole_video", "motion_pause_me", "motion_pause_hybrid"],
+        default="whole_video",
+    )
+    p_enc_eval.add_argument("--workers", type=int, default=1)
     p_enc_eval.add_argument("--ref-masked", action="store_true")
     p_enc_eval.add_argument("--dedupe-cooldown", type=float, default=0.0)
     p_enc_eval.add_argument("--zoom-verifier", default="")

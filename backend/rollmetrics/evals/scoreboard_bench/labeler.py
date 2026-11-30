@@ -147,7 +147,8 @@ def _clock_to_seconds(clock_str: str) -> int | None:
     if len(parts) != 2:
         return None
     try:
-        mm, ss = int(parts[0]), int(parts[1])
+        mm = int(parts[0]) if parts[0].strip() else 0
+        ss = int(parts[1])
         if 0 <= mm <= 20 and 0 <= ss < 60:
             return mm * 60 + ss
         return None
@@ -204,9 +205,13 @@ def _parse_ocr_tokens_to_reading(
             if 0.44 <= x <= 0.74 and _clock_to_seconds(txt) is not None:
                 clock_str = txt
                 break
-        elif 0.35 <= x <= 0.60 and _clock_to_seconds(txt) is not None:
-            clock_str = txt
-            break
+        elif 0.35 <= x <= 0.60:
+            if _clock_to_seconds(txt) is not None:
+                clock_str = txt if not txt.startswith(":") else f"0{txt}"
+                break
+            if txt.isdigit() and 1 <= len(txt) <= 2 and 0 <= int(txt) < 60 and 0.38 <= x <= 0.58:
+                clock_str = f"0:{int(txt):02d}"
+                break
 
     if not clock_str:
         return None
