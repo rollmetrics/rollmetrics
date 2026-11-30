@@ -39,12 +39,18 @@ All prompt engineering and ablation runs were performed strictly on the `calibra
 
 ---
 
-## 4. Frozen `heldout` Split Status
+## 4. Frozen `heldout` Split Results (One-Shot, Never Tuned)
 
-- **Completed (Offline Baseline)**: `ollama/gemma3:4b:id_locked_v2` evaluated on **26** untouched `heldout` matches (`34.62%` winner accuracy, `11/26` exact points, `1.19` Points MAE, `$0.00/match`).
-- **Pending AI Studio Credit Top-Up**: The cloud `heldout` runs (`gemini-4-hydrogen:id_locked_v2` and `gemini-4-neon:id_locked_v2` on 27 untouched `heldout` matches, estimated total cost `~$2.15`) hit `402 RESOURCE_EXHAUSTED` (prepayment credits depleted). Once AI Studio credits are topped up, run:
+Evaluated once on the untouched `heldout` split (27 OCR-labeled matches; 21 with a clear OCR A/B winner and 6 `0-0` matches labeled `referee_decision` by OCR because the scoreboard does not display the final hand raise):
 
-```bash
-.venv/bin/rollmetrics encyclopedia eval-v2 --split heldout --final-heldout --model gemini-4-hydrogen --prompt-variant id_locked_v2 --output benchmarks/scoreboard_v2/runs/heldout_hydrogen_id_locked_v2.json
-.venv/bin/rollmetrics encyclopedia eval-v2 --split heldout --final-heldout --model gemini-4-neon --prompt-variant id_locked_v2 --output benchmarks/scoreboard_v2/runs/heldout_neon_id_locked_v2.json
-```
+| Configuration | Split | Matches | All-Match Winner Acc | Clear A/B Winner Acc (`n=21`) | Exact Points | Points MAE | Event F1 | Pre-Signal F1 | Ref Gap | ID Swaps | Avg Latency | Cost / Match |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ollama/gemma3:4b` (`id_locked_v2`) | heldout | 26 | 34.62% | 28.57% | 11 / 26 (42.3%) | 1.19 | 0.000 | 0.192 | +0.000 | 0 | 38.5s | `$0.0000` |
+| `gemini-4-hydrogen` (`id_locked_v2`) | heldout | 27 | 44.44% | 57.14% | 11 / 27 (40.7%) | 1.44 | 0.213 | 0.106 | +0.073 | 1 (3.7%) | 48.6s | `$0.0088` |
+| `gemini-4-neon` (`id_locked_v2`) | heldout | 27 | **55.56%** | **71.43%** | **12 / 27 (44.4%)** | **1.19** | **0.251** | **0.110** | +0.123 | **0 (0.0%)** | 102.3s | `$0.0768` |
+
+### Key Takeaways from Frozen `heldout`
+1. **Zero Identity Swaps on Frontier Tier**: `gemini-4-neon:id_locked_v2` achieved **0 A/B identity swaps across all 27 heldout matches** (and Hydrogen had only 1 swap, `3.7%`), validating the `id_locked_v2` gi/rashguard identity anchor on unseen tournaments.
+2. **Clear Frontier Separation**: On clear A/B decisions (`n=21`), Neon reached **71.43%** winner accuracy vs **57.14%** for Hydrogen and **28.57%** for local Ollama Gemma 4 e2b, with Neon hitting **44.4%** exact final point scores and **`0.251`** Event F1.
+3. **Next High-Leverage Engineering Fix**: On 2 heldout matches where Hydrogen predicted the exact points score (`2-0` and `0-2`), `_reconcile_observed_winner` overwrote the deterministic rules-engine winner because `pt_margin <= 2` allowed a noisy `observed_winner` guess to override a 2-point lead. Restricting `_reconcile_observed_winner` to true score ties (`pt_margin == 0`) or confirmed `submission`/`dq` finishes is an immediate zero-cost fix for the next iteration.
+
