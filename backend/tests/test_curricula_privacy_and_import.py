@@ -1,4 +1,4 @@
-"""Tests for bjj-curricula import and strict athlete-only CTA privacy enforcement."""
+"""Tests for bjj-curricula import and strict owner-only CTA privacy enforcement."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ from rollmetrics.knowledge.curricula_importer import (
 )
 from rollmetrics.knowledge.retriever import KnowledgeRetriever
 from rollmetrics.main import create_app
+
+TEST_OWNER_EMAIL = "coach@example.com"
 
 
 def _make_fake_curricula_repo(tmp_path: Path) -> Path:
@@ -79,20 +81,20 @@ def _make_fake_curricula_repo(tmp_path: Path) -> Path:
     return repo
 
 
-def test_cta_access_strictly_limited_to_athlete(tmp_path: Path) -> None:
+def test_cta_access_strictly_limited_to_owner(tmp_path: Path) -> None:
     cfg = Settings(
         runtime_dir=tmp_path / "runtime",
         knowledge_dir=tmp_path / "kb",
-        owner_email="owner@example.com",
+        owner_email=TEST_OWNER_EMAIL,
     )
-    assert can_access_academy("owner@example.com", "cta", cfg) is True
+    assert can_access_academy(TEST_OWNER_EMAIL, "cta", cfg) is True
     assert can_access_academy("other@example.com", "cta", cfg) is False
     assert can_access_academy("", "cta", cfg) is False
     assert can_access_academy("other@example.com", "osjj-roadmap", cfg) is True
 
     # Even if a spoofed user dict claims academy_id='cta', non-owners are downgraded
     assert resolve_authorized_academy_id({"email": "other@example.com", "academy_id": "cta"}, cfg) == DEFAULT_PUBLIC_ACADEMY_ID
-    assert resolve_authorized_academy_id({"email": "owner@example.com", "academy_id": "cta"}, cfg) == "cta"
+    assert resolve_authorized_academy_id({"email": TEST_OWNER_EMAIL, "academy_id": "cta"}, cfg) == "cta"
 
 
 def test_curricula_import_and_api_isolation(tmp_path: Path) -> None:
@@ -100,7 +102,7 @@ def test_curricula_import_and_api_isolation(tmp_path: Path) -> None:
     cfg = Settings(
         runtime_dir=tmp_path / "runtime",
         knowledge_dir=tmp_path / "kb",
-        owner_email="owner@example.com",
+        owner_email=TEST_OWNER_EMAIL,
         active_index_version="v-test",
     )
 
@@ -147,9 +149,9 @@ def test_curricula_import_and_api_isolation(tmp_path: Path) -> None:
     assert refs_resp.json()["academy_id"] == DEFAULT_PUBLIC_ACADEMY_ID
     assert refs_resp.json()["count"] == 0
 
-    # Owner (owner@example.com) sees CTA references and curricula
+    # Owner sees CTA references and curricula
     app.dependency_overrides[require_user] = lambda: {
-        "email": "owner@example.com",
+        "email": TEST_OWNER_EMAIL,
         "academy_id": "cta",
     }
     owner_refs = client.get("/api/academies/me/references")
@@ -169,7 +171,7 @@ def test_cloud_cold_start_hydrates_private_cta_from_gcs(
     src_cfg = Settings(
         runtime_dir=tmp_path / "src_runtime",
         knowledge_dir=tmp_path / "kb",
-        owner_email="owner@example.com",
+        owner_email=TEST_OWNER_EMAIL,
     )
     import_caio_terra_private(repo, settings=src_cfg)
     src_jsonl = (tmp_path / "src_runtime" / "academy_references" / "cta.jsonl").read_bytes()
@@ -194,7 +196,7 @@ def test_cloud_cold_start_hydrates_private_cta_from_gcs(
         gcs_bucket="rollmetrics-media-store",
         runtime_dir=tmp_path / "empty_cloud_runtime",
         knowledge_dir=tmp_path / "kb",
-        owner_email="owner@example.com",
+        owner_email=TEST_OWNER_EMAIL,
     )
     hits = academies.search_academy_references(cloud_cfg, "cta", "SECRET CTA 50/50", top_k=3)
     assert len(hits) == 1
