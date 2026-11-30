@@ -23,7 +23,10 @@ from rollmetrics.evals.scoreboard_bench.splits import (
 from rollmetrics.main import create_app
 
 
-def test_annotation_studio_queue_and_save_updates_ledger_and_v2_labels(tmp_path: Path) -> None:
+def test_annotation_studio_queue_and_save_updates_ledger_and_v2_labels(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     kb_dir = tmp_path / "knowledge_base"
     v2_dir = kb_dir / "evals" / "scoreboard_v2"
     v2_dir.mkdir(parents=True)
@@ -188,5 +191,39 @@ def test_annotation_studio_queue_and_save_updates_ledger_and_v2_labels(tmp_path:
     )
     assert r_save_ms.status_code == 200
     assert r_save_ms.json()["annotation"]["method"] == "points"
+
+    # Cover _parse_ai_draft_scores (valid + invalid JSON) and local GCSVault download path
+    draft_dir = tmp_path / "benchmarks" / "scoreboard_v2"
+    draft_dir.mkdir(parents=True)
+    draft_p = draft_dir / "ibjjf_matside_10_results.json"
+    draft_p.write_text(json.dumps({"matches": [{"match_id": "ibjjf--13g1yyFzRw", "pred_score": "6-2 (adv 1-0)"}]}))
+    assert astudio._parse_ai_draft_scores(cfg)["ibjjf--13g1yyFzRw"]["pts_a"] == 6
+    draft_p.write_text("not-json")
+    assert astudio._parse_ai_draft_scores(cfg) == {}
+
+    cfg_loc = Settings(environment="local", knowledge_dir=kb_dir, runtime_dir=rt_dir)
+
+    class _FakeVault:
+        def __init__(self, **_kw: object) -> None:
+            pass
+
+        def download_file(self, _rel: str, dst: Path) -> Path:
+            dst.write_bytes(b"1" * 15_000)
+            return dst
+
+    monkeypatch.setattr(astudio, "GCSVault", _FakeVault)
+    dl_p = astudio.resolve_annotation_video_path("dl_match_01", cfg_loc)
+    assert dl_p is not None and dl_p.exists()
+
+    class _FailVault:
+        def __init__(self, **_kw: object) -> None:
+            pass
+
+        def download_file(self, _rel: str, _dst: Path) -> Path:
+            raise OSError("network fail")
+
+    monkeypatch.setattr(astudio, "GCSVault", _FailVault)
+    assert astudio.resolve_annotation_video_path("dl_match_02", cfg_loc) is None
+
 
 
