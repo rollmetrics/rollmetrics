@@ -576,3 +576,58 @@ def test_render_highlight_reel_native_portrait_full_bleed(
     assert "scale=720:1280" in fc
     assert "gblur=" not in fc
     assert "scale=720:600" not in fc
+
+
+def test_detect_action_trajectory_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import types as _types
+
+    from PIL import Image
+    from rollmetrics.video import highlight_reel as hr
+
+    vid = tmp_path / "dummy.mp4"
+    vid.write_bytes(b"mp4")
+    monkeypatch.setattr(hr.subprocess, "run", lambda *_a, **_kw: _types.SimpleNamespace(returncode=0))
+
+    # 1. Fewer than 2 frames -> None
+    d1 = tmp_path / "d1"
+    d1.mkdir()
+    Image.new("RGB", (64, 64), (10, 10, 10)).save(d1 / "track_00_001.jpg")
+    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d1, clip_idx=0) is None
+
+    # 2. Tiny frames (<16px) -> None
+    d2 = tmp_path / "d2"
+    d2.mkdir()
+    Image.new("RGB", (8, 8), (10, 10, 10)).save(d2 / "track_00_001.jpg")
+    Image.new("RGB", (8, 8), (20, 20, 20)).save(d2 / "track_00_002.jpg")
+    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d2, clip_idx=0) is None
+
+    # 3. Mismatched shapes -> empty pair_diffs -> None
+    d3 = tmp_path / "d3"
+    d3.mkdir()
+    Image.new("RGB", (64, 64), (10, 10, 10)).save(d3 / "track_00_001.jpg")
+    Image.new("RGB", (80, 64), (20, 20, 20)).save(d3 / "track_00_002.jpg")
+    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d3, clip_idx=0) is None
+
+    # 4. Static frames -> overall cluster is None -> None
+    d4 = tmp_path / "d4"
+    d4.mkdir()
+    Image.new("RGB", (64, 64), (50, 50, 50)).save(d4 / "track_00_001.jpg")
+    Image.new("RGB", (64, 64), (50, 50, 50)).save(d4 / "track_00_002.jpg")
+    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d4, clip_idx=0) is None
+
+    # 5. Moving pair followed by static pair -> exercises fallback prev_cx/prev_cy
+    d5 = tmp_path / "d5"
+    d5.mkdir()
+    im1 = Image.new("RGB", (128, 72), (10, 10, 10))
+    im2 = Image.new("RGB", (128, 72), (10, 10, 10))
+    for x in range(40, 80):
+        for y in range(20, 52):
+            im2.putpixel((x, y), (240, 240, 240))
+    im1.save(d5 / "track_00_001.jpg")
+    im2.save(d5 / "track_00_002.jpg")
+    im2.save(d5 / "track_00_003.jpg")
+    traj = hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d5, clip_idx=0)
+    assert traj is not None
+    overall_box, smoothed = traj
+    assert len(overall_box) == 4
+    assert len(smoothed) >= 2
