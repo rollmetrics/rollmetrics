@@ -2249,6 +2249,7 @@ export function App() {
   const academyShortLabel =
     academyLabel === "Caio Terra Association" ? "CTA Curriculum" : academyLabel;
   const academyLinkLabel = academyLabel === "Caio Terra Association" ? "Caio Terra" : academyLabel;
+  const isDemoUser = user?.role === "demo" || user?.auth_mode === "demo_session";
 
   const progressPct = Math.min(
     100,
@@ -2523,22 +2524,24 @@ export function App() {
           <section className="overview-library" data-testid="home-my-matches">
             <div className="overview-library-head">
               <h2>My Matches</h2>
-              <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="analyze-trigger-btn"
-                  data-testid="open-upload-modal-btn"
-                  onClick={() => {
-                    setUploadBucket("my_matches");
-                    setUploadTab("file");
-                    setSimMatchId(activeMatch.id);
-                    setUploadError("");
-                    setUploadModalOpen(true);
-                  }}
-                >
-                  + Add Match
-                </button>
-              </div>
+              {!isDemoUser && (
+                <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="analyze-trigger-btn"
+                    data-testid="open-upload-modal-btn"
+                    onClick={() => {
+                      setUploadBucket("my_matches");
+                      setUploadTab("file");
+                      setSimMatchId(activeMatch.id);
+                      setUploadError("");
+                      setUploadModalOpen(true);
+                    }}
+                  >
+                    + Add Match
+                  </button>
+                </div>
+              )}
             </div>
             <div className="match-library-grid">
               {matches
@@ -2591,20 +2594,22 @@ export function App() {
             <div className="overview-library-head">
               <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
                 <h2>Film Study</h2>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  data-testid="add-film-study-btn"
-                  onClick={() => {
-                    setUploadBucket("film_study");
-                    setUploadTab("file");
-                    setSimMatchId(activeMatch.id);
-                    setUploadError("");
-                    setUploadModalOpen(true);
-                  }}
-                >
-                  + Add to Film Study
-                </button>
+                {!isDemoUser && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    data-testid="add-film-study-btn"
+                    onClick={() => {
+                      setUploadBucket("film_study");
+                      setUploadTab("file");
+                      setSimMatchId(activeMatch.id);
+                      setUploadError("");
+                      setUploadModalOpen(true);
+                    }}
+                  >
+                    + Add to Film Study
+                  </button>
+                )}
               </div>
               <div className="film-study-filters" role="group" aria-label="Filter Film Study by athlete">
                 <button
@@ -4177,6 +4182,35 @@ export function App() {
               </button>
             </div>
 
+            {isDemoUser ? (
+              <div className="demo-upload-gate" data-testid="demo-upload-gate">
+                <p style={{ margin: "0 0 0.9rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                  Demo accounts cannot upload videos. Sign up with Google or Email to upload and analyze your own matches.
+                </p>
+                <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="analyze-trigger-btn"
+                    data-testid="demo-signup-cta-btn"
+                    style={{ padding: "0.6rem 1.1rem", fontWeight: 600 }}
+                    onClick={() => {
+                      setUploadModalOpen(false);
+                      handleSignOut();
+                    }}
+                  >
+                    Sign Up to Upload
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setUploadModalOpen(false)}
+                  >
+                    Keep Exploring Demo
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="rail-segmented" role="group" aria-label="Save match bucket">
               <button
                 type="button"
@@ -4434,6 +4468,8 @@ export function App() {
               <div style={{ fontSize: "0.76rem", color: "#fca5a5" }} role="alert">
                 {uploadError}
               </div>
+            )}
+            </>
             )}
           </div>
         </div>

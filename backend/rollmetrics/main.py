@@ -2122,40 +2122,67 @@ def _resolve_cta_info(cta_url: str, detail: str, app_cfg: Settings) -> dict[str,
     return dict(info)
 
 
+DEMO_SEBASTIAN_MY_MATCH_IDS = ("seb_gi_sf", "seb_nogi_final")
+DEMO_SEBASTIAN_FILM_STUDY_IDS = ("mc9_semifinal",)
+
+
+def _is_demo_session(user: dict[str, Any]) -> bool:
+    email = str(user.get("email") or "").strip().lower()
+    return (
+        user.get("role") == "demo"
+        or user.get("auth_mode") == "demo_session"
+        or email == DEMO_SEBASTIAN_EMAIL
+    )
+
+
+def _require_non_demo_upload(user: dict[str, Any]) -> None:
+    if _is_demo_session(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo accounts cannot upload videos. Sign up with Google or Email to upload your own matches.",
+        )
+
+
 def _resolve_matches_for_user(app_cfg: Settings, user_email: str) -> list[dict[str, Any]]:
     email = user_email.strip().lower()
+    is_demo_seb = email == DEMO_SEBASTIAN_EMAIL
     owner_cfg = app_cfg.owner_email.strip().lower()
     if not owner_cfg:
         allow = sorted(app_cfg.parsed_allowlist())
         owner_cfg = allow[0] if allow else (email if app_cfg.environment in ("local", "test") else "")
     matches = _showcase_matches_catalog(owner_email=owner_cfg)
     known_ids = {m["id"] for m in matches}
-    extra_dir = app_cfg.runtime_dir / "matches"
-    if extra_dir.is_dir():
-        for jf in sorted(extra_dir.glob("*.json")):
-            with contextlib.suppress(OSError, json.JSONDecodeError):
-                entry = json.loads(jf.read_text(encoding="utf-8"))
-                if isinstance(entry, dict) and entry.get("id") and entry["id"] not in known_ids:
-                    if entry.get("private_to_owner") and str(entry.get("owner_email") or "").strip().lower() != email:
-                        continue
-                    entry.setdefault("bucket", "film_study")
-                    entry.setdefault("owner_email", "")
-                    matches.append(entry)
-                    known_ids.add(str(entry["id"]))
-    from rollmetrics.storage import RuntimeStateStore
+    if not is_demo_seb:
+        extra_dir = app_cfg.runtime_dir / "matches"
+        if extra_dir.is_dir():
+            for jf in sorted(extra_dir.glob("*.json")):
+                with contextlib.suppress(OSError, json.JSONDecodeError):
+                    entry = json.loads(jf.read_text(encoding="utf-8"))
+                    if isinstance(entry, dict) and entry.get("id") and entry["id"] not in known_ids:
+                        if entry.get("private_to_owner") and str(entry.get("owner_email") or "").strip().lower() != email:
+                            continue
+                        entry.setdefault("bucket", "film_study")
+                        entry.setdefault("owner_email", "")
+                        matches.append(entry)
+                        known_ids.add(str(entry["id"]))
+        from rollmetrics.storage import RuntimeStateStore
 
-    for stored in RuntimeStateStore(app_cfg).list_records("matches"):
-        if not isinstance(stored, dict) or not stored.get("id") or stored["id"] in known_ids:
-            continue
-        if stored.get("private_to_owner") and str(stored.get("owner_email") or "").strip().lower() != email:
-            continue
-        entry = dict(stored)
-        entry.setdefault("bucket", "film_study")
-        entry.setdefault("owner_email", "")
-        matches.append(entry)
-        known_ids.add(str(entry["id"]))
-    overrides = _load_user_bucket_overrides(app_cfg).get(email, {})
-    is_demo_seb = email == DEMO_SEBASTIAN_EMAIL
+        for stored in RuntimeStateStore(app_cfg).list_records("matches"):
+            if not isinstance(stored, dict) or not stored.get("id") or stored["id"] in known_ids:
+                continue
+            if stored.get("private_to_owner") and str(stored.get("owner_email") or "").strip().lower() != email:
+                continue
+            entry = dict(stored)
+            entry.setdefault("bucket", "film_study")
+            entry.setdefault("owner_email", "")
+            matches.append(entry)
+            known_ids.add(str(entry["id"]))
+    else:
+        allowed_demo_order = [*DEMO_SEBASTIAN_MY_MATCH_IDS, *DEMO_SEBASTIAN_FILM_STUDY_IDS]
+        by_id = {str(m.get("id") or ""): m for m in matches}
+        matches = [by_id[mid] for mid in allowed_demo_order if mid in by_id]
+
+    overrides = {} if is_demo_seb else _load_user_bucket_overrides(app_cfg).get(email, {})
     for m in matches:
         mid = str(m.get("id") or "")
         if mid in overrides:
@@ -2163,11 +2190,12 @@ def _resolve_matches_for_user(app_cfg: Settings, user_email: str) -> list[dict[s
             if overrides[mid] == "my_matches":
                 m["owner_email"] = email
         elif is_demo_seb:
-            if mid.startswith("seb_"):
+            if mid in DEMO_SEBASTIAN_MY_MATCH_IDS:
                 m["bucket"] = "my_matches"
                 m["owner_email"] = DEMO_SEBASTIAN_EMAIL
             else:
                 m["bucket"] = "film_study"
+                m["owner_email"] = ""
         elif m.get("bucket") == "my_matches" and str(m.get("owner_email") or "").lower() != email:
             m["bucket"] = "film_study"
         for ev in m.get("events") or []:
@@ -4052,6 +4080,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
         email = str(user.get("email") or "").strip().lower()
@@ -4348,6 +4377,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         orig_name = Path(payload.filename).name
         suffix = Path(orig_name).suffix.lower() or ".mp4"
         if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
@@ -4422,6 +4452,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         email = str(user.get("email") or "").strip().lower()
         from rollmetrics.storage import RuntimeStateStore
 
@@ -4605,6 +4636,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         import httpx
 
         file_id = _extract_google_drive_file_id(payload.drive_url)
@@ -4733,6 +4765,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
         email = str(user.get("email") or "").strip().lower()
@@ -5422,6 +5455,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         profile: Annotated[str | None, Form()] = None,
         sample_fps: Annotated[float, Form()] = 0.5,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         email = str(user.get("email") or "").strip().lower()
         if app_cfg.environment == "cloud":
             check_and_record_daily_quota(app_cfg, user)
@@ -5471,6 +5505,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
         email = str(user.get("email") or "").strip().lower()
         if app_cfg.environment == "cloud":
             check_and_record_daily_quota(app_cfg, user)

@@ -470,8 +470,44 @@ def test_open_signup_persists_isolated_user_profile(
     assert client.get("/api/admin/overview", headers=demo_headers).status_code == 403
     r_demo_matches = client.get("/api/matches", headers=demo_headers)
     assert r_demo_matches.status_code == 200
-    demo_my = [m for m in r_demo_matches.json()["matches"] if m["bucket"] == "my_matches"]
-    assert len(demo_my) == 5
+    all_demo = r_demo_matches.json()["matches"]
+    demo_my = [m for m in all_demo if m["bucket"] == "my_matches"]
+    demo_fs = [m for m in all_demo if m["bucket"] == "film_study"]
+    assert [m["id"] for m in demo_my] == ["seb_gi_sf", "seb_nogi_final"]
+    assert [m["id"] for m in demo_fs] == ["mc9_semifinal"]
+    assert (
+        client.post(
+            "/api/uploads/init",
+            headers=demo_headers,
+            json={"filename": "bout.mp4", "content_type": "video/mp4", "size_bytes": 1024},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/uploads/google-drive",
+            headers=demo_headers,
+            json={"drive_url": "https://drive.google.com/file/d/12345678901234567890/view"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/analyze/url",
+            headers=demo_headers,
+            json={"url": "https://example.com/match.mp4"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/matches/seb_gi_sf/bucket",
+            headers=demo_headers,
+            json={"bucket": "film_study"},
+        ).status_code
+        == 403
+    )
+    assert client.delete("/api/matches/seb_gi_sf", headers=demo_headers).status_code == 403
 
 
 def test_direct_uploads_google_drive_and_public_share_links(
