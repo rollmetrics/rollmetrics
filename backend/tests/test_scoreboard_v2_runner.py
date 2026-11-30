@@ -490,3 +490,24 @@ def test_run_scoreboard_v2_eval_cache_refmask_storyboard_and_error(
     )
     assert res_ollama["variant_key"] == "ollama/gemma4:26b:grappling_only"
     assert res_ollama["diagnostics"]["evaluated_matches"] == 1
+
+    # Also exercise motion_pause_hybrid + parallel_matches=2
+    monkeypatch.setattr(
+        v2_runner,
+        "score_segmented_clip_motion_pause",
+        lambda *, entry, **_kw: _make_pred(entry.match_id),
+    )
+    res_mp = v2_runner.run_scoreboard_v2_eval(
+        v2_dir=v2_dir,
+        split="calibration",
+        model_id="gemini-4-hydrogen",
+        prompt_variant="id_locked_v2",
+        strategy="motion_pause_hybrid",
+        parallel_matches=2,
+        force_recompute=True,
+        tuning_mode=True,
+        settings=cfg,
+    )
+    assert res_mp["strategy"] == "motion_pause_hybrid"
+    assert res_mp["diagnostics"]["evaluated_matches"] >= 1
+
