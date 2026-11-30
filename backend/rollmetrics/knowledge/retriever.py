@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +19,12 @@ from rollmetrics.knowledge.academies import (
     _lookup_cloud_query_embed,
     _store_cloud_query_embed,
     search_academy_references,
+    warm_academy_index,
 )
+from rollmetrics.knowledge.embedder import compute_cloud_embeddings
 from rollmetrics.knowledge.indexer import (
     EMBEDDING_DIM,
     build_knowledge_index,
-    compute_cloud_embeddings,
     compute_local_embedding,
 )
 from rollmetrics.knowledge.schema import (
@@ -36,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["_CLOUD_QUERY_EMBED_CACHE", "KnowledgeRetriever"]
 
+_PREWARM_LOCK = threading.Lock()
+_CLOUD_PREWARMED_RUNTIMES: set[str] = set()
 _FTS_WORDS_RE = re.compile(r"[a-zA-Z0-9]{2,}")
 _ARTICLE_NUM_RE = re.compile(r"\b([1-8]\.[0-9]+(?:\.[0-9]+)?)\b")
 _STOPWORDS = frozenset(
@@ -165,6 +170,26 @@ class KnowledgeRetriever:
         self._rows_cache = rows
         self._primary_matrix = primary_matrix
         self._local_matrix = local_matrix
+
+        if self.settings.environment == "cloud":
+            rt_key = str(self.settings.runtime_dir)
+            should_spawn = False
+            with _PREWARM_LOCK:
+                if rt_key not in _CLOUD_PREWARMED_RUNTIMES:
+                    _CLOUD_PREWARMED_RUNTIMES.add(rt_key)
+                    should_spawn = True
+            if should_spawn:
+                cfg_ref = self.settings
+
+                def _bg_warm() -> None:
+                    with contextlib.suppress(Exception):
+                        warm_academy_index(cfg_ref, "cta")
+
+                threading.Thread(
+                    target=_bg_warm,
+                    name="rollmetrics-cta-prewarm",
+                    daemon=True,
+                ).start()
 
     def manifest(self) -> dict[str, Any]:
         """Returns the versioned manifest.json dictionary."""
