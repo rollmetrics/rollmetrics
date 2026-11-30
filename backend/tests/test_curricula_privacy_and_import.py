@@ -435,3 +435,106 @@ def test_stabilization_verifier_coverage(tmp_path: Path, monkeypatch) -> None:
     assert res_single_hook.stabilized_full_3s is False
     assert res_single_hook.both_hooks_inside_inner_thighs is False
     assert res_single_hook.body_triangle_or_over_shoulder is True
+
+
+def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) -> None:
+    import httpx
+    import pytest as _pytest
+    from rollmetrics import main as main_mod
+    from rollmetrics.auth import create_session_token
+    from rollmetrics.knowledge.academies import sign_cta_video_path, verify_cta_video_signature
+
+    with _pytest.raises(ValueError):
+        sign_cta_video_path("50-50", "intro.mp4", "")
+
+    sig = sign_cta_video_path("50-50", "intro_to_50_50_f5baccf8.mp4", "top-secret-hmac")
+    assert len(sig) == 64
+    assert verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", sig, "top-secret-hmac") is True
+    assert verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", "bad", "top-secret-hmac") is False
+    assert verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", sig, "") is False
+
+    local_dir = tmp_path / "local_cta"
+    (local_dir / "videos" / "50-50").mkdir(parents=True)
+    (local_dir / "videos" / "50-50" / "local_clip.mp4").write_bytes(b"0123456789ABCDEF" * 64)
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        owner_email=TEST_OWNER_EMAIL,
+        session_secret="top-secret-hmac",
+        cta_gcs_bucket="cta-sr",
+        local_video_dir=str(local_dir),
+        runtime_dir=tmp_path / "rt_vid",
+        knowledge_dir=tmp_path / "kb_vid",
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # 1. Invalid filenames rejected (400)
+    assert client.get("/api/academies/cta/videos/50-50/not_mp4.txt").status_code == 400
+    assert client.get("/api/academies/cta/videos/50..50/clip.mp4").status_code == 400
+
+    # 2. Unauthenticated without sig rejected (401)
+    assert client.get("/api/academies/cta/videos/50-50/intro_to_50_50_f5baccf8.mp4").status_code == 401
+
+    # 3. Non-owner authenticated session without sig rejected (403)
+    other_tok = create_session_token("other@example.com", "Other", cfg)
+    r_other = client.get(
+        "/api/academies/cta/videos/50-50/intro_to_50_50_f5baccf8.mp4",
+        headers={"Authorization": f"Bearer {other_tok}"},
+    )
+    assert r_other.status_code == 403
+
+    # 4. Local file range stream with valid HMAC sig (no Bearer token needed)
+    local_sig = sign_cta_video_path("50-50", "local_clip.mp4", "top-secret-hmac")
+    r_local = client.get(
+        f"/api/academies/cta/videos/50-50/local_clip.mp4?sig={local_sig}",
+        headers={"Range": "bytes=0-31"},
+    )
+    assert r_local.status_code == 206
+    assert len(r_local.content) == 32
+    assert r_local.headers.get("cross-origin-resource-policy") == "cross-origin"
+
+    # 5. GCS proxy HEAD and GET 206 for owner session and HMAC sig
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "gcs-tok")
+
+    class _FakeResp:
+        def __init__(self, status_code: int, headers: dict[str, str], content: bytes = b"") -> None:
+            self.status_code = status_code
+            self.headers = headers
+            self.content = content
+
+    class _FakeAsyncClient:
+        def __init__(self, *a, **kw) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a) -> None:
+            return None
+
+        async def head(self, url: str, headers=None):
+            assert "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+            return _FakeResp(200, {"content-length": "1048576"})
+
+        async def get(self, url: str, headers=None):
+            assert "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+            return _FakeResp(206, {"content-range": "bytes 0-69/1048576"}, b"MP4DATA" * 10)
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+
+    r_head = client.head(f"/api/academies/cta/videos/50-50/intro_to_50_50_f5baccf8.mp4?sig={sig}")
+    assert r_head.status_code == 200
+    assert r_head.headers.get("accept-ranges") == "bytes"
+    assert r_head.headers.get("cross-origin-resource-policy") == "cross-origin"
+
+    owner_tok = create_session_token(TEST_OWNER_EMAIL, "Owner", cfg)
+    r_owner = client.get(
+        "/api/academies/cta/videos/50-50/intro_to_50_50_f5baccf8.mp4",
+        headers={"Authorization": f"Bearer {owner_tok}", "Range": "bytes=0-69"},
+    )
+    assert r_owner.status_code == 206
+    assert r_owner.headers.get("content-range") == "bytes 0-69/1048576"
+    assert r_owner.headers.get("cross-origin-resource-policy") == "cross-origin"

@@ -3193,31 +3193,35 @@ def _stream_file_with_range(
     )
 
 
-async def _proxy_gcs_video_range(
-    match_id: str,
-    settings: Settings,
+async def _proxy_gcs_object_range(
+    bucket: str,
+    object_name: str,
+    label: str,
     range_header: str | None,
     head_only: bool = False,
+    extra_headers: dict[str, str] | None = None,
 ) -> Response:
-    bucket = (settings.gcs_bucket or "").strip()
+    clean_bucket = (bucket or "").strip()
+    clean_obj = (object_name or "").lstrip("/")
     token = _get_gcs_bearer_token()
-    if not bucket or not token:
+    if not clean_bucket or not clean_obj or not token:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Match video '{match_id}' is unavailable locally or in GCS.",
+            detail=f"Video '{label}' is unavailable locally or in GCS.",
         )
 
     import httpx
 
-    url = f"https://storage.googleapis.com/{bucket}/matches/{match_id}.mp4"
+    url = f"https://storage.googleapis.com/{clean_bucket}/{clean_obj}"
     auth_headers = {"Authorization": f"Bearer {token}"}
+    base_extra = extra_headers or {}
     async with httpx.AsyncClient(timeout=30.0) as client:
         if head_only:
             head_resp = await client.head(url, headers=auth_headers)
             if head_resp.status_code != 200:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"Match video '{match_id}' not found in GCS.",
+                    detail=f"Video '{label}' not found in GCS.",
                 )
             total_len = head_resp.headers.get("content-length", "0")
             return Response(
@@ -3227,6 +3231,7 @@ async def _proxy_gcs_video_range(
                     "Content-Length": total_len,
                     "Accept-Ranges": "bytes",
                     "Cache-Control": "private, max-age=300",
+                    **base_extra,
                 },
             )
 
@@ -3236,13 +3241,14 @@ async def _proxy_gcs_video_range(
         if gcs_resp.status_code not in (200, 206):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Match video '{match_id}' unavailable from GCS ({gcs_resp.status_code}).",
+                detail=f"Video '{label}' unavailable from GCS ({gcs_resp.status_code}).",
             )
         body = gcs_resp.content
         resp_headers = {
             "Accept-Ranges": "bytes",
             "Content-Length": str(len(body)),
             "Cache-Control": "private, max-age=300",
+            **base_extra,
         }
         if gcs_resp.headers.get("content-range"):
             resp_headers["Content-Range"] = gcs_resp.headers["content-range"]
@@ -3252,6 +3258,21 @@ async def _proxy_gcs_video_range(
             media_type="video/mp4",
             headers=resp_headers,
         )
+
+
+async def _proxy_gcs_video_range(
+    match_id: str,
+    settings: Settings,
+    range_header: str | None,
+    head_only: bool = False,
+) -> Response:
+    return await _proxy_gcs_object_range(
+        bucket=(settings.gcs_bucket or "").strip(),
+        object_name=f"matches/{match_id}.mp4",
+        label=match_id,
+        range_header=range_header,
+        head_only=head_only,
+    )
 
 
 def _upload_reel_to_gcs(local_path: Path, filename: str, settings: Settings) -> bool:
@@ -6131,6 +6152,54 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if candidate.exists() and candidate.is_file():
                 return FileResponse(candidate)
         raise HTTPException(status_code=404, detail=f"Media file '{filename}' not found.")
+
+    @application.api_route(
+        "/api/academies/cta/videos/{section}/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    async def stream_cta_curriculum_video(
+        section: str,
+        filename: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        sig: str = Query(default=""),
+    ) -> Response:
+        if (
+            not SAFE_FILENAME_RE.match(section)
+            or not SAFE_FILENAME_RE.match(filename)
+            or ".." in section
+            or ".." in filename
+            or not filename.lower().endswith(".mp4")
+        ):
+            raise HTTPException(status_code=400, detail="Invalid CTA video path.")
+
+        from rollmetrics.knowledge.academies import can_access_academy, verify_cta_video_signature
+
+        if not verify_cta_video_signature(section, filename, sig, app_cfg.session_secret):
+            user = await require_user(request, app_cfg)
+            if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Caio Terra Association video library is restricted to the RollMetrics owner.",
+                )
+
+        head_only = request.method.upper() == "HEAD"
+        if (app_cfg.local_video_dir or "").strip():
+            local_candidate = (Path(app_cfg.local_video_dir).expanduser() / "videos" / section / filename).resolve()
+            if local_candidate.is_file():
+                resp = _stream_file_with_range(local_candidate, request.headers.get("range"), head_only=head_only)
+                resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+                return resp
+
+        return await _proxy_gcs_object_range(
+            bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip(),
+            object_name=f"curriculum/videos/{section}/{filename}",
+            label=f"{section}/{filename}",
+            range_header=request.headers.get("range"),
+            head_only=head_only,
+            extra_headers={"Cross-Origin-Resource-Policy": "cross-origin"},
+        )
 
     @application.get("/api/academies/me")
     async def get_my_academy(
