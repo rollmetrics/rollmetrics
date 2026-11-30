@@ -809,15 +809,25 @@ def get_daily_cloud_budget_status(settings: Settings) -> dict[str, float]:
     return {"daily_cloud_spend_usd": round(spend_usd, 4), "max_daily_cloud_usd": round(max_usd, 4)}
 
 
+DEFAULT_UPLOAD_ESTIMATED_COST_USD = 0.25
+
+
 def check_and_record_daily_quota(
     settings: Settings,
     user: dict[str, Any],
     *,
-    estimated_cost_usd: float = 0.02,
+    estimated_cost_usd: float | None = None,
     max_daily_uploads: int = 5,
 ) -> dict[str, Any]:
     """Enforce per-user open-signup daily quota (5/day) and global daily cloud spend cap."""
     from rollmetrics.storage import RuntimeStateStore
+
+    effective_cost = (
+        float(settings.default_upload_estimated_cost_usd)
+        if estimated_cost_usd is None
+        else float(estimated_cost_usd)
+    )
+    reserved_usd = round(max(0.0, effective_cost), 4)
 
     day_key = time.strftime("%Y-%m-%d", time.gmtime())
     email = str(user.get("email") or "anonymous").strip().lower()
@@ -841,14 +851,14 @@ def check_and_record_daily_quota(
             detail=f"Daily open-signup upload quota reached ({max_daily_uploads}/day). Join a team or self-host for unlimited analyses.",
         )
 
-    if max_usd > 0 and (current_spend + max(0.0, estimated_cost_usd)) > max_usd:
+    if max_usd > 0 and (current_spend + reserved_usd) > max_usd:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Daily cloud analysis budget cap (${max_usd:.2f}/day) reached. Switch to Local Ollama or try again tomorrow.",
         )
 
     user_counts[email] = current_count + 1
-    next_spend = round(current_spend + max(0.0, estimated_cost_usd), 4)
+    next_spend = round(current_spend + reserved_usd, 4)
     record["user_counts"] = user_counts
     record["cloud_spend_usd"] = next_spend
     store.put_record("quotas", day_key, record)
@@ -856,6 +866,37 @@ def check_and_record_daily_quota(
         "date": day_key,
         "user_count": user_counts[email],
         "user_limit": None if unlimited else max_daily_uploads,
+        "reserved_cost_usd": reserved_usd,
         "daily_cloud_spend_usd": next_spend,
         "max_daily_cloud_usd": max_usd,
+    }
+
+
+def reconcile_daily_cloud_spend(
+    settings: Settings,
+    *,
+    reserved_cost_usd: float,
+    actual_cost_usd: float,
+) -> dict[str, float]:
+    """Reconcile reserved upload spend against measured token telemetry cost."""
+    from rollmetrics.storage import RuntimeStateStore
+
+    day_key = time.strftime("%Y-%m-%d", time.gmtime())
+    budget = get_daily_cloud_budget_status(settings)
+    store = RuntimeStateStore(settings)
+    record = store.get_record("quotas", day_key) or {
+        "date": day_key,
+        "cloud_spend_usd": 0.0,
+        "user_counts": {},
+    }
+    current_spend = float(record.get("cloud_spend_usd") or 0.0)
+    adjusted_spend = round(
+        max(0.0, current_spend - max(0.0, float(reserved_cost_usd)) + max(0.0, float(actual_cost_usd))),
+        4,
+    )
+    record["cloud_spend_usd"] = adjusted_spend
+    store.put_record("quotas", day_key, record)
+    return {
+        "daily_cloud_spend_usd": adjusted_spend,
+        "max_daily_cloud_usd": budget["max_daily_cloud_usd"],
     }

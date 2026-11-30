@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
 import hashlib
@@ -10,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import time
@@ -52,6 +54,7 @@ from rollmetrics.auth import (
     get_daily_cloud_budget_status,
     is_admin_user,
     load_user_profiles,
+    reconcile_daily_cloud_spend,
     require_user,
     update_user_academy,
     update_user_profile,
@@ -3321,6 +3324,171 @@ def _gcs_put_cached_bytes(object_name: str, payload: bytes, content_type: str, s
     return False
 
 
+def _extract_analysis_cost_usd(analysis_res: Any, chosen_profile: str) -> float | None:
+    """Extract measured cloud USD spend from analyzer output telemetry (or None if unmeasured)."""
+    if (chosen_profile or "").strip().lower() == "local":
+        return 0.0
+    if not isinstance(analysis_res, dict):
+        return None
+    source_meta = analysis_res.get("source_meta")
+    if not isinstance(source_meta, dict):
+        snap = analysis_res.get("snapshot")
+        source_meta = snap.get("source_meta") if isinstance(snap, dict) else None
+    if not isinstance(source_meta, dict):
+        return None
+    if str(source_meta.get("provider_profile") or "").strip().lower() == "local":
+        return 0.0
+    tel = source_meta.get("telemetry")
+    if isinstance(tel, dict) and tel.get("estimated_cost_usd") is not None:
+        return max(0.0, float(tel["estimated_cost_usd"]))
+    in_tok = int(source_meta.get("input_tokens") or 0)
+    out_tok = int(source_meta.get("output_tokens") or 0)
+    if in_tok > 0 or out_tok > 0:
+        from rollmetrics.providers.gemini_cloud import estimate_gemini_cost_usd
+
+        model_id = str(source_meta.get("model_id") or source_meta.get("model_used") or "gemini-4-hydrogen")
+        tier = str((tel or {}).get("service_tier") or "flex") if isinstance(tel, dict) else "flex"
+        return estimate_gemini_cost_usd(model_id, in_tok, out_tok, tier)
+    return None
+
+
+def _normalize_uploaded_video_720p(
+    raw_path: Path,
+    settings: Settings,
+    *,
+    trim_start_sec: float | None = None,
+    trim_end_sec: float | None = None,
+) -> Path:
+    """Normalize uploaded video to <=720p H.264 faststart MP4 (with optional trim)."""
+    if not settings.normalize_uploads_720p or not raw_path.is_file() or raw_path.stat().st_size == 0:
+        return raw_path
+    try:
+        from rollmetrics.video.ingest import transcode_to_720p_h264, validate_video_file
+
+        vid_meta = validate_video_file(raw_path)
+        has_trim = (trim_start_sec is not None and trim_start_sec > 0) or (
+            trim_end_sec is not None and trim_end_sec > 0
+        )
+        needs_transcode = (
+            has_trim
+            or raw_path.suffix.lower() != ".mp4"
+            or vid_meta.codec.lower() != "h264"
+            or vid_meta.height > 720
+            or vid_meta.width > 1280
+        )
+        if not needs_transcode:
+            return raw_path
+        norm_path = raw_path.parent / f"{raw_path.stem}_720p.mp4"
+        transcoded = transcode_to_720p_h264(
+            raw_path,
+            dst=norm_path,
+            start_sec=trim_start_sec,
+            end_sec=trim_end_sec,
+        )
+        if transcoded.is_file() and transcoded.stat().st_size > 0:
+            if transcoded.resolve() != raw_path.resolve():
+                raw_path.unlink(missing_ok=True)
+            return transcoded
+    except (OSError, RuntimeError, ValueError, FileNotFoundError):
+        return raw_path
+    return raw_path
+
+
+def _upload_match_mp4_to_gcs(local_path: Path, match_id: str, settings: Settings) -> str:
+    """Stream normalized 720p match MP4 to gs://<bucket>/matches/<match_id>.mp4."""
+    bucket = (settings.gcs_bucket or "").strip()
+    if not bucket or not local_path.is_file() or local_path.stat().st_size == 0:
+        return ""
+    token = _get_gcs_bearer_token()
+    if not token:
+        return ""
+    from urllib.parse import quote
+
+    import httpx
+
+    object_name = f"matches/{match_id}.mp4"
+    url = (
+        f"https://storage.googleapis.com/upload/storage/v1/b/{quote(bucket, safe='')}/o"
+        f"?uploadType=media&name={quote(object_name, safe='')}"
+    )
+    with contextlib.suppress(httpx.HTTPError, OSError), local_path.open("rb") as fh:
+        resp = httpx.post(
+            url,
+            content=fh,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"},
+            timeout=180.0,
+        )
+        if resp.status_code in (200, 201):
+            return object_name
+    return ""
+
+
+def _delete_gcs_object(object_name: str, settings: Settings) -> bool:
+    """Delete a temporary raw upload object from GCS after 720p match persistence."""
+    bucket = (settings.gcs_bucket or "").strip()
+    if not bucket or not object_name:
+        return False
+    token = _get_gcs_bearer_token()
+    if not token:
+        return False
+    from urllib.parse import quote
+
+    import httpx
+
+    url = f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o/{quote(object_name, safe='')}"
+    with contextlib.suppress(httpx.HTTPError, OSError):
+        resp = httpx.delete(url, headers={"Authorization": f"Bearer {token}"}, timeout=30.0)
+        return resp.status_code in (200, 204, 404)
+    return False
+
+
+def _finalize_match_video_storage(
+    local_video: Path,
+    match_entry: dict[str, Any],
+    settings: Settings,
+    *,
+    raw_gcs_object: str = "",
+) -> dict[str, Any]:
+    """Persist normalized 720p MP4 under matches/<id>.mp4 locally or in GCS and clean temp uploads."""
+    if not local_video.is_file() or local_video.stat().st_size == 0:
+        return match_entry
+
+    match_id = str(match_entry.get("id") or "")
+    if not match_id:
+        return match_entry
+
+    matches_dir = settings.runtime_dir / "matches"
+    matches_dir.mkdir(parents=True, exist_ok=True)
+    canonical_local_mp4 = matches_dir / f"{match_id}.mp4"
+    if local_video.resolve() != canonical_local_mp4.resolve():
+        shutil.copy2(local_video, canonical_local_mp4)
+
+    uploaded_gcs_obj = ""
+    if settings.gcs_bucket.strip():
+        uploaded_gcs_obj = _upload_match_mp4_to_gcs(canonical_local_mp4, match_id, settings)
+        if uploaded_gcs_obj:
+            match_entry["gcs_object"] = uploaded_gcs_obj
+            if raw_gcs_object and raw_gcs_object != uploaded_gcs_obj:
+                _delete_gcs_object(raw_gcs_object, settings)
+            if settings.environment == "cloud":
+                canonical_local_mp4.unlink(missing_ok=True)
+                local_video.unlink(missing_ok=True)
+
+    if settings.environment != "cloud" or not uploaded_gcs_obj:
+        match_entry["video_path"] = str(canonical_local_mp4)
+        if local_video.resolve() != canonical_local_mp4.resolve():
+            local_video.unlink(missing_ok=True)
+    else:
+        match_entry["video_path"] = ""
+
+    match_entry["video_url"] = f"/api/matches/{match_id}/video"
+    (matches_dir / f"{match_id}.json").write_text(json.dumps(match_entry, indent=2), encoding="utf-8")
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record("matches", match_id, match_entry)
+    return match_entry
+
+
 def _extract_keyframe_jpeg(video_file: Path, seek_sec: float, dest_path: Path) -> Path:
     """Extracts a lightweight 640px-wide JPEG keyframe at seek_sec using fast input seeking."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4384,7 +4552,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=f"Unsupported video extension '{suffix}'.")
 
         email = str(user.get("email") or "").strip().lower()
-        check_and_record_daily_quota(app_cfg, user, estimated_cost_usd=0.02)
+        quota_info = check_and_record_daily_quota(app_cfg, user)
         upload_id = f"upl_{uuid.uuid4().hex[:12]}"
         user_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:12]
         object_name = f"uploads/{user_hash}/{upload_id}{suffix}"
@@ -4419,6 +4587,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "athlete_b_gi": payload.athlete_b_gi,
             "title": payload.title.strip() or Path(orig_name).stem,
             "gcs_object": object_name if signed_url else "",
+            "reserved_cost_usd": float(quota_info.get("reserved_cost_usd") or 0.0),
             "status": "initialized",
             "created_at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         }
@@ -4466,6 +4635,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         local_path = app_cfg.runtime_dir / "uploads" / f"{payload.upload_id}{suffix}"
         local_path.parent.mkdir(parents=True, exist_ok=True)
         gcs_object = str(meta.get("gcs_object") or "")
+        reserved_cost_usd = float(meta.get("reserved_cost_usd") or 0.0)
+        trim_start_raw = meta.get("trim_start_sec")
+        trim_end_raw = meta.get("trim_end_sec")
+        trim_start_sec = float(trim_start_raw) if trim_start_raw is not None else None
+        trim_end_sec = float(trim_end_raw) if trim_end_raw is not None else None
         chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
         division = MatchDivisionConfig(
             ruleset=str(meta.get("ruleset") or "ibjjf_v6"),
@@ -4477,7 +4651,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         async def _execute_upload_analysis(progress_cb: Any = None) -> dict[str, Any]:
             max_upload_bytes = 500 * 1024 * 1024
-            if gcs_object and not local_path.is_file() and app_cfg.gcs_bucket:
+            active_local_path = local_path
+            if gcs_object and not active_local_path.is_file() and app_cfg.gcs_bucket:
                 if progress_cb:
                     progress_cb(22, "Streaming video from cloud storage")
                 with contextlib.suppress(Exception):
@@ -4491,7 +4666,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             f"https://storage.googleapis.com/storage/v1/b/{app_cfg.gcs_bucket}"
                             f"/o/{quote(gcs_object, safe='')}?alt=media"
                         )
-                        tmp_dl = local_path.with_suffix(f".{uuid.uuid4().hex[:6]}.part")
+                        tmp_dl = active_local_path.with_suffix(f".{uuid.uuid4().hex[:6]}.part")
                         written = 0
                         async with (
                             httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client,
@@ -4508,23 +4683,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                             )
                                         fh.write(chunk)
                                 if written > 0:
-                                    tmp_dl.replace(local_path)
+                                    tmp_dl.replace(active_local_path)
                                 else:
                                     tmp_dl.unlink(missing_ok=True)
 
             analysis_res: dict[str, Any] = {"snapshot": {"division": division.model_dump(), "timeline": []}}
             try:
-                if local_path.is_file() and local_path.stat().st_size > 0:
+                if active_local_path.is_file() and active_local_path.stat().st_size > 0:
+                    if progress_cb:
+                        progress_cb(38, "Normalizing video to 720p MP4")
+                    active_local_path = await asyncio.to_thread(
+                        _normalize_uploaded_video_720p,
+                        active_local_path,
+                        app_cfg,
+                        trim_start_sec=trim_start_sec,
+                        trim_end_sec=trim_end_sec,
+                    )
                     if progress_cb:
                         progress_cb(55, "Analyzing grappling timeline")
                     from rollmetrics.video.analyzer import MatchAnalyzer
 
                     analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
                     analysis_res = await analyzer.analyze_video(
-                        local_path,
+                        active_local_path,
                         division=division,
                         profile=chosen_profile,
                         sample_fps=payload.sample_fps,
+                    )
+
+                measured_cost = _extract_analysis_cost_usd(analysis_res, chosen_profile)
+                if reserved_cost_usd > 0 and measured_cost is not None:
+                    reconcile_daily_cloud_spend(
+                        app_cfg,
+                        reserved_cost_usd=reserved_cost_usd,
+                        actual_cost_usd=measured_cost,
                     )
 
                 if progress_cb:
@@ -4543,14 +4735,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     athlete_b_name=str(meta.get("athlete_b_name") or "Athlete B"),
                     athlete_a_gi=str(meta.get("athlete_a_gi") or "white"),
                     athlete_b_gi=str(meta.get("athlete_b_gi") or "blue"),
-                    video_path=str(local_path),
-                    video_url=f"/api/media/files/{local_path.name}",
+                    video_path=str(active_local_path),
+                    video_url=f"/api/media/files/{active_local_path.name}",
                     gcs_object=gcs_object,
                 )
+                match_entry = await asyncio.to_thread(
+                    _finalize_match_video_storage,
+                    active_local_path,
+                    match_entry,
+                    app_cfg,
+                    raw_gcs_object=gcs_object,
+                )
                 return {"match": match_entry, "snapshot": analysis_res.get("snapshot", analysis_res)}
+            except Exception:
+                if reserved_cost_usd > 0:
+                    reconcile_daily_cloud_spend(
+                        app_cfg,
+                        reserved_cost_usd=reserved_cost_usd,
+                        actual_cost_usd=0.0,
+                    )
+                raise
             finally:
                 if gcs_object and app_cfg.environment == "cloud":
                     local_path.unlink(missing_ok=True)
+                    active_local_path.unlink(missing_ok=True)
 
         if not payload.async_mode:
             return await _execute_upload_analysis()
@@ -4644,7 +4852,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Provide a valid shared Google Drive video URL or file ID.")
 
         email = str(user.get("email") or "").strip().lower()
-        check_and_record_daily_quota(app_cfg, user, estimated_cost_usd=0.02)
+        quota_info = check_and_record_daily_quota(app_cfg, user)
+        reserved_cost_usd = float(quota_info.get("reserved_cost_usd") or 0.0)
         saved_name = f"gdrive_{file_id[:16]}_{uuid.uuid4().hex[:6]}.mp4"
         saved_path = app_cfg.runtime_dir / "uploads" / saved_name
         saved_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4656,7 +4865,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if not resp.content:
                     raise HTTPException(status_code=400, detail="Google Drive file returned empty content.")
                 saved_path.write_bytes(resp.content)
+        except HTTPException:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            raise
         except httpx.HTTPError as exc:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
             raise HTTPException(status_code=502, detail=f"Failed to download Google Drive video: {exc}") from exc
 
         division = MatchDivisionConfig(
@@ -4666,15 +4881,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             athlete_b_name=payload.athlete_b_name.strip() or "Athlete B",
         )
         chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
-        from rollmetrics.video.analyzer import MatchAnalyzer
+        try:
+            active_saved_path = await asyncio.to_thread(_normalize_uploaded_video_720p, saved_path, app_cfg)
+            from rollmetrics.video.analyzer import MatchAnalyzer
 
-        analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
-        analysis_res = await analyzer.analyze_video(
-            saved_path,
-            division=division,
-            profile=chosen_profile,
-            sample_fps=0.5,
-        )
+            analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
+            analysis_res = await analyzer.analyze_video(
+                active_saved_path,
+                division=division,
+                profile=chosen_profile,
+                sample_fps=0.5,
+            )
+        except Exception:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            raise
+
+        measured_cost = _extract_analysis_cost_usd(analysis_res, chosen_profile)
+        if reserved_cost_usd > 0 and measured_cost is not None:
+            reconcile_daily_cloud_spend(
+                app_cfg,
+                reserved_cost_usd=reserved_cost_usd,
+                actual_cost_usd=measured_cost,
+            )
         _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
         _record_usage_event(app_cfg, email, counter_field="analyses_run")
         match_entry = _persist_analyzed_match(
@@ -4689,8 +4918,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             athlete_b_name=division.athlete_b_name,
             athlete_a_gi=payload.athlete_a_gi,
             athlete_b_gi=payload.athlete_b_gi,
-            video_path=str(saved_path),
-            video_url=f"/api/media/files/{saved_name}",
+            video_path=str(active_saved_path),
+            video_url=f"/api/media/files/{active_saved_path.name}",
+        )
+        match_entry = await asyncio.to_thread(
+            _finalize_match_video_storage,
+            active_saved_path,
+            match_entry,
+            app_cfg,
         )
         return {"match": match_entry, "snapshot": analysis_res.get("snapshot", analysis_res)}
 
@@ -5457,14 +5692,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         _require_non_demo_upload(user)
         email = str(user.get("email") or "").strip().lower()
+        reserved_cost_usd = 0.0
         if app_cfg.environment == "cloud":
-            check_and_record_daily_quota(app_cfg, user)
+            q_info = check_and_record_daily_quota(app_cfg, user)
+            reserved_cost_usd = float(q_info.get("reserved_cost_usd") or 0.0)
         if email:
             _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
             _record_usage_event(app_cfg, email, counter_field="analyses_run")
         orig_name = Path(file.filename or "upload.mp4").name
         suffix = Path(orig_name).suffix.lower() or ".mp4"
         if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
             raise HTTPException(status_code=400, detail=f"Unsupported video extension '{suffix}'.")
 
         saved_name = f"match_{uuid.uuid4().hex[:10]}{suffix}"
@@ -5472,6 +5711,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         saved_path.parent.mkdir(parents=True, exist_ok=True)
         content = await file.read()
         if not content:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
             raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
         saved_path.write_bytes(content)
 
@@ -5482,19 +5723,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         chosen_profile = profile or getattr(application.state, "active_profile", app_cfg.profile)
 
-        from rollmetrics.video.analyzer import MatchAnalyzer
+        try:
+            active_saved_path = await asyncio.to_thread(_normalize_uploaded_video_720p, saved_path, app_cfg)
+            from rollmetrics.video.analyzer import MatchAnalyzer
 
-        analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
-        res = await analyzer.analyze_video(
-            saved_path,
-            division=division,
-            profile=chosen_profile,
-            sample_fps=sample_fps,
-        )
+            analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
+            res = await analyzer.analyze_video(
+                active_saved_path,
+                division=division,
+                profile=chosen_profile,
+                sample_fps=sample_fps,
+            )
+        except Exception:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            raise
+
+        measured_cost = _extract_analysis_cost_usd(res, chosen_profile)
+        if reserved_cost_usd > 0 and measured_cost is not None:
+            reconcile_daily_cloud_spend(
+                app_cfg,
+                reserved_cost_usd=reserved_cost_usd,
+                actual_cost_usd=measured_cost,
+            )
         if isinstance(res, dict):
-            res.setdefault("video_filename", saved_name)
-            res.setdefault("video_path", str(saved_path))
-            res.setdefault("video_url", f"/api/media/files/{saved_name}")
+            res.setdefault("video_filename", active_saved_path.name)
+            res.setdefault("video_path", str(active_saved_path))
+            res.setdefault("video_url", f"/api/media/files/{active_saved_path.name}")
             if "snapshot" not in res:
                 res = {"snapshot": res.get("scoreboard", res), **res}
         return res
@@ -5507,20 +5762,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         _require_non_demo_upload(user)
         email = str(user.get("email") or "").strip().lower()
+        reserved_cost_usd = 0.0
         if app_cfg.environment == "cloud":
-            check_and_record_daily_quota(app_cfg, user)
+            q_info = check_and_record_daily_quota(app_cfg, user)
+            reserved_cost_usd = float(q_info.get("reserved_cost_usd") or 0.0)
         if email:
             _record_usage_event(app_cfg, email, counter_field="analyses_run")
         chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
         from rollmetrics.video.analyzer import MatchAnalyzer
 
         analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
-        res = await analyzer.analyze_video(
-            payload.url,
-            division=payload.division,
-            profile=chosen_profile,
-            sample_fps=payload.sample_fps,
-        )
+        try:
+            res = await analyzer.analyze_video(
+                payload.url,
+                division=payload.division,
+                profile=chosen_profile,
+                sample_fps=payload.sample_fps,
+            )
+        except Exception:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            raise
+
+        measured_cost = _extract_analysis_cost_usd(res, chosen_profile)
+        if reserved_cost_usd > 0 and measured_cost is not None:
+            reconcile_daily_cloud_spend(
+                app_cfg,
+                reserved_cost_usd=reserved_cost_usd,
+                actual_cost_usd=measured_cost,
+            )
         if isinstance(res, dict) and "snapshot" not in res:
             res = {"snapshot": res.get("scoreboard", res), **res}
         return res
@@ -5868,14 +6138,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: UserDep,
     ) -> dict[str, Any]:
         from rollmetrics.knowledge.academies import (
-            default_academy_for_email,
             get_academy,
             list_academy_references,
+            resolve_authorized_academy_id,
         )
 
         email = str(user.get("email") or "").strip().lower()
-        def_id, _ = default_academy_for_email(email)
-        acad_id = str(user.get("academy_id") or def_id).strip() or def_id
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         record = get_academy(app_cfg, acad_id)
         refs = list_academy_references(app_cfg, acad_id)
         seeded_count = 0
@@ -5897,9 +6166,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
-        from rollmetrics.knowledge.academies import list_academy_references, upsert_academy
+        from rollmetrics.knowledge.academies import (
+            can_access_academy,
+            list_academy_references,
+            upsert_academy,
+        )
+        from rollmetrics.knowledge.schema import normalize_academy_slug
 
         email = str(user.get("email") or "").strip().lower()
+        target_slug = normalize_academy_slug(
+            payload.academy_id or payload.academy_name,
+            default="academy",
+        )
+        if not can_access_academy(email, target_slug, app_cfg):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="The 'cta' curriculum is private and restricted to the academy owner.",
+            )
         record = upsert_academy(
             app_cfg,
             academy_name=payload.academy_name,
@@ -5928,15 +6211,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         top_k: Annotated[int, Query(ge=1, le=50)] = 20,
     ) -> dict[str, Any]:
         from rollmetrics.knowledge.academies import (
-            default_academy_for_email,
             get_academy,
             list_academy_references,
+            resolve_authorized_academy_id,
             search_academy_references,
         )
 
-        email = str(user.get("email") or "").strip().lower()
-        def_id, _ = default_academy_for_email(email)
-        acad_id = str(user.get("academy_id") or def_id).strip() or def_id
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         record = get_academy(app_cfg, acad_id)
         if q and q.strip():
             hits = search_academy_references(
@@ -5965,13 +6246,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         from rollmetrics.knowledge.academies import (
             add_academy_reference,
-            default_academy_for_email,
             get_academy,
+            resolve_authorized_academy_id,
         )
 
-        email = str(user.get("email") or "").strip().lower()
-        def_id, _ = default_academy_for_email(email)
-        acad_id = str(user.get("academy_id") or def_id).strip() or def_id
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         try:
             doc = add_academy_reference(
                 app_cfg,
@@ -6005,11 +6284,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         position: Annotated[str | None, Query()] = None,
         version: Annotated[str | None, Query()] = None,
     ) -> dict[str, Any]:
+        from rollmetrics.knowledge.academies import resolve_authorized_academy_id
+
         ver = version or app_cfg.active_index_version
         retriever = _get_retriever(app_cfg, version=ver)
         if retriever is None:
             return {"query": q, "corpus": corpus, "version": ver, "hits": []}
-        acad_id = str(user.get("academy_id") or "").strip() or None
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         hits = retriever.search(
             query=q,
             corpus=corpus,
@@ -6049,34 +6330,79 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         q: Annotated[str, Query()] = "",
         version: Annotated[str | None, Query()] = None,
     ) -> dict[str, Any]:
+        from rollmetrics.knowledge.academies import (
+            list_academy_references,
+            resolve_authorized_academy_id,
+        )
+
         ver = version or app_cfg.active_index_version
-        docs_path = app_cfg.knowledge_dir / "versions" / ver / "documents.jsonl"
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
+        allowed_academies = {"global", acad_id}
+        ver_dir = app_cfg.knowledge_dir / "versions" / ver
+        candidate_jsonls = [
+            ver_dir / "osjj_roadmap_curriculum.jsonl",
+            ver_dir / "cta_curriculum.jsonl",
+            ver_dir / "documents.jsonl",
+        ]
         q_low = q.strip().lower()
         entries: list[dict[str, Any]] = []
-        if docs_path.is_file():
+        seen_ids: set[str] = set()
+
+        def _append_entry(doc: dict[str, Any]) -> None:
+            doc_id = str(doc.get("doc_id") or "")
+            if not doc_id or doc_id in seen_ids:
+                return
+            doc_acad = str(
+                doc.get("academy_id")
+                or ("global" if doc.get("corpus") == "ibjjf" else "cta")
+            )
+            if doc_acad not in allowed_academies:
+                return
+            title = str(doc.get("title") or "")
+            pos = str(doc.get("position") or "general")
+            text_prev = str(doc.get("text") or "")[:200]
+            if q_low and q_low not in f"{title} {pos} {text_prev}".lower():
+                return
+            seen_ids.add(doc_id)
+            meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+            entries.append(
+                {
+                    "doc_id": doc_id,
+                    "academy_id": doc_acad,
+                    "title": title,
+                    "curriculum": str(
+                        meta.get("instructor")
+                        or doc.get("instructor")
+                        or ("IBJJF Adult Gi" if doc_acad == "global" else "Academy Curriculum")
+                    ),
+                    "position": pos,
+                    "timestamp_sec": doc.get("timestamp_sec"),
+                    "source_url": str(doc.get("source_url") or ""),
+                    "text_preview": text_prev,
+                }
+            )
+
+        for docs_path in candidate_jsonls:
+            if not docs_path.is_file():
+                continue
             for raw_line in docs_path.read_text(encoding="utf-8").splitlines():
                 if not raw_line.strip():
                     continue
                 doc = json.loads(raw_line)
-                if doc.get("corpus") != "cta":
+                if doc.get("corpus") != "cta" and doc.get("metadata", {}).get("source_kind") != "ibjjf_adult_gi_curriculum":
                     continue
-                title = str(doc.get("title") or "")
-                pos = str(doc.get("position") or "general")
-                text_prev = str(doc.get("text") or "")[:200]
-                if q_low and q_low not in f"{title} {pos} {text_prev}".lower():
-                    continue
-                entries.append(
-                    {
-                        "doc_id": str(doc.get("doc_id") or ""),
-                        "title": title,
-                        "curriculum": str(doc.get("instructor") or "Open Source Jiu-Jitsu & CTA"),
-                        "position": pos,
-                        "timestamp_sec": doc.get("timestamp_sec"),
-                        "source_url": str(doc.get("source_url") or ""),
-                        "text_preview": text_prev,
-                    }
-                )
-        return {"version": ver, "count": len(entries), "curricula": entries[:120], "user": user.get("email", "")}
+                _append_entry(doc)
+
+        for ref in list_academy_references(app_cfg, acad_id):
+            _append_entry(ref.model_dump(mode="json"))
+
+        return {
+            "version": ver,
+            "academy_id": acad_id,
+            "count": len(entries),
+            "curricula": entries[:120],
+            "user": user.get("email", ""),
+        }
 
     @application.post("/api/knowledge/legality-check")
     async def knowledge_legality_check(

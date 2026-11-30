@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     adjudicator_model: str = "gemini-4-neon"
     embedding_model: str = "gemini-embedding-2"
     gemma_api_model: str = "gemma-4-26b-a4b-it"
+    gemini_service_tier: Literal["flex", "standard", "priority"] = "flex"
+    default_upload_estimated_cost_usd: float = 0.25
+    normalize_uploads_720p: bool = True
 
     # Local Ollama settings (Apple Silicon M3 16GB friendly defaults)
     ollama_base_url: str = "http://127.0.0.1:11434"
