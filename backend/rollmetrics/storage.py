@@ -29,12 +29,15 @@ def _safe_segment(value: str, label: str) -> str:
 
 
 _GCS_CRED_CACHE: dict[str, Any] = {"default_fn": None, "creds": None}
+_COLLECTION_SYNC_AT: dict[str, float] = {}
+_LIST_SYNC_TTL_SEC = 15.0
 
 
 def _clear_gcs_token_cache() -> None:
     """Reset the cached GCS ADC credentials."""
     _GCS_CRED_CACHE["default_fn"] = None
     _GCS_CRED_CACHE["creds"] = None
+    _COLLECTION_SYNC_AT.clear()
 
 
 def _get_gcs_bearer_token() -> str | None:
@@ -188,6 +191,7 @@ class RuntimeStateStore:
         }
         path = self._local_path(col, safe_key)
         self._write_local_atomic(path, envelope)
+        _COLLECTION_SYNC_AT.pop(f"{self.state_root}:{col}", None)
         if self.cloud_sync_enabled:
             self._gcs_put(
                 self._gcs_object_name(col, safe_key),
@@ -221,6 +225,7 @@ class RuntimeStateStore:
         if path.is_file():
             path.unlink()
             deleted_local = True
+        _COLLECTION_SYNC_AT.pop(f"{self.state_root}:{col}", None)
         deleted_remote = False
         if self.cloud_sync_enabled:
             deleted_remote = self._gcs_delete(self._gcs_object_name(col, safe_key))
@@ -239,7 +244,11 @@ class RuntimeStateStore:
                     if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict):
                         records_by_key[fp.stem] = dict(parsed["data"])
 
-        if self.cloud_sync_enabled and hydrate_cloud:
+        cache_key = f"{self.state_root}:{col}"
+        now_mono = time.monotonic()
+        recently_synced = (now_mono - _COLLECTION_SYNC_AT.get(cache_key, -9999.0)) < _LIST_SYNC_TTL_SEC
+
+        if self.cloud_sync_enabled and hydrate_cloud and not recently_synced:
             for obj_name in self._gcs_list_objects(col):
                 stem = Path(obj_name).stem
                 if stem not in records_by_key and obj_name.endswith(".json"):
@@ -247,6 +256,7 @@ class RuntimeStateStore:
                     if remote and isinstance(remote.get("data"), dict):
                         self._write_local_atomic(self._local_path(col, stem), remote)
                         records_by_key[stem] = dict(remote["data"])
+            _COLLECTION_SYNC_AT[cache_key] = now_mono
 
         return [records_by_key[k] for k in sorted(records_by_key)]
 

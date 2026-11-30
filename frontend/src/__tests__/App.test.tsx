@@ -1016,10 +1016,10 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByTestId("profile-save-msg")).toHaveTextContent("Profile saved.");
     });
     expect(screen.getByText("Local (Ollama Gemma 4)")).toBeInTheDocument();
-    expect(screen.getByText("Cloud (Gemini 4 Tiered)")).toBeInTheDocument();
+    expect(screen.getByText("Cloud (Gemini 4 Neon)")).toBeInTheDocument();
     // Local selected -> only Local Connection visible (never stack both)
     expect(screen.getByText("Local Connection (Ollama)")).toBeInTheDocument();
-    expect(screen.queryByText("Cloud Connection (Google Gemini API)")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cloud-connection-section")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Test Local Connection"));
     await waitFor(() => {
       expect(screen.getByText(/42.5ms/i)).toBeInTheDocument();
@@ -1039,44 +1039,15 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     await waitFor(() => {
       expect(screen.getByTestId("local-desktop-msg")).toHaveTextContent("Imported 3 note(s)");
     });
-    // Switch to Cloud -> only Cloud Connection visible
-    fireEvent.click(screen.getByText("Cloud (Gemini 4 Tiered)"));
+    // Switch to Cloud -> only clean Cloud Connection visible, no redundant Academy Library box
+    fireEvent.click(screen.getByText("Cloud (Gemini 4 Neon)"));
     await waitFor(() => {
-      expect(screen.getByText("Cloud Connection (Google Gemini API)")).toBeInTheDocument();
+      expect(screen.getByTestId("cloud-connection-section")).toBeInTheDocument();
     });
     expect(screen.queryByText("Local Connection (Ollama)")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("academy-library-section")).not.toBeInTheDocument();
 
-    // Multi-Academy Reference Library inside Settings modal (#149)
-    expect(screen.getByTestId("academy-library-section")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Academy Name"), {
-      target: { value: "Alliance Montreal" },
-    });
-    fireEvent.click(screen.getByTestId("save-academy-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("academy-msg")).toHaveTextContent("Alliance Montreal");
-    });
-    fireEvent.change(screen.getByLabelText("Reference Title"), {
-      target: { value: "Knee Cut Pass" },
-    });
-    fireEvent.change(screen.getByLabelText("Reference Position"), {
-      target: { value: "open_guard" },
-    });
-    fireEvent.change(screen.getByLabelText("Reference Video URL"), {
-      target: { value: "https://example.com/knee-cut" },
-    });
-    fireEvent.change(screen.getByLabelText("Reference Coaching Notes"), {
-      target: { value: "Pin the far hip first" },
-    });
-    fireEvent.click(screen.getByTestId("add-reference-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("academy-ref-list")).toHaveTextContent("Knee Cut Pass");
-    });
-    fireEvent.click(screen.getByTestId("select-osjj-academy-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("academy-msg")).toHaveTextContent("Open Source Jiu-Jitsu");
-    });
-
-    // App Admin (/admin) + Curricula Database (/curricula) (#268)
+    // App Admin (/admin) + Curriculum Explorer external link (#268)
     fireEvent.click(screen.getByTestId("open-admin-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("admin-dashboard")).toBeInTheDocument();
@@ -1089,13 +1060,13 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "href",
       "https://github.com/rollmetrics/rollmetrics/tree/main/benchmarks",
     );
-    fireEvent.click(screen.getByTestId("open-curricula-btn"));
+    expect(screen.getByTestId("open-curricula-btn")).toHaveAttribute(
+      "href",
+      "https://study.rollmetrics.ca/bjj-curricula/",
+    );
+    fireEvent.click(screen.getByText(/Back to App/i));
     await waitFor(() => {
-      expect(screen.getByTestId("curricula-view")).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTestId("curricula-back-btn"));
-    await waitFor(() => {
-      expect(screen.queryByTestId("curricula-view")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("admin-dashboard")).not.toBeInTheDocument();
     });
 
     // One-click Share Breakdown button copies link (#170 Workstream 2.3)
@@ -1730,18 +1701,16 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByTestId("moment-feedback-saved")).toHaveTextContent("Feedback saved");
     });
 
-    // 3. Settings modal -> Auto-Tag Academy Reference & Export Data (.zip) link
+    // 3. Settings modal -> Export Data (.zip) link & View-as-User hides CTA option
     fireEvent.click(screen.getByTestId("user-profile"));
     await waitFor(() => {
       expect(screen.getByTestId("export-data-zip-link")).toHaveAttribute("href", "/api/me/export.zip");
     });
-    fireEvent.change(screen.getByLabelText("Reference Video URL"), {
-      target: { value: "https://youtu.be/dQw4w9WgXcQ" },
-    });
-    fireEvent.click(screen.getByTestId("auto-tag-ref-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("academy-msg")).toHaveTextContent("Auto-tagged: guard_passing");
-    });
+    expect(screen.queryByTestId("academy-library-section")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("toggle-preview-user-btn"));
+    const currSelect = screen.getByTestId("profile-curriculum-select") as HTMLSelectElement;
+    expect(Array.from(currSelect.options).map((o) => o.value)).toEqual(["osjj-roadmap"]);
+    fireEvent.click(screen.getByTestId("toggle-preview-user-btn"));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     // 4. Overview Home -> Longitudinal Progress Strip + Upload Modal (Ruleset + bucket-aware labels) + Player Tap-to-Identify

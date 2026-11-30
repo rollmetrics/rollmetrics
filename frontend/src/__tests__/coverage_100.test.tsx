@@ -497,20 +497,11 @@ describe("Wave 3 100% Frontend Coverage", () => {
     await waitFor(() => expect(screen.getByTestId("save-athlete-profile-btn")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("save-athlete-profile-btn"));
     await waitFor(() => expect(screen.getByTestId("profile-save-msg")).toHaveTextContent("Could not save profile."));
-    fireEvent.click(screen.getByText("Cloud (Gemini 4 Tiered)"));
+    fireEvent.click(screen.getByText("Cloud (Gemini 4 Neon)"));
     await waitFor(() => expect(screen.getByText("Test Cloud Connection")).toBeInTheDocument());
     fireEvent.click(screen.getByText("Test Cloud Connection"));
     await waitFor(() => expect(screen.getByText(/connected · gemini-4/i)).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("save-academy-btn"));
-    fireEvent.change(screen.getByLabelText("Reference Title"), { target: { value: "Pass" } });
-    fireEvent.click(screen.getByTestId("auto-tag-ref-btn"));
-    fireEvent.click(screen.getByTestId("add-reference-btn"));
-    fireEvent.click(screen.getByTestId("settings-curricula-btn"));
-    await waitFor(() => expect(screen.getByTestId("curricula-view")).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Watch" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Watch" }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.change(screen.getByTestId("curricula-search-input"), { target: { value: "sweep" } });
 
     // popstate to /curricula, /me, /m/custom_100, and /unknown
     window.history.pushState({}, "", "/curricula");
@@ -670,8 +661,6 @@ describe("Wave 3 100% Frontend Coverage", () => {
     await waitFor(() => expect(screen.getByTestId("local-desktop-msg")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Local Academy Notes Folder"), { target: { value: "/tmp/notes" } });
     fireEvent.click(screen.getByTestId("import-local-academy-btn"));
-    fireEvent.change(screen.getByLabelText("Reference Title"), { target: { value: "Armbar" } });
-    fireEvent.click(screen.getByTestId("add-reference-btn"));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     // Overview Home -> film study summary error catch (L786) + delete active match switches to remaining[0]

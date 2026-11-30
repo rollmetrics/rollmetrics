@@ -13,13 +13,11 @@ import { LandingPage } from "./components/LandingPage";
 import { AppAdminView } from "./views/AppAdminView";
 import type {
   AcademyProfile,
-  AcademyReference,
   AdminOverviewResponse,
   AuthConfig,
   AuthUser,
   BeltRank,
   ConnectionTestResult,
-  CurriculumEntry,
   FilmStudySummary,
   LocalHardwareStatus,
   LocalVideoFile,
@@ -438,9 +436,21 @@ export function App() {
   const [feedbackNote, setFeedbackNote] = useState<string>("");
   const [feedbackBusy, setFeedbackBusy] = useState<boolean>(false);
   const [feedbackSavedId, setFeedbackSavedId] = useState<string | null>(null);
-  const [autoTagBusy, setAutoTagBusy] = useState<boolean>(false);
 
-  const [matches, setMatches] = useState<ShowcaseMatch[]>([FALLBACK_SEMIFINAL]);
+  const [matches, setMatches] = useState<ShowcaseMatch[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.sessionStorage.getItem("rm_matches_cache_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw) as ShowcaseMatch[];
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {
+        // Ignore storage parse errors
+      }
+    }
+    return [FALLBACK_SEMIFINAL];
+  });
   const [activeMatchId, setActiveMatchId] = useState<string>(
     () => (typeof window !== "undefined" && extractMatchIdFromPath(window.location.pathname)) || "mc9_semifinal",
   );
@@ -477,21 +487,17 @@ export function App() {
   const [demoLoginBusy, setDemoLoginBusy] = useState<boolean>(false);
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<
-    "player" | "home" | "admin" | "curricula" | "privacy" | "terms" | "rulebook"
+    "player" | "home" | "admin" | "privacy" | "terms" | "rulebook"
   >(() => {
     if (typeof window === "undefined") return "player";
     const p = window.location.pathname;
-    if (p === "/me" || p === "/home") return "home";
+    if (p === "/me" || p === "/home" || p === "/curricula") return "home";
     if (p === "/admin") return "admin";
-    if (p === "/curricula") return "curricula";
     if (p === "/privacy") return "privacy";
     if (p === "/terms") return "terms";
     if (p === "/rules/ibjjf-v6-1") return "rulebook";
     return "player";
   });
-  const [curriculaItems, setCurriculaItems] = useState<CurriculumEntry[]>([]);
-  const [curriculaQuery, setCurriculaQuery] = useState<string>("");
-  const [curriculaLoading, setCurriculaLoading] = useState<boolean>(false);
   const [rulebookArticle, setRulebookArticle] = useState<string>(() =>
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("article") || "" : "",
   );
@@ -522,13 +528,6 @@ export function App() {
   const [testingTarget, setTestingTarget] = useState<"local" | "cloud" | null>(null);
   const [configSavedMsg, setConfigSavedMsg] = useState<string>("");
   const [academy, setAcademy] = useState<AcademyProfile | null>(null);
-  const [academyRefs, setAcademyRefs] = useState<AcademyReference[]>([]);
-  const [academyNameInput, setAcademyNameInput] = useState<string>("");
-  const [refTitleInput, setRefTitleInput] = useState<string>("");
-  const [refPositionInput, setRefPositionInput] = useState<string>("closed_guard");
-  const [refUrlInput, setRefUrlInput] = useState<string>("");
-  const [refNotesInput, setRefNotesInput] = useState<string>("");
-  const [academyMsg, setAcademyMsg] = useState<string>("");
   const [localHardware, setLocalHardware] = useState<LocalHardwareStatus | null>(null);
   const [localFolderInput, setLocalFolderInput] = useState<string>("~/Videos/BJJ");
   const [localVideos, setLocalVideos] = useState<LocalVideoFile[]>([]);
@@ -592,19 +591,40 @@ export function App() {
   const gisButtonRef = useRef<HTMLDivElement | null>(null);
   const gisInitializedClientRef = useRef<string>("");
 
-  const loadWorkspace = useCallback(async () => {
+  const loadWorkspace = useCallback(async (knownUser?: AuthUser | null) => {
     try {
-      const me = await api.getMe();
-      const catalog = await api.getMatches();
+      const [me, catalog] = await Promise.all([
+        knownUser?.email ? Promise.resolve(knownUser) : api.getMe(),
+        api.getMatches(),
+      ]);
       setUser(me);
       setProfileNameInput(me.name || "");
       setProfilePictureInput(me.picture || "");
       setProfileBeltInput((me.belt as BeltRank) || "white");
       setProfileAcademyInput(me.academy || (me.teams?.[0] ?? ""));
       setProfileCoachInput(me.coach || "");
-      setProfileCurriculumInput(me.academy_id === "cta" ? "cta" : "osjj-roadmap");
+      const resolvedCurr =
+        me.academy_id === "osjj-roadmap"
+          ? "osjj-roadmap"
+          : me.academy_id === "cta" || me.is_admin === true
+            ? "cta"
+            : "osjj-roadmap";
+      setProfileCurriculumInput(resolvedCurr);
+      setAcademy({
+        academy_id: resolvedCurr,
+        academy_name:
+          me.academy_name ||
+          (resolvedCurr === "cta" ? "Caio Terra Association" : "Open Source Curriculum"),
+      });
       if (catalog.matches.length > 0) {
         setMatches(catalog.matches);
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem("rm_matches_cache_v1", JSON.stringify(catalog.matches));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
         const urlMatchId =
           typeof window !== "undefined" ? extractMatchIdFromPath(window.location.pathname) : "";
         const defId =
@@ -621,22 +641,6 @@ export function App() {
         .getPersonalCoachingSummary()
         .then((gp) => setPersonalSummary(gp))
         .catch(() => {});
-      api
-        .getMyAcademy()
-        .then((ac) => {
-          if (ac?.academy_name) {
-            setAcademy(ac);
-            setAcademyNameInput(ac.academy_name);
-          }
-        })
-        .catch(() => {
-          const fallbackName = me.academy_name || "Academy Library";
-          setAcademy({
-            academy_id: me.academy_id || "default",
-            academy_name: fallbackName,
-          });
-          setAcademyNameInput(fallbackName);
-        });
       setAuthError("");
     } catch (err) {
       const msg = (err as Error)?.message || "";
@@ -670,7 +674,7 @@ export function App() {
   }, []);
 
   const navigateViewMode = useCallback(
-    (next: "player" | "home" | "admin" | "curricula" | "privacy" | "terms", matchIdOverride?: string) => {
+    (next: "player" | "home" | "admin" | "privacy" | "terms", matchIdOverride?: string) => {
       setViewMode(next);
       if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
         const targetPath =
@@ -678,8 +682,6 @@ export function App() {
             ? "/me"
             : next === "admin"
               ? "/admin"
-              : next === "curricula"
-                ? "/curricula"
                 : next === "privacy"
                   ? "/privacy"
                   : next === "terms"
@@ -699,7 +701,7 @@ export function App() {
     const redirectLandingToMe = () => {
       if (typeof window === "undefined") return;
       const p = window.location.pathname;
-      if (p === "/" || p === "/home" || p === "/me") {
+      if (p === "/" || p === "/home" || p === "/me" || p === "/curricula") {
         setViewMode("home");
         if (p !== "/me" && typeof window.history?.replaceState === "function") {
           window.history.replaceState({ viewMode: "home" }, "", "/me");
@@ -723,7 +725,7 @@ export function App() {
             .then((me) => {
               if (me?.email) {
                 redirectLandingToMe();
-                void loadWorkspace();
+                void loadWorkspace(me);
               }
             })
             .catch(() => {
@@ -764,7 +766,7 @@ export function App() {
                   setStoredToken(res.token || rawCred);
                   if (res.user) setUser(res.user);
                   navigateViewMode("home");
-                  void loadWorkspace();
+                  void loadWorkspace(res.user);
                 })
                 .catch(() => {
                   setStoredToken(rawCred);
@@ -847,19 +849,17 @@ export function App() {
         return;
       }
       setSettingsOpen(false);
-      if (p === "/me" || p === "/home") {
+      if (p === "/me" || p === "/home" || p === "/curricula") {
         setViewMode("home");
       } else if (p === "/admin") {
         setViewMode("admin");
-      } else if (p === "/curricula") {
-        setViewMode("curricula");
       } else if (p === "/privacy") {
         setViewMode("privacy");
       } else if (p === "/terms") {
         setViewMode("terms");
       } else {
         setViewMode((prev) =>
-          prev === "home" || prev === "admin" || prev === "curricula" || prev === "privacy" || prev === "terms"
+          prev === "home" || prev === "admin" || prev === "privacy" || prev === "terms"
             ? "player"
             : prev,
         );
@@ -886,24 +886,6 @@ export function App() {
       cancelled = true;
     };
   }, [viewMode, user]);
-
-  useEffect(() => {
-    if (viewMode !== "curricula" || !user) return;
-    let cancelled = false;
-    setCurriculaLoading(true);
-    api
-      .getCurricula(curriculaQuery)
-      .then((res) => {
-        if (!cancelled) setCurriculaItems(res.curricula || []);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setCurriculaLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [viewMode, user, curriculaQuery]);
 
   useEffect(() => {
     if (!filmStudyAthlete || !user) {
@@ -1269,34 +1251,22 @@ export function App() {
   const handleOpenSettings = async () => {
     setSettingsOpen(true);
     setConfigSavedMsg("");
-    setAcademyMsg("");
     try {
       const st = await api.getSystemStatus();
       setSysStatus(st);
-      setProfile(st.active_profile || profile);
+      setProfile(authConfig?.environment === "cloud" ? "cloud" : st.active_profile || profile);
       if (st.ollama_base_url) setOllamaUrlInput(st.ollama_base_url);
       const recModel = st.providers?.recommended_local_model || st.models?.ollama_vision_model;
       if (recModel) setOllamaModelInput(recModel);
     } catch {
       // Keep local defaults if offline
     }
-    api
-      .getMyAcademy()
-      .then((ac) => {
-        if (ac?.academy_name) {
-          setAcademy(ac);
-          setAcademyNameInput(ac.academy_name);
-        }
-      })
-      .catch(() => {});
-    api
-      .getMyAcademyReferences()
-      .then((res) => setAcademyRefs(Array.isArray(res?.references) ? res.references : []))
-      .catch(() => {});
-    api
-      .getLocalHardware()
-      .then((hw) => setLocalHardware(hw))
-      .catch(() => {});
+    if (authConfig?.environment !== "cloud") {
+      api
+        .getLocalHardware()
+        .then((hw) => setLocalHardware(hw))
+        .catch(() => {});
+    }
   };
 
   const handleScanLocalFolder = async () => {
@@ -1346,52 +1316,10 @@ export function App() {
       });
       setLocalDesktopMsg(`Imported ${res.imported_count} note(s) into ${res.academy_name}.`);
       setLocalNotesFolderInput("");
-      const refreshed = await api.getMyAcademyReferences().catch(() => null);
-      if (refreshed?.references) setAcademyRefs(refreshed.references);
     } catch (err) {
       setLocalDesktopMsg((err as Error).message || "Folder import failed.");
     } finally {
       setLocalDesktopBusy(false);
-    }
-  };
-
-  const handleSaveAcademy = async () => {
-    const trimmed = academyNameInput.trim();
-    if (!trimmed) return;
-    try {
-      const updated = await api.updateMyAcademy({ academy_name: trimmed });
-      setAcademy(updated);
-      setAcademyNameInput(updated.academy_name || trimmed);
-      setAcademyMsg(`Saved academy: ${updated.academy_name || trimmed}`);
-    } catch (err) {
-      setAcademyMsg((err as Error).message);
-    }
-  };
-
-  const handleAddAcademyRef = async () => {
-    const title = refTitleInput.trim();
-    if (!title) return;
-    try {
-      const res = await api.addMyAcademyReference({
-        title,
-        position: refPositionInput.trim() || "all",
-        source_url: refUrlInput.trim() || undefined,
-        notes: refNotesInput.trim() || undefined,
-      });
-      const added: AcademyReference = res?.reference || {
-        id: `ref-${Date.now()}`,
-        title,
-        position: refPositionInput.trim() || "all",
-        source_url: refUrlInput.trim(),
-        notes: refNotesInput.trim(),
-      };
-      setAcademyRefs((prev) => [added, ...prev]);
-      setRefTitleInput("");
-      setRefUrlInput("");
-      setRefNotesInput("");
-      setAcademyMsg(`Added "${title}" to ${academy?.academy_name || "Academy Library"}.`);
-    } catch (err) {
-      setAcademyMsg((err as Error).message);
     }
   };
 
@@ -1481,7 +1409,7 @@ export function App() {
       }
       setUser(res.user);
       setPreviewAsUser(false);
-      await loadWorkspace();
+      await loadWorkspace(res.user);
       navigateViewMode("home");
     } catch (err) {
       setAuthError((err as Error).message || "Demo sign-in failed.");
@@ -1546,26 +1474,6 @@ export function App() {
       setFeedbackEventId(null);
       setFeedbackNote("");
       setFeedbackSavedId(eventId);
-    }
-  };
-
-  const handleAutoTagAcademyRef = async () => {
-    if (!refUrlInput.trim() && !refTitleInput.trim() && !refNotesInput.trim()) return;
-    setAutoTagBusy(true);
-    try {
-      const tagged = await api.autoTagAcademyReference({
-        url: refUrlInput.trim() || undefined,
-        title: refTitleInput.trim() || undefined,
-        notes: refNotesInput.trim() || undefined,
-      });
-      if (tagged.title && !refTitleInput.trim()) setRefTitleInput(tagged.title);
-      if (tagged.position) setRefPositionInput(tagged.position);
-      if (tagged.summary && !refNotesInput.trim()) setRefNotesInput(tagged.summary);
-      setAcademyMsg(`Auto-tagged: ${tagged.position} (${tagged.belt} belt)`);
-    } catch {
-      setAcademyMsg("Auto-tag unavailable.");
-    } finally {
-      setAutoTagBusy(false);
     }
   };
 
@@ -1727,7 +1635,9 @@ export function App() {
       });
       setUser((prev) => ({ ...(prev || updated), ...updated }));
       setAcademy({ academy_id: profileCurriculumInput, academy_name: acadName });
-      setAcademyNameInput(acadName);
+      void api
+        .updateMyAcademy({ academy_id: profileCurriculumInput, academy_name: acadName })
+        .catch(() => {});
       setProfileSaveMsg("Profile saved.");
     } catch {
       setProfileSaveMsg("Could not save profile.");
@@ -2143,7 +2053,7 @@ export function App() {
           setUser(authedUser);
           setAuthError("");
           navigateViewMode("home");
-          void loadWorkspace();
+          void loadWorkspace(authedUser);
         }}
       />
     );
@@ -2747,99 +2657,8 @@ export function App() {
           adminOverview={adminOverview}
           adminLoading={adminLoading}
           authConfig={authConfig}
-          onOpenCurricula={() => navigateViewMode("curricula")}
           onBackToApp={() => navigateViewMode("player")}
         />
-      ) : !shareToken && viewMode === "curricula" ? (
-        <main className="admin-dashboard" data-testid="curricula-view">
-          <div className="admin-header">
-            <div>
-              <h1 className="admin-title">Curricula Database</h1>
-              <p className="admin-subtitle">
-                Indexed Open-Source Jiu-Jitsu and academy curriculum modules.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="mini-btn"
-              data-testid="curricula-back-btn"
-              onClick={() => navigateViewMode("player")}
-            >
-              &lt;- Back to App
-            </button>
-          </div>
-          <div className="admin-section">
-            <input
-              className="input-clean"
-              data-testid="curricula-search-input"
-              aria-label="Filter curricula modules"
-              placeholder="Search techniques, positions, or instructors..."
-              value={curriculaQuery}
-              onChange={(e) => setCurriculaQuery(e.target.value)}
-            />
-            {curriculaLoading ? (
-              <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                Loading curricula...
-              </div>
-            ) : (
-              <div className="admin-table-wrap">
-                <table className="admin-table" data-testid="curricula-list-table">
-                  <thead>
-                    <tr>
-                      <th style={{ width: "36%" }}>Module</th>
-                      <th style={{ width: "22%" }}>Curriculum</th>
-                      <th style={{ width: "16%" }}>Position</th>
-                      <th style={{ width: "12%" }}>Time</th>
-                      <th style={{ width: "14%" }}>Reference</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {curriculaItems.map((item) => (
-                      <tr key={item.doc_id || item.title}>
-                        <td>{item.title}</td>
-                        <td>{item.curriculum}</td>
-                        <td>
-                          <span className="gameplan-pos-pill">{item.position}</span>
-                        </td>
-                        <td className="mono-cell">
-                          {typeof item.timestamp_sec === "number"
-                            ? formatCountdown(item.timestamp_sec)
-                            : "-"}
-                        </td>
-                        <td>
-                          {item.source_url ? (
-                            <button
-                              type="button"
-                              className="mini-btn"
-                              onClick={() =>
-                                setReferenceModal({
-                                  url: item.source_url,
-                                  title: item.title,
-                                  subtitle: `${item.curriculum} · ${item.position}`,
-                                })
-                              }
-                            >
-                              Watch
-                            </button>
-                          ) : (
-                            "-"
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {curriculaItems.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="admin-empty-cell">
-                          No curriculum modules match this filter.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </main>
       ) : (
         /* Single-Screen Stage: 100dvh Zero-Scroll Desktop Fit with Resizable Moments Panel */
         <main
@@ -3737,7 +3556,9 @@ export function App() {
                   value={profileCurriculumInput}
                   onChange={(e) => setProfileCurriculumInput(e.target.value)}
                 >
-                  <option value="cta">Caio Terra Association</option>
+                  {user?.is_admin !== false && !previewAsUser && (
+                    <option value="cta">Caio Terra Association</option>
+                  )}
                   <option value="osjj-roadmap">Open Source Curriculum</option>
                 </select>
               </div>
@@ -3748,315 +3569,225 @@ export function App() {
               )}
             </div>
 
-            {(authConfig?.environment !== "cloud" || (user?.is_admin !== false && !previewAsUser)) && (
-              <>
-            <div className="engine-cards">
-              <button
-                type="button"
-                className={`engine-card ${profile === "local" ? "selected" : ""}`}
-                onClick={() => void handleSaveConfig("local")}
-              >
-                <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>Local (Ollama Gemma 4)</div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 4 }}>
-                  Runs on this machine ($0.00, no cloud API key needed)
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className={`engine-card ${profile === "cloud" ? "selected" : ""}`}
-                onClick={() => void handleSaveConfig("cloud")}
-              >
-                <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>Cloud (Gemini 4 Tiered)</div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 4 }}>
-                  gemma-4-26b-a4b-it live HUD + gemini-4-hydrogen video + gemini-4-neon disputes
-                </div>
-              </button>
-            </div>
-
-            {profile === "local" ? (
-              /* Local Connection Panel */
-              <div className="config-section">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <strong style={{ fontSize: "0.82rem" }}>Local Connection (Ollama)</strong>
-                  <button
-                    type="button"
-                    className="mini-btn"
-                    disabled={testingTarget !== null}
-                    onClick={() => void handleTestConnection("local")}
-                  >
-                    {testingTarget === "local" ? "Testing..." : "Test Local Connection"}
-                  </button>
-                </div>
-                <div className="ollama-grid">
-                  <input
-                    className="input-clean"
-                    aria-label="Ollama Base URL"
-                    value={ollamaUrlInput}
-                    onChange={(e) => setOllamaUrlInput(e.target.value)}
-                  />
-                  <select
-                    className="input-clean"
-                    aria-label="Local Vision Model"
-                    value={ollamaModelInput}
-                    onChange={(e) => setOllamaModelInput(e.target.value)}
-                  >
-                    {Array.from(
-                      new Set([
-                        ollamaModelInput,
-                        "gemma4:e2b-it-q4_K_M",
-                        "gemma3:4b",
-                        ...(sysStatus?.providers?.ollama_models || []),
-                      ]),
-                    ).map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {localTestRes && (
-                  <div className={`test-badge ${localTestRes.ok ? "ok" : "err"}`}>
-                    {localTestRes.status} · {localTestRes.model} · {localTestRes.latency_ms}ms ·{" "}
-                    {localTestRes.detail}
-                  </div>
-                )}
-
-                {/* Offline Desktop Library (shown cleanly in Local mode only, #179) */}
-                <div className="config-section" data-testid="offline-desktop-section" style={{ marginTop: "0.35rem" }}>
+            {authConfig?.environment === "cloud" ? (
+              user?.is_admin !== false && !previewAsUser && (
+                <div className="config-section" data-testid="cloud-connection-section">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong style={{ fontSize: "0.8rem" }}>Offline Desktop Library</strong>
-                    <span
-                      data-testid="offline-hardware-badge"
-                      style={{
-                        fontFamily: "var(--font-mono)",
-                        fontSize: "0.7rem",
-                        color: localHardware?.offline_ready ? "#a7f3d0" : "var(--text-muted)",
-                      }}
-                    >
-                      {localHardware
-                        ? `${localHardware.offline_ready ? "Offline Ready" : "Ollama Offline"} · ${
-                            localHardware.machine || localHardware.platform || "Local"
-                          }${localHardware.ram_gb ? ` · ${Math.round(localHardware.ram_gb)}GB` : ""}`
-                        : "Local Gemma 4"}
-                    </span>
-                  </div>
-                  <div className="academy-row">
-                    <input
-                      className="input-clean"
-                      aria-label="Local Video Folder"
-                      placeholder="~/Videos/BJJ"
-                      value={localFolderInput}
-                      onChange={(e) => setLocalFolderInput(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      data-testid="scan-local-folder-btn"
-                      disabled={localDesktopBusy}
-                      onClick={() => void handleScanLocalFolder()}
-                    >
-                      Scan Folder
-                    </button>
-                  </div>
-                  {localVideos.length > 0 && (
-                    <div className="academy-ref-list" data-testid="local-folder-list">
-                      {localVideos.slice(0, 6).map((vid) => (
-                        <div key={vid.path} className="academy-ref-item">
-                          <strong>
-                            {vid.filename} ({vid.size_mb} MB)
-                          </strong>
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            data-testid="analyze-offline-btn"
-                            disabled={localDesktopBusy}
-                            onClick={() => void handleAnalyzeLocalFile(vid)}
-                          >
-                            Analyze Offline
-                          </button>
-                        </div>
-                      ))}
+                    <div>
+                      <strong style={{ fontSize: "0.82rem" }}>Cloud Connection</strong>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 2 }}>
+                        Gemini 4 Neon ·{" "}
+                        <span style={{ color: "var(--text-primary)" }}>
+                          {sysStatus?.gemini_key_configured !== false ? "Connected" : "Not configured"}
+                        </span>
+                      </div>
                     </div>
-                  )}
-                  <div className="academy-row">
-                    <input
-                      className="input-clean"
-                      aria-label="Local Academy Notes Folder"
-                      placeholder="Local academy notes folder (.md / .txt)"
-                      value={localNotesFolderInput}
-                      onChange={(e) => setLocalNotesFolderInput(e.target.value)}
-                    />
                     <button
                       type="button"
                       className="mini-btn"
-                      data-testid="import-local-academy-btn"
-                      disabled={localDesktopBusy || !localNotesFolderInput.trim()}
-                      onClick={() => void handleImportLocalAcademyFolder()}
+                      disabled={testingTarget !== null}
+                      onClick={() => void handleTestConnection("cloud")}
                     >
-                      Import Notes
+                      {testingTarget === "cloud" ? "Testing..." : "Test Cloud Connection"}
                     </button>
                   </div>
-                  {localDesktopMsg && (
-                    <div style={{ fontSize: "0.74rem", color: "#a7f3d0" }} data-testid="local-desktop-msg">
-                      {localDesktopMsg}
+                  {cloudTestRes && (
+                    <div className={`test-badge ${cloudTestRes.ok ? "ok" : "err"}`}>
+                      {cloudTestRes.status} · {cloudTestRes.model} · {cloudTestRes.latency_ms}ms
                     </div>
                   )}
                 </div>
-              </div>
+              )
             ) : (
-              /* Cloud Connection Panel */
-              <div className="config-section">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <strong style={{ fontSize: "0.82rem" }}>Cloud Connection (Google Gemini API)</strong>
+              <>
+                <div className="engine-cards">
                   <button
                     type="button"
-                    className="mini-btn"
-                    disabled={testingTarget !== null}
-                    onClick={() => void handleTestConnection("cloud")}
+                    className={`engine-card ${profile === "local" ? "selected" : ""}`}
+                    onClick={() => void handleSaveConfig("local")}
                   >
-                    {testingTarget === "cloud" ? "Testing..." : "Test Cloud Connection"}
+                    <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>Local (Ollama Gemma 4)</div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 4 }}>
+                      Runs on this machine ($0.00, no cloud API key needed)
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`engine-card ${profile === "cloud" ? "selected" : ""}`}
+                    onClick={() => void handleSaveConfig("cloud")}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>Cloud (Gemini 4 Neon)</div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 4 }}>
+                      gemini-4-neon video analysis and adjudication
+                    </div>
                   </button>
                 </div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                  Key Status:{" "}
-                  <strong style={{ color: "var(--text-primary)" }}>
-                    {sysStatus?.gemini_key_configured
-                      ? `Configured (${sysStatus.masked_gemini_key || ".env / Secret Manager"})`
-                      : "Not configured"}
-                  </strong>
-                </div>
-                {sysStatus?.environment !== "cloud" && (
-                  <input
-                    type="password"
-                    className="input-clean"
-                    placeholder="Optional runtime GEMINI_API_KEY override (local mode)"
-                    value={geminiKeyInput}
-                    onChange={(e) => setGeminiKeyInput(e.target.value)}
-                  />
-                )}
-                <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                  HUD: {sysStatus?.models?.gemma_api_model || "gemma-4-26b-a4b-it"} · Video:{" "}
-                  {sysStatus?.models?.tracker_model || "gemini-4-hydrogen"} · Disputes:{" "}
-                  {sysStatus?.models?.adjudicator_model || "gemini-4-neon"}
-                </div>
-                {cloudTestRes && (
-                  <div className={`test-badge ${cloudTestRes.ok ? "ok" : "err"}`}>
-                    {cloudTestRes.status} · {cloudTestRes.model} · {cloudTestRes.latency_ms}ms ·{" "}
-                    {cloudTestRes.detail}
+
+                {profile === "local" ? (
+                  <div className="config-section">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <strong style={{ fontSize: "0.82rem" }}>Local Connection (Ollama)</strong>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        disabled={testingTarget !== null}
+                        onClick={() => void handleTestConnection("local")}
+                      >
+                        {testingTarget === "local" ? "Testing..." : "Test Local Connection"}
+                      </button>
+                    </div>
+                    <div className="ollama-grid">
+                      <input
+                        className="input-clean"
+                        aria-label="Ollama Base URL"
+                        value={ollamaUrlInput}
+                        onChange={(e) => setOllamaUrlInput(e.target.value)}
+                      />
+                      <select
+                        className="input-clean"
+                        aria-label="Local Vision Model"
+                        value={ollamaModelInput}
+                        onChange={(e) => setOllamaModelInput(e.target.value)}
+                      >
+                        {Array.from(
+                          new Set([
+                            ollamaModelInput,
+                            "gemma4:e2b-it-q4_K_M",
+                            "gemma3:4b",
+                            ...(sysStatus?.providers?.ollama_models || []),
+                          ]),
+                        ).map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {localTestRes && (
+                      <div className={`test-badge ${localTestRes.ok ? "ok" : "err"}`}>
+                        {localTestRes.status} · {localTestRes.model} · {localTestRes.latency_ms}ms ·{" "}
+                        {localTestRes.detail}
+                      </div>
+                    )}
+
+                    <div className="config-section" data-testid="offline-desktop-section" style={{ marginTop: "0.35rem" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <strong style={{ fontSize: "0.8rem" }}>Offline Desktop Library</strong>
+                        <span
+                          data-testid="offline-hardware-badge"
+                          style={{
+                            fontFamily: "var(--font-mono)",
+                            fontSize: "0.7rem",
+                            color: localHardware?.offline_ready ? "#a7f3d0" : "var(--text-muted)",
+                          }}
+                        >
+                          {localHardware
+                            ? `${localHardware.offline_ready ? "Offline Ready" : "Ollama Offline"} · ${
+                                localHardware.machine || localHardware.platform || "Local"
+                              }${localHardware.ram_gb ? ` · ${Math.round(localHardware.ram_gb)}GB` : ""}`
+                            : "Local Gemma 4"}
+                        </span>
+                      </div>
+                      <div className="academy-row">
+                        <input
+                          className="input-clean"
+                          aria-label="Local Video Folder"
+                          placeholder="~/Videos/BJJ"
+                          value={localFolderInput}
+                          onChange={(e) => setLocalFolderInput(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          data-testid="scan-local-folder-btn"
+                          disabled={localDesktopBusy}
+                          onClick={() => void handleScanLocalFolder()}
+                        >
+                          Scan Folder
+                        </button>
+                      </div>
+                      {localVideos.length > 0 && (
+                        <div className="academy-ref-list" data-testid="local-folder-list">
+                          {localVideos.slice(0, 6).map((vid) => (
+                            <div key={vid.path} className="academy-ref-item">
+                              <strong>
+                                {vid.filename} ({vid.size_mb} MB)
+                              </strong>
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                data-testid="analyze-offline-btn"
+                                disabled={localDesktopBusy}
+                                onClick={() => void handleAnalyzeLocalFile(vid)}
+                              >
+                                Analyze Offline
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="academy-row">
+                        <input
+                          className="input-clean"
+                          aria-label="Local Academy Notes Folder"
+                          placeholder="Local academy notes folder (.md / .txt)"
+                          value={localNotesFolderInput}
+                          onChange={(e) => setLocalNotesFolderInput(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          data-testid="import-local-academy-btn"
+                          disabled={localDesktopBusy || !localNotesFolderInput.trim()}
+                          onClick={() => void handleImportLocalAcademyFolder()}
+                        >
+                          Import Notes
+                        </button>
+                      </div>
+                      {localDesktopMsg && (
+                        <div style={{ fontSize: "0.74rem", color: "#a7f3d0" }} data-testid="local-desktop-msg">
+                          {localDesktopMsg}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="config-section" data-testid="cloud-connection-section">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <div>
+                        <strong style={{ fontSize: "0.82rem" }}>Cloud Connection</strong>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 2 }}>
+                          Gemini 4 Neon ·{" "}
+                          <span style={{ color: "var(--text-primary)" }}>
+                            {sysStatus?.gemini_key_configured ? "Connected" : "Not configured"}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        disabled={testingTarget !== null}
+                        onClick={() => void handleTestConnection("cloud")}
+                      >
+                        {testingTarget === "cloud" ? "Testing..." : "Test Cloud Connection"}
+                      </button>
+                    </div>
+                    <input
+                      type="password"
+                      className="input-clean"
+                      placeholder="Optional runtime GEMINI_API_KEY override (local mode)"
+                      value={geminiKeyInput}
+                      onChange={(e) => setGeminiKeyInput(e.target.value)}
+                    />
+                    {cloudTestRes && (
+                      <div className={`test-badge ${cloudTestRes.ok ? "ok" : "err"}`}>
+                        {cloudTestRes.status} · {cloudTestRes.model} · {cloudTestRes.latency_ms}ms ·{" "}
+                        {cloudTestRes.detail}
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* Academy & Private Reference Library (#149) */}
-            <div className="config-section" data-testid="academy-library-section">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ fontSize: "0.82rem" }}>Academy &amp; Reference Library</strong>
-                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                  {academyRefs.length} private note{academyRefs.length === 1 ? "" : "s"}
-                </span>
-              </div>
-              <div className="academy-row">
-                <input
-                  className="input-clean"
-                  aria-label="Academy Name"
-                  placeholder="Your academy or school name"
-                  value={academyNameInput}
-                  onChange={(e) => setAcademyNameInput(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="mini-btn"
-                  data-testid="save-academy-btn"
-                  onClick={() => void handleSaveAcademy()}
-                >
-                  Save Academy
-                </button>
-              </div>
-              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="filter-chip"
-                  data-testid="select-osjj-academy-btn"
-                  onClick={async () => {
-                    const updated = await api.updateMyAcademy({
-                      academy_id: "osjj-roadmap",
-                      academy_name: "Open Source Jiu-Jitsu & Roadmap",
-                    });
-                    setAcademy(updated);
-                    setAcademyNameInput(updated.academy_name || "Open Source Jiu-Jitsu & Roadmap");
-                    setAcademyMsg("Switched to Open Source Jiu-Jitsu & Roadmap.");
-                  }}
-                >
-                  Use Open Source Jiu-Jitsu &amp; Roadmap
-                </button>
-              </div>
-              <div className="academy-ref-grid">
-                <input
-                  className="input-clean"
-                  aria-label="Reference Title"
-                  placeholder="Reference title (e.g. Knee Cut Pass)"
-                  value={refTitleInput}
-                  onChange={(e) => setRefTitleInput(e.target.value)}
-                />
-                <input
-                  className="input-clean"
-                  aria-label="Reference Position"
-                  placeholder="Position (e.g. closed_guard)"
-                  value={refPositionInput}
-                  onChange={(e) => setRefPositionInput(e.target.value)}
-                />
-              </div>
-              <div className="academy-row">
-                <input
-                  className="input-clean"
-                  aria-label="Reference Video URL"
-                  placeholder="Optional reference video URL"
-                  value={refUrlInput}
-                  onChange={(e) => setRefUrlInput(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="mini-btn"
-                  data-testid="auto-tag-ref-btn"
-                  disabled={autoTagBusy}
-                  onClick={() => void handleAutoTagAcademyRef()}
-                >
-                  {autoTagBusy ? "Tagging..." : "Auto-Tag"}
-                </button>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  data-testid="add-reference-btn"
-                  onClick={() => void handleAddAcademyRef()}
-                >
-                  Add Reference
-                </button>
-              </div>
-              <input
-                className="input-clean"
-                aria-label="Reference Coaching Notes"
-                placeholder="Coaching notes or key grips"
-                value={refNotesInput}
-                onChange={(e) => setRefNotesInput(e.target.value)}
-              />
-              {academyMsg && (
-                <div style={{ fontSize: "0.74rem", color: "#a7f3d0" }} data-testid="academy-msg">
-                  {academyMsg}
-                </div>
-              )}
-              {academyRefs.length > 0 && (
-                <div className="academy-ref-list" data-testid="academy-ref-list">
-                  {academyRefs.slice(0, 5).map((r) => (
-                    <div key={r.id || r.doc_id || r.title} className="academy-ref-item">
-                      <strong>{r.title}</strong>
-                      <span>{r.position || "general"}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
               </>
             )}
 
@@ -4109,17 +3840,6 @@ export function App() {
                     App Admin -&gt;
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="mini-btn"
-                  data-testid="settings-curricula-btn"
-                  onClick={() => {
-                    setSettingsOpen(false);
-                    navigateViewMode("curricula");
-                  }}
-                >
-                  Curricula -&gt;
-                </button>
                 {(authConfig?.auth_required || user?.auth_mode === "google_id_token") && (
                   <button type="button" className="mini-btn" onClick={handleSignOut}>
                     Sign Out
@@ -4134,13 +3854,15 @@ export function App() {
                 >
                   Export Data (.zip)
                 </a>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => void handleSaveConfig()}
-                >
-                  Save Settings
-                </button>
+                {authConfig?.environment !== "cloud" && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => void handleSaveConfig()}
+                  >
+                    Save Settings
+                  </button>
+                )}
               </div>
             </div>
           </div>

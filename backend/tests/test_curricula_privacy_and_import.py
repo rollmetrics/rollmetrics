@@ -137,6 +137,11 @@ def test_curricula_import_and_api_isolation(tmp_path: Path) -> None:
     put_resp = client.put("/api/academies/me", json={"academy_id": "cta", "academy_name": "CTA"})
     assert put_resp.status_code == 403
 
+    prof_resp = client.put("/api/me/profile", json={"academy_id": "cta"})
+    assert prof_resp.status_code == 403
+
+    assert isinstance(retriever.cite_ibjjf_rule("mount", top_k=1, fast_local=True), list)
+
     cur_resp = client.get("/api/knowledge/curricula")
     assert cur_resp.status_code == 200
     body = cur_resp.json()
