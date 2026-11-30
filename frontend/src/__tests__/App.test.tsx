@@ -1457,7 +1457,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     await waitFor(() => {
       expect(screen.getByTestId("home-film-study")).toBeInTheDocument();
     });
-    expect(window.location.pathname).toBe("/home");
+    expect(window.location.pathname).toBe("/me");
     const profileBtn = screen.getByTestId("user-profile");
     expect(profileBtn).toHaveTextContent("Alex Rivera");
     expect(profileBtn.querySelector("img.user-avatar")).toHaveAttribute(
@@ -1465,9 +1465,10 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "https://lh3.googleusercontent.com/a/Alex-avatar",
     );
 
-    // 3) Click Sign Out -> clears session, calls disableAutoSelect, returns cleanly to Cloud Sign-In gate
+    // 3) Click Sign Out -> clears session, calls disableAutoSelect, returns cleanly to Cloud Sign-In gate at /
     fireEvent.click(screen.getByTestId("topbar-signout"));
     expect(disableAutoSelect).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe("/");
     await waitFor(() => {
       expect(screen.getByTestId("cloud-signin-gate")).toBeInTheDocument();
     });

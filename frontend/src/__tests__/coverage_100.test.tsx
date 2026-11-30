@@ -847,7 +847,11 @@ describe("Wave 3 100% Frontend Coverage", () => {
       }),
     );
 
+    window.history.replaceState({}, "", "/");
     const { container, unmount } = render(<App />);
+    await waitFor(() => expect(screen.getByTestId("overview-home")).toBeInTheDocument());
+    expect(window.location.pathname).toBe("/me");
+    fireEvent.click(screen.getByTestId("home-match-custom_empty_ev_1"));
     await waitFor(() => expect(screen.getByTestId("row-athlete-a")).toBeInTheDocument());
 
     // popstate while already in player mode on "/" (L748)

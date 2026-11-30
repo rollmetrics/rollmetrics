@@ -3801,7 +3801,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result = verify_email_magic_token(app_cfg, email, token)
         except HTTPException:
             return RedirectResponse(url="/?auth_error=magic_expired", status_code=status.HTTP_303_SEE_OTHER)
-        redir = RedirectResponse(url="/home", status_code=status.HTTP_303_SEE_OTHER)
+        redir = RedirectResponse(url="/me", status_code=status.HTTP_303_SEE_OTHER)
         _attach_session_cookie(redir, str(result["token"]), app_cfg)
         clean_email = str((result.get("user") or {}).get("email") or "").strip().lower()
         if clean_email:

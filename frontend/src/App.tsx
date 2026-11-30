@@ -468,9 +468,7 @@ export function App() {
   } | null>(null);
   const [profile, setProfile] = useState<ModelProfile>("local");
 
-  const [settingsOpen, setSettingsOpen] = useState<boolean>(
-    () => typeof window !== "undefined" && window.location.pathname === "/me",
-  );
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [coachExpanded, setCoachExpanded] = useState<boolean>(false);
   const [inlineGifByEvent, setInlineGifByEvent] = useState<
     Record<string, { url: string; label: string }>
@@ -483,7 +481,7 @@ export function App() {
   >(() => {
     if (typeof window === "undefined") return "player";
     const p = window.location.pathname;
-    if (p === "/home") return "home";
+    if (p === "/me" || p === "/home") return "home";
     if (p === "/admin") return "admin";
     if (p === "/curricula") return "curricula";
     if (p === "/privacy") return "privacy";
@@ -671,13 +669,52 @@ export function App() {
     };
   }, []);
 
+  const navigateViewMode = useCallback(
+    (next: "player" | "home" | "admin" | "curricula" | "privacy" | "terms", matchIdOverride?: string) => {
+      setViewMode(next);
+      if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
+        const targetPath =
+          next === "home"
+            ? "/me"
+            : next === "admin"
+              ? "/admin"
+              : next === "curricula"
+                ? "/curricula"
+                : next === "privacy"
+                  ? "/privacy"
+                  : next === "terms"
+                    ? "/terms"
+                    : next === "player" && matchIdOverride
+                      ? `/m/${encodeURIComponent(matchIdOverride)}`
+                      : "/";
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState({ viewMode: next, matchId: matchIdOverride }, "", targetPath);
+        }
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
+    const redirectLandingToMe = () => {
+      if (typeof window === "undefined") return;
+      const p = window.location.pathname;
+      if (p === "/" || p === "/home" || p === "/me") {
+        setViewMode("home");
+        if (p !== "/me" && typeof window.history?.replaceState === "function") {
+          window.history.replaceState({ viewMode: "home" }, "", "/me");
+        }
+      }
+    };
     api
       .getAuthConfig()
       .then((cfg) => {
         setAuthConfig(cfg);
         setProfile(cfg.default_profile || "local");
-        if (!cfg.auth_required || getStoredToken()) {
+        if (!cfg.auth_required) {
+          void loadWorkspace();
+        } else if (getStoredToken()) {
+          redirectLandingToMe();
           void loadWorkspace();
         } else {
           // Check for an active HttpOnly cookie session (e.g., after clicking an Email Magic Link)
@@ -685,12 +722,7 @@ export function App() {
             .probeSession()
             .then((me) => {
               if (me?.email) {
-                if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/home")) {
-                  setViewMode("home");
-                  if (window.location.pathname === "/" && typeof window.history?.replaceState === "function") {
-                    window.history.replaceState({ viewMode: "home" }, "", "/home");
-                  }
-                }
+                redirectLandingToMe();
                 void loadWorkspace();
               }
             })
@@ -731,16 +763,12 @@ export function App() {
                 .then((res) => {
                   setStoredToken(res.token || rawCred);
                   if (res.user) setUser(res.user);
-                  if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/home")) {
-                    navigateViewMode("home");
-                  }
+                  navigateViewMode("home");
                   void loadWorkspace();
                 })
                 .catch(() => {
                   setStoredToken(rawCred);
-                  if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/home")) {
-                    navigateViewMode("home");
-                  }
+                  navigateViewMode("home");
                   void loadWorkspace();
                 });
             }
@@ -778,33 +806,7 @@ export function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [authConfig, loadWorkspace, user]);
-
-  const navigateViewMode = useCallback(
-    (next: "player" | "home" | "admin" | "curricula" | "privacy" | "terms", matchIdOverride?: string) => {
-      setViewMode(next);
-      if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
-        const targetPath =
-          next === "home"
-            ? "/home"
-            : next === "admin"
-              ? "/admin"
-              : next === "curricula"
-                ? "/curricula"
-                : next === "privacy"
-                  ? "/privacy"
-                  : next === "terms"
-                    ? "/terms"
-                    : next === "player" && matchIdOverride
-                      ? `/m/${encodeURIComponent(matchIdOverride)}`
-                      : "/";
-        if (window.location.pathname !== targetPath) {
-          window.history.pushState({ viewMode: next, matchId: matchIdOverride }, "", targetPath);
-        }
-      }
-    },
-    [],
-  );
+  }, [authConfig, loadWorkspace, navigateViewMode, user]);
 
   useEffect(() => {
     if (!shareToken) {
@@ -844,12 +846,8 @@ export function App() {
         setViewMode("player");
         return;
       }
-      if (p === "/me") {
-        setSettingsOpen(true);
-        return;
-      }
       setSettingsOpen(false);
-      if (p === "/home") {
+      if (p === "/me" || p === "/home") {
         setViewMode("home");
       } else if (p === "/admin") {
         setViewMode("admin");
@@ -861,7 +859,7 @@ export function App() {
         setViewMode("terms");
       } else {
         setViewMode((prev) =>
-          prev === "admin" || prev === "curricula" || prev === "privacy" || prev === "terms"
+          prev === "home" || prev === "admin" || prev === "curricula" || prev === "privacy" || prev === "terms"
             ? "player"
             : prev,
         );
@@ -1266,24 +1264,10 @@ export function App() {
 
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
-    if (
-      typeof window !== "undefined" &&
-      window.location.pathname === "/me" &&
-      typeof window.history?.pushState === "function"
-    ) {
-      window.history.pushState({ viewMode }, "", "/");
-    }
-  }, [viewMode]);
+  }, []);
 
   const handleOpenSettings = async () => {
     setSettingsOpen(true);
-    if (
-      typeof window !== "undefined" &&
-      window.location.pathname !== "/me" &&
-      typeof window.history?.pushState === "function"
-    ) {
-      window.history.pushState({ viewMode: "me" }, "", "/me");
-    }
     setConfigSavedMsg("");
     setAcademyMsg("");
     try {
@@ -1957,6 +1941,10 @@ export function App() {
     setSettingsOpen(false);
     setUploadModalOpen(false);
     setAuthError("");
+    setViewMode("player");
+    if (typeof window !== "undefined" && typeof window.history?.replaceState === "function") {
+      window.history.replaceState({}, "", "/");
+    }
     window.google?.accounts?.id?.disableAutoSelect?.();
   };
 
