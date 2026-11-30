@@ -195,11 +195,7 @@ class KnowledgeRetriever:
         return scores
 
     def _embed_query(self, query: str) -> tuple[np.ndarray, bool]:
-        if (
-            self._index_backend == "gemini-embedding-2"
-            and self.settings.profile == "cloud"
-            and self.settings.gemini_api_key
-        ):
+        if self._index_backend == "gemini-embedding-2" and self.settings.gemini_api_key:
             from google.genai.errors import APIError
 
             try:
@@ -239,8 +235,10 @@ class KnowledgeRetriever:
 
         bm25_map = self._fts_bm25_scores(q_clean)
         q_vec, used_primary = self._embed_query(q_clean)
+        q_local_vec = compute_local_embedding(q_clean, EMBEDDING_DIM) if used_primary else q_vec
         mat = self._primary_matrix if used_primary else self._local_matrix
         dense_sims = mat @ q_vec
+        ngram_sims = (self._local_matrix @ q_local_vec) if used_primary else dense_sims
 
         article_nums = _ARTICLE_NUM_RE.findall(q_clean)
         q_pos_can = canonicalize_position(position) if position else None
@@ -279,7 +277,8 @@ class KnowledgeRetriever:
 
             lex = bm25_map.get(row["doc_id"], 0.0)
             sem = max(0.0, float(dense_sims[idx]))
-            hybrid = 0.56 * lex + 0.44 * sem
+            ng = max(0.0, float(ngram_sims[idx]))
+            hybrid = (0.42 * lex + 0.43 * sem + 0.15 * ng) if used_primary else (0.56 * lex + 0.44 * sem)
 
             # Exact IBJJF article citation boost
             if article_nums and row["corpus"] == "ibjjf":
