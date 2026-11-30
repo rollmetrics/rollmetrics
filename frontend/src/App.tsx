@@ -76,7 +76,7 @@ const FALLBACK_SEMIFINAL: ShowcaseMatch = {
       call: "GUARD PULL",
       detail: "Closed Guard",
       rule: "IBJJF Art. 6.3.2 (J)",
-      cta_url: "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
+      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
       pts_a: 0,
       adv_a: 0,
       pen_a: 0,
@@ -93,7 +93,7 @@ const FALLBACK_SEMIFINAL: ShowcaseMatch = {
       call: "+1 PEN",
       detail: "Cuff Grip",
       rule: "IBJJF Art. 6.3.2 (F)",
-      cta_url: "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4797s",
+      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
       pts_a: 0,
       adv_a: 0,
       pen_a: 0,
@@ -110,7 +110,7 @@ const FALLBACK_SEMIFINAL: ShowcaseMatch = {
       call: "OFF-BALANCE",
       detail: "Diamond Trap",
       rule: "IBJJF Art. 5.2",
-      cta_url: "https://youtu.be/KCJ54kkfoGA?t=15",
+      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
       pts_a: 0,
       adv_a: 0,
       pen_a: 0,
@@ -127,7 +127,7 @@ const FALLBACK_SEMIFINAL: ShowcaseMatch = {
       call: "SUBMISSION",
       detail: "Armbar",
       rule: "IBJJF Art. 2.2.1",
-      cta_url: "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
       pts_a: 0,
       adv_a: 0,
       pen_a: 0,
@@ -246,7 +246,7 @@ function BeltSwatch({ belt }: { belt: BeltRank }) {
 
 function extractVideoStartSec(url?: string, explicitSec?: number): number | undefined {
   if (typeof explicitSec === "number" && explicitSec > 0) return Math.floor(explicitSec);
-  if (!url) return undefined;
+  if (!url || url.trim().toLowerCase().startsWith("local://")) return undefined;
   const m = url.match(/[?&#](?:t|start)=(\d+)/i);
   if (!m) return undefined;
   const val = Number.parseInt(m[1], 10);
@@ -330,7 +330,7 @@ function mapLiveTimelineToEvents(timeline: Array<Record<string, unknown>>): Show
       call,
       detail: String(ev.position_after || rawKind.replace(/_/g, " ")),
       rule: String(ev.rule_article || "IBJJF Art. 4"),
-      cta_url: String(recs[0]?.source_url || "https://www.youtube.com/watch?v=4-7AYrBCOvQ"),
+      cta_url: String(recs[0]?.source_url || "local://bjj-curricula/ibjjf-adult-gi"),
       pts_a: ptsA,
       adv_a: advA,
       pen_a: penA,
@@ -437,7 +437,7 @@ function buildClientFilmStudySummary(
   let ptsAgainst = 0;
   const patterns: string[] = [];
   const takeaways: string[] = [];
-  const ctaLinks: Array<{ title: string; url: string }> = [];
+  const ctaLinks: Array<{ title: string; url: string; excerpt?: string; source_kind?: string }> = [];
   const seenUrls = new Set<string>();
   const matchIds: string[] = [];
 
@@ -483,7 +483,12 @@ function buildClientFilmStudySummary(
     for (const link of athAdvice?.cta_links || []) {
       if (link.url && !seenUrls.has(link.url) && ctaLinks.length < 3) {
         seenUrls.add(link.url);
-        ctaLinks.push({ title: link.label || "CTA Curriculum", url: link.url });
+        ctaLinks.push({
+          title: link.label || "Curriculum Reference",
+          url: link.url,
+          excerpt: link.excerpt,
+          source_kind: link.source_kind,
+        });
       }
     }
     if (ctaLinks.length === 0) {
@@ -493,6 +498,8 @@ function buildClientFilmStudySummary(
           ctaLinks.push({
             title: ev.cta_info?.title || ev.detail || "Curriculum Reference",
             url: ev.cta_url,
+            excerpt: ev.cta_info?.excerpt,
+            source_kind: ev.cta_info?.source_kind,
           });
         }
       }
@@ -605,7 +612,7 @@ export function App() {
     }
     if (typeof window !== "undefined" && getStoredToken()) {
       try {
-        const raw = window.sessionStorage.getItem("rm_matches_cache_v1");
+        const raw = window.sessionStorage.getItem("rm_matches_cache_v2");
         if (raw) {
           const parsed = JSON.parse(raw) as ShowcaseMatch[];
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -641,6 +648,7 @@ export function App() {
   const [referenceModal, setReferenceModal] = useState<{
     title: string;
     subtitle?: string;
+    excerpt?: string;
     url: string;
     startSec?: number;
   } | null>(null);
@@ -798,13 +806,13 @@ export function App() {
         academy_id: resolvedCurr,
         academy_name:
           me.academy_name ||
-          (resolvedCurr === "cta" ? "Caio Terra Association" : "Open Source Curriculum"),
+          (resolvedCurr === "cta" ? "Caio Terra Association" : "IBJJF Gi Curriculum"),
       });
       if (boot.matches.length > 0) {
         setMatches(boot.matches);
         if (typeof window !== "undefined" && getStoredToken()) {
           try {
-            window.sessionStorage.setItem("rm_matches_cache_v1", JSON.stringify(boot.matches));
+            window.sessionStorage.setItem("rm_matches_cache_v2", JSON.stringify(boot.matches));
           } catch {
             // Ignore storage quota errors
           }
@@ -1899,7 +1907,7 @@ export function App() {
   const handleSaveAthleteProfile = async () => {
     try {
       const acadName =
-        profileCurriculumInput === "cta" ? "Caio Terra Association" : "Open Source Curriculum";
+        profileCurriculumInput === "cta" ? "Caio Terra Association" : "IBJJF Gi Curriculum";
       const updated = await api.updateMyProfile({
         name: profileNameInput.trim() || user?.name || "Athlete",
         picture: profilePictureInput.trim(),
@@ -1912,8 +1920,25 @@ export function App() {
       clearBootstrapCache();
       setUser((prev) => ({ ...(prev || updated), ...updated }));
       setAcademy({ academy_id: profileCurriculumInput, academy_name: acadName });
-      void api
+      await api
         .updateMyAcademy({ academy_id: profileCurriculumInput, academy_name: acadName })
+        .catch(() => {});
+      void api
+        .getMatches()
+        .then((cat) => {
+          if (cat.matches.length > 0) {
+            setMatches(cat.matches);
+            try {
+              window.sessionStorage.setItem("rm_matches_cache_v2", JSON.stringify(cat.matches));
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
+        })
+        .catch(() => {});
+      void api
+        .getPersonalCoachingSummary()
+        .then((gp) => setPersonalSummary(gp))
         .catch(() => {});
       setProfileSaveMsg("Profile saved.");
     } catch {
@@ -2384,8 +2409,8 @@ export function App() {
       ],
       cta_links: [
         {
-          label: "CTA Guard & Control Fundamentals",
-          url: "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+          label: "IBJJF Gi Guard & Control Fundamentals",
+          url: "local://bjj-curricula/ibjjf-adult-gi",
         },
       ],
     },
@@ -2398,8 +2423,8 @@ export function App() {
       ],
       cta_links: [
         {
-          label: "CTA Posture & Defense Fundamentals",
-          url: "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4797s",
+          label: "IBJJF Gi Posture & Defense Fundamentals",
+          url: "local://bjj-curricula/ibjjf-adult-gi",
         },
       ],
     },
@@ -2431,7 +2456,16 @@ export function App() {
         stabLabel: "3.0s CONTROL",
       };
 
-  const academyLabel = shareToken ? sharedAcademyName : academy?.academy_name || "Academy Library";
+  const rawAcademyLabel = shareToken ? sharedAcademyName : academy?.academy_name || "IBJJF Gi Curriculum";
+  const isOpenSourceLabel =
+    previewAsUser ||
+    (academy?.academy_id !== "cta" &&
+      (rawAcademyLabel === "Open Source Jiu-Jitsu & Roadmap" ||
+        rawAcademyLabel === "Open Source Curriculum" ||
+        rawAcademyLabel === "Open Source IBJJF Curriculum" ||
+        rawAcademyLabel === "Adult IBJJF Gi Curriculum" ||
+        rawAcademyLabel === "Academy Library"));
+  const academyLabel = isOpenSourceLabel ? "IBJJF Gi Curriculum" : rawAcademyLabel;
   const academyShortLabel =
     academyLabel === "Caio Terra Association" ? "CTA Curriculum" : academyLabel;
   const academyLinkLabel = academyLabel === "Caio Terra Association" ? "Caio Terra" : academyLabel;
@@ -2676,12 +2710,13 @@ export function App() {
                           onClick={() =>
                             setReferenceModal({
                               title: item.title,
-                              subtitle: item.cue,
+                              subtitle: item.source_kind === "text" ? "IBJJF Gi Curriculum" : item.cue,
+                              excerpt: item.source_kind === "text" ? item.cue : undefined,
                               url: item.url,
                             })
                           }
                         >
-                          <span aria-hidden="true">▶</span>
+                          <span aria-hidden="true">{item.source_kind === "text" ? "§" : "▶"}</span>
                           <span>{item.title}</span>
                           {ts && <span className="scouting-video-ts">{ts}</span>}
                         </button>
@@ -2865,11 +2900,12 @@ export function App() {
                               setReferenceModal({
                                 title: item.title,
                                 subtitle: filmStudySummary.focus_athlete,
+                                excerpt: item.excerpt,
                                 url: item.url,
                               })
                             }
                           >
-                            <span aria-hidden="true">▶</span>
+                            <span aria-hidden="true">{item.source_kind === "text" ? "§" : "▶"}</span>
                             <span>{item.title}</span>
                             {ts && <span className="scouting-video-ts">{ts}</span>}
                           </button>
@@ -3460,8 +3496,9 @@ export function App() {
                             </button>
                             {isExpanded && (
                               <EmbeddedReferenceVideo
-                                url={link.url}
+                                url={previewAsUser ? "local://bjj-curricula/ibjjf-adult-gi" : link.url}
                                 title={link.label}
+                                excerpt={link.excerpt}
                                 resolveVideoUrl={(u) => (shareToken ? u : withAuthUrl(u))}
                                 testId={`coach-video-embed-${slugifyName(athleteAdvice.name)}-${linkIdx}`}
                               />
@@ -3486,7 +3523,11 @@ export function App() {
                 : ev.actor === "B"
                   ? activeMatch.athlete_b.gi
                   : activeMatch.athlete_a.gi;
-              const ctaTs = formatVideoTimestamp(ev.cta_info?.video_url || ev.cta_url, ev.cta_info?.start_sec);
+              const effectiveRefUrl =
+                previewAsUser || ev.cta_info?.source_kind === "text"
+                  ? ""
+                  : ev.cta_info?.video_url || ev.cta_url;
+              const ctaTs = formatVideoTimestamp(effectiveRefUrl, ev.cta_info?.start_sec);
               const inlineGif = inlineGifByEvent[ev.id];
               const isGifOpen = inlineGifOpenId === ev.id && Boolean(inlineGif);
 
@@ -3592,9 +3633,13 @@ export function App() {
                               `${academy?.academy_name || "Academy Library"} coaching reference for ${ev.detail}.`}
                           </p>
                           <EmbeddedReferenceVideo
-                            url={ev.cta_info?.video_url || ev.cta_url}
+                            url={
+                              previewAsUser || ev.cta_info?.source_kind === "text"
+                                ? ev.cta_info?.doc_url || "local://bjj-curricula/ibjjf-adult-gi"
+                                : ev.cta_info?.video_url || ev.cta_url
+                            }
                             title={ev.cta_info?.title || ev.detail}
-                            startSec={ev.cta_info?.start_sec}
+                            startSec={previewAsUser ? 0 : ev.cta_info?.start_sec}
                             resolveVideoUrl={(u) => (shareToken ? u : withAuthUrl(u))}
                             testId="cta-peek-video"
                           />
@@ -3853,7 +3898,7 @@ export function App() {
                   {user?.is_admin !== false && !previewAsUser && (
                     <option value="cta">Caio Terra Association</option>
                   )}
-                  <option value="osjj-roadmap">Open Source Curriculum</option>
+                  <option value="osjj-roadmap">IBJJF Gi Curriculum (Open Source)</option>
                 </select>
               </div>
               {profileSaveMsg && (
@@ -4116,7 +4161,21 @@ export function App() {
                     type="button"
                     className="mini-btn"
                     data-testid="toggle-preview-user-btn"
-                    onClick={() => setPreviewAsUser((prev) => !prev)}
+                    onClick={() => {
+                      const next = !previewAsUser;
+                      setPreviewAsUser(next);
+                      const opts = next ? { curriculum: "open" } : undefined;
+                      void api
+                        .getMatches(opts)
+                        .then((cat) => {
+                          if (cat.matches.length > 0) setMatches(cat.matches);
+                        })
+                        .catch(() => {});
+                      void api
+                        .getPersonalCoachingSummary(opts)
+                        .then((gp) => setPersonalSummary(gp))
+                        .catch(() => {});
+                    }}
                   >
                     {previewAsUser ? "Exit User View" : "View as User"}
                   </button>
@@ -4516,6 +4575,7 @@ export function App() {
               url={referenceModal.url}
               title={referenceModal.title}
               startSec={referenceModal.startSec}
+              excerpt={referenceModal.excerpt}
               resolveVideoUrl={(u) => (shareToken ? u : withAuthUrl(u))}
               testId="reference-modal-video"
             />

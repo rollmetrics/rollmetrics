@@ -390,9 +390,10 @@ def test_presets_event_analysis_legality_knowledge_and_evals(tmp_path: Path) -> 
     assert "cta_info" in sf_events[0]
     cta_info = sf_events[0]["cta_info"]
     assert cta_info["title"]
-    assert cta_info["video_url"].startswith("https://")
-    assert isinstance(cta_info["start_sec"], int)
-    assert cta_info["source_kind"] in ("youtube", "cta", "external")
+    assert cta_info["video_url"] == ""
+    assert cta_info["start_sec"] == 0
+    assert cta_info["source_kind"] == "text"
+    assert cta_info["doc_url"].startswith("local://bjj-curricula/")
 
 
 def test_open_signup_persists_isolated_user_profile(

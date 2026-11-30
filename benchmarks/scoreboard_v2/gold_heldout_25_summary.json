@@ -66,16 +66,16 @@
       "slug": "06_neon_motion_pause_me_vis",
       "short_label": "Neon Motion-Pause M-E (Production)",
       "highlight": true,
-      "evaluated_matches": 15,
-      "winner_accuracy": 0.6667,
-      "exact_points_rate": 0.6,
-      "exact_full_score_rate": 0.0667,
-      "points_mae": 0.7333,
-      "event_f1": 0.2185,
-      "pre_signal_f1": 0.107,
-      "id_swap_count": 0,
-      "avg_cost_usd": 0.36026,
-      "avg_latency_ms": 349983.3
+      "evaluated_matches": 25,
+      "winner_accuracy": 0.64,
+      "exact_points_rate": 0.48,
+      "exact_full_score_rate": 0.04,
+      "points_mae": 1.22,
+      "event_f1": 0.1604,
+      "pre_signal_f1": 0.0864,
+      "id_swap_count": 1,
+      "avg_cost_usd": 0.40844,
+      "avg_latency_ms": 326964.2
     }
   ],
   "ref_pairs": [
@@ -90,12 +90,12 @@
     },
     {
       "name": "Neon Motion-Pause M-E",
-      "vis_winner_acc": 0.6667,
-      "mask_winner_acc": 0.0,
-      "vis_mae": 0.7333,
-      "mask_mae": 0.0,
-      "vis_exact": 0.6,
-      "mask_exact": 0.0
+      "vis_winner_acc": 0.64,
+      "mask_winner_acc": 0.56,
+      "vis_mae": 1.22,
+      "mask_mae": 2.74,
+      "vis_exact": 0.48,
+      "mask_exact": 0.16
     }
   ],
   "matside_10_acc": 0.9,

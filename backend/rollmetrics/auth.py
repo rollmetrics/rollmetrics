@@ -541,9 +541,9 @@ def build_demo_sebastian_user() -> dict[str, Any]:
         "picture": "",
         "auth_mode": "demo_session",
         "role": "demo",
-        "teams": ["Plateau BJJ", "Caio Terra Association"],
-        "academy_id": "cta",
-        "academy_name": "Caio Terra Association",
+        "teams": ["Plateau BJJ"],
+        "academy_id": "osjj-roadmap",
+        "academy_name": "IBJJF Gi Curriculum",
         "is_admin": False,
     }
 
@@ -572,7 +572,12 @@ def upsert_user_profile(
     email = str(user.get("email") or "").strip().lower()
     if not email:
         return user
-    from rollmetrics.knowledge.academies import default_academy_for_email, get_academy
+    from rollmetrics.knowledge.academies import (
+        DEFAULT_PUBLIC_ACADEMY_ID,
+        can_access_academy,
+        default_academy_for_email,
+        get_academy,
+    )
     from rollmetrics.storage import RuntimeStateStore
 
     default_acad_id, default_acad_name = default_academy_for_email(email, settings=settings)
@@ -587,8 +592,8 @@ def upsert_user_profile(
     )
     default_teams: list[str] = (
         ["Plateau BJJ", "Caio Terra Association"]
-        if (is_admin_flag or role == "demo")
-        else []
+        if is_admin_flag
+        else (["Plateau BJJ"] if role == "demo" else [])
     )
     resolved_teams: list[str] = list(default_teams)
     profiles: dict[str, dict[str, Any]] = {}
@@ -611,13 +616,18 @@ def upsert_user_profile(
         resolved_acad_id = str(
             user.get("academy_id") or existing.get("academy_id") or default_acad_id
         ).strip()
+        if not can_access_academy(email, resolved_acad_id, settings):
+            resolved_acad_id = DEFAULT_PUBLIC_ACADEMY_ID
         acad_record = get_academy(settings, resolved_acad_id)
-        resolved_acad_name = str(
+        raw_acad_name = str(
             user.get("academy_name")
             or existing.get("academy_name")
             or acad_record.get("academy_name")
             or default_acad_name
         ).strip()
+        if resolved_acad_id != "cta" and raw_acad_name == "Caio Terra Association":
+            raw_acad_name = str(acad_record.get("academy_name") or default_acad_name).strip()
+        resolved_acad_name = raw_acad_name
         raw_teams = user.get("teams") if isinstance(user.get("teams"), list) else existing.get("teams")
         if isinstance(raw_teams, list) and raw_teams:
             resolved_teams = [str(t).strip() for t in raw_teams if str(t).strip()]

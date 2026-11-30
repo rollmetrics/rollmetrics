@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 export interface ParsedReferenceMedia {
-  kind: "youtube" | "video" | "link";
+  kind: "youtube" | "video" | "text" | "link";
   embedUrl?: string;
   videoUrl?: string;
   startSec: number;
@@ -25,6 +25,9 @@ export function parseReferenceMedia(url: string, explicitStartSec?: number): Par
   const baseStart = typeof explicitStartSec === "number" && explicitStartSec > 0 ? Math.floor(explicitStartSec) : 0;
   if (!clean) {
     return { kind: "link", startSec: baseStart, originalUrl: "" };
+  }
+  if (clean.toLowerCase().startsWith("local://")) {
+    return { kind: "text", startSec: 0, originalUrl: clean };
   }
 
   let parsed: URL | null = null;
@@ -89,6 +92,7 @@ interface EmbeddedReferenceVideoProps {
   url: string;
   title: string;
   startSec?: number;
+  excerpt?: string;
   resolveVideoUrl?: (rawUrl: string) => string;
   testId?: string;
 }
@@ -97,6 +101,7 @@ export function EmbeddedReferenceVideo({
   url,
   title,
   startSec,
+  excerpt,
   resolveVideoUrl,
   testId = "embedded-reference-video",
 }: EmbeddedReferenceVideoProps) {
@@ -158,6 +163,26 @@ export function EmbeddedReferenceVideo({
             Open Video -&gt;
           </a>
         </div>
+      </div>
+    );
+  }
+
+  if (media.kind === "text") {
+    return (
+      <div className="embed-link-fallback" data-testid={testId} data-media-kind="text">
+        {excerpt && (
+          <p className="rule-peek-excerpt" style={{ marginBottom: "0.35rem" }}>
+            {excerpt}
+          </p>
+        )}
+        <span
+          style={{
+            fontSize: "0.73rem",
+            color: "var(--text-secondary)",
+          }}
+        >
+          Open-Source IBJJF Gi Curriculum · Text Reference
+        </span>
       </div>
     );
   }

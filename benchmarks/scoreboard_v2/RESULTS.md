@@ -15,29 +15,29 @@
 
 ---
 
-## 2. Gold `heldout` Leaderboard (`n = 25`, plus Paired `n = 15` Subset)
+## 2. Complete Gold `heldout` Leaderboard (`n = 25/25`, Zero Errors)
 
 | Architecture | Split Size | Winner Acc | Exact Final Points | Points MAE | Event F1 | ID Swaps | Cost / Match |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ollama/gemma3:4b` (`Local Gemma 4 E2B`, Storyboard) | `25` (`15`) | `36.0%` (`33.3%`) | `6/25` `24.0%` (`26.7%`) | `1.72` (`1.70`) | `0.000` | `0` | `$0.0000` |
-| `Hybrid Motion-Pause` (`Hydrogen` Chunks + `Neon` Verifier) | `25` (`15`) | `56.0%` (`60.0%`) | `9/25` `36.0%` (`40.0%`) | `1.48` (`1.07`) | `0.098` | `1` (`4%`) | `$0.0873` |
-| `gemini-4-neon` (`Whole-Video`, `id_locked_v2 + dedupe_8s`) | `25` (`15`) | `48.0%` (`53.3%`) | `11/25` `44.0%` (`46.7%`) | `1.28` (`0.90`) | `0.188` | `2` (`8%`) | `$0.0770` |
-| `gemini-4-hydrogen` (`Whole-Video`, `id_locked_v2 + dedupe_8s`) | `25` (`15`) | **`68.0%`** (`66.7%`) | `11/25` `44.0%` (`46.7%`) | `0.92` (`0.80`) | `0.158` | `1` (`4%`) | **`$0.0088`** |
-| **`Neon Motion-Pause M-E` (64s Windows + 2/3/4-pt `Neon` Verifier)** | `15`* | **`66.7%`** | **`9/15` (`60.0%`)** | **`0.73`** | **`0.218`** | **`0` (`0%`)** | `$0.3603` |
-
-*\*Parentheses show exact paired metrics on the same 15 `heldout` bouts completed by `Neon Motion-Pause M-E` before reaching the AI Studio project monthly spend cap.*
+| `ollama/gemma3:4b` (`Local Gemma 4 E2B`, Storyboard) | `25` | `36.0%` (`9/25`) | `6/25` (`24.0%`) | `1.72` | `0.000` | `0` (`0%`) | `$0.0000` |
+| `Hybrid Motion-Pause` (`Hydrogen` Chunks + `Neon` Verifier) | `25` | `56.0%` (`14/25`) | `9/25` (`36.0%`) | `1.48` | `0.098` | `1` (`4%`) | `$0.0873` |
+| `gemini-4-neon` (`Whole-Video`, `id_locked_v2 + dedupe_8s`) | `25` | `48.0%` (`12/25`) | `11/25` (`44.0%`) | `1.28` | **`0.188`** | `2` (`8%`) | `$0.0770` |
+| **`Neon Motion-Pause M-E` (64s Windows + 2/3/4-pt `Neon` Verifier)** | **`25`** | `64.0%` (`16/25`) | **`12/25` (`48.0%`)** | `1.22` | `0.160` | `1` (`4%`) | `$0.4084` |
+| **`gemini-4-hydrogen` (`Whole-Video`, `id_locked_v2 + dedupe_8s`)** | **`25`** | **`68.0%` (`17/25`)** | `11/25` (`44.0%`) | **`0.92`** | `0.158` | `1` (`4%`) | **`$0.0088`** |
 
 ---
 
-## 3. Referee-Visible vs. Referee-Masked & Matside Transfer
+## 3. Referee-Visible vs. Referee-Masked & Matside Transfer (`n = 25` + `n = 10`)
 
 ![Winner Accuracy With vs. Without the Referee](tufte_ref_visible_vs_masked.png)
 
-| Study Regime | Footage | Referee State | Matches | Winner Acc | Points MAE | Cost / Match |
-| :--- | :--- | :--- | ---: | ---: | ---: | ---: |
-| `Hydrogen Whole-Video` (`id_locked_v2`) | Broadcast (Scoreboard Masked) | **Referee Visible** | `25` | `68.0%` (`17/25`) | `0.92` | `$0.0088` |
-| `Hydrogen Whole-Video` (`grappling_only`) | Broadcast (Scoreboard Masked) | **Referee Masked** | `25` | `60.0%` (`15/25`) | `1.54` | `$0.0088` |
-| **`Neon Motion-Pause M-E` (`grappling_only`)** | **`@ibjjf` HD Matside (No Scoreboard, `5 A / 5 B`)** | **Referee Masked + Pre-Raise Trim** | **`10`** | **`90.0%` (`9/10`)** | N/A (No Board) | `$0.3302` |
+| Study Regime | Footage | Referee State | Matches | Winner Acc | Exact Points | Points MAE | Cost / Match |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `Hydrogen Whole-Video` (`id_locked_v2`) | Broadcast (Scoreboard Masked) | **Referee Visible** | `25` | **`68.0%`** (`17/25`) | `11/25` (`44.0%`) | **`0.92`** | `$0.0088` |
+| `Hydrogen Whole-Video` (`grappling_only`) | Broadcast (Scoreboard Masked) | **Referee Masked** | `25` | `60.0%` (`15/25`) | `7/25` (`28.0%`) | `1.54` | `$0.0088` |
+| `Neon Motion-Pause M-E` (`id_locked_v2`) | Broadcast (Scoreboard Masked) | **Referee Visible** | `25` | `64.0%` (`16/25`) | **`12/25` (`48.0%`)** | `1.22` | `$0.4084` |
+| `Neon Motion-Pause M-E` (`grappling_only`) | Broadcast (Scoreboard Masked) | **Referee Masked** | `25` | `56.0%` (`14/25`) | `4/25` (`16.0%`) | `2.74` | `$0.4492` |
+| **`Neon Motion-Pause M-E` (`grappling_only`)** | **`@ibjjf` HD Matside (No Scoreboard, `5 A / 5 B`)** | **Referee Masked + Pre-Raise Trim** | **`10`** | **`90.0%` (`9/10`)** | N/A (No Board) | N/A | `$0.3302` |
 
 ---
 
@@ -46,7 +46,7 @@
 All prompt engineering, 8-second duplicate cooldowns, and referee-masking checks were developed on `calibration` (`tuning_mode = True`):
 
 | Configuration | Split | Matches | Winner Acc | Exact Points | Points MAE | Event F1 | Pre-Signal F1 | Cost / Match |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| :--- | :--- | ---: | ---: | :--- | ---: | ---: | ---: | ---: |
 | `ollama/gemma3:4b` (`standard_ref_aware`) | calibration | `12` | `25.0%` | `3/12` (`25%`) | `1.92` | `0.000` | `0.083` | `$0.0000` |
 | `gemini-4-hydrogen` (`standard_ref_aware`) | calibration | `12` | `66.7%` | `5/12` (`42%`) | `1.17` | `0.222` | `0.017` | `$0.0085` |
 | `gemini-4-hydrogen` (`ref_masked` ablation) | calibration | `10` | `80.0%` | `6/10` (`60%`) | `0.80` | `0.305` | `0.194` | `$0.0081` |

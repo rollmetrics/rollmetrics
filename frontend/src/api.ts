@@ -27,8 +27,8 @@ import type {
 } from "./types";
 
 const TOKEN_STORAGE_KEY = "rollmetrics_google_id_token";
-const BOOTSTRAP_CACHE_KEY = "rm_bootstrap_cache_v1";
-const MATCHES_SESSION_KEY = "rm_matches_cache_v1";
+const BOOTSTRAP_CACHE_KEY = "rm_bootstrap_cache_v2";
+const MATCHES_SESSION_KEY = "rm_matches_cache_v2";
 let memoryToken = "";
 let onUnauthorizedHandler: (() => void) | null = null;
 
@@ -254,7 +254,7 @@ export function mapAdjudicatedSnapshotToMatch(
       call,
       detail: rawKind.replace(/_/g, " "),
       rule: String(ev.rule_article || "IBJJF Art. 4"),
-      cta_url: String(recs[0]?.source_url || "https://www.youtube.com/watch?v=4-7AYrBCOvQ"),
+      cta_url: String(recs[0]?.source_url || "local://bjj-curricula/ibjjf-adult-gi"),
       pts_a: ptsA,
       adv_a: advA,
       pen_a: penA,
@@ -272,13 +272,13 @@ export function mapAdjudicatedSnapshotToMatch(
   const nameB = String(div.athlete_b_name || "Athlete B");
   const coachingSummary = (snap.coaching_summary as Array<Record<string, unknown>>) || [];
   const topCtaLinks = coachingSummary.slice(0, 2).map((item) => ({
-    label: String(item.title || "CTA Curriculum"),
-    url: String(item.source_url || "https://www.youtube.com/watch?v=4-7AYrBCOvQ"),
+    label: String(item.title || "IBJJF Gi Curriculum"),
+    url: String(item.source_url || "local://bjj-curricula/ibjjf-adult-gi"),
   }));
   const defaultCta =
     topCtaLinks.length > 0
       ? topCtaLinks
-      : [{ label: "CTA Guard & Passing Fundamentals", url: "https://www.youtube.com/watch?v=4-7AYrBCOvQ" }];
+      : [{ label: "IBJJF Gi Guard & Passing Fundamentals", url: "local://bjj-curricula/ibjjf-adult-gi" }];
 
   return {
     id: `custom_${Date.now()}`,
@@ -421,14 +421,22 @@ export const api = {
       method: "POST",
       skipUnauthorized: true,
     }),
-  getMatches: () =>
-    apiFetch<{ default_match_id: string; matches: ShowcaseMatch[] }>("/api/matches"),
-  getPersonalCoachingSummary: () =>
-    apiFetch<PersonalCoachingSummary>("/api/me/coaching-summary", { skipUnauthorized: true }),
-  getFilmStudySummary: (athlete: string) =>
-    apiFetch<FilmStudySummary>(
-      `/api/film-study/summary?athlete=${encodeURIComponent(athlete)}`,
+  getMatches: (opts?: { curriculum?: string }) =>
+    apiFetch<{ default_match_id: string; matches: ShowcaseMatch[] }>(
+      opts?.curriculum ? `/api/matches?curriculum=${encodeURIComponent(opts.curriculum)}` : "/api/matches",
     ),
+  getPersonalCoachingSummary: (opts?: { curriculum?: string }) =>
+    apiFetch<PersonalCoachingSummary>(
+      opts?.curriculum
+        ? `/api/me/coaching-summary?curriculum=${encodeURIComponent(opts.curriculum)}`
+        : "/api/me/coaching-summary",
+      { skipUnauthorized: true },
+    ),
+  getFilmStudySummary: (athlete: string, opts?: { curriculum?: string }) => {
+    const qs = new URLSearchParams({ athlete });
+    if (opts?.curriculum) qs.set("curriculum", opts.curriculum);
+    return apiFetch<FilmStudySummary>(`/api/film-study/summary?${qs.toString()}`);
+  },
   getAdminOverview: () => apiFetch<AdminOverviewResponse>("/api/admin/overview"),
   getMlAdminOverview: () => apiFetch<AdminOverviewResponse>("/api/ml/overview"),
   getAdminEncyclopediaStats: () =>

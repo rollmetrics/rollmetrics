@@ -1975,4 +1975,94 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     unmountWarm();
     setStoredToken("");
   }, 15000);
+
+  it("renders open-source IBJJF text curriculum references without CTA video timestamps or broken local links", async () => {
+    expect(parseReferenceMedia("local://bjj-curricula/ibjjf-adult-gi/white/armbar", 122)).toMatchObject({
+      kind: "text",
+      startSec: 0,
+    });
+
+    const { unmount } = render(
+      <EmbeddedReferenceVideo
+        url="local://bjj-curricula/ibjjf-adult-gi/white/armbar"
+        title="IBJJF Gi (White): Straight Armbar"
+        excerpt="Climb high guard, pivot 90 degrees, and pinch knees."
+        testId="ibjjf-text-ref"
+      />,
+    );
+    const refEl = screen.getByTestId("ibjjf-text-ref");
+    expect(refEl).toHaveAttribute("data-media-kind", "text");
+    expect(refEl).toHaveTextContent("Climb high guard");
+    expect(refEl).toHaveTextContent("Open-Source IBJJF Gi Curriculum · Text Reference");
+    expect(refEl.querySelector("iframe")).toBeNull();
+    expect(refEl.querySelector("a")).toBeNull();
+    unmount();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({
+              environment: "local",
+              google_client_id: "",
+              allow_local_dev_bypass: true,
+              auth_required: false,
+              public_url: "https://example.com",
+              default_profile: "local",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              email: "athlete@example.com",
+              name: "Public Athlete",
+              academy_id: "osjj-roadmap",
+              academy_name: "Open Source Jiu-Jitsu & Roadmap",
+              role: "member",
+              is_admin: false,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/matches")) {
+          const openMatch: ShowcaseMatch = {
+            ...MOCK_MATCHES[0],
+            events: MOCK_MATCHES[0].events.map((ev) => ({
+              ...ev,
+              cta_url: "local://bjj-curricula/ibjjf-adult-gi/white/armbar",
+              cta_info: {
+                title: "IBJJF Gi (White): Closed Guard Armbar",
+                excerpt: "Control cross-sleeve, pivot perpendicular, and clamp knees.",
+                video_url: "",
+                start_sec: 0,
+                source_kind: "text",
+                doc_url: "local://bjj-curricula/ibjjf-adult-gi/white/armbar",
+              },
+            })),
+          };
+          return new Response(
+            JSON.stringify({ default_match_id: "mc9_semifinal", matches: [openMatch] }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("cta-peek-btn")).toBeInTheDocument();
+    });
+    const peekBtn = screen.getByTestId("cta-peek-btn");
+    expect(peekBtn).toHaveTextContent("IBJJF Gi Curriculum");
+    expect(peekBtn).not.toHaveTextContent("2:02");
+    expect(peekBtn).not.toHaveTextContent("Open Source Jiu-Jitsu & Roadmap");
+    fireEvent.click(peekBtn);
+    expect(screen.getByTestId("cta-peek-box")).toHaveTextContent("IBJJF Gi (White): Closed Guard Armbar");
+    expect(screen.getByTestId("cta-peek-video")).toHaveAttribute("data-media-kind", "text");
+  });
 });
