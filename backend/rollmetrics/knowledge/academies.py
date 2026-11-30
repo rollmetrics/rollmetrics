@@ -66,6 +66,13 @@ def can_access_academy(
 
 def resolve_authorized_academy_id(user: dict[str, Any], settings: Settings) -> str:
     """Resolves a user's active academy_id while guaranteeing non-owners can never access 'cta'."""
+    if (
+        settings.environment in ("local", "test")
+        and settings.allow_local_dev_bypass
+        and user.get("auth_mode") == "local_bypass"
+        and not settings.owner_email.strip()
+    ):
+        return DEFAULT_SEEDED_ACADEMY_ID
     email = str(user.get("email") or "").strip().lower()
     def_id, _ = default_academy_for_email(email, settings)
     requested = str(user.get("academy_id") or def_id).strip() or def_id
