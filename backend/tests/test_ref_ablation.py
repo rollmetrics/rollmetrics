@@ -82,3 +82,35 @@ def test_detect_standing_referee_box_on_synthetic_mat() -> None:
     assert box.x1 > 0.18
     assert box.y0 < 0.20
     assert box.y1 > 0.65
+
+
+def test_reconcile_winner_never_overrides_points_lead_and_dedupe_cooldown() -> None:
+    from rollmetrics.evals.scoreboard_bench.runner import _reconcile_observed_winner
+    from rollmetrics.evals.scoreboard_bench.stabilization_verifier import dedupe_rapid_duplicate_events
+    from rollmetrics.rules.schema import AthleteId, EventKind, RawObservedEvent
+
+    rec = MatchPredictionRecord(
+        match_id="m2",
+        model_id="test",
+        final_score_a=CompactScore(points=2),
+        final_score_b=CompactScore(points=0),
+        winner="A",
+        method="points",
+    )
+    # Noisy observed_winner='B' must NOT flip a deterministic 2-0 points lead
+    out = _reconcile_observed_winner(rec, "B", "points")
+    assert out.winner == "A"
+    # Confirmed submission SHOULD still override
+    out_sub = _reconcile_observed_winner(rec, "B", "submission")
+    assert out_sub.winner == "B"
+    assert out_sub.method == "submission"
+
+    # Rapid duplicate guard_pass within 8s should be collapsed to 1 event
+    evs = [
+        RawObservedEvent(timestamp_sec=40.0, actor=AthleteId("A"), kind=EventKind.GUARD_PASS, hold_duration_sec=3.0),
+        RawObservedEvent(timestamp_sec=44.0, actor=AthleteId("A"), kind=EventKind.GUARD_PASS, hold_duration_sec=3.0),
+        RawObservedEvent(timestamp_sec=95.0, actor=AthleteId("A"), kind=EventKind.GUARD_PASS, hold_duration_sec=3.0),
+    ]
+    cleaned = dedupe_rapid_duplicate_events(evs, cooldown_sec=8.0)
+    assert len(cleaned) == 2
+    assert [e.timestamp_sec for e in cleaned] == [40.0, 95.0]
