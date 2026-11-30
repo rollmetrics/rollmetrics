@@ -51,7 +51,9 @@ def can_access_academy(
     if slug not in PRIVATE_OWNER_ONLY_ACADEMIES:
         return True
     clean_email = (email or "").strip().lower()
-    owner = (settings.owner_email if settings is not None else "owner@example.com").strip().lower()
+    owner = (settings.owner_email if settings is not None else "").strip().lower()
+    if not owner and settings is not None and settings.allowlist_emails:
+        owner = settings.allowlist_emails.split(",")[0].strip().lower()
     return bool(clean_email and owner and clean_email == owner)
 
 

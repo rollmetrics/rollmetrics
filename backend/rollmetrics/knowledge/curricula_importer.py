@@ -3,7 +3,7 @@
 - `ibjjf-adult-gi` -> imported into the global knowledge layer (`academy_id="global"`) so every
   RollMetrics user receives belt-by-belt IBJJF Gi coaching pointers by default.
 - `caio-terra-online` -> imported strictly into `data/runtime/academy_references/cta.jsonl`
-  (`academy_id="cta"`), never committed to git and restricted exclusively to `owner@example.com`.
+  (`academy_id="cta"`), never committed to git and restricted exclusively to `settings.owner_email`.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from rollmetrics.knowledge.schema import (
     sanitize_text,
 )
 
-DEFAULT_CURRICULA_REPO = Path("/Users/athlete/Documents/code/bjj-curricula")
+DEFAULT_CURRICULA_REPO = Path.home() / "Documents" / "code" / "bjj-curricula"
 
 
 def _build_ibjjf_technique_doc(belt: str, tech: dict[str, Any]) -> KnowledgeDocument:
