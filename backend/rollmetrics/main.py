@@ -2090,7 +2090,7 @@ def _resolve_rule_info(rule_str: str, detail: str, app_cfg: Settings) -> dict[st
     return dict(info)
 
 
-_CTA_INFO_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+_CTA_INFO_CACHE: dict[tuple[str, ...], dict[str, Any]] = {}
 
 
 def _extract_url_start_sec(url: str) -> int:
@@ -2100,44 +2100,321 @@ def _extract_url_start_sec(url: str) -> int:
     return 0
 
 
-def _resolve_cta_info(cta_url: str, detail: str, app_cfg: Settings) -> dict[str, Any]:
+def _sign_cta_stream_url(raw_url: str, app_cfg: Settings) -> str:
+    clean = (raw_url or "").strip()
+    secret = (app_cfg.session_secret or "").strip()
+    prefix = "/api/academies/cta/videos/"
+    if not secret or not clean.startswith(prefix) or "sig=" in clean:
+        return clean
+    rel = clean[len(prefix) :].split("?", 1)[0]
+    parts = [p for p in rel.split("/") if p]
+    if len(parts) == 2:
+        from rollmetrics.knowledge.academies import sign_cta_video_path
+
+        sig = sign_cta_video_path(parts[0], parts[1], secret)
+        return f"{prefix}{parts[0]}/{parts[1]}?sig={sig}"
+    return clean
+
+
+def _short_curriculum_excerpt(raw_text: str, max_chars: int = 340) -> str:
+    cleaned = (raw_text or "").strip().replace("\u2014", "-")
+    if not cleaned:
+        return ""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    joined = " ".join(sentences[:3]).strip()
+    if joined and len(joined) <= max_chars:
+        return joined
+    two_sent = " ".join(sentences[:2]).strip()
+    if two_sent and len(two_sent) <= max_chars:
+        return two_sent
+    return (sentences[0] if sentences else cleaned)[:max_chars].strip()
+
+
+def _resolve_cta_info(
+    cta_url: str,
+    detail: str,
+    app_cfg: Settings,
+    *,
+    academy_id: str = "cta",
+    allow_private_cta: bool = True,
+    belt: str = "white",
+    call: str = "",
+) -> dict[str, Any]:
+    from rollmetrics.knowledge.academies import search_academy_references
+    from rollmetrics.knowledge.schema import BELT_ORDER, normalize_academy_slug
+
     clean_url = (cta_url or "").strip()
     clean_detail = (detail or "").strip()
-    key = (clean_url, clean_detail)
+    clean_call = (call or "").strip()
+    belt_norm = (belt or "white").strip().lower() or "white"
+    acad_slug = normalize_academy_slug(academy_id, default="osjj-roadmap")
+    effective_cta = bool(allow_private_cta and acad_slug == "cta")
+
+    key = (
+        str(app_cfg.runtime_dir),
+        clean_url,
+        clean_detail,
+        clean_call,
+        belt_norm,
+        acad_slug,
+        "cta" if effective_cta else "open",
+    )
     cached = _CTA_INFO_CACHE.get(key)
     if cached is not None:
         return dict(cached)
 
-    title = clean_detail or "Curriculum Reference"
-    excerpt = f"Technical breakdown and leverage cue for {clean_detail or 'this exchange'}."
-    start_sec = _extract_url_start_sec(clean_url)
-    source_kind = "youtube" if ("youtube.com" in clean_url or "youtu.be" in clean_url) else (
-        "hosted_mp4" if clean_url.lower().endswith(".mp4") else "reference"
-    )
-
+    search_query = f"{clean_detail} {clean_call}".strip() or "Closed Guard Fundamentals"
     retriever = _get_retriever(app_cfg)
-    if retriever is not None and clean_detail:
-        with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
-            hits = retriever.search(query=clean_detail, corpus="cta", top_k=2, fast_local=True)
-            if hits:
-                top = hits[0]
-                if getattr(top, "title", ""):
-                    title = str(top.title).replace("\u2014", "-")
-                cand_text = str(getattr(top, "text", "") or "").strip().replace("\u2014", "-")
-                if cand_text:
-                    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cand_text) if s.strip()]
-                    two_sent = " ".join(sentences[:2]).strip()
-                    excerpt = two_sent if len(two_sent) <= 280 else (sentences[0] if sentences else cand_text)
 
-    info = {
-        "title": title,
-        "excerpt": excerpt,
-        "video_url": clean_url,
-        "start_sec": start_sec,
-        "source_kind": source_kind,
+    if effective_cta:
+        # 1) Prefer owner's private CTA Online video library (gs://cta-sr -> /api/academies/cta/videos/...)
+        with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
+            priv_hits = search_academy_references(
+                app_cfg,
+                "cta",
+                search_query,
+                top_k=3,
+                fast_local=True,
+            )
+            if priv_hits:
+                top_p = priv_hits[0]
+                priv_url = _sign_cta_stream_url(str(top_p.source_url or ""), app_cfg)
+                priv_cue = str(top_p.metadata.get("coaching_cue") or top_p.text or "")
+                priv_kind = (
+                    "hosted_mp4"
+                    if (priv_url.lower().split("?", 1)[0].endswith(".mp4") or "/api/academies/" in priv_url)
+                    else ("youtube" if ("youtube.com" in priv_url or "youtu.be" in priv_url) else "reference")
+                )
+                info_priv = {
+                    "title": str(top_p.title or clean_detail or "Caio Terra Curriculum").replace("\u2014", "-"),
+                    "excerpt": _short_curriculum_excerpt(priv_cue)
+                    or f"Caio Terra curriculum detail for {clean_detail or 'this exchange'}.",
+                    "video_url": priv_url,
+                    "start_sec": int(top_p.timestamp_sec or 0),
+                    "source_kind": priv_kind,
+                    "doc_url": priv_url,
+                }
+                _CTA_INFO_CACHE[key] = info_priv
+                return dict(info_priv)
+
+        # 2) Fallback when runtime cta.jsonl is absent (e.g. isolated unit test directories)
+        title = clean_detail or "Curriculum Reference"
+        excerpt = f"Technical breakdown and leverage cue for {clean_detail or 'this exchange'}."
+        start_sec = _extract_url_start_sec(clean_url)
+        source_kind = (
+            "youtube"
+            if ("youtube.com" in clean_url or "youtu.be" in clean_url)
+            else ("hosted_mp4" if clean_url.lower().endswith(".mp4") else "reference")
+        )
+        if retriever is not None and clean_detail:
+            with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
+                hits = retriever.search(
+                    query=search_query,
+                    corpus="cta",
+                    top_k=3,
+                    academy_id="cta",
+                    fast_local=True,
+                )
+                cta_hits = [h for h in hits if h.academy_id == "cta"] or hits
+                if cta_hits:
+                    top = cta_hits[0]
+                    if getattr(top, "title", ""):
+                        title = str(top.title).replace("\u2014", "-")
+                    cand_text = _short_curriculum_excerpt(str(getattr(top, "text", "") or ""), max_chars=280)
+                    if cand_text:
+                        excerpt = cand_text
+                    if not clean_url and getattr(top, "source_url", ""):
+                        clean_url = str(top.source_url)
+                        start_sec = int(getattr(top, "timestamp_sec", 0) or _extract_url_start_sec(clean_url))
+                        source_kind = (
+                            "youtube"
+                            if ("youtube.com" in clean_url or "youtu.be" in clean_url)
+                            else ("hosted_mp4" if clean_url.lower().endswith(".mp4") else "reference")
+                        )
+        info_cta = {
+            "title": title,
+            "excerpt": excerpt,
+            "video_url": clean_url,
+            "start_sec": start_sec,
+            "source_kind": source_kind,
+            "doc_url": clean_url,
+        }
+        _CTA_INFO_CACHE[key] = info_cta
+        return dict(info_cta)
+
+    # Non-CTA / Open-Source branch: NEVER leak CTA URLs or timestamps.
+    # 1) Custom tenant school references (if a custom academy added its own notes/videos)
+    if acad_slug not in ("cta", "osjj-roadmap", "ibjjf-adult-gi", "global", ""):
+        with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
+            school_hits = search_academy_references(
+                app_cfg,
+                acad_slug,
+                search_query,
+                top_k=2,
+                fast_local=True,
+            )
+            if school_hits:
+                top_s = school_hits[0]
+                s_url = str(top_s.source_url or "").strip()
+                is_local_note = not s_url or s_url.startswith("local://")
+                s_kind = (
+                    "text"
+                    if is_local_note
+                    else (
+                        "youtube"
+                        if ("youtube.com" in s_url or "youtu.be" in s_url)
+                        else ("hosted_mp4" if s_url.lower().endswith(".mp4") else "reference")
+                    )
+                )
+                info_school = {
+                    "title": str(top_s.title or clean_detail or "Academy Reference").replace("\u2014", "-"),
+                    "excerpt": _short_curriculum_excerpt(str(top_s.text or ""))
+                    or f"Academy coaching note for {clean_detail or 'this exchange'}.",
+                    "video_url": "" if is_local_note else s_url,
+                    "start_sec": 0 if is_local_note else (int(top_s.timestamp_sec or 0) or _extract_url_start_sec(s_url)),
+                    "source_kind": s_kind,
+                    "doc_url": s_url or f"local://academy/{acad_slug}",
+                }
+                _CTA_INFO_CACHE[key] = info_school
+                return dict(info_school)
+
+    # 2) Open-Source Adult IBJJF Gi Text Curriculum (academy_id='global', corpus='cta')
+    ibjjf_title = f"IBJJF Gi ({belt_norm.title()}): {clean_detail or 'Positional Mechanics'}"
+    ibjjf_excerpt = (
+        f"Open-source IBJJF Gi curriculum mechanics, grip hierarchy, and 3.0-second control cues for "
+        f"{clean_detail or 'this exchange'}."
+    )
+    ibjjf_doc_url = "local://bjj-curricula/ibjjf-adult-gi"
+    target_rank = BELT_ORDER.get(belt_norm, 1)
+
+    if retriever is not None:
+        with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
+            hits = retriever.search(
+                query=search_query,
+                corpus="cta",
+                top_k=10,
+                academy_id="global",
+                fast_local=True,
+            )
+            text_hits = [
+                h
+                for h in hits
+                if h.academy_id == "global"
+                and (
+                    h.metadata.get("source_kind") == "ibjjf_adult_gi_curriculum"
+                    or str(h.source_url or "").startswith("local://bjj-curricula/")
+                )
+            ]
+            if text_hits:
+                ranked = sorted(
+                    text_hits,
+                    key=lambda h: (
+                        float(h.score)
+                        + (
+                            0.08
+                            if BELT_ORDER.get(str(h.section_or_belt or "white").lower(), 1) <= target_rank
+                            else 0.0
+                        )
+                    ),
+                    reverse=True,
+                )
+                best = ranked[0]
+                if getattr(best, "title", ""):
+                    ibjjf_title = str(best.title).replace("\u2014", "-")
+                cand_excerpt = _short_curriculum_excerpt(str(getattr(best, "text", "") or ""), max_chars=360)
+                if cand_excerpt:
+                    ibjjf_excerpt = cand_excerpt
+                if getattr(best, "source_url", ""):
+                    ibjjf_doc_url = str(best.source_url)
+
+    info_open = {
+        "title": ibjjf_title,
+        "excerpt": ibjjf_excerpt,
+        "video_url": "",
+        "start_sec": 0,
+        "source_kind": "text",
+        "doc_url": ibjjf_doc_url,
     }
-    _CTA_INFO_CACHE[key] = info
-    return dict(info)
+    _CTA_INFO_CACHE[key] = info_open
+    return dict(info_open)
+
+
+def _apply_curriculum_to_match(
+    m: dict[str, Any],
+    app_cfg: Settings,
+    *,
+    academy_id: str,
+    allow_private_cta: bool,
+) -> None:
+    belt_str = str(m.get("belt") or "white").strip().lower() or "white"
+    for ev in m.get("events") or []:
+        if not isinstance(ev, dict):
+            continue
+        if ev.get("rule") and not ev.get("rule_info"):
+            ev["rule_info"] = _resolve_rule_info(
+                str(ev.get("rule") or ""),
+                str(ev.get("detail") or ""),
+                app_cfg,
+            )
+        info = _resolve_cta_info(
+            str(ev.get("cta_url") or ""),
+            str(ev.get("detail") or ""),
+            app_cfg,
+            academy_id=academy_id,
+            allow_private_cta=allow_private_cta,
+            belt=belt_str,
+            call=str(ev.get("call") or ""),
+        )
+        ev["cta_info"] = info
+        ev["cta_url"] = str(info.get("video_url") or info.get("doc_url") or "")
+
+    cs = m.get("coach_summary")
+    if isinstance(cs, dict):
+        next_cs = dict(cs)
+        for side_key in ("athlete_a", "athlete_b"):
+            side = cs.get(side_key)
+            if not isinstance(side, dict):
+                continue
+            next_side = dict(side)
+            resolved_links: list[dict[str, Any]] = []
+            for link in side.get("cta_links") or []:
+                if not isinstance(link, dict):
+                    continue
+                raw_lbl = str(link.get("label") or "").strip()
+                raw_url = str(link.get("url") or "").strip()
+                l_info = _resolve_cta_info(
+                    raw_url,
+                    raw_lbl,
+                    app_cfg,
+                    academy_id=academy_id,
+                    allow_private_cta=allow_private_cta,
+                    belt=belt_str,
+                )
+                if allow_private_cta:
+                    resolved_links.append(
+                        {
+                            "label": (
+                                l_info["title"]
+                                if str(l_info.get("video_url") or "").startswith("/api/academies/cta/videos/")
+                                else (raw_lbl or l_info["title"])
+                            ),
+                            "url": str(l_info.get("video_url") or raw_url),
+                            "excerpt": l_info["excerpt"],
+                            "source_kind": l_info["source_kind"],
+                        }
+                    )
+                else:
+                    resolved_links.append(
+                        {
+                            "label": l_info["title"],
+                            "url": str(l_info.get("video_url") or l_info.get("doc_url") or ""),
+                            "excerpt": l_info["excerpt"],
+                            "source_kind": l_info["source_kind"],
+                        }
+                    )
+            next_side["cta_links"] = resolved_links
+            next_cs[side_key] = next_side
+        m["coach_summary"] = next_cs
 
 
 DEMO_SEBASTIAN_MY_MATCH_IDS = ("seb_gi_sf", "seb_nogi_final")
@@ -2161,13 +2438,42 @@ def _require_non_demo_upload(user: dict[str, Any]) -> None:
         )
 
 
-def _resolve_matches_for_user(app_cfg: Settings, user_email: str) -> list[dict[str, Any]]:
+def _resolve_matches_for_user(
+    app_cfg: Settings,
+    user_email: str,
+    *,
+    active_academy_id: str | None = None,
+    force_open_source: bool = False,
+) -> list[dict[str, Any]]:
+    from rollmetrics.knowledge.academies import (
+        DEFAULT_PUBLIC_ACADEMY_ID,
+        can_access_academy,
+        default_academy_for_email,
+    )
+    from rollmetrics.knowledge.schema import normalize_academy_slug
+
     email = user_email.strip().lower()
     is_demo_seb = email == DEMO_SEBASTIAN_EMAIL
     owner_cfg = app_cfg.owner_email.strip().lower()
     if not owner_cfg:
         allow = sorted(app_cfg.parsed_allowlist())
         owner_cfg = allow[0] if allow else (email if app_cfg.environment in ("local", "test") else "")
+
+    if force_open_source or is_demo_seb:
+        acad_id = "ibjjf-adult-gi"
+        allow_cta = False
+    else:
+        req_acad = (active_academy_id or "").strip()
+        if not req_acad and email:
+            prof = load_user_profiles(app_cfg).get(email, {})
+            req_acad = str(prof.get("academy_id") or "").strip()
+        if not req_acad:
+            req_acad = default_academy_for_email(email, settings=app_cfg)[0]
+        acad_id = normalize_academy_slug(req_acad, default=DEFAULT_PUBLIC_ACADEMY_ID)
+        if not can_access_academy(email, acad_id, app_cfg):
+            acad_id = DEFAULT_PUBLIC_ACADEMY_ID
+        allow_cta = acad_id == "cta" and can_access_academy(email, "cta", app_cfg)
+
     matches = _showcase_matches_catalog(owner_email=owner_cfg)
     known_ids = {m["id"] for m in matches}
     if not is_demo_seb:
@@ -2216,20 +2522,12 @@ def _resolve_matches_for_user(app_cfg: Settings, user_email: str) -> list[dict[s
                 m["owner_email"] = ""
         elif m.get("bucket") == "my_matches" and str(m.get("owner_email") or "").lower() != email:
             m["bucket"] = "film_study"
-        for ev in m.get("events") or []:
-            if isinstance(ev, dict):
-                if ev.get("rule") and not ev.get("rule_info"):
-                    ev["rule_info"] = _resolve_rule_info(
-                        str(ev.get("rule") or ""),
-                        str(ev.get("detail") or ""),
-                        app_cfg,
-                    )
-                if ev.get("cta_url") and not ev.get("cta_info"):
-                    ev["cta_info"] = _resolve_cta_info(
-                        str(ev.get("cta_url") or ""),
-                        str(ev.get("detail") or ""),
-                        app_cfg,
-                    )
+        _apply_curriculum_to_match(
+            m,
+            app_cfg,
+            academy_id=acad_id,
+            allow_private_cta=allow_cta,
+        )
     return matches
 
 
@@ -2279,9 +2577,10 @@ def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: 
                 seen_urls.add(url)
                 cta_priorities.append(
                     {
-                        "title": str(link.get("label") or "CTA Curriculum"),
-                        "cue": str(cues[idx] if idx < len(cues) else (cues[0] if cues else "")),
+                        "title": str(link.get("label") or "Curriculum Reference"),
+                        "cue": str(link.get("excerpt") or (cues[idx] if idx < len(cues) else (cues[0] if cues else ""))),
                         "url": url,
+                        "source_kind": str(link.get("source_kind") or "reference"),
                     }
                 )
 
@@ -2395,7 +2694,14 @@ def _build_collection_scouting_summary(
             url = str(link.get("url") or "")
             if url and url not in seen_urls and len(cta_links) < 3:
                 seen_urls.add(url)
-                cta_links.append({"title": str(link.get("label") or "CTA Curriculum"), "url": url})
+                cta_links.append(
+                    {
+                        "title": str(link.get("label") or "Curriculum Reference"),
+                        "url": url,
+                        "excerpt": str(link.get("excerpt") or ""),
+                        "source_kind": str(link.get("source_kind") or "reference"),
+                    }
+                )
 
     record_label = f"{wins}-{losses}" + (f"-{draws}" if draws else "")
     if "bussieres" in resolved_name.lower() and len(selected) >= 5 and wins == 5:
@@ -2935,7 +3241,7 @@ def _persist_analyzed_match(
         cta_url = (
             str(recs[0].get("source_url") or "")
             if recs and isinstance(recs[0], dict)
-            else "https://www.youtube.com/watch?v=4-7AYrBCOvQ"
+            else "local://bjj-curricula/ibjjf-adult-gi"
         )
         events.append(
             {
@@ -2999,26 +3305,24 @@ def _persist_analyzed_match(
 def _resolve_match_by_id_unscoped(app_cfg: Settings, match_id: str) -> dict[str, Any] | None:
     for m in _showcase_matches_catalog():
         if m.get("id") == match_id:
-            for ev in m.get("events") or []:
-                if isinstance(ev, dict) and ev.get("rule") and not ev.get("rule_info"):
-                    ev["rule_info"] = _resolve_rule_info(
-                        str(ev.get("rule") or ""),
-                        str(ev.get("detail") or ""),
-                        app_cfg,
-                    )
+            _apply_curriculum_to_match(
+                m,
+                app_cfg,
+                academy_id="ibjjf-adult-gi",
+                allow_private_cta=False,
+            )
             return m
     candidate = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
     if candidate.is_file():
         with contextlib.suppress(OSError, json.JSONDecodeError):
             entry = json.loads(candidate.read_text(encoding="utf-8"))
             if isinstance(entry, dict):
-                for ev in entry.get("events") or []:
-                    if isinstance(ev, dict) and ev.get("rule") and not ev.get("rule_info"):
-                        ev["rule_info"] = _resolve_rule_info(
-                            str(ev.get("rule") or ""),
-                            str(ev.get("detail") or ""),
-                            app_cfg,
-                        )
+                _apply_curriculum_to_match(
+                    entry,
+                    app_cfg,
+                    academy_id="ibjjf-adult-gi",
+                    allow_private_cta=False,
+                )
                 return entry
     return None
 
@@ -4453,11 +4757,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         app_cfg: SettingsDep,
         user: UserDep,
+        curriculum: str = Query(default=""),
     ) -> Response:
         email = str(user.get("email") or "").strip().lower()
         if email:
             _record_usage_event(app_cfg, email)
-        matches = _resolve_matches_for_user(app_cfg, email)
+        matches = _resolve_matches_for_user(
+            app_cfg,
+            email,
+            active_academy_id=str(user.get("academy_id") or ""),
+            force_open_source=curriculum.strip().lower() == "open",
+        )
         default_id = "seb_gi_sf" if email == DEMO_SEBASTIAN_EMAIL else "mc9_semifinal"
         payload = {
             "user": user,
@@ -4472,11 +4782,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         app_cfg: SettingsDep,
         user: UserDep,
+        curriculum: str = Query(default=""),
     ) -> Response:
         email = str(user.get("email") or "").strip().lower()
         if email:
             _record_usage_event(app_cfg, email)
-        matches = _resolve_matches_for_user(app_cfg, email)
+        matches = _resolve_matches_for_user(
+            app_cfg,
+            email,
+            active_academy_id=str(user.get("academy_id") or ""),
+            force_open_source=curriculum.strip().lower() == "open",
+        )
         default_id = "seb_gi_sf" if email == DEMO_SEBASTIAN_EMAIL else "mc9_semifinal"
         return _json_response_with_weak_etag(
             request,
@@ -4501,10 +4817,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def get_personal_coaching_summary(
         app_cfg: SettingsDep,
         user: UserDep,
+        curriculum: str = Query(default=""),
     ) -> dict[str, Any]:
         email = str(user.get("email") or "").strip().lower()
         _record_usage_event(app_cfg, email)
-        matches = _resolve_matches_for_user(app_cfg, email)
+        matches = _resolve_matches_for_user(
+            app_cfg,
+            email,
+            active_academy_id=str(user.get("academy_id") or ""),
+            force_open_source=curriculum.strip().lower() == "open",
+        )
         return _build_personal_coaching_summary(matches, email)
 
     @application.put("/api/me/profile")
@@ -4539,9 +4861,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
         athlete: str = Query(default=""),
+        curriculum: str = Query(default=""),
     ) -> dict[str, Any]:
         email = str(user.get("email") or "").strip().lower()
-        matches = [m for m in _resolve_matches_for_user(app_cfg, email) if m.get("bucket") != "my_matches"]
+        matches = [
+            m
+            for m in _resolve_matches_for_user(
+                app_cfg,
+                email,
+                active_academy_id=str(user.get("academy_id") or ""),
+                force_open_source=curriculum.strip().lower() == "open",
+            )
+            if m.get("bucket") != "my_matches"
+        ]
         return _build_collection_scouting_summary(matches, focus_athlete=athlete)
 
     @application.post("/api/collections/summary")
@@ -4551,7 +4883,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: UserDep,
     ) -> dict[str, Any]:
         email = str(user.get("email") or "").strip().lower()
-        all_matches = _resolve_matches_for_user(app_cfg, email)
+        all_matches = _resolve_matches_for_user(
+            app_cfg,
+            email,
+            active_academy_id=str(user.get("academy_id") or ""),
+        )
         if payload.match_ids:
             wanted = set(payload.match_ids)
             subset = [m for m in all_matches if str(m.get("id") or "") in wanted]

@@ -711,3 +711,112 @@ def test_academy_ram_cache_invalidation_and_single_query_embedding(
     assert fb_used is False and fb_vec.shape == (768,)
 
 
+def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Path) -> None:
+    """Regression test: open-source users get text IBJJF Gi curriculum (no 2:02 CTA links), owner on CTA gets private CTA video."""
+    from rollmetrics.knowledge.academies import add_academy_reference, default_academy_for_email
+
+    repo = _make_fake_curricula_repo(tmp_path)
+    # Add filename to fake CTA video so video_stream_path (/api/academies/cta/videos/...) is populated
+    cta_json = repo / "curricula" / "caio-terra-online" / "data" / "videos" / "50-50" / "intro.json"
+    cta_payload = json.loads(cta_json.read_text(encoding="utf-8"))
+    cta_payload["filename"] = "intro.mp4"
+    cta_json.write_text(json.dumps(cta_payload), encoding="utf-8")
+
+    cfg = Settings(
+        runtime_dir=tmp_path / "rt_link",
+        knowledge_dir=tmp_path / "kb_link",
+        owner_email=TEST_OWNER_EMAIL,
+        default_academy_id="osjj-roadmap",
+        session_secret="test-hmac-secret-key",
+        active_index_version="v-link",
+    )
+    # Owner defaults to CTA even when default_academy_id is osjj-roadmap for public signups
+    assert default_academy_for_email(TEST_OWNER_EMAIL, settings=cfg) == ("cta", "Caio Terra Association")
+
+    import_ibjjf_adult_gi_global(repo, settings=cfg, version="v-link")
+    import_caio_terra_private(repo, settings=cfg)
+
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    # 1. Public / Open-Source user: strictly text IBJJF Gi curriculum, zero CTA YouTube or private video links, start_sec == 0
+    app.dependency_overrides[require_user] = lambda: {
+        "email": "athlete@example.com",
+        "academy_id": "osjj-roadmap",
+        "academy_name": "Open Source Jiu-Jitsu & Roadmap",
+    }
+    r_open = client.get("/api/matches")
+    assert r_open.status_code == 200
+    open_matches = r_open.json()["matches"]
+    sf = next(m for m in open_matches if m["id"] == "mc9_semifinal")
+    for ev in sf["events"]:
+        assert ev["cta_info"]["source_kind"] == "text"
+        assert ev["cta_info"]["video_url"] == ""
+        assert ev["cta_info"]["start_sec"] == 0
+        assert ev["cta_url"].startswith("local://bjj-curricula/")
+        assert "4-7AYrBCOvQ" not in ev["cta_url"]
+        assert "/api/academies/cta/videos/" not in ev["cta_url"]
+    for side in ("athlete_a", "athlete_b"):
+        for link in sf["coach_summary"][side]["cta_links"]:
+            assert link["source_kind"] == "text"
+            assert link["url"].startswith("local://bjj-curricula/")
+            assert "4-7AYrBCOvQ" not in link["url"]
+
+    r_gp_open = client.get("/api/me/coaching-summary")
+    assert r_gp_open.status_code == 200
+    r_fs_open = client.get("/api/film-study/summary?athlete=Caio")
+    assert r_fs_open.status_code == 200
+    assert all("4-7AYrBCOvQ" not in item["url"] for item in r_fs_open.json()["cta_links"])
+
+    # 2. Owner with CTA active: gets signed private CTA video stream URLs (/api/academies/cta/videos/...)
+    app.dependency_overrides[require_user] = lambda: {
+        "email": TEST_OWNER_EMAIL,
+        "academy_id": "cta",
+        "academy_name": "Caio Terra Association",
+    }
+    r_cta = client.get("/api/matches")
+    assert r_cta.status_code == 200
+    sf_cta = next(m for m in r_cta.json()["matches"] if m["id"] == "mc9_semifinal")
+    ev0 = sf_cta["events"][0]
+    assert ev0["cta_info"]["source_kind"] == "hosted_mp4"
+    assert ev0["cta_info"]["video_url"].startswith("/api/academies/cta/videos/50-50/intro.mp4?sig=")
+    assert sf_cta["coach_summary"]["athlete_a"]["cta_links"][0]["url"].startswith(
+        "/api/academies/cta/videos/50-50/intro.mp4?sig="
+    )
+
+    # 3. Owner toggling ?curriculum=open (View as User) or switching academy_id to osjj-roadmap gets IBJJF text curriculum
+    r_preview = client.get("/api/matches?curriculum=open")
+    assert r_preview.status_code == 200
+    sf_prev = next(m for m in r_preview.json()["matches"] if m["id"] == "mc9_semifinal")
+    assert sf_prev["events"][-1]["cta_info"]["source_kind"] == "text"
+    assert sf_prev["events"][-1]["cta_info"]["start_sec"] == 0
+
+    app.dependency_overrides[require_user] = lambda: {
+        "email": TEST_OWNER_EMAIL,
+        "academy_id": "osjj-roadmap",
+        "academy_name": "IBJJF Gi Curriculum",
+    }
+    r_owner_open = client.get("/api/matches")
+    sf_owner_open = next(m for m in r_owner_open.json()["matches"] if m["id"] == "mc9_semifinal")
+    assert sf_owner_open["events"][-1]["cta_info"]["source_kind"] == "text"
+    assert sf_owner_open["events"][-1]["cta_info"]["video_url"] == ""
+
+    # 4. Custom school academy note branch
+    add_academy_reference(
+        cfg,
+        "northstar-bjj",
+        title="Northstar Armbar Clamp",
+        text="Pin far shoulder and pinch knees.",
+        position="closed_guard",
+        reference_type="note",
+    )
+    app.dependency_overrides[require_user] = lambda: {
+        "email": "coach@northstar.com",
+        "academy_id": "northstar-bjj",
+        "academy_name": "Northstar BJJ",
+    }
+    r_school = client.get("/api/matches")
+    sf_school = next(m for m in r_school.json()["matches"] if m["id"] == "mc9_semifinal")
+    assert sf_school["events"][-1]["cta_info"]["source_kind"] == "text"
+    assert "Northstar Armbar Clamp" in sf_school["events"][-1]["cta_info"]["title"]
+

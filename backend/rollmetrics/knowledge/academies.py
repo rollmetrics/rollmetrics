@@ -397,7 +397,7 @@ def default_academy_for_email(email: str, settings: Settings | None = None) -> t
         owner = settings.owner_email.strip().lower()
         def_acad = normalize_academy_slug(settings.default_academy_id, default=DEFAULT_PUBLIC_ACADEMY_ID)
         if owner and clean_email == owner:
-            if def_acad == DEFAULT_SEEDED_ACADEMY_ID:
+            if def_acad in (DEFAULT_SEEDED_ACADEMY_ID, DEFAULT_PUBLIC_ACADEMY_ID):
                 return DEFAULT_SEEDED_ACADEMY_ID, DEFAULT_SEEDED_ACADEMY_NAME
             rec = get_academy(settings, def_acad)
             return rec["academy_id"], rec["academy_name"]

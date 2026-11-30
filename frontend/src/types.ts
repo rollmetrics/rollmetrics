@@ -58,6 +58,7 @@ export interface CtaInfo {
   video_url?: string;
   start_sec?: number;
   source_kind?: string;
+  doc_url?: string;
 }
 
 export interface ShowcaseEvent {
@@ -94,6 +95,8 @@ export interface ShowcaseAthlete {
 export interface CoachCtaLink {
   label: string;
   url: string;
+  excerpt?: string;
+  source_kind?: string;
 }
 
 export interface CoachAthleteAdvice {
@@ -130,6 +133,7 @@ export interface PersonalCoachingSummary {
     title: string;
     cue: string;
     url: string;
+    source_kind?: string;
   }>;
 }
 
@@ -142,7 +146,7 @@ export interface FilmStudySummary {
   summary_text: string;
   a_game_patterns: string[];
   coaching_takeaways: string[];
-  cta_links: Array<{ title: string; url: string }>;
+  cta_links: Array<{ title: string; url: string; excerpt?: string; source_kind?: string }>;
   match_ids: string[];
 }
 
