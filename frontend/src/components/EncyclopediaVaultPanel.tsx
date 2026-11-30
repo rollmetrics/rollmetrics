@@ -98,9 +98,18 @@ export function EncyclopediaVaultPanel() {
             Private GCS vault (<code>gs://rollmetrics-ibjjf-vault</code>) and FTS5 match catalog for evals, segmentation, and tagging.
           </p>
         </div>
-        <button type="button" className="mini-btn" onClick={() => void loadData()} disabled={loading}>
-          {loading ? "Refreshing..." : "Refresh Vault"}
-        </button>
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <a
+            href="/annotate"
+            className="mini-btn"
+            style={{ textDecoration: "none", background: "#2563EB", color: "#F8FAFC", borderColor: "#2563EB" }}
+          >
+            Open Annotation Studio
+          </a>
+          <button type="button" className="mini-btn" onClick={() => void loadData()} disabled={loading}>
+            {loading ? "Refreshing..." : "Refresh Vault"}
+          </button>
+        </div>
       </div>
 
       {stats && stats.available && (

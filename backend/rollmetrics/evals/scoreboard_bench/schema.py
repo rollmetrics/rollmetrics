@@ -79,6 +79,15 @@ OVERLAY_PRESETS: dict[str, OverlayPreset] = {
         ],
         description="Upper-left broadcast scoreboard bug layout.",
     ),
+    "ibjjf_crown_bottom_left": OverlayPreset(
+        name="ibjjf_crown_bottom_left",
+        scoreboard_crop=NormalizedBox(x0=0.01, y0=0.78, x1=0.35, y1=0.98),
+        mask_boxes=[
+            NormalizedBox(x0=0.00, y0=0.76, x1=0.36, y1=1.00),
+            NormalizedBox(x0=0.87, y0=0.02, x1=0.98, y1=0.11),
+        ],
+        description="IBJJF Crown / Jiu-Jitsu Con bottom-left white scoreboard box.",
+    ),
 }
 
 

@@ -338,6 +338,45 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
+  getAdminAnnotationQueue: (queue: "matside" | "heldout" = "matside") =>
+    apiFetch<{
+      queue: string;
+      total: number;
+      completed: number;
+      items: Array<{
+        match_id: string;
+        queue: string;
+        title: string;
+        event_name: string;
+        belt: string;
+        uniform: string;
+        youtube_url: string;
+        start_sec: number;
+        end_sec: number;
+        athlete_a_appearance: string;
+        athlete_b_appearance: string;
+        pts_a: number;
+        adv_a: number;
+        pen_a: number;
+        pts_b: number;
+        adv_b: number;
+        pen_b: number;
+        winner: string;
+        method: string;
+        notes: string;
+        moments: Array<{ video_sec: number; label: string }>;
+        human_annotated: boolean;
+        source_badge: string;
+      }>;
+    }>(`/api/admin/annotations/queue?queue=${encodeURIComponent(queue)}`),
+  saveAdminAnnotation: (matchId: string, payload: Record<string, unknown>) =>
+    apiFetch<{ status: string; annotation: Record<string, unknown> }>(
+      `/api/admin/annotations/${encodeURIComponent(matchId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
   getMyAcademy: () => apiFetch<AcademyProfile>("/api/academies/me", { skipUnauthorized: true }),
   updateMyAcademy: (payload: { academy_name: string; academy_id?: string }) =>
     apiFetch<AcademyProfile>("/api/academies/me", {

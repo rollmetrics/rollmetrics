@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default_factory=lambda: os.environ.get("GEMINI_API_KEY", ""))
     tracker_model: str = "gemini-4-hydrogen"
     adjudicator_model: str = "gemini-4-neon"
+    full_video_strategy: Literal["motion_pause_me", "motion_pause_hybrid", "sliding_window", "whole_video"] = (
+        "motion_pause_me"
+    )
     embedding_model: str = "gemini-embedding-2"
     gemma_api_model: str = "gemma-4-26b-a4b-it"
     gemini_service_tier: Literal["flex", "standard", "priority"] = "flex"

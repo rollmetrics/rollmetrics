@@ -10,6 +10,7 @@ import {
 import { EmbeddedReferenceVideo } from "./components/EmbeddedReferenceVideo";
 import { HighlightReelModal } from "./components/HighlightReelModal";
 import { LandingPage } from "./components/LandingPage";
+import { AnnotationStudioView } from "./views/AnnotationStudioView";
 import { AppAdminView } from "./views/AppAdminView";
 import type {
   AcademyProfile,
@@ -487,12 +488,13 @@ export function App() {
   const [demoLoginBusy, setDemoLoginBusy] = useState<boolean>(false);
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<
-    "player" | "home" | "admin" | "privacy" | "terms" | "rulebook"
+    "player" | "home" | "admin" | "annotate" | "privacy" | "terms" | "rulebook"
   >(() => {
     if (typeof window === "undefined") return "player";
     const p = window.location.pathname;
     if (p === "/me" || p === "/home" || p === "/curricula") return "home";
     if (p === "/admin") return "admin";
+    if (p === "/annotate") return "annotate";
     if (p === "/privacy") return "privacy";
     if (p === "/terms") return "terms";
     if (p === "/rules/ibjjf-v6-1") return "rulebook";
@@ -674,7 +676,7 @@ export function App() {
   }, []);
 
   const navigateViewMode = useCallback(
-    (next: "player" | "home" | "admin" | "privacy" | "terms", matchIdOverride?: string) => {
+    (next: "player" | "home" | "admin" | "annotate" | "privacy" | "terms", matchIdOverride?: string) => {
       setViewMode(next);
       if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
         const targetPath =
@@ -682,6 +684,8 @@ export function App() {
             ? "/me"
             : next === "admin"
               ? "/admin"
+              : next === "annotate"
+                ? "/annotate"
                 : next === "privacy"
                   ? "/privacy"
                   : next === "terms"
@@ -853,13 +857,15 @@ export function App() {
         setViewMode("home");
       } else if (p === "/admin") {
         setViewMode("admin");
+      } else if (p === "/annotate") {
+        setViewMode("annotate");
       } else if (p === "/privacy") {
         setViewMode("privacy");
       } else if (p === "/terms") {
         setViewMode("terms");
       } else {
         setViewMode((prev) =>
-          prev === "home" || prev === "admin" || prev === "privacy" || prev === "terms"
+          prev === "home" || prev === "admin" || prev === "annotate" || prev === "privacy" || prev === "terms"
             ? "player"
             : prev,
         );
@@ -2652,6 +2658,8 @@ export function App() {
             </span>
           </footer>
         </main>
+      ) : !shareToken && viewMode === "annotate" ? (
+        <AnnotationStudioView onBack={() => navigateViewMode("player")} />
       ) : !shareToken && viewMode === "admin" ? (
         <AppAdminView
           adminOverview={adminOverview}

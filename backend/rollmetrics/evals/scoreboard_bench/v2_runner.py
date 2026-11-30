@@ -9,7 +9,9 @@ import logging
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Literal
 
@@ -202,7 +204,9 @@ def score_segmented_clip_agentic(
         if proc.returncode == 0 and proc.stdout:
             anchor_bytes = proc.stdout
 
-    uploaded = client.files.upload(file=str(clip_path))
+    from rollmetrics.video.motion_pause_scorer import _call_with_transient_retries
+
+    uploaded = _call_with_transient_retries(lambda: client.files.upload(file=str(clip_path)))
     try:
         deadline = time.monotonic() + 120.0
         while time.monotonic() < deadline:
@@ -212,7 +216,8 @@ def score_segmented_clip_agentic(
             if st.endswith("FAILED"):
                 raise RuntimeError(f"Gemini File API failed for {entry.match_id}")
             time.sleep(2.0)
-            uploaded = client.files.get(name=uploaded.name)
+            up_name = uploaded.name
+            uploaded = _call_with_transient_retries(lambda _n=up_name: client.files.get(name=_n))
 
         items: list[dict[str, Any]] = []
         if anchor_bytes:
@@ -221,15 +226,17 @@ def score_segmented_clip_agentic(
         items.append({"type": "text", "text": prompt})
 
         t0 = time.perf_counter()
-        resp = client.interactions.create(
-            model=model_id,
-            input=items,
-            generation_config={"thinking_level": thinking_level},
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": AGENTIC_VIDEO_SCORING_SCHEMA,
-            },
+        resp = _call_with_transient_retries(
+            lambda: client.interactions.create(
+                model=model_id,
+                input=items,
+                generation_config={"thinking_level": thinking_level},
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": AGENTIC_VIDEO_SCORING_SCHEMA,
+                },
+            )
         )
         latency_ms = (time.perf_counter() - t0) * 1000.0
         out_txt = str(getattr(resp, "output_text", "") or getattr(resp, "text", "") or "")
@@ -449,16 +456,74 @@ def diagnose_failure_modes(
     }
 
 
+def score_segmented_clip_motion_pause(
+    entry: MatchManifestEntry,
+    gt: GroundTruthMatchLabel,
+    clip_path: Path,
+    *,
+    chunk_model: str,
+    verifier_model: str,
+    prompt_variant: Literal["standard_ref_aware", "grappling_only", "id_locked_v2"] = "id_locked_v2",
+    dedupe_cooldown_sec: float = 8.0,
+    settings: Settings | None = None,
+) -> MatchPredictionRecord:
+    """Scores a pre-masked segmented clip via Motion-Pause Adaptive Chunking + Stage-2 Biomechanical Verifier."""
+    from rollmetrics.video.motion_pause_scorer import score_video_motion_pause_me
+
+    cfg = settings or get_settings()
+    bout_dur = max(10.0, gt.active_bout_end_sec - gt.active_bout_start_sec)
+    div_cfg = MatchDivisionConfig(
+        uniform=UniformType(entry.uniform),
+        belt=BeltRank(entry.belt),
+        age_division=AgeDivision(entry.age_division),
+        duration_sec=round(bout_dur),
+        athlete_a_name="Athlete A",
+        athlete_a_appearance=gt.athlete_a_appearance or entry.athlete_a_appearance,
+        athlete_b_name="Athlete B",
+        athlete_b_appearance=gt.athlete_b_appearance or entry.athlete_b_appearance,
+    )
+    mp_out = score_video_motion_pause_me(
+        video_path=clip_path,
+        division=div_cfg,
+        chunk_model=chunk_model,
+        verifier_model=verifier_model,
+        prompt_variant=prompt_variant,
+        settings=cfg,
+    )
+    raw_evs = mp_out.events
+    if dedupe_cooldown_sec > 0.0:
+        raw_evs = dedupe_rapid_duplicate_events(raw_evs, cooldown_sec=dedupe_cooldown_sec)
+
+    rec = adjudicate_raw_events_to_prediction(
+        match_id=entry.match_id,
+        model_id=chunk_model,
+        division=div_cfg,
+        raw_events=raw_evs,
+        leakage_verified=True,
+        latency_ms=mp_out.latency_ms,
+        input_tokens=mp_out.input_tokens,
+        output_tokens=mp_out.output_tokens,
+        bout_duration_sec=bout_dur,
+        thought_tokens=mp_out.thought_tokens,
+        thinking_level="medium",
+    )
+    rec.cost_usd = mp_out.cost_usd
+    rec = _reconcile_observed_winner(rec, mp_out.observed_winner, mp_out.observed_win_method)
+    return rec
+
+
 def run_scoreboard_v2_eval(
     *,
     v2_dir: Path,
     split: Literal["calibration", "heldout"] = "calibration",
     model_id: str = "gemini-4-hydrogen",
     prompt_variant: Literal["standard_ref_aware", "grappling_only", "id_locked_v2"] = "standard_ref_aware",
+    strategy: Literal["whole_video", "motion_pause_me", "motion_pause_hybrid"] = "whole_video",
     ref_masked: bool = False,
     dedupe_cooldown_sec: float = 0.0,
     zoom_verifier_model: str = "",
     max_matches: int | None = None,
+    parallel_matches: int = 1,
     tuning_mode: bool = True,
     bucket: str = "gs://rollmetrics-ibjjf-vault",
     force_recompute: bool = False,
@@ -475,7 +540,7 @@ def run_scoreboard_v2_eval(
         splits_path=v2_dir / "splits.json",
         requested_split=split,
         tuning_mode=tuning_mode,
-        run_id=f"v2-{model_id}-{prompt_variant}-refmask{int(ref_masked)}",
+        run_id=f"v2-{model_id}-{prompt_variant}-{strategy}-refmask{int(ref_masked)}",
     )
 
     target_ids = set(splits.calibration_match_ids if split == "calibration" else splits.heldout_match_ids)
@@ -486,6 +551,8 @@ def run_scoreboard_v2_eval(
 
     cache_path = v2_dir / "predictions_cache.jsonl"
     suffix = ""
+    if strategy != "whole_video":
+        suffix += f":{strategy}"
     if ref_masked:
         suffix += ":ref_masked"
     if zoom_verifier_model:
@@ -504,17 +571,21 @@ def run_scoreboard_v2_eval(
     scratch = cfg.runtime_dir / "encyclopedia" / "tmp" / "eval_v2"
     scratch.mkdir(parents=True, exist_ok=True)
 
-    preds: list[MatchPredictionRecord] = []
+    preds_by_id: dict[str, MatchPredictionRecord] = {}
     errors: list[dict[str, str]] = []
     ref_masked_applied = 0
+    cache_lock = threading.Lock()
 
-    for entry in eval_entries:
+    def _eval_one_entry(entry: MatchManifestEntry) -> None:
+        nonlocal ref_masked_applied
         gt = labels[entry.match_id]
         if not force_recompute and (entry.match_id, variant_key) in cached:
-            preds.append(cached[(entry.match_id, variant_key)])
-            continue
+            with cache_lock:
+                preds_by_id[entry.match_id] = cached[(entry.match_id, variant_key)]
+            return
 
-        work_dir = scratch / f"{entry.match_id}_{prompt_variant}"
+        safe_tag = variant_key.replace("/", "_").replace(":", "_")
+        work_dir = scratch / f"{entry.match_id}_{safe_tag}"
         work_dir.mkdir(parents=True, exist_ok=True)
         seg_mp4 = work_dir / "segmented.mp4"
         input_mp4 = seg_mp4
@@ -529,9 +600,25 @@ def run_scoreboard_v2_eval(
                         ablated_mp4 = work_dir / "ref_ablated.mp4"
                         render_ref_ablated_clip(seg_mp4, ablated_mp4, rbox, mode="black")
                         input_mp4 = ablated_mp4
-                        ref_masked_applied += 1
+                        with cache_lock:
+                            ref_masked_applied += 1
 
-            if model_id.startswith("ollama/") or "gemma-4" in model_id:
+            if strategy in ("motion_pause_me", "motion_pause_hybrid"):
+                c_mod = "gemini-4-hydrogen" if strategy == "motion_pause_hybrid" else model_id
+                v_mod = "gemini-4-neon" if strategy == "motion_pause_hybrid" else model_id
+                eff_dedupe = dedupe_cooldown_sec if dedupe_cooldown_sec > 0.0 else 8.0
+                pred = score_segmented_clip_motion_pause(
+                    entry=entry,
+                    gt=gt,
+                    clip_path=input_mp4,
+                    chunk_model=c_mod,
+                    verifier_model=v_mod,
+                    prompt_variant=prompt_variant,
+                    dedupe_cooldown_sec=eff_dedupe,
+                    settings=cfg,
+                )
+                pred.model_id = variant_key
+            elif model_id.startswith("ollama/") or "gemma-4" in model_id:
                 pred = score_segmented_clip_storyboard(
                     entry=entry,
                     gt=gt,
@@ -554,16 +641,28 @@ def run_scoreboard_v2_eval(
                 )
                 pred.model_id = variant_key
 
-            preds.append(pred)
-            cached[(pred.match_id, pred.model_id)] = pred
-            with cache_path.open("a", encoding="utf-8") as fh:
-                fh.write(pred.model_dump_json() + "\n")
+            with cache_lock:
+                preds_by_id[entry.match_id] = pred
+                cached[(pred.match_id, pred.model_id)] = pred
+                with cache_path.open("a", encoding="utf-8") as fh:
+                    fh.write(pred.model_dump_json() + "\n")
         except Exception as exc:  # noqa: BLE001
             logger.warning("Eval failed for %s (%s): %s", entry.match_id, variant_key, exc)
-            errors.append({"match_id": entry.match_id, "error": str(exc)})
+            with cache_lock:
+                errors.append({"match_id": entry.match_id, "error": str(exc)})
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
 
+    if parallel_matches <= 1:
+        for entry in eval_entries:
+            _eval_one_entry(entry)
+    else:
+        with ThreadPoolExecutor(max_workers=parallel_matches) as ex:
+            futs = [ex.submit(_eval_one_entry, entry) for entry in eval_entries]
+            for fut in as_completed(futs):
+                fut.result()
+
+    preds = [preds_by_id[e.match_id] for e in eval_entries if e.match_id in preds_by_id]
     match_evals = [score_match_prediction(labels[p.match_id], p) for p in preds if p.match_id in labels]
     agg = aggregate_split_metrics(
         model_id=variant_key,
@@ -577,6 +676,7 @@ def run_scoreboard_v2_eval(
         "split": split,
         "model_id": model_id,
         "prompt_variant": prompt_variant,
+        "strategy": strategy,
         "ref_masked": ref_masked,
         "ref_masked_applied": ref_masked_applied,
         "variant_key": variant_key,

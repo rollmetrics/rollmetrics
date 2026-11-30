@@ -6,7 +6,7 @@ import asyncio
 import base64
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from google import genai
 
@@ -708,6 +708,65 @@ class GeminiCloudProvider(VisionProvider):
             input_tokens=total_in_tok,
             output_tokens=total_out_tok,
             telemetry=combined_tel,
+        )
+
+    async def analyze_video_motion_pause_me(
+        self,
+        video_path: Path,
+        division: MatchDivisionConfig,
+        strategy: Literal["motion_pause_me", "motion_pause_hybrid"] = "motion_pause_me",
+    ) -> VideoVisionResult:
+        """Runs production Neon Motion-Pause M-E (or Hydrogen+Neon hybrid) full-match scoring."""
+        from rollmetrics.video.motion_pause_scorer import score_video_motion_pause_me
+
+        adjudicator_model = self._adjudicator_model_id()
+        chunk_model = (
+            self._tracker_model_id()
+            if strategy == "motion_pause_hybrid"
+            else adjudicator_model
+        )
+        mp_out = await asyncio.to_thread(
+            score_video_motion_pause_me,
+            video_path,
+            division,
+            chunk_model=chunk_model,
+            verifier_model=adjudicator_model,
+            prompt_variant="id_locked_v2",
+            include_coaching_notes=True,
+            genai_client=self._client,
+            settings=self.settings,
+        )
+        tel: dict[str, Any] = {
+            "model_id": chunk_model,
+            "adjudicator_model_id": adjudicator_model,
+            "latency_ms": mp_out.latency_ms,
+            "input_tokens": mp_out.input_tokens,
+            "output_tokens": mp_out.output_tokens,
+            "thought_tokens": mp_out.thought_tokens,
+            "service_tier": "standard",
+            "estimated_cost_usd": mp_out.cost_usd,
+            "sliding_windows_count": len(mp_out.windows),
+            "sliding_window_mode": strategy,
+            "verified_4pt_candidates": mp_out.verified_4pt_candidates,
+            "observed_winner": mp_out.observed_winner,
+            "observed_win_method": mp_out.observed_win_method,
+        }
+        self.last_telemetry = dict(tel)
+        return VideoVisionResult(
+            events=mp_out.events,
+            coaching_notes=mp_out.coaching_notes,
+            dispute_rulings=[],
+            model_used=chunk_model,
+            model_id=chunk_model,
+            adjudicator_model_used=adjudicator_model,
+            summary=(
+                f"Analyzed match with {chunk_model} + {adjudicator_model} Stage-2 verifier across "
+                f"{len(mp_out.windows)} motion-pause windows ({strategy})."
+            ),
+            latency_ms=mp_out.latency_ms,
+            input_tokens=mp_out.input_tokens,
+            output_tokens=mp_out.output_tokens,
+            telemetry=tel,
         )
 
     async def adjudicate_dispute_or_synthesize(

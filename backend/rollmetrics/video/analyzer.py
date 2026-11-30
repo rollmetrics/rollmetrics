@@ -456,6 +456,17 @@ class MatchAnalyzer:
                 sample_fps=sample_fps,
                 use_agentic_loop=use_agentic_loop,
             )
+        elif (
+            active_profile == "cloud"
+            and hasattr(provider, "analyze_video_motion_pause_me")
+            and self.settings.full_video_strategy in ("motion_pause_me", "motion_pause_hybrid")
+            and float(meta.duration_sec or 0.0) >= 40.0
+        ):
+            vision_res = await provider.analyze_video_motion_pause_me(
+                video_path=meta.path,
+                division=div,
+                strategy=self.settings.full_video_strategy,  # type: ignore[arg-type]
+            )
         else:
             vision_res = await provider.analyze_video(
                 video_path=meta.path,

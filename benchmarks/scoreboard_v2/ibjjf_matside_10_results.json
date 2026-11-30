@@ -1,0 +1,132 @@
+{
+  "study": "ibjjf_no_scoreboard_hd_matside_transfer_10",
+  "model": "gemini-4-neon:grappling_only:motion_pause_me:ref_masked",
+  "evaluated_matches": 10,
+  "gt_a_count": 5,
+  "gt_b_count": 5,
+  "winner_correct": 9,
+  "winner_accuracy": 0.9,
+  "avg_cost_usd": 0.3302,
+  "matches": [
+    {
+      "match_id": "ibjjf--13g1yyFzRw",
+      "gt_winner": "B",
+      "pred_winner": "B",
+      "winner_correct": true,
+      "pred_score": "0-0 (adv 1-0)",
+      "method": "Submission",
+      "ref_masked": true,
+      "windows": 5,
+      "cost_usd": 0.21039,
+      "latency_ms": 124766.9
+    },
+    {
+      "match_id": "ibjjf--5kbClfJLEU",
+      "gt_winner": "A",
+      "pred_winner": "A",
+      "winner_correct": true,
+      "pred_score": "15-3 (adv 7-6)",
+      "method": "Points (15-3)",
+      "ref_masked": true,
+      "windows": 15,
+      "cost_usd": 0.679284,
+      "latency_ms": 415380.4
+    },
+    {
+      "match_id": "ibjjf--LlbmjuhgvM",
+      "gt_winner": "B",
+      "pred_winner": "B",
+      "winner_correct": true,
+      "pred_score": "0-6 (adv 2-0)",
+      "method": "Points (0-6)",
+      "ref_masked": true,
+      "windows": 14,
+      "cost_usd": 0.594228,
+      "latency_ms": 396109.7
+    },
+    {
+      "match_id": "ibjjf--l8Pi4Bq1xU",
+      "gt_winner": "A",
+      "pred_winner": "A",
+      "winner_correct": true,
+      "pred_score": "7-0 (adv 0-0)",
+      "method": "Points (7-0)",
+      "ref_masked": true,
+      "windows": 15,
+      "cost_usd": 0.56275,
+      "latency_ms": 349836.8
+    },
+    {
+      "match_id": "ibjjf-078U_oCZMV8",
+      "gt_winner": "B",
+      "pred_winner": "A",
+      "winner_correct": false,
+      "pred_score": "0-0 (adv 3-2)",
+      "method": "Advantages (3-2, tied 0-0 pts)",
+      "ref_masked": true,
+      "windows": 5,
+      "cost_usd": 0.174397,
+      "latency_ms": 116191.3
+    },
+    {
+      "match_id": "ibjjf-08WWYINu4a0",
+      "gt_winner": "B",
+      "pred_winner": "B",
+      "winner_correct": true,
+      "pred_score": "0-7 (adv 0-1)",
+      "method": "Points (0-7)",
+      "ref_masked": true,
+      "windows": 7,
+      "cost_usd": 0.213234,
+      "latency_ms": 147226.5
+    },
+    {
+      "match_id": "ibjjf-0RqAVHKoOHk",
+      "gt_winner": "A",
+      "pred_winner": "A",
+      "winner_correct": true,
+      "pred_score": "5-0 (adv 0-0)",
+      "method": "Submission",
+      "ref_masked": true,
+      "windows": 5,
+      "cost_usd": 0.199613,
+      "latency_ms": 152529.4
+    },
+    {
+      "match_id": "ibjjf-12OETbazg0I",
+      "gt_winner": "A",
+      "pred_winner": "A",
+      "winner_correct": true,
+      "pred_score": "5-0 (adv 0-0)",
+      "method": "Submission",
+      "ref_masked": true,
+      "windows": 5,
+      "cost_usd": 0.125946,
+      "latency_ms": 111953.4
+    },
+    {
+      "match_id": "ibjjf-1Jl88_P33V8",
+      "gt_winner": "B",
+      "pred_winner": "B",
+      "winner_correct": true,
+      "pred_score": "0-2 (adv 0-0)",
+      "method": "Submission",
+      "ref_masked": true,
+      "windows": 4,
+      "cost_usd": 0.091311,
+      "latency_ms": 87878.7
+    },
+    {
+      "match_id": "ibjjf-1XGbhi-z1JU",
+      "gt_winner": "A",
+      "pred_winner": "A",
+      "winner_correct": true,
+      "pred_score": "15-0 (adv 2-0)",
+      "method": "Submission",
+      "ref_masked": true,
+      "windows": 8,
+      "cost_usd": 0.450984,
+      "latency_ms": 249532.2
+    }
+  ]
+}
