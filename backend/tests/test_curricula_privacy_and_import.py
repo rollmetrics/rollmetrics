@@ -396,3 +396,42 @@ def test_stabilization_verifier_coverage(tmp_path: Path, monkeypatch) -> None:
     assert stats["rejected_scrambles"] == 1
     assert stats["confirmed_points"] == 1
     assert len(verified) == 4
+
+    # 4. Structured IBJJF 4-point geometry downgrades (3/4 mount ankle pinch & Rule 2.5 single-hook/over-shoulder back)
+    responses = iter(
+        [
+            (
+                '{"verdict": "confirm_points", "consecutive_controlled_frames": 8, "actor_matches_proposal": true, '
+                '"straddles_both_sides_of_torso": true, "ankle_trapped_in_half_guard": true, "reason": "3/4 mount"}'
+            ),
+            (
+                '{"verdict": "confirm_points", "consecutive_controlled_frames": 8, "actor_matches_proposal": true, '
+                '"both_hooks_inside_inner_thighs": false, "body_triangle_or_over_shoulder": true, "reason": "over-shoulder"}'
+            ),
+        ]
+    )
+    res_3q_mount = sv.verify_event_6s_zoom(
+        RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=4.0),
+        video_path=fake_mp4,
+        division=div,
+        settings=cfg,
+    )
+    assert res_3q_mount.verdict == "downgrade_advantage"
+    assert res_3q_mount.stabilized_full_3s is False
+    assert res_3q_mount.ankle_trapped_in_half_guard is True
+
+    res_single_hook = sv.verify_event_6s_zoom(
+        RawObservedEvent(
+            timestamp_sec=40.0,
+            actor=AthleteId.ATHLETE_A,
+            kind=EventKind.BACK_CONTROL,
+            hold_duration_sec=4.0,
+        ),
+        video_path=fake_mp4,
+        division=div,
+        settings=cfg,
+    )
+    assert res_single_hook.verdict == "downgrade_advantage"
+    assert res_single_hook.stabilized_full_3s is False
+    assert res_single_hook.both_hooks_inside_inner_thighs is False
+    assert res_single_hook.body_triangle_or_over_shoulder is True

@@ -89,22 +89,25 @@ Three concrete architectural lessons emerge for video scoring:
 All ViCoS assets stay strictly outside Git (`/tmp/vicos_eval/`) under `CC BY-NC-SA 4.0`.
 
 ```bash
-# 1. Reproduce ViCoS MLP + RollMetrics VLMs on the exact same 180 stratified Table 4 frames
+# 1. Reproduce ViCoS MLP, $0 Kinematic GBDT, 1-Cam VLMs, and 3-Cam M12 (95.0% agg) on the 180 Table 4 frames
 PYTHONPATH=backend .venv/bin/python scripts/run_vicos_table4_repro.py \
   --work-dir /tmp/vicos_eval \
   --per-class 10 \
   --seed 42 \
   --run-mlp \
+  --run-gbdt \
+  --multiview-m12 \
   --models gemma-4-26b-a4b-it gemini-4-hydrogen gemini-4-neon \
   --output-json /tmp/vicos_eval/table4_repro_results.json
 
-# 2. Run blind single-camera Table 5 match scoring on 92RnyAlqJtQ (auto-masks both HUDs)
+# 2. Run blind single-camera Table 5 M-E match scoring on 92RnyAlqJtQ (auto-masks both HUDs -> 26:23, 0.00 MAE)
 yt-dlp -f "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best" \
   -o "/tmp/vicos_eval/92RnyAlqJtQ.mp4" "https://youtu.be/92RnyAlqJtQ"
 
 PYTHONPATH=backend .venv/bin/python scripts/run_vicos_benchmark.py \
   --mode table5 \
+  --strategy motion_pause_me \
   --video /tmp/vicos_eval/92RnyAlqJtQ.mp4 \
-  --models gemini-4-hydrogen-agentic gemini-4-neon-agentic \
+  --models gemini-4-neon-agentic \
   --output-json /tmp/vicos_eval/table5_repro_results.json
 ```
