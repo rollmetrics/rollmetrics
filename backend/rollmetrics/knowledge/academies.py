@@ -5,12 +5,24 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
+import re
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
+
+import httpx
+import numpy as np
 
 from rollmetrics.config import Settings
-from rollmetrics.knowledge.indexer import EMBEDDING_DIM, compute_local_embedding
+from rollmetrics.knowledge.indexer import (
+    EMBEDDING_DIM,
+    _build_sqlite_db,
+    compute_cloud_embeddings,
+    compute_local_embedding,
+)
 from rollmetrics.knowledge.schema import (
     KnowledgeDocument,
     KnowledgeHit,
@@ -19,12 +31,39 @@ from rollmetrics.knowledge.schema import (
     positions_match,
     sanitize_text,
 )
+from rollmetrics.storage import _get_gcs_bearer_token
 
 DEFAULT_SEEDED_ACADEMY_ID = "cta"
 DEFAULT_SEEDED_ACADEMY_NAME = "Caio Terra Association"
 DEFAULT_PUBLIC_ACADEMY_ID = "osjj-roadmap"
 DEFAULT_PUBLIC_ACADEMY_NAME = "Open Source Jiu-Jitsu & Roadmap"
 DEFAULT_FALLBACK_ACADEMY_NAME = "Academy Library"
+PRIVATE_OWNER_ONLY_ACADEMIES = frozenset({DEFAULT_SEEDED_ACADEMY_ID})
+
+
+def can_access_academy(
+    email: str | None,
+    academy_id: str | None,
+    settings: Settings | None = None,
+) -> bool:
+    """Restricts owner-only private academies (such as 'cta') exclusively to settings.owner_email."""
+    slug = normalize_academy_slug(academy_id or "", default="")
+    if slug not in PRIVATE_OWNER_ONLY_ACADEMIES:
+        return True
+    clean_email = (email or "").strip().lower()
+    owner = (settings.owner_email if settings is not None else "owner@example.com").strip().lower()
+    return bool(clean_email and owner and clean_email == owner)
+
+
+def resolve_authorized_academy_id(user: dict[str, Any], settings: Settings) -> str:
+    """Resolves a user's active academy_id while guaranteeing non-owners can never access 'cta'."""
+    email = str(user.get("email") or "").strip().lower()
+    def_id, _ = default_academy_for_email(email, settings)
+    requested = str(user.get("academy_id") or def_id).strip() or def_id
+    slug = normalize_academy_slug(requested, default=def_id)
+    if not can_access_academy(email, slug, settings):
+        return DEFAULT_PUBLIC_ACADEMY_ID
+    return slug
 
 
 def _academies_path(settings: Settings) -> Path:
@@ -34,6 +73,86 @@ def _academies_path(settings: Settings) -> Path:
 def _academy_refs_path(settings: Settings, academy_id: str) -> Path:
     slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
     return settings.runtime_dir / "academy_references" / f"{slug}.jsonl"
+
+
+def _academy_index_db_path(settings: Settings, academy_id: str) -> Path:
+    slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    return settings.runtime_dir / "academy_references" / f"{slug}_index.sqlite"
+
+
+_HYDRATED_KEYS: set[str] = set()
+
+
+def _gcs_download_file(bucket: str, object_name: str, dest: Path, timeout_sec: float = 30.0) -> bool:
+    token = _get_gcs_bearer_token()
+    if not token or not bucket:
+        return False
+    url = (
+        f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o/"
+        f"{quote(object_name, safe='')}?alt=media"
+    )
+    with contextlib.suppress(httpx.HTTPError, OSError):
+        resp = httpx.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=timeout_sec)
+        if resp.status_code == 200 and resp.content:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dest.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_bytes(resp.content)
+            os.replace(tmp, dest)
+            return True
+    return False
+
+
+def push_academy_to_gcs(settings: Settings, academy_id: str, timeout_sec: float = 60.0) -> dict[str, bool]:
+    """Uploads gitignored runtime academy JSONL and SQLite index to private GCS."""
+    slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    bucket = (settings.gcs_bucket or "").strip()
+    token = _get_gcs_bearer_token()
+    results = {"jsonl": False, "sqlite": False}
+    if not bucket or not token:
+        return results
+
+    pairs = [
+        ("jsonl", _academy_refs_path(settings, slug), f"private/academy_references/{slug}.jsonl", "application/json"),
+        ("sqlite", _academy_index_db_path(settings, slug), f"private/academy_references/{slug}_index.sqlite", "application/octet-stream"),
+    ]
+    for label, local_path, obj_name, ctype in pairs:
+        if not local_path.is_file():
+            continue
+        url = (
+            f"https://storage.googleapis.com/upload/storage/v1/b/{quote(bucket, safe='')}/o"
+            f"?uploadType=media&name={quote(obj_name, safe='')}"
+        )
+        with contextlib.suppress(httpx.HTTPError, OSError):
+            resp = httpx.post(
+                url,
+                content=local_path.read_bytes(),
+                headers={"Authorization": f"Bearer {token}", "Content-Type": ctype},
+                timeout=timeout_sec,
+            )
+            results[label] = resp.status_code in (200, 201)
+    return results
+
+
+def ensure_academy_hydrated_from_gcs(settings: Settings, academy_id: str) -> None:
+    """On Cloud Run cold start, pulls private academy JSONL + SQLite index from GCS into runtime_dir."""
+    if settings.environment != "cloud" or not (settings.gcs_bucket or "").strip():
+        return
+    slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    cache_key = f"{settings.runtime_dir}:{slug}"
+    if cache_key in _HYDRATED_KEYS:
+        return
+    _HYDRATED_KEYS.add(cache_key)
+
+    bucket = settings.gcs_bucket.strip()
+    jsonl_path = _academy_refs_path(settings, slug)
+    db_path = _academy_index_db_path(settings, slug)
+    if not jsonl_path.is_file():
+        _gcs_download_file(bucket, f"private/academy_references/{slug}.jsonl", jsonl_path)
+    if not db_path.is_file():
+        _gcs_download_file(bucket, f"private/academy_references/{slug}_index.sqlite", db_path)
+    if jsonl_path.is_file() and db_path.is_file():
+        now = time.time()
+        os.utime(db_path, (now + 1.0, now + 1.0))
 
 
 def _seed_defaults(data: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -147,6 +266,7 @@ def default_academy_for_email(email: str, settings: Settings | None = None) -> t
 def list_academy_references(settings: Settings, academy_id: str) -> list[KnowledgeDocument]:
     """Returns private coaching notes and reference video docs strictly for academy_id."""
     slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    ensure_academy_hydrated_from_gcs(settings, slug)
     path = _academy_refs_path(settings, slug)
     if not path.is_file():
         return []
@@ -226,7 +346,66 @@ def add_academy_reference(
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(doc.model_dump(mode="json"), ensure_ascii=True, sort_keys=True) + "\n")
+    if settings.environment == "cloud" and (settings.gcs_bucket or "").strip():
+        push_academy_to_gcs(settings, slug)
     return doc
+
+
+def build_academy_sqlite_index(
+    settings: Settings,
+    academy_id: str,
+    *,
+    embed_cloud: bool = True,
+) -> dict[str, Any]:
+    """Builds a tenant-isolated SQLite FTS5 BM25 + gemini-embedding-2 + n-gram index for an academy."""
+    slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    docs = list_academy_references(settings, slug)
+    db_path = _academy_index_db_path(settings, slug)
+    if not docs:
+        if db_path.exists():
+            db_path.unlink()
+        return {"academy_id": slug, "doc_count": 0, "embedding_backend": "none"}
+
+    embed_inputs = [
+        f"{d.title} | {d.position} | {' '.join(d.tags)} | {d.text[:6000]}"
+        for d in docs
+    ]
+    local_vecs = [compute_local_embedding(inp, EMBEDDING_DIM) for inp in embed_inputs]
+    primary_vecs = local_vecs
+    embedding_backend = "local-ngram-768"
+    embedding_model = "local-hashed-word-char-ngram-768"
+
+    if embed_cloud and settings.gemini_api_key:
+        from google.genai.errors import APIError
+
+        try:
+            primary_vecs = compute_cloud_embeddings(
+                embed_inputs,
+                api_key=settings.gemini_api_key,
+                model_name=settings.embedding_model,
+                dim=EMBEDDING_DIM,
+            )
+            embedding_backend = "gemini-embedding-2"
+            embedding_model = settings.embedding_model
+        except (APIError, OSError, RuntimeError, ValueError, TypeError):
+            primary_vecs = local_vecs
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    _build_sqlite_db(
+        db_path=db_path,
+        all_docs=docs,
+        primary_vecs=primary_vecs,
+        local_vecs=local_vecs,
+        embedding_backend=embedding_backend,
+        embedding_model=embedding_model,
+        version=f"academy-{slug}",
+    )
+    return {
+        "academy_id": slug,
+        "doc_count": len(docs),
+        "embedding_backend": embedding_backend,
+        "db_path": str(db_path),
+    }
 
 
 def search_academy_references(
@@ -236,16 +415,114 @@ def search_academy_references(
     top_k: int = 5,
     position: str | None = None,
 ) -> list[KnowledgeHit]:
-    """Searches strictly within a single academy's private reference JSONL store."""
+    """Searches strictly within a single academy's private store using FTS5 BM25 + Gemini Embedding 2 + n-grams."""
+    slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    ensure_academy_hydrated_from_gcs(settings, slug)
+    jsonl_path = _academy_refs_path(settings, slug)
+    db_path = _academy_index_db_path(settings, slug)
+    q_clean = (query or "").strip()
+    q_lower = q_clean.lower()
+    q_pos_can = canonicalize_position(position) if position else None
+
+    if (
+        top_k > 0
+        and db_path.is_file()
+        and jsonl_path.is_file()
+        and db_path.stat().st_mtime >= jsonl_path.stat().st_mtime
+    ):
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            meta = {
+                str(r["key"]): str(r["value"])
+                for r in conn.execute("SELECT key, value FROM meta;").fetchall()
+            }
+            backend = meta.get("embedding_backend", "local-ngram-768")
+            rows = conn.execute(
+                "SELECT doc_id, corpus, academy_id, title, section_or_belt, position, "
+                "text, source_url, timestamp_sec, metadata_json, embedding, local_embedding "
+                "FROM documents WHERE academy_id = ?;",
+                (slug,),
+            ).fetchall()
+            if rows:
+                bm25_map: dict[str, float] = {}
+                fts_toks = [t.lower() for t in re.findall(r"[a-zA-Z0-9]{2,}", q_clean)]
+                if fts_toks:
+                    fts_expr = " OR ".join(f'"{tok}"*' for tok in dict.fromkeys(fts_toks[:16]))
+                    with contextlib.suppress(sqlite3.Error):
+                        fts_rows = conn.execute(
+                            "SELECT doc_id, -bm25(documents_fts, 0.0, 0.4, 4.0, 3.5, 2.5, 1.4, 3.0) AS sc "
+                            "FROM documents_fts WHERE documents_fts MATCH ? LIMIT 120;",
+                            (fts_expr,),
+                        ).fetchall()
+                        for fr in fts_rows:
+                            bm25_map[str(fr["doc_id"])] = max(0.0, float(fr["sc"]))
+                        if bm25_map:
+                            mx = max(bm25_map.values())
+                            if mx > 1e-8:
+                                bm25_map = {k: v / mx for k, v in bm25_map.items()}
+
+                q_local = compute_local_embedding(q_clean or (position or ""), EMBEDDING_DIM)
+                q_prim = q_local
+                used_cloud = False
+                if backend == "gemini-embedding-2" and settings.gemini_api_key and q_clean:
+                    with contextlib.suppress(Exception):
+                        q_prim = compute_cloud_embeddings(
+                            [q_clean],
+                            api_key=settings.gemini_api_key,
+                            model_name=settings.embedding_model,
+                            dim=EMBEDDING_DIM,
+                        )[0]
+                        used_cloud = True
+
+                q_tokens = [tok for tok in q_lower.split() if len(tok) >= 2]
+                scored_sql: list[tuple[float, sqlite3.Row]] = []
+                for r in rows:
+                    if q_pos_can and q_pos_can != "all" and not positions_match(q_pos_can, str(r["position"])):
+                        continue
+                    p_vec = np.frombuffer(r["embedding"], dtype=np.float32)
+                    l_vec = np.frombuffer(r["local_embedding"], dtype=np.float32)
+                    sem = max(0.0, float(p_vec @ q_prim))
+                    ng = max(0.0, float(l_vec @ q_local))
+                    lex = bm25_map.get(str(r["doc_id"]), 0.0)
+                    title_low = str(r["title"]).lower()
+                    title_lex = (
+                        sum(1 for tok in q_tokens if tok in title_low) / float(len(q_tokens))
+                        if q_tokens
+                        else 0.0
+                    )
+                    base = (0.40 * lex + 0.45 * sem + 0.15 * ng) if used_cloud else (0.54 * lex + 0.46 * ng)
+                    sc = base + 0.22 * title_lex + 0.12
+                    if len(q_lower) >= 4 and q_lower in title_low:
+                        sc += 0.16
+                    scored_sql.append((sc, r))
+
+                scored_sql.sort(key=lambda pair: pair[0], reverse=True)
+                return [
+                    KnowledgeHit(
+                        doc_id=str(r["doc_id"]),
+                        corpus=str(r["corpus"]),  # type: ignore[arg-type]
+                        academy_id=str(r["academy_id"]),
+                        title=str(r["title"]),
+                        section_or_belt=str(r["section_or_belt"]),
+                        position=str(r["position"]),
+                        text=str(r["text"])[:2400],
+                        source_url=str(r["source_url"]),
+                        timestamp_sec=r["timestamp_sec"],
+                        score=round(float(sc), 4),
+                        metadata=json.loads(r["metadata_json"]),
+                    )
+                    for sc, r in scored_sql[:top_k]
+                ]
+        finally:
+            conn.close()
+
     docs = list_academy_references(settings, academy_id)
     if not docs or top_k <= 0:
         return []
 
-    q_clean = (query or "").strip()
-    q_lower = q_clean.lower()
     q_tokens = [tok for tok in q_lower.split() if len(tok) >= 2]
     q_vec = compute_local_embedding(q_clean or (position or ""), EMBEDDING_DIM)
-    q_pos_can = canonicalize_position(position) if position else None
 
     scored: list[tuple[float, KnowledgeDocument]] = []
     for doc in docs:
@@ -256,11 +533,15 @@ def search_academy_references(
         sem = max(0.0, float(d_vec @ q_vec))
         blob_low = doc_blob.lower()
         lex = 0.0
+        title_low = doc.title.lower()
+        title_lex = 0.0
         if q_tokens:
             matches = sum(1 for tok in q_tokens if tok in blob_low)
             lex = matches / float(len(q_tokens))
-        score = 0.56 * lex + 0.44 * sem + 0.12
-        if len(q_lower) >= 4 and q_lower in doc.title.lower():
+            t_matches = sum(1 for tok in q_tokens if tok in title_low)
+            title_lex = t_matches / float(len(q_tokens))
+        score = 0.56 * lex + 0.44 * sem + 0.25 * title_lex + 0.12
+        if len(q_lower) >= 4 and q_lower in title_low:
             score += 0.18
         scored.append((score, doc))
 

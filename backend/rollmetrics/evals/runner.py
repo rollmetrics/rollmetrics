@@ -26,6 +26,18 @@ from rollmetrics.rules.state_machine import IBJJFRefereeEngine
 _YOUTUBE_JUMP_RE = re.compile(
     r"^https://(?:www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}&t=\d+s|youtu\.be/[A-Za-z0-9_-]{11}\?t=\d+)$"
 )
+_STRUCTURED_REF_RE = re.compile(
+    r"^(?:https://(?:drive\.google\.com/file/d/|caioterra\.com/lesson/)|local://bjj-curricula/)"
+)
+
+
+def _is_valid_coaching_rec_link(rec: dict[str, Any]) -> bool:
+    url = str(rec.get("source_url", ""))
+    if _YOUTUBE_JUMP_RE.match(url):
+        return rec.get("timestamp_sec") is not None
+    if url.startswith("https://"):
+        return bool(_STRUCTURED_REF_RE.match(url)) and rec.get("timestamp_sec") is not None
+    return bool(_STRUCTURED_REF_RE.match(url))
 
 
 def _verify_manifest_checksums(version_dir: Path, manifest: dict[str, Any]) -> tuple[bool, list[str]]:
@@ -218,11 +230,7 @@ def _run_suite_3_cta_coaching(
         expected_ids = {str(eid) for eid in q.get("expected_doc_ids", [])}
         hit_at_3 = bool(expected_ids.intersection(got_ids))
 
-        links_ok = bool(recs) and all(
-            bool(_YOUTUBE_JUMP_RE.match(str(r.get("source_url", ""))))
-            and r.get("timestamp_sec") is not None
-            for r in recs
-        )
+        links_ok = bool(recs) and all(_is_valid_coaching_rec_link(r) for r in recs)
         # Verify white belt recommendations never include upper-belt illegal locks
         belt_ok = True
         if belt == "white":

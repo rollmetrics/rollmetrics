@@ -6138,14 +6138,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: UserDep,
     ) -> dict[str, Any]:
         from rollmetrics.knowledge.academies import (
-            default_academy_for_email,
             get_academy,
             list_academy_references,
+            resolve_authorized_academy_id,
         )
 
         email = str(user.get("email") or "").strip().lower()
-        def_id, _ = default_academy_for_email(email)
-        acad_id = str(user.get("academy_id") or def_id).strip() or def_id
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         record = get_academy(app_cfg, acad_id)
         refs = list_academy_references(app_cfg, acad_id)
         seeded_count = 0
@@ -6167,9 +6166,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
-        from rollmetrics.knowledge.academies import list_academy_references, upsert_academy
+        from rollmetrics.knowledge.academies import (
+            can_access_academy,
+            list_academy_references,
+            upsert_academy,
+        )
+        from rollmetrics.knowledge.schema import normalize_academy_slug
 
         email = str(user.get("email") or "").strip().lower()
+        target_slug = normalize_academy_slug(
+            payload.academy_id or payload.academy_name,
+            default="academy",
+        )
+        if not can_access_academy(email, target_slug, app_cfg):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="The 'cta' curriculum is private and restricted to the academy owner.",
+            )
         record = upsert_academy(
             app_cfg,
             academy_name=payload.academy_name,
@@ -6198,15 +6211,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         top_k: Annotated[int, Query(ge=1, le=50)] = 20,
     ) -> dict[str, Any]:
         from rollmetrics.knowledge.academies import (
-            default_academy_for_email,
             get_academy,
             list_academy_references,
+            resolve_authorized_academy_id,
             search_academy_references,
         )
 
-        email = str(user.get("email") or "").strip().lower()
-        def_id, _ = default_academy_for_email(email)
-        acad_id = str(user.get("academy_id") or def_id).strip() or def_id
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         record = get_academy(app_cfg, acad_id)
         if q and q.strip():
             hits = search_academy_references(
@@ -6235,13 +6246,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         from rollmetrics.knowledge.academies import (
             add_academy_reference,
-            default_academy_for_email,
             get_academy,
+            resolve_authorized_academy_id,
         )
 
-        email = str(user.get("email") or "").strip().lower()
-        def_id, _ = default_academy_for_email(email)
-        acad_id = str(user.get("academy_id") or def_id).strip() or def_id
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         try:
             doc = add_academy_reference(
                 app_cfg,
@@ -6275,11 +6284,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         position: Annotated[str | None, Query()] = None,
         version: Annotated[str | None, Query()] = None,
     ) -> dict[str, Any]:
+        from rollmetrics.knowledge.academies import resolve_authorized_academy_id
+
         ver = version or app_cfg.active_index_version
         retriever = _get_retriever(app_cfg, version=ver)
         if retriever is None:
             return {"query": q, "corpus": corpus, "version": ver, "hits": []}
-        acad_id = str(user.get("academy_id") or "").strip() or None
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
         hits = retriever.search(
             query=q,
             corpus=corpus,
@@ -6319,34 +6330,79 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         q: Annotated[str, Query()] = "",
         version: Annotated[str | None, Query()] = None,
     ) -> dict[str, Any]:
+        from rollmetrics.knowledge.academies import (
+            list_academy_references,
+            resolve_authorized_academy_id,
+        )
+
         ver = version or app_cfg.active_index_version
-        docs_path = app_cfg.knowledge_dir / "versions" / ver / "documents.jsonl"
+        acad_id = resolve_authorized_academy_id(user, app_cfg)
+        allowed_academies = {"global", acad_id}
+        ver_dir = app_cfg.knowledge_dir / "versions" / ver
+        candidate_jsonls = [
+            ver_dir / "osjj_roadmap_curriculum.jsonl",
+            ver_dir / "cta_curriculum.jsonl",
+            ver_dir / "documents.jsonl",
+        ]
         q_low = q.strip().lower()
         entries: list[dict[str, Any]] = []
-        if docs_path.is_file():
+        seen_ids: set[str] = set()
+
+        def _append_entry(doc: dict[str, Any]) -> None:
+            doc_id = str(doc.get("doc_id") or "")
+            if not doc_id or doc_id in seen_ids:
+                return
+            doc_acad = str(
+                doc.get("academy_id")
+                or ("global" if doc.get("corpus") == "ibjjf" else "cta")
+            )
+            if doc_acad not in allowed_academies:
+                return
+            title = str(doc.get("title") or "")
+            pos = str(doc.get("position") or "general")
+            text_prev = str(doc.get("text") or "")[:200]
+            if q_low and q_low not in f"{title} {pos} {text_prev}".lower():
+                return
+            seen_ids.add(doc_id)
+            meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+            entries.append(
+                {
+                    "doc_id": doc_id,
+                    "academy_id": doc_acad,
+                    "title": title,
+                    "curriculum": str(
+                        meta.get("instructor")
+                        or doc.get("instructor")
+                        or ("IBJJF Adult Gi" if doc_acad == "global" else "Academy Curriculum")
+                    ),
+                    "position": pos,
+                    "timestamp_sec": doc.get("timestamp_sec"),
+                    "source_url": str(doc.get("source_url") or ""),
+                    "text_preview": text_prev,
+                }
+            )
+
+        for docs_path in candidate_jsonls:
+            if not docs_path.is_file():
+                continue
             for raw_line in docs_path.read_text(encoding="utf-8").splitlines():
                 if not raw_line.strip():
                     continue
                 doc = json.loads(raw_line)
-                if doc.get("corpus") != "cta":
+                if doc.get("corpus") != "cta" and doc.get("metadata", {}).get("source_kind") != "ibjjf_adult_gi_curriculum":
                     continue
-                title = str(doc.get("title") or "")
-                pos = str(doc.get("position") or "general")
-                text_prev = str(doc.get("text") or "")[:200]
-                if q_low and q_low not in f"{title} {pos} {text_prev}".lower():
-                    continue
-                entries.append(
-                    {
-                        "doc_id": str(doc.get("doc_id") or ""),
-                        "title": title,
-                        "curriculum": str(doc.get("instructor") or "Open Source Jiu-Jitsu & CTA"),
-                        "position": pos,
-                        "timestamp_sec": doc.get("timestamp_sec"),
-                        "source_url": str(doc.get("source_url") or ""),
-                        "text_preview": text_prev,
-                    }
-                )
-        return {"version": ver, "count": len(entries), "curricula": entries[:120], "user": user.get("email", "")}
+                _append_entry(doc)
+
+        for ref in list_academy_references(app_cfg, acad_id):
+            _append_entry(ref.model_dump(mode="json"))
+
+        return {
+            "version": ver,
+            "academy_id": acad_id,
+            "count": len(entries),
+            "curricula": entries[:120],
+            "user": user.get("email", ""),
+        }
 
     @application.post("/api/knowledge/legality-check")
     async def knowledge_legality_check(

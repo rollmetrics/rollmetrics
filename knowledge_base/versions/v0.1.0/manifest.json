@@ -14,15 +14,15 @@
     },
     "index.sqlite": {
       "filename": "index.sqlite",
-      "record_count": 255,
-      "sha256": "d4171bb6aebcf45e45bf3fd06ed41da33ee781dcc69b44df57ee3eb284d94528",
-      "size_bytes": 2482176
+      "record_count": 589,
+      "sha256": "c209b8559d09986cd3bf639ac424815e4da875f3730aaa3e6a693ccbc0fd18b3",
+      "size_bytes": 6393856
     },
     "osjj_roadmap_curriculum.jsonl": {
       "filename": "osjj_roadmap_curriculum.jsonl",
-      "record_count": 24,
-      "sha256": "d952e37fb8c8280c7cbeab803dfacfc8445ed89903b5ea60b1db021cd8fcdfd4",
-      "size_bytes": 30019
+      "record_count": 358,
+      "sha256": "2034e4e6bb2107bad22806abfd712152932675c7047da119d2a8ec38190b6f2a",
+      "size_bytes": 844557
     }
   },
   "build_metadata": {
@@ -36,21 +36,19 @@
         "total_ibjjf_docs": 46
       },
       "osjj_roadmap": {
-        "academy_id": "osjj-roadmap",
-        "academy_name": "Open Source Jiu-Jitsu & Roadmap",
-        "total_osjj_roadmap_docs": 24,
-        "video_backed_docs": 24
+        "reused_jsonl": true,
+        "total_osjj_roadmap_docs": 358
       }
     }
   },
   "counts": {
-    "cta": 209,
+    "cta": 543,
     "cta_academy": 185,
     "ibjjf": 46,
-    "osjj_roadmap": 24,
-    "total": 255
+    "osjj_roadmap": 358,
+    "total": 589
   },
-  "created_at": "2026-11-27T17:27:04+00:00",
+  "created_at": "2026-11-30T12:11:18+00:00",
   "embedding_backend": "gemini-embedding-2",
   "embedding_dim": 768,
   "embedding_model": "gemini-embedding-2",
