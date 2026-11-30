@@ -182,13 +182,28 @@ def _build_cta_video_doc(video: dict[str, Any]) -> KnowledgeDocument:
         "takedowns",
     ):
         pos_can = canonicalize_position(video.get("section_slug") or video_title)
-    source_url = str(video.get("drive_url") or video.get("page_url") or f"local://cta/{vid}")
+    s_slug = str(video.get("section_slug") or "").strip()
+    fname = str(video.get("filename") or "").strip()
+    gcs_bucket = str(video.get("gcs_bucket") or "cta-sr").strip()
+    gcs_object = str(
+        video.get("gcs_object")
+        or (f"curriculum/videos/{s_slug}/{fname}" if s_slug and fname else "")
+    )
+    gcs_uri = str(
+        video.get("gcs_uri")
+        or (f"gs://{gcs_bucket}/{gcs_object}" if gcs_bucket and gcs_object else "")
+    )
+    video_stream_path = f"/api/academies/cta/videos/{s_slug}/{fname}" if s_slug and fname else ""
+    source_url = (
+        video_stream_path
+        or str(video.get("drive_url") or video.get("page_url") or f"local://cta/{vid}")
+    )
     tags = list(
         dict.fromkeys(
             [
                 "cta",
                 "caio-terra-online",
-                str(video.get("section_slug") or ""),
+                s_slug,
                 str(video.get("technique_category") or ""),
                 pos_can,
                 *[str(t) for t in (video.get("position_tags") or [])[:8]],
@@ -219,6 +234,11 @@ def _build_cta_video_doc(video: dict[str, Any]) -> KnowledgeDocument:
             "lesson_title": lesson_title,
             "page_url": str(video.get("page_url") or ""),
             "drive_path": str(video.get("drive_path") or ""),
+            "drive_file_id": str(video.get("drive_file_id") or ""),
+            "gcs_bucket": gcs_bucket,
+            "gcs_object": gcs_object,
+            "gcs_uri": gcs_uri,
+            "video_stream_path": video_stream_path,
             "duration_sec": video.get("duration_sec"),
             "segment_count": len(segments),
             "imported_at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -80,6 +81,30 @@ def resolve_authorized_academy_id(user: dict[str, Any], settings: Settings) -> s
     if not can_access_academy(email, slug, settings):
         return DEFAULT_PUBLIC_ACADEMY_ID
     return slug
+
+
+def sign_cta_video_path(section: str, filename: str, secret: str) -> str:
+    """Generates a deterministic HMAC-SHA256 capability token for a private CTA curriculum video."""
+    clean_secret = (secret or "").strip()
+    if not clean_secret:
+        raise ValueError("session_secret is required to sign CTA video URLs")
+    msg = f"cta-video:{section.strip('/')}/{filename.strip('/')}".encode()
+    return hmac.new(clean_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def verify_cta_video_signature(
+    section: str,
+    filename: str,
+    sig: str | None,
+    secret: str | None,
+) -> bool:
+    """Verifies an HMAC-SHA256 capability token in constant time."""
+    clean_sig = (sig or "").strip().lower()
+    clean_secret = (secret or "").strip()
+    if len(clean_sig) != 64 or not clean_secret:
+        return False
+    expected = sign_cta_video_path(section, filename, clean_secret)
+    return hmac.compare_digest(clean_sig, expected)
 
 
 def _academies_path(settings: Settings) -> Path:

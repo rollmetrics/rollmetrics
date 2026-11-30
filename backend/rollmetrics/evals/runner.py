@@ -27,7 +27,7 @@ _YOUTUBE_JUMP_RE = re.compile(
     r"^https://(?:www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}&t=\d+s|youtu\.be/[A-Za-z0-9_-]{11}\?t=\d+)$"
 )
 _STRUCTURED_REF_RE = re.compile(
-    r"^(?:https://(?:drive\.google\.com/file/d/|caioterra\.com/lesson/)|local://bjj-curricula/)"
+    r"^(?:https://(?:drive\.google\.com/file/d/|caioterra\.com/lesson/|rollmetrics\.ca/api/academies/cta/videos/)|/api/academies/cta/videos/|gs://cta-sr/curriculum/videos/|local://bjj-curricula/)"
 )
 
 
