@@ -36,20 +36,21 @@ async def check_providers_health(settings: Settings | None = None) -> dict:
     ollama_reachable = False
     ollama_models: list[str] = []
 
-    try:
-        async with httpx.AsyncClient(timeout=2.5) as client:
-            resp = await client.get(f"{cfg.ollama_base_url.rstrip('/')}/api/tags")
-            if resp.status_code == 200:
-                ollama_reachable = True
-                data = resp.json()
-                ollama_models = [
-                    str(m.get("name", ""))
-                    for m in (data.get("models") or [])
-                    if isinstance(m, dict) and m.get("name")
-                ]
-    except (httpx.HTTPError, OSError, ValueError):
-        ollama_reachable = False
-        ollama_models = []
+    if cfg.environment != "cloud":
+        try:
+            async with httpx.AsyncClient(timeout=2.5) as client:
+                resp = await client.get(f"{cfg.ollama_base_url.rstrip('/')}/api/tags")
+                if resp.status_code == 200:
+                    ollama_reachable = True
+                    data = resp.json()
+                    ollama_models = [
+                        str(m.get("name", ""))
+                        for m in (data.get("models") or [])
+                        if isinstance(m, dict) and m.get("name")
+                    ]
+        except (httpx.HTTPError, OSError, ValueError):
+            ollama_reachable = False
+            ollama_models = []
 
     recommended_local = select_best_ollama_vision_model(
         ollama_models,
