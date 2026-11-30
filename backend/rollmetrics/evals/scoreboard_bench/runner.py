@@ -267,7 +267,10 @@ def _reconcile_observed_winner(
         return rec
 
     pt_margin = abs(rec.final_score_a.points - rec.final_score_b.points)
-    if rec.winner == "referee_decision" or rec.winner != clean_win and (clean_method in ("submission", "dq") or pt_margin <= 2):
+    # Only override a deterministic points winner on a true tie (pt_margin == 0) or confirmed sub/DQ
+    if rec.winner == "referee_decision" or (
+        rec.winner != clean_win and (clean_method in ("submission", "dq") or pt_margin == 0)
+    ):
         rec.winner = clean_win  # type: ignore[assignment]
         if clean_method in valid_methods:
             rec.method = clean_method

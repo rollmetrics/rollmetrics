@@ -38,6 +38,10 @@ from rollmetrics.evals.scoreboard_bench.schema import (
     MatchPredictionRecord,
 )
 from rollmetrics.evals.scoreboard_bench.splits import enforce_split_discipline, load_and_verify_splits
+from rollmetrics.evals.scoreboard_bench.stabilization_verifier import (
+    apply_6s_zoom_verification,
+    dedupe_rapid_duplicate_events,
+)
 from rollmetrics.providers.base import coerce_raw_event, parse_json_lenient
 from rollmetrics.rules.schema import AgeDivision, BeltRank, MatchDivisionConfig, UniformType
 
@@ -152,6 +156,8 @@ def score_segmented_clip_agentic(
     model_id: str,
     prompt_variant: Literal["standard_ref_aware", "grappling_only", "id_locked_v2"] = "standard_ref_aware",
     thinking_level: str = "medium",
+    dedupe_cooldown_sec: float = 0.0,
+    zoom_verifier_model: str = "",
     settings: Settings | None = None,
 ) -> MatchPredictionRecord:
     """Scores a pre-masked, time+space segmented GCS clip via Gemini 4 Agentic Video Understanding."""
@@ -234,6 +240,18 @@ def score_segmented_clip_agentic(
 
         parsed = parse_json_lenient(out_txt)
         raw_evs = [ev for item in (parsed.get("events") or []) if (ev := coerce_raw_event(item)) is not None]
+        if zoom_verifier_model:
+            raw_evs, z_stats = apply_6s_zoom_verification(
+                raw_evs,
+                video_path=clip_path,
+                division=div_cfg,
+                verifier_model=zoom_verifier_model,
+                settings=cfg,
+            )
+            in_tok += z_stats["verifier_in_tokens"]
+            out_tok += z_stats["verifier_out_tokens"]
+        elif dedupe_cooldown_sec > 0.0:
+            raw_evs = dedupe_rapid_duplicate_events(raw_evs, cooldown_sec=dedupe_cooldown_sec)
         rec = adjudicate_raw_events_to_prediction(
             match_id=entry.match_id,
             model_id=model_id,
@@ -438,6 +456,8 @@ def run_scoreboard_v2_eval(
     model_id: str = "gemini-4-hydrogen",
     prompt_variant: Literal["standard_ref_aware", "grappling_only", "id_locked_v2"] = "standard_ref_aware",
     ref_masked: bool = False,
+    dedupe_cooldown_sec: float = 0.0,
+    zoom_verifier_model: str = "",
     max_matches: int | None = None,
     tuning_mode: bool = True,
     bucket: str = "gs://rollmetrics-ibjjf-vault",
@@ -465,7 +485,14 @@ def run_scoreboard_v2_eval(
         eval_entries = eval_entries[:max_matches]
 
     cache_path = v2_dir / "predictions_cache.jsonl"
-    variant_key = f"{model_id}:{prompt_variant}{':ref_masked' if ref_masked else ''}"
+    suffix = ""
+    if ref_masked:
+        suffix += ":ref_masked"
+    if zoom_verifier_model:
+        suffix += f":zoom_{zoom_verifier_model}"
+    elif dedupe_cooldown_sec > 0.0:
+        suffix += f":dedupe_{int(dedupe_cooldown_sec)}s"
+    variant_key = f"{model_id}:{prompt_variant}{suffix}"
     cached: dict[tuple[str, str], MatchPredictionRecord] = {}
     if cache_path.exists():
         for ln in cache_path.read_text(encoding="utf-8").splitlines():
@@ -521,6 +548,8 @@ def run_scoreboard_v2_eval(
                     clip_path=input_mp4,
                     model_id=model_id,
                     prompt_variant=prompt_variant,
+                    dedupe_cooldown_sec=dedupe_cooldown_sec,
+                    zoom_verifier_model=zoom_verifier_model,
                     settings=cfg,
                 )
                 pred.model_id = variant_key
