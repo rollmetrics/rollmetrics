@@ -1288,3 +1288,96 @@ async def test_live_session_infers_scoring_position_emits_position_change_and_su
     s3 = await session.process_frame(b"jpg", elapsed_sec=5.5)
     assert s3["athlete_b"]["points"] == 3
     assert any(ev["awarded_points"] == 3 for ev in s3["scoreboard"]["timeline"])
+
+
+@pytest.mark.asyncio
+async def test_gemini_flex_tier_retry_standard_fallback_and_cost_estimator(
+    synthetic_video_mp4: Path,
+) -> None:
+    from rollmetrics.providers.gemini_cloud import estimate_gemini_cost_usd
+
+    std_cost = estimate_gemini_cost_usd("gemini-4-hydrogen", 1_000_000, 1_000_000, "standard")
+    flex_cost = estimate_gemini_cost_usd("gemini-4-hydrogen", 1_000_000, 1_000_000, "flex")
+    neon_flex = estimate_gemini_cost_usd("gemini-4-neon", 1_000_000, 1_000_000, "flex")
+    prio_cost = estimate_gemini_cost_usd("gemini-4-hydrogen", 1_000_000, 1_000_000, "priority")
+    gemma_cost = estimate_gemini_cost_usd("gemma-4-26b-a4b-it", 1_000_000, 1_000_000, "standard")
+    assert std_cost == pytest.approx(9.0)
+    assert flex_cost == pytest.approx(4.5)
+    assert neon_flex == pytest.approx(9.0)
+    assert prio_cost == pytest.approx(15.75)
+    assert gemma_cost == pytest.approx(0.4)
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_create(**kwargs: Any) -> Any:
+        calls.append(dict(kwargs))
+        # Simulate two 503 Flex sheds on tracker, then Standard fallback succeeds;
+        # then Neon adjudicator succeeds directly on Flex!
+        if kwargs["model"] == "gemini-4-hydrogen" and kwargs.get("service_tier") == "flex":
+            raise RuntimeError("503 UNAVAILABLE: Flex capacity shed")
+        if kwargs["model"] == "gemini-4-hydrogen":
+            payload = {
+                "summary": "Fallback standard pass",
+                "events": [
+                    {
+                        "timestamp_sec": 12.0,
+                        "actor": "A",
+                        "kind": "sweep",
+                        "hold_duration_sec": 2.9,
+                        "in_bounds": True,
+                        "confidence": 0.65,
+                    }
+                ],
+            }
+            usage = SimpleNamespace(
+                total_input_tokens=2000,
+                total_output_tokens=400,
+                total_thought_tokens=600,
+                total_tokens=3000,
+            )
+        else:
+            assert kwargs.get("service_tier") == "flex"
+            payload = {
+                "rulings": [
+                    {
+                        "event_index": 0,
+                        "confirmed_kind": "sweep",
+                        "hold_duration_sec": 3.4,
+                        "in_bounds": True,
+                        "confidence": 0.95,
+                    }
+                ],
+                "cta_synthesis": [],
+            }
+            usage = SimpleNamespace(
+                total_input_tokens=1000,
+                total_output_tokens=300,
+                total_thought_tokens=700,
+                total_tokens=2000,
+            )
+        return SimpleNamespace(
+            outputs=[SimpleNamespace(type="text", text=json.dumps(payload))],
+            usage=usage,
+        )
+
+    fake_client = SimpleNamespace(
+        files=SimpleNamespace(
+            upload=lambda **_kw: SimpleNamespace(name="files/flex1", uri="gs://f/flex1", state="ACTIVE"),
+            get=lambda **_kw: SimpleNamespace(name="files/flex1", uri="gs://f/flex1", state="ACTIVE"),
+            delete=lambda **_kw: None,
+        ),
+        interactions=SimpleNamespace(create=fake_create),
+    )
+    cfg = Settings(environment="test", gemini_api_key="test-key", gemini_service_tier="flex")
+    prov = GeminiCloudProvider(settings=cfg, client=fake_client, flex_retry_delay_sec=0.0)
+    res = await prov.analyze_video(synthetic_video_mp4, division=MatchDivisionConfig(), use_sliding_windows=False)
+
+    # 2 Flex attempts on Hydrogen -> 1 Standard fallback on Hydrogen -> 1 Flex success on Neon = 4 calls
+    assert len(calls) == 4
+    assert calls[0].get("service_tier") == "flex"
+    assert calls[1].get("service_tier") == "flex"
+    assert "service_tier" not in calls[2]
+    assert calls[3].get("service_tier") == "flex"
+    assert res.telemetry["flex_fallbacks_count"] == 1
+    assert res.telemetry["service_tier"] == "mixed"
+    assert res.telemetry["estimated_cost_usd"] > 0.0

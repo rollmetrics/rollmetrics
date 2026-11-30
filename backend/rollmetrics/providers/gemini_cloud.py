@@ -110,6 +110,60 @@ def _file_state_str(file_obj: Any) -> str:
     return str(state).upper()
 
 
+def _supports_flex_tier(model: str) -> bool:
+    m = (model or "").strip().lower()
+    return m.startswith("gemini-") and "gemma" not in m
+
+
+def _is_flex_fallback_error(exc: BaseException) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    msg = f"{type(exc).__name__}: {exc}".upper()
+    return any(
+        token in msg
+        for token in (
+            "503",
+            "UNAVAILABLE",
+            "429",
+            "RESOURCE_EXHAUSTED",
+            "DEADLINE_EXCEEDED",
+            "OVERLOADED",
+            "CAPACITY",
+            "SERVICE_TIER",
+            "TIMEOUT",
+        )
+    )
+
+
+def estimate_gemini_cost_usd(
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    service_tier: str = "standard",
+) -> float:
+    """Estimate USD cost for a Gemini/Gemma Interactions API call from token usage."""
+    m = (model or "").strip().lower()
+    if "gemma" in m:
+        in_rate_per_m, out_rate_per_m = 0.10, 0.30
+    elif any(k in m for k in ("neon", "carbon", "-pro")):
+        in_rate_per_m, out_rate_per_m = 3.00, 15.00
+    else:
+        in_rate_per_m, out_rate_per_m = 1.50, 7.50
+
+    tier = (service_tier or "standard").strip().lower()
+    if tier in ("flex", "deferred"):
+        tier_mult = 0.5
+    elif tier == "priority":
+        tier_mult = 1.75
+    else:
+        tier_mult = 1.0
+
+    base_usd = (
+        max(0, int(input_tokens)) * in_rate_per_m + max(0, int(output_tokens)) * out_rate_per_m
+    ) / 1_000_000.0
+    return round(base_usd * tier_mult, 6)
+
+
 class GeminiCloudProvider(VisionProvider):
     """Gemini 4 Hydrogen fast tracker + Gemini 4 Neon frontier adjudicator via Interactions API."""
 
@@ -123,6 +177,7 @@ class GeminiCloudProvider(VisionProvider):
         model_override: str | None = None,
         poll_interval_sec: float = 1.5,
         max_upload_wait_sec: float = 90.0,
+        flex_retry_delay_sec: float | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self._client = client
@@ -130,12 +185,20 @@ class GeminiCloudProvider(VisionProvider):
         self.model_override = (model_override or "").strip() or None
         self.poll_interval_sec = poll_interval_sec
         self.max_upload_wait_sec = max_upload_wait_sec
+        self.flex_retry_delay_sec = (
+            (0.0 if self.settings.environment == "test" else 1.5)
+            if flex_retry_delay_sec is None
+            else max(0.0, float(flex_retry_delay_sec))
+        )
         self.last_telemetry: dict[str, Any] = {
             "model_id": "",
             "latency_ms": 0.0,
             "input_tokens": 0,
             "output_tokens": 0,
             "thought_tokens": 0,
+            "service_tier": "standard",
+            "flex_fallback": False,
+            "estimated_cost_usd": 0.0,
         }
 
     @property
@@ -146,7 +209,7 @@ class GeminiCloudProvider(VisionProvider):
                 raise RuntimeError(
                     "GEMINI_API_KEY is missing. Configure GEMINI_API_KEY or switch to 'local' Ollama profile."
                 )
-            self._client = genai.Client(api_key=api_key)
+            self._client = genai.Client(api_key=api_key, http_options={"timeout": 900000})
         return self._client
 
     def _live_frame_model_id(self) -> str:
@@ -170,6 +233,7 @@ class GeminiCloudProvider(VisionProvider):
         input_items: list[dict[str, Any]],
         thinking_level: str | None,
         schema: dict[str, Any],
+        service_tier: str | None = None,
     ) -> tuple[Any, dict[str, Any]]:
         kwargs: dict[str, Any] = {
             "model": model,
@@ -183,16 +247,52 @@ class GeminiCloudProvider(VisionProvider):
         if thinking_level and "gemma" not in model.lower():
             kwargs["generation_config"] = {"thinking_level": thinking_level}
 
+        requested_tier = (service_tier or "standard").strip().lower()
+        use_flex = requested_tier == "flex" and _supports_flex_tier(model)
+        if use_flex:
+            kwargs["service_tier"] = "flex"
+        elif requested_tier == "priority" and _supports_flex_tier(model):
+            kwargs["service_tier"] = "priority"
+
+        actual_tier = str(kwargs.get("service_tier") or "standard")
+        flex_fallback = False
+
         t0 = time.perf_counter()
-        interaction = await asyncio.to_thread(self.client.interactions.create, **kwargs)
+        if use_flex:
+            interaction = None
+            for attempt in range(2):
+                try:
+                    interaction = await asyncio.to_thread(self.client.interactions.create, **kwargs)
+                    break
+                except Exception as exc:
+                    if not _is_flex_fallback_error(exc):
+                        raise
+                    msg_upper = f"{type(exc).__name__}: {exc}".upper()
+                    is_shed_503 = "503" in msg_upper or "UNAVAILABLE" in msg_upper
+                    if attempt == 0 and is_shed_503:
+                        if self.flex_retry_delay_sec > 0:
+                            await asyncio.sleep(self.flex_retry_delay_sec)
+                        continue
+                    std_kwargs = {k: v for k, v in kwargs.items() if k != "service_tier"}
+                    actual_tier = "standard"
+                    flex_fallback = True
+                    interaction = await asyncio.to_thread(self.client.interactions.create, **std_kwargs)
+                    break
+        else:
+            interaction = await asyncio.to_thread(self.client.interactions.create, **kwargs)
+
         latency_ms = round(max(0.01, (time.perf_counter() - t0) * 1000.0), 2)
         in_tok, out_tok, thought_tok = extract_interaction_usage(interaction)
+        cost_usd = estimate_gemini_cost_usd(model, in_tok, out_tok, actual_tier)
         tel: dict[str, Any] = {
             "model_id": model,
             "latency_ms": latency_ms,
             "input_tokens": in_tok,
             "output_tokens": out_tok,
             "thought_tokens": thought_tok,
+            "service_tier": actual_tier,
+            "flex_fallback": flex_fallback,
+            "estimated_cost_usd": cost_usd,
         }
         self.last_telemetry = dict(tel)
         return interaction, tel
@@ -356,6 +456,10 @@ class GeminiCloudProvider(VisionProvider):
         total_latency_ms = 0.0
         total_in_tok = 0
         total_out_tok = 0
+        total_cost_usd = 0.0
+        flex_fallbacks_count = 0
+        tiers_seen: set[str] = set()
+        configured_tier = self.settings.gemini_service_tier
 
         if len(windows) >= 2 and ffmpeg_bin is not None:
             sem = asyncio.Semaphore(4)
@@ -392,7 +496,7 @@ class GeminiCloudProvider(VisionProvider):
 
                 async def _analyze_chunk(
                     spec: tuple[int, float, float, Path],
-                ) -> tuple[list[RawObservedEvent], list[dict[str, Any]], float, int, int]:
+                ) -> tuple[list[RawObservedEvent], list[dict[str, Any]], float, int, int, float, str, bool]:
                     _idx, ws, we, cp = spec
                     async with sem:
                         up = await asyncio.to_thread(self.client.files.upload, file=str(cp))
@@ -416,6 +520,7 @@ class GeminiCloudProvider(VisionProvider):
                                 ],
                                 thinking_level="medium",
                                 schema=VIDEO_ANALYSIS_JSON_SCHEMA,
+                                service_tier=configured_tier,
                             )
                             c_parsed = parse_json_lenient(extract_interaction_text(inter))
                             c_evs: list[RawObservedEvent] = []
@@ -436,6 +541,9 @@ class GeminiCloudProvider(VisionProvider):
                                 float(tel["latency_ms"]),
                                 int(tel["input_tokens"]),
                                 int(tel["output_tokens"]),
+                                float(tel.get("estimated_cost_usd", 0.0)),
+                                str(tel.get("service_tier", "standard")),
+                                bool(tel.get("flex_fallback", False)),
                             )
                         finally:
                             up_name = up.get("name") if isinstance(up, dict) else getattr(up, "name", "")
@@ -445,12 +553,16 @@ class GeminiCloudProvider(VisionProvider):
 
                 chunk_results = await asyncio.gather(*(_analyze_chunk(spec) for spec in chunk_specs))
                 raw_merged: list[RawObservedEvent] = []
-                for c_evs, c_notes, c_lat, c_in, c_out in chunk_results:
+                for c_evs, c_notes, c_lat, c_in, c_out, c_cost, c_tier, c_fb in chunk_results:
                     raw_merged.extend(c_evs)
                     coaching_notes.extend(c_notes)
                     total_latency_ms = max(total_latency_ms, c_lat)
                     total_in_tok += c_in
                     total_out_tok += c_out
+                    total_cost_usd += c_cost
+                    tiers_seen.add(c_tier)
+                    if c_fb:
+                        flex_fallbacks_count += 1
                 deduped = deduplicate_overlapping_raw_events(raw_merged, merge_window_sec=4.0)
                 events = smooth_scoring_events(deduped, merge_window_sec=2.0, min_hold_sec=3.0)
                 parsed = {
@@ -492,6 +604,7 @@ class GeminiCloudProvider(VisionProvider):
                 ],
                 thinking_level="medium",
                 schema=VIDEO_ANALYSIS_JSON_SCHEMA,
+                service_tier=configured_tier,
             )
             parsed = parse_json_lenient(extract_interaction_text(interaction))
             for item in parsed.get("events", []) or []:
@@ -505,6 +618,10 @@ class GeminiCloudProvider(VisionProvider):
             total_latency_ms = float(tracker_tel["latency_ms"])
             total_in_tok = int(tracker_tel["input_tokens"])
             total_out_tok = int(tracker_tel["output_tokens"])
+            total_cost_usd = float(tracker_tel.get("estimated_cost_usd", 0.0))
+            tiers_seen.add(str(tracker_tel.get("service_tier", "standard")))
+            if tracker_tel.get("flex_fallback"):
+                flex_fallbacks_count += 1
 
         ambiguous_indices = [
             idx
@@ -526,6 +643,12 @@ class GeminiCloudProvider(VisionProvider):
             total_latency_ms = round(total_latency_ms + float(adj_res.get("latency_ms", 0.0)), 2)
             total_in_tok += int(adj_res.get("input_tokens", 0))
             total_out_tok += int(adj_res.get("output_tokens", 0))
+            adj_tel = adj_res.get("telemetry") if isinstance(adj_res.get("telemetry"), dict) else {}
+            total_cost_usd += float(adj_tel.get("estimated_cost_usd", 0.0))
+            if adj_tel.get("service_tier"):
+                tiers_seen.add(str(adj_tel["service_tier"]))
+            if adj_tel.get("flex_fallback"):
+                flex_fallbacks_count += 1
             dispute_rulings = list(adj_res.get("rulings") or [])
             for ruling in dispute_rulings:
                 if not isinstance(ruling, dict):
@@ -555,12 +678,20 @@ class GeminiCloudProvider(VisionProvider):
                 if isinstance(synth, dict) and synth.get("headline"):
                     coaching_notes.append(synth)
 
+        effective_tier = (
+            "flex"
+            if tiers_seen == {"flex"}
+            else ("mixed" if len(tiers_seen) > 1 else (next(iter(tiers_seen), "standard")))
+        )
         combined_tel = {
             "model_id": tracker_model,
             "adjudicator_model_id": adjudicator_used,
             "latency_ms": total_latency_ms,
             "input_tokens": total_in_tok,
             "output_tokens": total_out_tok,
+            "service_tier": effective_tier,
+            "flex_fallbacks_count": flex_fallbacks_count,
+            "estimated_cost_usd": round(total_cost_usd, 6),
             "sliding_windows_count": len(windows) if len(windows) >= 2 else 1,
             "sliding_window_mode": f"{int(chunk_sec)}s_{int(overlap_sec)}s_overlap" if len(windows) >= 2 else "single_pass",
         }
@@ -601,6 +732,7 @@ class GeminiCloudProvider(VisionProvider):
             input_items=[{"type": "text", "text": prompt}],
             thinking_level="high",
             schema=ADJUDICATION_JSON_SCHEMA,
+            service_tier=self.settings.gemini_service_tier,
         )
         parsed = parse_json_lenient(extract_interaction_text(interaction))
         parsed.setdefault("rulings", [])

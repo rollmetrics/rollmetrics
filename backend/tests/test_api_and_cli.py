@@ -1277,3 +1277,135 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
     assert r_rb.status_code == 200
     assert r_rb.json()["version"] == "v6.1"
     assert r_rb.json()["count"] > 10
+
+
+def test_upload_720p_normalization_gcs_cleanup_and_spend_reconciliation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    import httpx
+    from rollmetrics import main as main_mod
+    from rollmetrics.auth import (
+        DEFAULT_UPLOAD_ESTIMATED_COST_USD,
+        check_and_record_daily_quota,
+        get_daily_cloud_budget_status,
+        reconcile_daily_cloud_spend,
+    )
+    from rollmetrics.video import analyzer as an_mod
+    from rollmetrics.video.ingest import resolve_binary, validate_video_file
+
+    settings = Settings(
+        environment="test",
+        profile="cloud",
+        allow_local_dev_bypass=True,
+        gcs_bucket="test-rollmetrics-bkt",
+        runtime_dir=tmp_path / "rt_opt",
+    )
+
+    # 1. Default spend reservation is $0.25 and reconciles to exact measured token cost
+    member = {"email": "paid@example.com", "role": "member", "teams": [], "auth_mode": "google_id_token"}
+    q_init = check_and_record_daily_quota(settings, member)
+    assert q_init["reserved_cost_usd"] == pytest.approx(DEFAULT_UPLOAD_ESTIMATED_COST_USD)
+    assert q_init["daily_cloud_spend_usd"] == pytest.approx(0.25)
+    rec = reconcile_daily_cloud_spend(settings, reserved_cost_usd=0.25, actual_cost_usd=0.1725)
+    assert rec["daily_cloud_spend_usd"] == pytest.approx(0.1725)
+
+    # 2. Generate a synthetic 1920x1080 .mov video (3.0s) via ffmpeg
+    ffmpeg_bin = resolve_binary("ffmpeg")
+    hd_mov = tmp_path / "iphone_1080p.mov"
+    subprocess.run(
+        [
+            ffmpeg_bin,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=navy:s=1920x1080:r=30:d=3.0",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(hd_mov),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    assert validate_video_file(hd_mov).height == 1080
+
+    gcs_puts: list[str] = []
+    gcs_deletes: list[str] = []
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "fake-gcs-token")
+    monkeypatch.setattr(
+        main_mod,
+        "_try_mint_gcs_signed_put_url",
+        lambda bkt, obj, ct: f"https://storage.googleapis.com/{bkt}/{obj}?sig=1",
+    )
+
+    class _FakeResp:
+        status_code = 200
+
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **_kw: (gcs_puts.append(url), _FakeResp())[1],
+    )
+    monkeypatch.setattr(
+        httpx,
+        "delete",
+        lambda url, **_kw: (gcs_deletes.append(url), _FakeResp())[1],
+    )
+
+    analyzed_heights: list[int] = []
+
+    async def _fake_analyze_video(_self: Any, video_file: Any, **_kw: Any) -> dict[str, Any]:
+        vm = validate_video_file(Path(video_file))
+        analyzed_heights.append(vm.height)
+        return {
+            "snapshot": {"winner": "A", "win_method": "points", "timeline": []},
+            "source_meta": {
+                "provider_profile": "cloud",
+                "model_id": "gemini-4-hydrogen",
+                "telemetry": {"service_tier": "flex", "estimated_cost_usd": 0.165},
+            },
+        }
+
+    monkeypatch.setattr(an_mod.MatchAnalyzer, "analyze_video", _fake_analyze_video)
+
+    client = TestClient(create_app(settings))
+    r_init = client.post(
+        "/api/uploads/init",
+        json={
+            "filename": "iphone_1080p.mov",
+            "content_type": "video/quicktime",
+            "size_bytes": hd_mov.stat().st_size,
+            "trim_start_sec": 0.5,
+            "trim_end_sec": 2.5,
+            "title": "Normalized 720p Match",
+        },
+    )
+    assert r_init.status_code == 200
+    upl_id = r_init.json()["upload_id"]
+    # Simulate signed GCS object metadata + pre-staged upload file
+    meta_rec = main_mod._load_uploads_meta(settings)[upl_id]
+    meta_rec["gcs_object"] = f"uploads/u1/{upl_id}.mov"
+    main_mod._save_uploads_meta(settings, {upl_id: meta_rec})
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record("uploads_meta", upl_id, meta_rec)
+    staged = settings.runtime_dir / "uploads" / f"{upl_id}.mov"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    staged.write_bytes(hd_mov.read_bytes())
+
+    r_comp = client.post("/api/uploads/complete", json={"upload_id": upl_id, "profile": "cloud"})
+    assert r_comp.status_code == 200
+    m_out = r_comp.json()["match"]
+    m_id = m_out["id"]
+    assert analyzed_heights == [720]
+    assert m_out["gcs_object"] == f"matches/{m_id}.mp4"
+    assert m_out["video_url"] == f"/api/matches/{m_id}/video"
+    assert any(f"name=matches%2F{m_id}.mp4" in u for u in gcs_puts)
+    assert any(f"uploads%2Fu1%2F{upl_id}.mov" in u for u in gcs_deletes)
+    # Spend reconciled from 0.1725 + 0.25 reserved -> 0.1725 + 0.165 = 0.3375
+    assert get_daily_cloud_budget_status(settings)["daily_cloud_spend_usd"] == pytest.approx(0.3375)
