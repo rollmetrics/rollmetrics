@@ -675,7 +675,7 @@ def test_magic_link_auth_and_async_streaming_upload_job(
         follow_redirects=False,
     )
     assert ok_redir.status_code == 303
-    assert ok_redir.headers.get("location") == "/"
+    assert ok_redir.headers.get("location") == "/home"
     assert ok_redir.cookies.get("rollmetrics_session")
 
     # Cookie now authenticates /api/auth/me seamlessly

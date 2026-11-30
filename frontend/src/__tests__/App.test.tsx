@@ -1455,8 +1455,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     gisHolder.cb?.({ credential: "valid-Alex-jwt" });
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Match Moments")).toBeInTheDocument();
+      expect(screen.getByTestId("home-film-study")).toBeInTheDocument();
     });
+    expect(window.location.pathname).toBe("/home");
     const profileBtn = screen.getByTestId("user-profile");
     expect(profileBtn).toHaveTextContent("Alex Rivera");
     expect(profileBtn.querySelector("img.user-avatar")).toHaveAttribute(

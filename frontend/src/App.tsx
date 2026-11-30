@@ -483,6 +483,7 @@ export function App() {
   >(() => {
     if (typeof window === "undefined") return "player";
     const p = window.location.pathname;
+    if (p === "/home") return "home";
     if (p === "/admin") return "admin";
     if (p === "/curricula") return "curricula";
     if (p === "/privacy") return "privacy";
@@ -684,6 +685,12 @@ export function App() {
             .probeSession()
             .then((me) => {
               if (me?.email) {
+                if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/home")) {
+                  setViewMode("home");
+                  if (window.location.pathname === "/" && typeof window.history?.replaceState === "function") {
+                    window.history.replaceState({ viewMode: "home" }, "", "/home");
+                  }
+                }
                 void loadWorkspace();
               }
             })
@@ -724,10 +731,16 @@ export function App() {
                 .then((res) => {
                   setStoredToken(res.token || rawCred);
                   if (res.user) setUser(res.user);
+                  if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/home")) {
+                    navigateViewMode("home");
+                  }
                   void loadWorkspace();
                 })
                 .catch(() => {
                   setStoredToken(rawCred);
+                  if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/home")) {
+                    navigateViewMode("home");
+                  }
                   void loadWorkspace();
                 });
             }
@@ -772,17 +785,19 @@ export function App() {
       setViewMode(next);
       if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
         const targetPath =
-          next === "admin"
-            ? "/admin"
-            : next === "curricula"
-              ? "/curricula"
-              : next === "privacy"
-                ? "/privacy"
-                : next === "terms"
-                  ? "/terms"
-                  : next === "player" && matchIdOverride
-                    ? `/m/${encodeURIComponent(matchIdOverride)}`
-                    : "/";
+          next === "home"
+            ? "/home"
+            : next === "admin"
+              ? "/admin"
+              : next === "curricula"
+                ? "/curricula"
+                : next === "privacy"
+                  ? "/privacy"
+                  : next === "terms"
+                    ? "/terms"
+                    : next === "player" && matchIdOverride
+                      ? `/m/${encodeURIComponent(matchIdOverride)}`
+                      : "/";
         if (window.location.pathname !== targetPath) {
           window.history.pushState({ viewMode: next, matchId: matchIdOverride }, "", targetPath);
         }
@@ -834,7 +849,9 @@ export function App() {
         return;
       }
       setSettingsOpen(false);
-      if (p === "/admin") {
+      if (p === "/home") {
+        setViewMode("home");
+      } else if (p === "/admin") {
         setViewMode("admin");
       } else if (p === "/curricula") {
         setViewMode("curricula");
@@ -2137,6 +2154,7 @@ export function App() {
           if (token) setStoredToken(token);
           setUser(authedUser);
           setAuthError("");
+          navigateViewMode("home");
           void loadWorkspace();
         }}
       />
