@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type MouseEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from "react";
 import { api } from "../api";
 import type { AuthUser } from "../types";
 
@@ -120,6 +120,25 @@ export function LandingPage({
   const [otpInfo, setOtpInfo] = useState("");
 
   const activeMoment = LANDING_MOMENTS[activeIdx];
+
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      const v = previewVideoRef.current;
+      if (!v || typeof v.play !== "function") return;
+      v.muted = true;
+      const playPromise = v.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        void playPromise.catch(() => {});
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const handleSendOtp = async (e: FormEvent) => {
     e.preventDefault();
@@ -367,7 +386,7 @@ export function LandingPage({
                   ref={previewVideoRef}
                   src="/landing-preview.mp4?v=2"
                   poster="/landing-preview-poster.jpg?v=2"
-                  autoPlay
+                  preload="metadata"
                   loop
                   muted
                   playsInline

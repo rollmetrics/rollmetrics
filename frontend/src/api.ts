@@ -27,8 +27,97 @@ import type {
 } from "./types";
 
 const TOKEN_STORAGE_KEY = "rollmetrics_google_id_token";
+const BOOTSTRAP_CACHE_KEY = "rm_bootstrap_cache_v1";
+const MATCHES_SESSION_KEY = "rm_matches_cache_v1";
 let memoryToken = "";
 let onUnauthorizedHandler: (() => void) | null = null;
+
+export interface BootstrapResponse {
+  user: AuthUser;
+  default_match_id: string;
+  matches: ShowcaseMatch[];
+  personal_summary?: PersonalCoachingSummary | null;
+}
+
+function tokenFingerprint(token: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < token.length; i += 1) {
+    h ^= token.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${token.length}:${(h >>> 0).toString(16)}`;
+}
+
+export function clearBootstrapCache(): void {
+  try {
+    if (typeof localStorage !== "undefined" && typeof localStorage.removeItem === "function") {
+      localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    if (typeof sessionStorage !== "undefined" && typeof sessionStorage.removeItem === "function") {
+      sessionStorage.removeItem(MATCHES_SESSION_KEY);
+      sessionStorage.removeItem(BOOTSTRAP_CACHE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readCachedBootstrapRecord(): {
+  fp: string;
+  etag?: string;
+  payload: BootstrapResponse;
+} | null {
+  const token = getStoredToken();
+  if (!token) return null;
+  const fp = tokenFingerprint(token);
+  try {
+    if (typeof localStorage !== "undefined" && typeof localStorage.getItem === "function") {
+      const raw = localStorage.getItem(BOOTSTRAP_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          fp?: string;
+          etag?: string;
+          payload?: BootstrapResponse;
+        };
+        if (
+          parsed?.fp === fp &&
+          parsed.payload?.user?.email &&
+          Array.isArray(parsed.payload.matches)
+        ) {
+          return { fp, etag: parsed.etag, payload: parsed.payload };
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+export function readCachedBootstrap(): BootstrapResponse | null {
+  return readCachedBootstrapRecord()?.payload ?? null;
+}
+
+export function writeCachedBootstrap(payload: BootstrapResponse, etag?: string | null): void {
+  const token = getStoredToken();
+  if (!token || !payload?.user?.email || !Array.isArray(payload.matches)) return;
+  const record = JSON.stringify({
+    fp: tokenFingerprint(token),
+    etag: etag || "",
+    payload,
+  });
+  try {
+    if (typeof localStorage !== "undefined" && typeof localStorage.setItem === "function") {
+      localStorage.setItem(BOOTSTRAP_CACHE_KEY, record);
+    }
+  } catch {
+    // Ignore quota/storage errors
+  }
+}
 
 export function setOnUnauthorizedHandler(fn: (() => void) | null): void {
   onUnauthorizedHandler = fn;
@@ -46,7 +135,11 @@ export function getStoredToken(): string {
 }
 
 export function setStoredToken(token: string): void {
+  const prev = getStoredToken();
   memoryToken = token;
+  if (!token || token !== prev) {
+    clearBootstrapCache();
+  }
   try {
     if (typeof localStorage !== "undefined" && typeof localStorage.setItem === "function") {
       if (token) {
@@ -239,6 +332,51 @@ export const api = {
     }>("/api/rules/ibjjf-v6-1"),
   getMe: () => apiFetch<AuthUser>("/api/auth/me"),
   probeSession: () => apiFetch<AuthUser>("/api/auth/me", { skipUnauthorized: true }),
+  getBootstrap: async (knownUser?: AuthUser | null): Promise<BootstrapResponse> => {
+    const token = getStoredToken();
+    const cached = readCachedBootstrapRecord();
+    try {
+      const headers = new Headers();
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+      if (cached?.etag) {
+        headers.set("If-None-Match", cached.etag);
+      }
+      const resp = await fetch("/api/bootstrap", { credentials: "include", headers });
+      if (resp.status === 304 && cached?.payload) {
+        return cached.payload;
+      }
+      if (resp.ok) {
+        const boot = (await resp.json()) as Partial<BootstrapResponse>;
+        if (boot && Array.isArray(boot.matches) && boot.user?.email) {
+          const normalized: BootstrapResponse = {
+            user: boot.user,
+            default_match_id: boot.default_match_id || boot.matches[0]?.id || "mc9_semifinal",
+            matches: boot.matches,
+            personal_summary: boot.personal_summary ?? null,
+          };
+          writeCachedBootstrap(normalized, resp.headers?.get?.("etag"));
+          return normalized;
+        }
+      }
+    } catch {
+      // Fall back to separate [getMe, getMatches] requests when /api/bootstrap is unavailable
+    }
+
+    const [me, catalog] = await Promise.all([
+      knownUser?.email ? Promise.resolve(knownUser) : api.getMe(),
+      api.getMatches(),
+    ]);
+    const fallback: BootstrapResponse = {
+      user: me,
+      default_match_id: catalog.default_match_id || catalog.matches[0]?.id || "mc9_semifinal",
+      matches: catalog.matches,
+      personal_summary: undefined,
+    };
+    writeCachedBootstrap(fallback);
+    return fallback;
+  },
   updateMyProfile: (payload: {
     name?: string;
     picture?: string;

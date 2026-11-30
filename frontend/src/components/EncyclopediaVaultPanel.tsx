@@ -2,6 +2,64 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { EncyclopediaMatchRow, EncyclopediaStats } from "../types";
 
+const VAULT_BURST_DEDUPE_MS = 250;
+let cachedVaultStats: { data: EncyclopediaStats; ts: number } | null = null;
+let inflightVaultStats: Promise<EncyclopediaStats> | null = null;
+const cachedVaultMatches = new Map<string, { items: EncyclopediaMatchRow[]; ts: number }>();
+const inflightVaultMatches = new Map<string, Promise<{ items: EncyclopediaMatchRow[]; count: number }>>();
+
+function fetchDedupedVaultStats(force = false): Promise<EncyclopediaStats> {
+  const now = Date.now();
+  if (!force && cachedVaultStats && now - cachedVaultStats.ts < VAULT_BURST_DEDUPE_MS) {
+    return Promise.resolve(cachedVaultStats.data);
+  }
+  if (!force && inflightVaultStats) {
+    return inflightVaultStats;
+  }
+  const req = api
+    .getAdminEncyclopediaStats()
+    .then((res) => {
+      if (res && typeof res.available === "boolean") {
+        cachedVaultStats = { data: res, ts: Date.now() };
+      }
+      return res;
+    })
+    .finally(() => {
+      inflightVaultStats = null;
+    });
+  inflightVaultStats = req;
+  return req;
+}
+
+function fetchDedupedVaultMatches(
+  params: Parameters<typeof api.getAdminEncyclopediaMatches>[0],
+  force = false,
+): Promise<{ items: EncyclopediaMatchRow[]; count: number }> {
+  const key = JSON.stringify(params);
+  const now = Date.now();
+  const hit = cachedVaultMatches.get(key);
+  if (!force && hit && now - hit.ts < VAULT_BURST_DEDUPE_MS) {
+    return Promise.resolve({ items: hit.items, count: hit.items.length });
+  }
+  const existing = inflightVaultMatches.get(key);
+  if (!force && existing) {
+    return existing;
+  }
+  const req = api
+    .getAdminEncyclopediaMatches(params)
+    .then((res) => {
+      if (res && Array.isArray(res.items)) {
+        cachedVaultMatches.set(key, { items: res.items, ts: Date.now() });
+      }
+      return res;
+    })
+    .finally(() => {
+      inflightVaultMatches.delete(key);
+    });
+  inflightVaultMatches.set(key, req);
+  return req;
+}
+
 function fmtSec(val: number | null | undefined): string {
   if (val === null || val === undefined || Number.isNaN(val)) return "-";
   const total = Math.max(0, Math.round(val));
@@ -11,7 +69,7 @@ function fmtSec(val: number | null | undefined): string {
 }
 
 export function EncyclopediaVaultPanel() {
-  const [stats, setStats] = useState<EncyclopediaStats | null>(null);
+  const [stats, setStats] = useState<EncyclopediaStats | null>(() => cachedVaultStats?.data ?? null);
   const [items, setItems] = useState<EncyclopediaMatchRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
@@ -32,35 +90,41 @@ export function EncyclopediaVaultPanel() {
   const [editNotes, setEditNotes] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [s, list] = await Promise.all([
-        api.getAdminEncyclopediaStats(),
-        api.getAdminEncyclopediaMatches({
-          q: query.trim() || undefined,
-          source: source || undefined,
-          belt: belt || undefined,
-          uniform: uniform || undefined,
-          footage_type: footageType || undefined,
-          gcs_only: gcsOnly,
-          segmented_only: segmentedOnly,
-          annotated_only: annotatedOnly,
-          limit: 60,
-        }),
-      ]);
-      setStats(s);
-      setItems(list.items || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load encyclopedia vault.");
-    } finally {
-      setLoading(false);
-    }
-  }, [query, source, belt, uniform, footageType, gcsOnly, segmentedOnly, annotatedOnly]);
+  const loadData = useCallback(
+    async (force = false) => {
+      setLoading(true);
+      setError("");
+      try {
+        const [s, list] = await Promise.all([
+          fetchDedupedVaultStats(force),
+          fetchDedupedVaultMatches(
+            {
+              q: query.trim() || undefined,
+              source: source || undefined,
+              belt: belt || undefined,
+              uniform: uniform || undefined,
+              footage_type: footageType || undefined,
+              gcs_only: gcsOnly,
+              segmented_only: segmentedOnly,
+              annotated_only: annotatedOnly,
+              limit: 60,
+            },
+            force,
+          ),
+        ]);
+        setStats(s);
+        setItems(list.items || []);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load encyclopedia vault.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [query, source, belt, uniform, footageType, gcsOnly, segmentedOnly, annotatedOnly],
+  );
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   const startEdit = (row: EncyclopediaMatchRow) => {
@@ -81,7 +145,7 @@ export function EncyclopediaVaultPanel() {
         notes: editNotes,
       });
       setEditingId(null);
-      await loadData();
+      await loadData(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save match metadata.");
     } finally {
@@ -106,7 +170,7 @@ export function EncyclopediaVaultPanel() {
           >
             Open Annotation Studio
           </a>
-          <button type="button" className="mini-btn" onClick={() => void loadData()} disabled={loading}>
+          <button type="button" className="mini-btn" onClick={() => void loadData(true)} disabled={loading}>
             {loading ? "Refreshing..." : "Refresh Vault"}
           </button>
         </div>
