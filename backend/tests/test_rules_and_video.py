@@ -1381,3 +1381,110 @@ async def test_gemini_flex_tier_retry_standard_fallback_and_cost_estimator(
     assert res.telemetry["flex_fallbacks_count"] == 1
     assert res.telemetry["service_tier"] == "mixed"
     assert res.telemetry["estimated_cost_usd"] > 0.0
+
+    # Cover TimeoutError helper, priority tier, retry sleep, non-fallback raise, and sliding-window chunking
+    import asyncio
+    import subprocess
+
+    from rollmetrics.providers.gemini_cloud import _is_flex_fallback_error
+    from rollmetrics.video.ingest import resolve_binary
+
+    assert _is_flex_fallback_error(TimeoutError("queue timeout")) is True
+    assert _is_flex_fallback_error(ValueError("bad schema")) is False
+
+    # Priority tier + non-fallback error propagation
+    prio_calls: list[dict[str, Any]] = []
+
+    def prio_create(**kw: Any) -> Any:
+        prio_calls.append(dict(kw))
+        return SimpleNamespace(
+            outputs=[SimpleNamespace(type="text", text=json.dumps({"summary": "ok", "events": []}))],
+            usage=SimpleNamespace(total_input_tokens=100, total_output_tokens=20, total_thought_tokens=0, total_tokens=120),
+        )
+
+    prio_prov = GeminiCloudProvider(
+        settings=Settings(environment="test", gemini_api_key="k", gemini_service_tier="priority"),
+        client=SimpleNamespace(
+            files=fake_client.files,
+            interactions=SimpleNamespace(create=prio_create),
+        ),
+    )
+    await prio_prov.analyze_video(synthetic_video_mp4, division=MatchDivisionConfig(), use_sliding_windows=False)
+    assert prio_calls[0].get("service_tier") == "priority"
+
+    bad_prov = GeminiCloudProvider(
+        settings=cfg,
+        client=SimpleNamespace(
+            files=fake_client.files,
+            interactions=SimpleNamespace(create=lambda **_kw: (_ for _ in ()).throw(ValueError("fatal"))),
+        ),
+    )
+    with pytest.raises(ValueError, match="fatal"):
+        await bad_prov.analyze_video(synthetic_video_mp4, division=MatchDivisionConfig(), use_sliding_windows=False)
+
+    # Sliding-window multi-chunk path (26s 1fps tiny video with chunk_sec=10.0 -> 2 chunks) + tiny retry sleep
+    long_mp4 = synthetic_video_mp4.parent / "long_26s.mp4"
+    await asyncio.to_thread(
+        subprocess.run,
+        [
+            resolve_binary("ffmpeg"),
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=64x64:r=1:d=26.0",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(long_mp4),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    shed_once = {"done": False}
+
+    def sw_create(**kw: Any) -> Any:
+        if kw.get("service_tier") == "flex" and not shed_once["done"]:
+            shed_once["done"] = True
+            raise RuntimeError("503 UNAVAILABLE")
+        return SimpleNamespace(
+            outputs=[
+                SimpleNamespace(
+                    type="text",
+                    text=json.dumps(
+                        {
+                            "events": [
+                                {
+                                    "timestamp_sec": 1.5,
+                                    "actor": "A",
+                                    "kind": "takedown",
+                                    "hold_duration_sec": 3.5,
+                                    "in_bounds": True,
+                                    "confidence": 0.9,
+                                }
+                            ],
+                            "coaching_notes": [{"timestamp_sec": 2.0, "headline": "Drive through hips"}],
+                        }
+                    ),
+                )
+            ],
+            usage=SimpleNamespace(total_input_tokens=500, total_output_tokens=100, total_thought_tokens=50, total_tokens=650),
+        )
+
+    sw_prov = GeminiCloudProvider(
+        settings=cfg,
+        client=SimpleNamespace(files=fake_client.files, interactions=SimpleNamespace(create=sw_create)),
+        flex_retry_delay_sec=0.001,
+    )
+    sw_res = await sw_prov.analyze_video(
+        long_mp4,
+        division=MatchDivisionConfig(),
+        use_sliding_windows=True,
+        chunk_sec=10.0,
+        overlap_sec=1.0,
+    )
+    assert sw_res.telemetry["sliding_windows_count"] >= 2
+    assert sw_res.telemetry["service_tier"] == "flex"
+    assert len(sw_res.events) >= 1
+    assert len(sw_res.coaching_notes) >= 1

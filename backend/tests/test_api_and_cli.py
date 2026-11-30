@@ -1409,3 +1409,84 @@ def test_upload_720p_normalization_gcs_cleanup_and_spend_reconciliation(
     assert any(f"uploads%2Fu1%2F{upl_id}.mov" in u for u in gcs_deletes)
     # Spend reconciled from 0.1725 + 0.25 reserved -> 0.1725 + 0.165 = 0.3375
     assert get_daily_cloud_budget_status(settings)["daily_cloud_spend_usd"] == pytest.approx(0.3375)
+
+    # 3. Helper edge cases for cost extraction, 720p fast-path/fallbacks, GCS helpers, and cloud cleanup
+    assert main_mod._extract_analysis_cost_usd({}, "local") == 0.0
+    assert main_mod._extract_analysis_cost_usd("not-dict", "cloud") is None
+    assert main_mod._extract_analysis_cost_usd({"snapshot": {}}, "cloud") is None
+    assert (
+        main_mod._extract_analysis_cost_usd(
+            {"snapshot": {"source_meta": {"provider_profile": "local"}}},
+            "cloud",
+        )
+        == 0.0
+    )
+    tok_cost = main_mod._extract_analysis_cost_usd(
+        {"source_meta": {"model_id": "gemini-4-hydrogen", "input_tokens": 1000, "output_tokens": 1000}},
+        "cloud",
+    )
+    assert tok_cost is not None and tok_cost > 0.0
+    assert main_mod._extract_analysis_cost_usd({"source_meta": {}}, "cloud") is None
+
+    no_norm_cfg = Settings(environment="test", normalize_uploads_720p=False, runtime_dir=tmp_path / "rt_nonorm")
+    assert main_mod._normalize_uploaded_video_720p(hd_mov, no_norm_cfg) == hd_mov
+
+    # Already <=720p H.264 mp4 returns unchanged without re-encoding
+    already_720 = tmp_path / "already_720.mp4"
+    subprocess.run(
+        [
+            ffmpeg_bin,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=640x360:r=30:d=1.0",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(already_720),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    assert main_mod._normalize_uploaded_video_720p(already_720, settings) == already_720
+
+    bad_vid = tmp_path / "corrupt.mov"
+    bad_vid.write_bytes(b"not-a-video")
+    assert main_mod._normalize_uploaded_video_720p(bad_vid, settings) == bad_vid
+
+    no_bkt_cfg = Settings(environment="test", gcs_bucket="", runtime_dir=tmp_path / "rt_nobkt")
+    assert main_mod._upload_match_mp4_to_gcs(already_720, "m1", no_bkt_cfg) == ""
+    assert main_mod._delete_gcs_object("uploads/x.mov", no_bkt_cfg) is False
+
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: None)
+    assert main_mod._upload_match_mp4_to_gcs(already_720, "m1", settings) == ""
+    assert main_mod._delete_gcs_object("uploads/x.mov", settings) is False
+
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "fake-gcs-token")
+    assert main_mod._finalize_match_video_storage(already_720, {"id": ""}, settings) == {"id": ""}
+
+    cloud_cfg = Settings(
+        environment="cloud",
+        gcs_bucket="test-rollmetrics-bkt",
+        runtime_dir=tmp_path / "rt_cloud_fin",
+    )
+    cloud_src = tmp_path / "cloud_tmp.mp4"
+    cloud_src.write_bytes(already_720.read_bytes())
+    fin_entry = main_mod._finalize_match_video_storage(
+        cloud_src,
+        {"id": "cld_match_1"},
+        cloud_cfg,
+        raw_gcs_object="uploads/raw_cld.mov",
+    )
+    assert fin_entry["video_path"] == ""
+    assert not cloud_src.exists()
+
+    class _ErrResp:
+        status_code = 500
+
+    monkeypatch.setattr(httpx, "post", lambda *_a, **_kw: _ErrResp())
+    monkeypatch.setattr(httpx, "delete", lambda *_a, **_kw: _ErrResp())
+    assert main_mod._upload_match_mp4_to_gcs(already_720, "m_fail", settings) == ""
+    assert main_mod._delete_gcs_object("uploads/fail.mov", settings) is False
