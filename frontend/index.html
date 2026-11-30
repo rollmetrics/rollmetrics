@@ -53,6 +53,18 @@
         rel="stylesheet"
       />
     </noscript>
+    <script>
+      try {
+        if (window.location.pathname === "/" && !window.localStorage.getItem("rollmetrics_google_id_token")) {
+          var preloadPoster = document.createElement("link");
+          preloadPoster.rel = "preload";
+          preloadPoster.as = "image";
+          preloadPoster.href = "/landing-preview-poster.jpg?v=2";
+          preloadPoster.setAttribute("fetchpriority", "high");
+          document.head.appendChild(preloadPoster);
+        }
+      } catch (e) {}
+    </script>
     <title>RollMetrics</title>
   </head>
   <body>

@@ -107,6 +107,7 @@ export function LandingPage({
   appVersion,
   buildSha,
 }: LandingPageProps) {
+  const previewCardRef = useRef<HTMLDivElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const [activeIdx, setActiveIdx] = useState(1);
   const [progressPct, setProgressPct] = useState(LANDING_MOMENTS[1].leftPct);
@@ -122,21 +123,58 @@ export function LandingPage({
   const activeMoment = LANDING_MOMENTS[activeIdx];
 
   useEffect(() => {
-    if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
+    const pausePreview = () => {
       const v = previewVideoRef.current;
-      if (!v || typeof v.play !== "function") return;
-      v.muted = true;
-      const playPromise = v.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        void playPromise.catch(() => {});
+      if (v && !v.paused && typeof v.pause === "function") {
+        try {
+          v.pause();
+        } catch {
+          // Ignore media pause errors
+        }
       }
-    }, 120);
+    };
+    const mql =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    if (mql?.matches) {
+      pausePreview();
+    }
+    const onMotionChange = (ev: MediaQueryListEvent) => {
+      if (ev.matches) pausePreview();
+    };
+    mql?.addEventListener?.("change", onMotionChange);
+
+    const onVisChange = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        pausePreview();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisChange);
+    }
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined" && previewCardRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) {
+              pausePreview();
+            }
+          }
+        },
+        { threshold: 0.15 },
+      );
+      observer.observe(previewCardRef.current);
+    }
+
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
+      mql?.removeEventListener?.("change", onMotionChange);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisChange);
+      }
+      observer?.disconnect();
     };
   }, []);
 
@@ -220,10 +258,37 @@ export function LandingPage({
     }
   };
 
+  const handleVideoLoadedMetadata = () => {
+    const v = previewVideoRef.current;
+    if (!v) return;
+    if (v.readyState < 2 && v.currentTime === 0) {
+      try {
+        v.currentTime = 0.001;
+      } catch {
+        // Ignore seek errors before media range settles
+      }
+    }
+  };
+
   const handleVideoTimeUpdate = () => {
     const v = previewVideoRef.current;
     if (!v) return;
+    if (v.paused && (v.currentTime || 0) < 0.05) return;
     syncFromTime(v.currentTime || 0);
+  };
+
+  const handleTogglePreviewPlayback = () => {
+    const v = previewVideoRef.current;
+    if (!v || typeof v.play !== "function") return;
+    if (v.paused) {
+      v.muted = true;
+      const p = v.play();
+      if (p && typeof p.catch === "function") {
+        void p.catch(() => {});
+      }
+    } else {
+      v.pause();
+    }
   };
 
   const resolvedVersion = appVersion || "0.1.0";
@@ -233,7 +298,13 @@ export function LandingPage({
       <header className="landing-header">
         <div className="landing-header-inner">
           <div className="landing-brand">
-            <img src="/logo-mark.svg" alt="RollMetrics mark" className="landing-brand-mark" />
+            <img
+              src="/logo-mark.svg"
+              alt="RollMetrics mark"
+              width={22}
+              height={22}
+              className="landing-brand-mark"
+            />
             <span className="landing-brand-wordmark">RollMetrics</span>
           </div>
           <nav className="landing-header-nav" aria-label="Primary links">
@@ -374,7 +445,12 @@ export function LandingPage({
             </div>
           </div>
 
-          <div className="landing-preview-card" aria-label="Sample match analysis output">
+          <div
+            ref={previewCardRef}
+            className="landing-preview-card"
+            role="region"
+            aria-label="Sample match analysis output"
+          >
             <div className="landing-preview-top">
               <span>Match Moments</span>
               <span>Worlds 2019 · Rooster QF</span>
@@ -386,11 +462,15 @@ export function LandingPage({
                   ref={previewVideoRef}
                   src="/landing-preview.mp4?v=2"
                   poster="/landing-preview-poster.jpg?v=2"
+                  width={640}
+                  height={360}
                   preload="metadata"
                   loop
                   muted
                   playsInline
+                  onLoadedMetadata={handleVideoLoadedMetadata}
                   onTimeUpdate={handleVideoTimeUpdate}
+                  onClick={handleTogglePreviewPlayback}
                   className="landing-video-thumb"
                   aria-label="Caio Terra vs Bruno Malfacine 2019 IBJJF Worlds clip"
                 />
@@ -428,7 +508,7 @@ export function LandingPage({
             <div className="landing-scoreboard" data-testid="landing-scoreboard">
               <div className="landing-score-side">
                 <span className="landing-score-name">
-                  <span className="landing-gi-dot white" aria-label="White Gi" />
+                  <span className="landing-gi-dot white" role="img" aria-label="White Gi" />
                   Terra
                 </span>
                 <div className="landing-score-nums" data-testid="landing-score-a">
@@ -448,7 +528,7 @@ export function LandingPage({
                 </div>
                 <span className="landing-score-name">
                   Malfacine
-                  <span className="landing-gi-dot blue" aria-label="Blue Gi" />
+                  <span className="landing-gi-dot blue" role="img" aria-label="Blue Gi" />
                 </span>
               </div>
             </div>
