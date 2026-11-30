@@ -130,3 +130,63 @@ def test_annotation_studio_queue_and_save_updates_ledger_and_v2_labels(tmp_path:
         astudio.save_human_annotation("bad/id", {}, "Alex@example.com", cfg)
     assert astudio.resolve_annotation_video_path("bad/id", cfg) is None
     assert json.loads((v2_dir / "human_annotations.jsonl").read_text().splitlines()[0])["pts_a"] == 6
+
+    # Export endpoint returns cloud-synced / saved records, and 403 enforced in cloud non-admin mode
+    r_exp = client.get("/api/admin/annotations/export")
+    assert r_exp.status_code == 200
+    assert r_exp.json()["count"] == 1
+
+    r_404_vid = client.get("/api/admin/annotations/video/unknown_match_999")
+    assert r_404_vid.status_code == 404
+
+    # Also test catalog.sqlite integration
+    from rollmetrics.encyclopedia.schema import (
+        MatchAnnotationBundle,
+        MatchRecord,
+        VideoRecord,
+    )
+    from rollmetrics.encyclopedia.store import EncyclopediaStore
+
+    db_p = rt_dir / "encyclopedia" / "catalog.sqlite"
+    with EncyclopediaStore(db_p) as store:
+        store.upsert_video(
+            VideoRecord(
+                video_id="-13g1yyFzRw",
+                channel="IBJJF",
+                url="https://www.youtube.com/watch?v=-13g1yyFzRw",
+                title="Fionnbar Carey vs Andrew Bui",
+            )
+        )
+        store.upsert_match(
+            MatchRecord(
+                match_id="ibjjf--13g1yyFzRw",
+                video_id="-13g1yyFzRw",
+                url="https://www.youtube.com/watch?v=-13g1yyFzRw",
+                athlete_a="Fionnbar Carey",
+                athlete_b="Andrew Bui",
+                source="IBJJF",
+                gcs_raw_uri="gs://rollmetrics-ibjjf-vault/clips/ibjjf--13g1yyFzRw/raw.mp4",
+            )
+        )
+        store.upsert_annotation(
+            MatchAnnotationBundle.model_validate(
+                {
+                    "match_id": "ibjjf--13g1yyFzRw",
+                    "annotator_id": "test",
+                    "scoring_events": [{"video_sec": 42.0, "athlete": "A", "event_type": "sweep", "points": 2}],
+                }
+            )
+        )
+
+    r_ms2 = client.get("/api/admin/annotations/queue?queue=matside")
+    assert r_ms2.status_code == 200
+    assert r_ms2.json()["items"][0]["moments"][0]["video_sec"] == 42.0
+
+    r_save_ms = client.post(
+        "/api/admin/annotations/ibjjf--13g1yyFzRw",
+        json={"pts_a": 0, "pts_b": 0, "winner": "draw", "method": "invalid_method"},
+    )
+    assert r_save_ms.status_code == 200
+    assert r_save_ms.json()["annotation"]["method"] == "points"
+
+

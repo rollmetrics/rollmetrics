@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import re
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from rollmetrics.evals.scoreboard_bench.runner import (
 )
 from rollmetrics.evals.scoreboard_bench.schema import CompactScore, GroundTruthMatchLabel, ScoreDeltaEvent
 from rollmetrics.evals.scoreboard_bench.splits import load_and_verify_splits
+from rollmetrics.storage import RuntimeStateStore
 
 SAFE_MATCH_ID_RE = re.compile(r"^[A-Za-z0-9_-]{3,80}$")
 
@@ -140,15 +142,18 @@ def _human_ledger_path(settings: Settings) -> Path:
 
 
 def load_human_annotations_map(settings: Settings) -> dict[str, dict[str, Any]]:
-    path = _human_ledger_path(settings)
-    if not path.exists():
-        return {}
     out: dict[str, dict[str, Any]] = {}
-    for ln in path.read_text(encoding="utf-8").splitlines():
-        if ln.strip():
-            obj = json.loads(ln)
-            if mid := obj.get("match_id"):
-                out[str(mid)] = obj
+    path = _human_ledger_path(settings)
+    if path.exists():
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                obj = json.loads(ln)
+                if mid := obj.get("match_id"):
+                    out[str(mid)] = obj
+    # Merge cloud-synced RuntimeStateStore records (used on https://rollmetrics.ca/annotate)
+    for rec in RuntimeStateStore(settings).list_records("human_annotations"):
+        if mid := rec.get("match_id"):
+            out[str(mid)] = rec
     return out
 
 
@@ -315,12 +320,14 @@ def resolve_annotation_video_path(
     local_mp4 = cache_dir / f"{match_id}.mp4"
     if local_mp4.is_file() and local_mp4.stat().st_size > 10_000:
         return local_mp4
+    if settings.environment in ("cloud", "test"):
+        return None
     try:
         vault = GCSVault(bucket=bucket)
         vault.download_file(f"clips/{match_id}/raw.mp4", local_mp4)
         if local_mp4.is_file() and local_mp4.stat().st_size > 10_000:
             return local_mp4
-    except (OSError, RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return None
     return None
 
@@ -365,7 +372,8 @@ def save_human_annotation(
         "annotated_at": dt.datetime.now(dt.UTC).isoformat(),
     }
 
-    # 1. Persist in dedicated human_annotations.jsonl ledger
+    # 1. Persist in cloud-synced RuntimeStateStore + local human_annotations.jsonl ledger
+    RuntimeStateStore(settings).put_record("human_annotations", match_id, record)
     ledger = _human_ledger_path(settings)
     ledger.parent.mkdir(parents=True, exist_ok=True)
     existing = load_human_annotations_map(settings)
