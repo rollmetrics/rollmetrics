@@ -1465,6 +1465,7 @@ def test_upload_720p_normalization_gcs_cleanup_and_spend_reconciliation(
     assert main_mod._delete_gcs_object("uploads/x.mov", settings) is False
 
     monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "fake-gcs-token")
+    monkeypatch.setattr("rollmetrics.storage._get_gcs_bearer_token", lambda: "fake-gcs-token")
     assert main_mod._finalize_match_video_storage(already_720, {"id": ""}, settings) == {"id": ""}
 
     cloud_cfg = Settings(
