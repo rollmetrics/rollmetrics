@@ -192,9 +192,9 @@ async function main() {
     const adminText = await desk.locator('[data-testid="admin-dashboard"]').textContent();
     assert((adminText || "").includes("@"), "Admin dashboard missing user email");
     assert(!(adminText || "").includes("No upload or analysis jobs"), "Admin dashboard still shows empty jobs block");
-    await desk.locator('[data-testid="open-curricula-btn"]').click();
-    await desk.waitForSelector('[data-testid="curricula-view"]');
-    await desk.locator('[data-testid="curricula-back-btn"]').click();
+    const curriculaHref = await desk.locator('[data-testid="open-curricula-btn"]').getAttribute("href");
+    assert(curriculaHref === "https://study.rollmetrics.ca/bjj-curricula/", "Admin curricula explorer link mismatch");
+    await desk.locator('button:has-text("Back to App")').click();
     await desk.waitForSelector('[data-testid="row-athlete-a"]');
 
     // Public /privacy, /terms, and /share/{token} routes (#147, #170)

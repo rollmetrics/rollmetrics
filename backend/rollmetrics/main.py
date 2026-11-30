@@ -2042,7 +2042,7 @@ def _resolve_rule_info(rule_str: str, detail: str, app_cfg: Settings) -> dict[st
     retriever = _get_retriever(app_cfg)
     if retriever is not None:
         with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
-            hits = retriever.cite_ibjjf_rule(f"{rule_str} {detail}", top_k=5)
+            hits = retriever.cite_ibjjf_rule(f"{rule_str} {detail}", top_k=5, fast_local=True)
             primary = hits[0] if hits else None
             if primary:
                 cand_title = str(primary.get("title") or "").strip()
@@ -2103,7 +2103,7 @@ def _resolve_cta_info(cta_url: str, detail: str, app_cfg: Settings) -> dict[str,
     retriever = _get_retriever(app_cfg)
     if retriever is not None and clean_detail:
         with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
-            hits = retriever.search(query=clean_detail, corpus="cta", top_k=2)
+            hits = retriever.search(query=clean_detail, corpus="cta", top_k=2, fast_local=True)
             if hits:
                 top = hits[0]
                 if getattr(top, "title", ""):
@@ -2591,38 +2591,26 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             }
         )
 
-    from rollmetrics.knowledge.academies import list_academy_references, load_academies
-
-    academies_map = load_academies(app_cfg)
-    curricula_rows: list[dict[str, Any]] = []
-    for slug, acad in sorted(academies_map.items()):
-        custom_refs = list_academy_references(app_cfg, slug)
-        if slug == "cta":
-            doc_count = cta_docs + len(custom_refs)
-            video_count = 141 + sum(1 for r in custom_refs if r.source_url)
-            visibility = "private"
-            content_status = "Video-backed (185 indexed lessons + timestamped transcripts)"
-        elif slug == "osjj-roadmap":
-            doc_count = 24 + len(custom_refs)
-            video_count = sum(1 for r in custom_refs if r.source_url)
-            visibility = "public"
-            content_status = "Text-only syllabus scaffold (24 position outlines; video links pending)"
-        else:
-            doc_count = len(custom_refs)
-            video_count = sum(1 for r in custom_refs if r.source_url)
-            visibility = "private"
-            content_status = f"Custom school library ({video_count} video-backed / {doc_count} total)"
-        curricula_rows.append(
-            {
-                "id": slug,
-                "name": str(acad.get("academy_name") or slug),
-                "visibility": visibility,
-                "doc_count": doc_count,
-                "video_backed_count": video_count,
-                "text_only_count": max(0, doc_count - video_count),
-                "status": content_status,
-            }
-        )
+    curricula_rows: list[dict[str, Any]] = [
+        {
+            "id": "ibjjf-adult-gi",
+            "name": "Adult IBJJF Gi Curriculum",
+            "visibility": "public",
+            "doc_count": 334,
+            "video_backed_count": 0,
+            "text_only_count": 334,
+            "status": "Global default (5 belts, 67 positions, 334 techniques + gemini-embedding-2)",
+        },
+        {
+            "id": "cta",
+            "name": "Caio Terra Online Curriculum",
+            "visibility": "private",
+            "doc_count": 479,
+            "video_backed_count": 479,
+            "text_only_count": 0,
+            "status": "Owner-only private (479 gs://cta-sr videos, 29.9h verbatim transcripts + timestamps)",
+        },
+    ]
 
     teams_rows = [
         {
@@ -4292,7 +4280,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
     ) -> dict[str, Any]:
+        from rollmetrics.knowledge.academies import can_access_academy
+
         email = str(user.get("email") or "").strip().lower()
+        if payload.academy_id and not can_access_academy(email, payload.academy_id, app_cfg):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Caio Terra Association curriculum is restricted to the RollMetrics owner.",
+            )
         updated = update_user_profile(
             app_cfg,
             email,
@@ -4434,6 +4429,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if updated is None:
             raise HTTPException(status_code=404, detail="Match not found in encyclopedia.")
         return updated.model_dump()
+
 
     @application.api_route(
         "/api/matches/{match_id}/video",

@@ -237,10 +237,19 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     await assertNoHorizontalOverflow(desk, "/me (desktop)");
     await desk.locator('[data-testid="user-profile"]').click();
     await desk.waitForSelector('[data-testid="athlete-profile-section"]', { timeout: 15000 });
+    assert(
+      (await desk.locator('[data-testid="academy-library-section"]').count()) === 0,
+      "Settings: redundant Academy & Reference Library section must be absent",
+    );
+    if (serverIsCloud) {
+      await desk.waitForSelector('[data-testid="cloud-connection-section"]', { timeout: 5000 });
+      const settingsText = (await desk.locator(".settings-modal").textContent()) || "";
+      assert(!settingsText.includes("Ollama"), "Cloud Settings must not expose Ollama");
+    }
 
     await desk.goto(`${BASE_URL}/curricula`, { waitUntil: "domcontentloaded", timeout: 15000 });
-    await desk.waitForSelector('[data-testid="curricula-view"]', { timeout: 15000 });
-    await assertNoHorizontalOverflow(desk, "/curricula (desktop)");
+    await desk.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
+    await assertNoHorizontalOverflow(desk, "/curricula redirect (desktop)");
 
     await desk.goto(`${BASE_URL}/rules/ibjjf-v6-1`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await desk.waitForSelector('[data-testid="rulebook-page"]', { timeout: 15000 });
@@ -303,8 +312,8 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       await assertNoHorizontalOverflow(mob, "/me (mobile)");
 
       await mob.goto(`${BASE_URL}/curricula`, { waitUntil: "domcontentloaded", timeout: 15000 });
-      await mob.waitForSelector('[data-testid="curricula-view"]', { timeout: 15000 });
-      await assertNoHorizontalOverflow(mob, "/curricula (mobile)");
+      await mob.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
+      await assertNoHorizontalOverflow(mob, "/curricula redirect (mobile)");
 
       await mob.goto(`${BASE_URL}/m/${targetMatchId}`, { waitUntil: "domcontentloaded", timeout: 15000 });
       await mob.waitForSelector('[data-testid="row-athlete-a"]', { timeout: 15000 });

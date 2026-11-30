@@ -194,8 +194,8 @@ class KnowledgeRetriever:
             return {k: v / max_sc for k, v in scores.items()}
         return scores
 
-    def _embed_query(self, query: str) -> tuple[np.ndarray, bool]:
-        if self._index_backend == "gemini-embedding-2" and self.settings.gemini_api_key:
+    def _embed_query(self, query: str, *, fast_local: bool = False) -> tuple[np.ndarray, bool]:
+        if not fast_local and self._index_backend == "gemini-embedding-2" and self.settings.gemini_api_key:
             from google.genai.errors import APIError
 
             try:
@@ -217,6 +217,8 @@ class KnowledgeRetriever:
         top_k: int = 5,
         position: str | None = None,
         academy_id: str | None = None,
+        *,
+        fast_local: bool = False,
     ) -> list[KnowledgeHit]:
         """Hybrid BM25 + 768-d cosine search across global IBJJF and tenant-scoped academy corpora."""
         self._ensure_loaded()
@@ -234,7 +236,7 @@ class KnowledgeRetriever:
             q_clean = position
 
         bm25_map = self._fts_bm25_scores(q_clean)
-        q_vec, used_primary = self._embed_query(q_clean)
+        q_vec, used_primary = self._embed_query(q_clean, fast_local=fast_local)
         q_local_vec = compute_local_embedding(q_clean, EMBEDDING_DIM) if used_primary else q_vec
         mat = self._primary_matrix if used_primary else self._local_matrix
         dense_sims = mat @ q_vec
@@ -401,9 +403,15 @@ class KnowledgeRetriever:
                 break
         return recs
 
-    def cite_ibjjf_rule(self, query_or_article: str, top_k: int = 2) -> list[dict[str, Any]]:
+    def cite_ibjjf_rule(
+        self,
+        query_or_article: str,
+        top_k: int = 2,
+        *,
+        fast_local: bool = False,
+    ) -> list[dict[str, Any]]:
         """Returns top IBJJF rulebook articles and official rules video citations."""
-        hits = self.search(query=query_or_article, corpus="ibjjf", top_k=top_k)
+        hits = self.search(query=query_or_article, corpus="ibjjf", top_k=top_k, fast_local=fast_local)
         citations: list[dict[str, Any]] = []
         for hit in hits:
             vid_url = str(

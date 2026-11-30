@@ -139,7 +139,8 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
         source_url="https://youtu.be/dQw4w9WgXcQ",
     )
     adm_payload = main_mod._load_admin_overview_payload(s_adm, "coach@example.com")
-    assert any(c["id"] == "my-gym" and c["visibility"] == "private" for c in adm_payload["curricula"])
+    assert any(c["id"] == "ibjjf-adult-gi" and c["visibility"] == "public" for c in adm_payload["curricula"])
+    assert any(c["id"] == "cta" and c["visibility"] == "private" for c in adm_payload["curricula"])
 
     # 9. _try_mint_gcs_signed_put_url edge cases (L2473, L2509)
     assert main_mod._try_mint_gcs_signed_put_url("", "obj", "video/mp4") is None
