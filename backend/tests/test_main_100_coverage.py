@@ -393,7 +393,7 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     assert r_tc.status_code == 200
 
     # Poster 404 on /api/matches/{id}/poster and /api/share/{tok}/poster when ffmpeg produces no file (L3582, L4209)
-    s_p404 = Settings(environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_p404")
+    s_p404 = Settings(environment="test", allow_local_dev_bypass=True, gcs_bucket="", runtime_dir=tmp_path / "rt_p404")
     c_p404 = TestClient(create_app(s_p404))
     p404_vid = s_p404.runtime_dir / "matches" / "mc9_semifinal.mp4"
     p404_vid.parent.mkdir(parents=True, exist_ok=True)

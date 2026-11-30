@@ -42,6 +42,10 @@ ZOOM_VERIFY_SCHEMA: dict[str, Any] = {
         "stabilized_full_3s": {"type": "boolean"},
         "consecutive_controlled_frames": {"type": "integer"},
         "actor_matches_proposal": {"type": "boolean"},
+        "straddles_both_sides_of_torso": {"type": "boolean"},
+        "ankle_trapped_in_half_guard": {"type": "boolean"},
+        "both_hooks_inside_inner_thighs": {"type": "boolean"},
+        "body_triangle_or_over_shoulder": {"type": "boolean"},
         "reason": {"type": "string"},
     },
     "required": [
@@ -58,6 +62,10 @@ class ZoomVerificationResult(BaseModel):
     stabilized_full_3s: bool
     consecutive_controlled_frames: int
     actor_matches_proposal: bool = True
+    straddles_both_sides_of_torso: bool = True
+    ankle_trapped_in_half_guard: bool = False
+    both_hooks_inside_inner_thighs: bool = True
+    body_triangle_or_over_shoulder: bool = False
     reason: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -182,6 +190,12 @@ def verify_event_6s_zoom(
         "Inspect this 12-frame chronological 2-FPS grid (0.5 seconds between consecutive frames).\n"
         "IBJJF RULE: Full points require CLEAR, UNCONTESTED CONTROL in-bounds for at least "
         "6 CONSECUTIVE FRAMES (3.0 full seconds) with the opponent's guard cleared / hips pinned / hooks in.\n"
+        "- For `mount`: set `straddles_both_sides_of_torso=true` ONLY when knees/legs straddle BOTH sides of the "
+        "torso (false for side_control), and set `ankle_trapped_in_half_guard=true` if the bottom athlete traps "
+        "one foot or ankle in quarter/half guard (3/4 mount scores advantage, zero mount points).\n"
+        "- For `back_control` (IBJJF Rule 2.5): set `both_hooks_inside_inner_thighs=true` ONLY when BOTH heels are "
+        "inside the opponent's inner thighs, and set `body_triangle_or_over_shoulder=true` if a leg is draped over "
+        "the shoulder/arm (crucifix/single-hook ride) or locked in a body triangle (advantage only).\n"
         "- If control is held cleanly for >= 6 consecutive frames: verdict = `confirm_points`.\n"
         "- If control is achieved briefly for 2..5 consecutive frames (1.0..2.5s) and the opponent scrambles "
         "or recovers guard: verdict = `downgrade_advantage`.\n"
@@ -213,9 +227,21 @@ def verify_event_6s_zoom(
         verdict = "confirm_points"
     frames = int(parsed.get("consecutive_controlled_frames") or 0)
     stab = bool(parsed.get("stabilized_full_3s", verdict == "confirm_points"))
+    straddles_torso = bool(parsed.get("straddles_both_sides_of_torso", True))
+    ankle_trapped = bool(parsed.get("ankle_trapped_in_half_guard", False))
+    both_hooks = bool(parsed.get("both_hooks_inside_inner_thighs", True))
+    triangle_or_shoulder = bool(parsed.get("body_triangle_or_over_shoulder", False))
+
     # Enforce deterministic frame count guard: <6 consecutive 2-fps frames cannot be full 3.0s points
     if verdict == "confirm_points" and frames > 0 and frames < 6:
         verdict = "downgrade_advantage" if frames >= 2 else "reject_scramble"
+        stab = False
+    # Enforce deterministic IBJJF 4-point geometry guards (3/4 mount ankle pinch & Rule 2.5 inner-thigh hooks)
+    if verdict == "confirm_points" and event.kind == EventKind.MOUNT and ((not straddles_torso) or ankle_trapped):
+        verdict = "downgrade_advantage"
+        stab = False
+    if verdict == "confirm_points" and event.kind == EventKind.BACK_CONTROL and ((not both_hooks) or triangle_or_shoulder):
+        verdict = "downgrade_advantage"
         stab = False
 
     return ZoomVerificationResult(
@@ -223,6 +249,10 @@ def verify_event_6s_zoom(
         stabilized_full_3s=stab,
         consecutive_controlled_frames=frames,
         actor_matches_proposal=bool(parsed.get("actor_matches_proposal", True)),
+        straddles_both_sides_of_torso=straddles_torso,
+        ankle_trapped_in_half_guard=ankle_trapped,
+        both_hooks_inside_inner_thighs=both_hooks,
+        body_triangle_or_over_shoulder=triangle_or_shoulder,
         reason=str(parsed.get("reason") or ""),
         input_tokens=in_tok,
         output_tokens=out_tok,
