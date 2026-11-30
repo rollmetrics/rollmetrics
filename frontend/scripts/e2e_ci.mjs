@@ -214,9 +214,20 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     );
     await assertNoHorizontalOverflow(desk, "Dashboard (desktop)");
 
-    // + Add Match modal on desktop
+    // + Add Match modal on desktop (shows read-only Sign Up gate in Cloud Demo mode)
     await desk.locator('[data-testid="topbar-add-match-btn"]').click();
     await desk.waitForSelector('[data-testid="upload-match-modal"]', { timeout: 10000 });
+    if (serverIsCloud) {
+      await desk.waitForSelector('[data-testid="demo-upload-gate"]', { timeout: 5000 });
+      assert(
+        (await desk.locator('[data-testid="camera-roll-file-input"]').count()) === 0,
+        "Demo mode must not expose file upload input",
+      );
+      const myCount = await desk.locator('[data-testid="home-my-matches"] .match-library-card').count();
+      const fsCount = await desk.locator('[data-testid="home-film-study"] .match-library-card').count();
+      assert(myCount === 2, `Expected 2 Seb matches in Demo My Matches, got ${myCount}`);
+      assert(fsCount === 1, `Expected 1 Alex match in Demo Film Study, got ${fsCount}`);
+    }
     await assertNoHorizontalOverflow(desk, "+ Add Match modal (desktop)");
     await desk.locator('[data-testid="upload-match-modal"] button:has-text("Close")').click();
 
@@ -232,10 +243,12 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     await desk.goto(`${BASE_URL}/rules/ibjjf-v6-1`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await desk.waitForSelector('[data-testid="rulebook-page"]', { timeout: 15000 });
 
-    await desk.goto(`${BASE_URL}/m/malfacine_terra_2019`, { waitUntil: "domcontentloaded", timeout: 15000 });
+    const targetMatchId = serverIsCloud ? "mc9_semifinal" : "malfacine_terra_2019";
+    const expectedAthleteA = serverIsCloud ? "Alex Rivera" : "Caio Terra";
+    await desk.goto(`${BASE_URL}/m/${targetMatchId}`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await desk.waitForSelector('[data-testid="row-athlete-a"]', { timeout: 15000 });
     const rowAText = (await desk.locator('[data-testid="row-athlete-a"]').textContent()) || "";
-    assert(rowAText.includes("Caio Terra"), `Direct /m/malfacine_terra_2019 loaded wrong match: ${rowAText}`);
+    assert(rowAText.includes(expectedAthleteA), `Direct /m/${targetMatchId} loaded wrong match: ${rowAText}`);
 
     // Scoreboard strictly above <video>
     const sbBox = await desk.locator(".scoreboard-strip").boundingBox();
@@ -291,7 +304,7 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       await mob.waitForSelector('[data-testid="curricula-view"]', { timeout: 15000 });
       await assertNoHorizontalOverflow(mob, "/curricula (mobile)");
 
-      await mob.goto(`${BASE_URL}/m/malfacine_terra_2019`, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await mob.goto(`${BASE_URL}/m/${targetMatchId}`, { waitUntil: "domcontentloaded", timeout: 15000 });
       await mob.waitForSelector('[data-testid="row-athlete-a"]', { timeout: 15000 });
       const mobSb = await mob.locator(".scoreboard-strip").boundingBox();
       const mobVid = await mob.locator(".video-frame video").boundingBox();

@@ -263,19 +263,26 @@ describe("Wave 3 100% Frontend Coverage", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Sign-in failed. Please try again.");
     });
-    // Demo login success -> lands on home with user picture avatar
+    // Demo login success -> lands on home with user picture avatar and read-only upload gate
     fireEvent.click(screen.getByTestId("demo-sebastian-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("overview-home")).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("open-upload-modal-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("add-film-study-btn")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("topbar-add-match-btn"));
+    expect(screen.getByTestId("demo-upload-gate")).toBeInTheDocument();
+    expect(screen.queryByTestId("camera-roll-file-input")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep Exploring Demo" }));
+    expect(screen.queryByTestId("demo-upload-gate")).not.toBeInTheDocument();
     // Open Settings as non-admin in Cloud mode -> hides infra config, shows Athlete Profile & Settings
     fireEvent.click(screen.getByTestId("user-profile"));
     await waitFor(() => {
       expect(screen.getByText("Athlete Profile & Settings")).toBeInTheDocument();
     });
-    // Sign Out button in settings footer
-    const signOutBtns = screen.getAllByRole("button", { name: "Sign Out" });
-    fireEvent.click(signOutBtns[signOutBtns.length - 1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    fireEvent.click(screen.getByTestId("topbar-add-match-btn"));
+    fireEvent.click(screen.getByTestId("demo-signup-cta-btn"));
     unmountCloud();
   }, 15000);
 
