@@ -635,6 +635,7 @@ export function App() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [momentLoopActive, setMomentLoopActive] = useState<boolean>(false);
+  const [videoLoadedData, setVideoLoadedData] = useState<boolean>(false);
   const [videoBuffering, setVideoBuffering] = useState<boolean>(false);
   const [videoError, setVideoError] = useState<boolean>(false);
   const [videoRetryKey, setVideoRetryKey] = useState<number>(0);
@@ -936,10 +937,6 @@ export function App() {
       void loadWorkspace();
     }
 
-    const sessionProbePromise = !storedToken
-      ? api.probeSession().catch(() => null)
-      : Promise.resolve(null);
-
     api
       .getAuthConfig()
       .then(async (cfg) => {
@@ -957,11 +954,14 @@ export function App() {
         }
         if (!cfg.auth_required) {
           setAuthBooting(false);
-          const probed = await sessionProbePromise;
-          void loadWorkspace(probed?.email ? probed : undefined);
+          void loadWorkspace();
           return;
         }
-        const me = await sessionProbePromise;
+        if (cfg.has_session === false) {
+          setAuthBooting(false);
+          return;
+        }
+        const me = await api.probeSession().catch(() => null);
         if (me?.email) {
           setUser(me);
           redirectLandingToMe();
@@ -1317,12 +1317,18 @@ export function App() {
     [shareToken],
   );
 
-  // Sequentially warm moment keyframes for the active match after a short idle delay
-  // so clicking moments displays an instant frame without competing with video startup.
+  useEffect(() => {
+    setVideoLoadedData(false);
+  }, [activeMatch?.id]);
+
+  // Sequentially warm moment keyframes for the active match after the active video
+  // reaches readyState >= 2 (loadeddata) plus an idle delay so video startup has
+  // uncontested network bandwidth.
   useEffect(() => {
     setSeekPreviewUrl("");
     if (
       viewMode !== "player" ||
+      !videoLoadedData ||
       !authConfig ||
       (authConfig.auth_required && !user) ||
       shareToken ||
@@ -1349,7 +1355,7 @@ export function App() {
         img.src = targets[idx];
       };
       loadNext(0);
-    }, 450);
+    }, 1200);
 
     return () => {
       cancelled = true;
@@ -1364,6 +1370,7 @@ export function App() {
     liveSimActive,
     shareToken,
     user,
+    videoLoadedData,
     viewMode,
   ]);
 
@@ -1500,6 +1507,7 @@ export function App() {
     setSimMatchId(matchId);
     setCurrentTime(0);
     setVideoDuration(0);
+    setVideoLoadedData(false);
     setIsPlaying(false);
     setVideoBuffering(false);
     setVideoError(false);
@@ -2977,11 +2985,11 @@ export function App() {
           </footer>
         </main>
       ) : !shareToken && viewMode === "annotate" ? (
-        <Suspense fallback={<main className="admin-dashboard" aria-busy="true" />}>
+        <Suspense fallback={<main className="admin-dashboard admin-suspense-shell" aria-busy="true" />}>
           <LazyAnnotationStudioView onBack={() => navigateViewMode("player")} />
         </Suspense>
       ) : !shareToken && viewMode === "admin" ? (
-        <Suspense fallback={<main className="admin-dashboard" aria-busy="true" />}>
+        <Suspense fallback={<main className="admin-dashboard admin-suspense-shell" aria-busy="true" />}>
           <LazyAppAdminView
             adminOverview={adminOverview}
             adminLoading={adminLoading}
@@ -3080,7 +3088,13 @@ export function App() {
                 setVideoBuffering(false);
                 setSeekPreviewUrl("");
               }}
+              onLoadedData={() => {
+                setVideoLoadedData(true);
+                setVideoBuffering(false);
+                setVideoError(false);
+              }}
               onCanPlay={() => {
+                setVideoLoadedData(true);
                 setVideoBuffering(false);
                 setVideoError(false);
                 setSeekPreviewUrl("");

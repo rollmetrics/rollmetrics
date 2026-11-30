@@ -307,6 +307,7 @@ export interface AuthConfig {
   google_client_id: string;
   allow_local_dev_bypass: boolean;
   allow_open_signup?: boolean;
+  has_session?: boolean;
   auth_required: boolean;
   public_url: string;
   default_profile: ModelProfile;

@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "Space Grotesk Fallback";
+  src: local("Helvetica Neue"), local("Arial");
+  size-adjust: 103.5%;
+  ascent-override: 96%;
+  descent-override: 24%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Helvetica Neue"), local("Arial");
+  size-adjust: 107%;
+  ascent-override: 90%;
+  descent-override: 22%;
+}
+
 :root {
   --bg-tatami: #0b0e13;
   --bg-card: #131821;
@@ -21,8 +37,8 @@
   --signal-adv: #f59e0b;
   --signal-pen: #ef4444;
 
-  --font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Space Grotesk", "Space Grotesk Fallback", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Inter", "Inter Fallback", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
 }
 
@@ -2013,11 +2029,20 @@ body {
 .admin-dashboard {
   width: 100%;
   max-width: 1120px;
+  min-height: calc(100dvh - 48px);
   margin: 0 auto;
   padding: 1.25rem 1.25rem 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
+}
+
+.admin-suspense-shell {
+  min-height: calc(100dvh - 48px);
+}
+
+.admin-dashboard .admin-table-wrap {
+  min-height: 88px;
 }
 
 .admin-header {
@@ -2252,7 +2277,7 @@ select option {
   align-items: center;
   gap: 0.45rem;
   font-size: 0.74rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .auth-gate .legal-links-row {
@@ -2264,12 +2289,12 @@ select option {
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
 .legal-link-btn:hover {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   text-decoration: underline;
 }
 
@@ -2679,7 +2704,9 @@ body:has(.landing-page) {
 
 .landing-gis-slot {
   width: 100%;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2695,7 +2722,7 @@ body:has(.landing-page) {
   align-items: center;
   gap: 0.65rem;
   font-size: 0.74rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   user-select: none;
 }
 
@@ -2870,7 +2897,7 @@ body:has(.landing-page) {
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .landing-media-group {
@@ -3046,7 +3073,7 @@ body:has(.landing-page) {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.74rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .landing-output-tag {
@@ -3089,7 +3116,7 @@ body:has(.landing-page) {
 .landing-footer-copy {
   font-family: var(--font-mono);
   font-size: 0.74rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 @media (max-width: 900px) {
@@ -3112,7 +3139,14 @@ body:has(.landing-page) {
   }
 
   .landing-h1 {
-    max-width: 16ch;
+    font-size: 1.92rem;
+    line-height: 1.12;
+    max-width: 19ch;
+    min-height: calc(2 * 1.12em);
+  }
+
+  .landing-lead {
+    min-height: calc(2 * 1.55em);
   }
 }
 
@@ -3265,6 +3299,7 @@ body:has(.landing-page) {
 .landing-video-thumb {
   width: 100%;
   height: 100%;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
   display: block;
 }

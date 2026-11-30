@@ -1961,11 +1961,14 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(vaultMatchesCalls).toBe(2);
     });
 
-    // Return to player and open lazy-loaded HighlightReelModal
+    // Return to player, verify keyframes stay gated until video loadedData, and open lazy HighlightReelModal
     fireEvent.click(screen.getByTestId("admin-back-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("open-highlight-reel-btn")).toBeInTheDocument();
     });
+    expect(keyframeCalls).toBe(0);
+    const playerVideo = document.querySelector(".video-frame video") as HTMLVideoElement;
+    fireEvent.loadedData(playerVideo);
     fireEvent.click(screen.getByTestId("open-highlight-reel-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("highlight-reel-modal")).toBeInTheDocument();
@@ -1974,6 +1977,58 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
 
     unmountWarm();
     setStoredToken("");
+
+    // Logged-out / with has_session: false skips /api/auth/me completely (zero 401 console errors)
+    let authMeProbes = 0;
+    window.history.pushState({}, "", "/");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({
+              environment: "cloud",
+              google_client_id: "cloud-cid.apps.googleusercontent.com",
+              allow_local_dev_bypass: false,
+              has_session: false,
+              auth_required: true,
+              public_url: "https://rollmetrics.ca",
+              default_profile: "cloud",
+              app_version: "0.1.0",
+              build_sha: "iter200",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/auth/me")) {
+          authMeProbes += 1;
+          return new Response(JSON.stringify({ detail: "Unauthorized" }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
+
+    const { unmount: unmountLoggedOut } = render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("cloud-signin-gate")).toBeInTheDocument();
+    });
+    expect(authMeProbes).toBe(0);
+    expect(screen.getByRole("region", { name: "Sample match analysis output" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "White Gi" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Blue Gi" })).toBeInTheDocument();
+    const previewVid = document.querySelector('[data-testid="landing-video-preview"] video') as HTMLVideoElement;
+    previewVid.play = vi.fn().mockResolvedValue(undefined);
+    previewVid.pause = vi.fn();
+    fireEvent.loadedMetadata(previewVid);
+    fireEvent.timeUpdate(previewVid);
+    fireEvent.click(previewVid);
+    Object.defineProperty(previewVid, "paused", { value: false, configurable: true });
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    fireEvent.click(previewVid);
+    unmountLoggedOut();
   }, 15000);
 
   it("renders open-source IBJJF text curriculum references without CTA video timestamps or broken local links", async () => {
