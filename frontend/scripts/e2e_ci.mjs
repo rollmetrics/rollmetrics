@@ -242,7 +242,7 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       "Settings: redundant Academy & Reference Library section must be absent",
     );
     if (serverIsCloud) {
-      const settingsText = (await desk.locator(".settings-modal").textContent()) || "";
+      const settingsText = (await desk.locator(".config-modal").textContent()) || "";
       assert(!settingsText.includes("Ollama"), "Cloud Settings must not expose Ollama");
       assert(!settingsText.includes("Caio Terra Association"), "Demo non-owner must not see CTA curriculum option");
     }
