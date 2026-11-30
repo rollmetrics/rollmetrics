@@ -606,6 +606,27 @@ def _cmd_encyclopedia_segment(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_encyclopedia_eval_v2(args: argparse.Namespace) -> int:
+    from rollmetrics.evals.scoreboard_bench.v2_runner import run_scoreboard_v2_eval
+
+    settings = get_settings()
+    v2_dir = Path(args.v2_dir) if args.v2_dir else (settings.knowledge_dir / "evals" / "scoreboard_v2")
+    report = run_scoreboard_v2_eval(
+        v2_dir=v2_dir,
+        split=args.split,
+        model_id=args.model,
+        prompt_variant=args.prompt_variant,
+        ref_masked=bool(args.ref_masked),
+        max_matches=args.max_matches,
+        tuning_mode=not bool(args.final_heldout),
+        bucket=args.bucket,
+        force_recompute=bool(args.force),
+        settings=settings,
+    )
+    _print_json(report, args.output)
+    return 0
+
+
 def _cmd_encyclopedia_export_v2(args: argparse.Namespace) -> int:
     from rollmetrics.encyclopedia.exporter import export_scoreboard_v2
     from rollmetrics.encyclopedia.store import EncyclopediaStore
@@ -831,6 +852,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_enc_seg.add_argument("--db", default=None)
     p_enc_seg.add_argument("--output", default=None)
     p_enc_seg.set_defaults(func=_cmd_encyclopedia_segment)
+
+    p_enc_eval = enc_sub.add_parser("eval-v2", help="Run GCS-backed scoreboard_v2 + ref-leakage evaluation.")
+    p_enc_eval.add_argument("--split", choices=["calibration", "heldout"], default="calibration")
+    p_enc_eval.add_argument("--model", default="gemini-4-hydrogen")
+    p_enc_eval.add_argument(
+        "--prompt-variant",
+        choices=["standard_ref_aware", "grappling_only", "id_locked_v2"],
+        default="standard_ref_aware",
+    )
+    p_enc_eval.add_argument("--ref-masked", action="store_true")
+    p_enc_eval.add_argument("--max-matches", type=int, default=None)
+    p_enc_eval.add_argument("--final-heldout", action="store_true")
+    p_enc_eval.add_argument("--force", action="store_true")
+    p_enc_eval.add_argument("--bucket", default="gs://rollmetrics-ibjjf-vault")
+    p_enc_eval.add_argument("--v2-dir", default=None)
+    p_enc_eval.add_argument("--output", default=None)
+    p_enc_eval.set_defaults(func=_cmd_encyclopedia_eval_v2)
 
     p_enc_exp = enc_sub.add_parser("export-v2", help="Export verified cohort into knowledge_base/evals/scoreboard_v2.")
     p_enc_exp.add_argument("--bucket", default="gs://rollmetrics-ibjjf-vault")
