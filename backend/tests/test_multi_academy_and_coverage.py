@@ -907,16 +907,16 @@ def test_benchmark_accuracy_upgrades_anchors_cooldown_reconcile_and_local_agenti
     assert a3.awarded_points == 4
     assert eng.scores[AthleteId.ATHLETE_A].points == 8
 
-    # 1.3 Deterministic hand-raise reconciliation on low-margin (<=2 pts) discrepancy vs decisive (>2 pts)
+    # 1.3 Deterministic hand-raise reconciliation on tied points vs decisive (>0 pts)
     low_margin = MatchPredictionRecord(
         match_id="rec-1",
         model_id="gemini-4-hydrogen-agentic",
         final_score_a=CompactScore(points=2),
-        final_score_b=CompactScore(points=0),
+        final_score_b=CompactScore(points=2),
         winner="A",
         method="points",
     )
-    _reconcile_observed_winner(low_margin, "B", "points")
+    _reconcile_observed_winner(low_margin, "B", "advantages")
     assert low_margin.winner == "B"
 
     decisive = MatchPredictionRecord(

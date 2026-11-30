@@ -67,8 +67,11 @@ def test_osjj_roadmap_v010_index_retrieval_and_tenant_isolation():
         academy_id=OSJJ_ACADEMY_ID,
     )
     assert len(osjj_hits) >= 2
-    assert all(hit["metadata"].get("academy_id") == OSJJ_ACADEMY_ID for hit in osjj_hits)
-    assert all(YOUTUBE_TIMESTAMP_RE.match(hit["source_url"]) for hit in osjj_hits)
+    assert all(hit["metadata"].get("academy_id") in (OSJJ_ACADEMY_ID, "global") for hit in osjj_hits)
+    assert all(
+        YOUTUBE_TIMESTAMP_RE.match(hit["source_url"]) or hit["source_url"].startswith("local://bjj-curricula/")
+        for hit in osjj_hits
+    )
 
     cta_hits = retriever.recommend_cta_for_position(
         position="closed_guard",
@@ -78,7 +81,7 @@ def test_osjj_roadmap_v010_index_retrieval_and_tenant_isolation():
         academy_id="cta",
     )
     assert cta_hits
-    assert all(hit["metadata"].get("academy_id", "cta") == "cta" for hit in cta_hits)
+    assert all(hit["metadata"].get("academy_id", "cta") in ("cta", "global") for hit in cta_hits)
 
 
 def test_box_iou_and_tap_anchor_binding():

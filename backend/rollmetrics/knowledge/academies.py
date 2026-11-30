@@ -54,6 +54,13 @@ def can_access_academy(
     owner = (settings.owner_email if settings is not None else "").strip().lower()
     if not owner and settings is not None and settings.allowlist_emails:
         owner = settings.allowlist_emails.split(",")[0].strip().lower()
+    if (
+        not owner
+        and settings is not None
+        and settings.environment in ("local", "test")
+        and settings.allow_local_dev_bypass
+    ):
+        return True
     return bool(clean_email and owner and clean_email == owner)
 
 
