@@ -4490,6 +4490,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"status": "saved", "annotation": saved}
 
+    @application.get("/api/admin/annotations/export")
+    async def export_admin_annotations(
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.encyclopedia.annotation_studio import load_human_annotations_map
+
+        records = await asyncio.to_thread(load_human_annotations_map, app_cfg)
+        ordered = [records[k] for k in sorted(records)]
+        return {"count": len(ordered), "items": ordered}
+
     @application.api_route(
         "/api/matches/{match_id}/video",
         methods=["GET", "HEAD"],

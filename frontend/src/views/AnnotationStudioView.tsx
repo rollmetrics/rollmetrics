@@ -47,6 +47,13 @@ function fmtTime(sec: number): string {
   return `${m}:${String(s % 60).padStart(2, "0")}`;
 }
 
+function extractYoutubeId(url: string, matchId: string): string {
+  const m = url.match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  const stripped = matchId.replace(/^(ibjjf|flograppling|youtube-colo)-/, "");
+  return stripped.length === 11 ? stripped : "";
+}
+
 function suggestWinnerAndMethod(
   pa: number,
   aa: number,
@@ -77,10 +84,11 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string>("");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [useYoutubeEmbed, setUseYoutubeEmbed] = useState<boolean>(false);
+  const [ytStartSec, setYtStartSec] = useState<number>(0);
   const [speed, setSpeed] = useState<number>(1.0);
   const [curTime, setCurTime] = useState<number>(0);
 
-  // Editable form state for active match
   const [appA, setAppA] = useState<string>("");
   const [appB, setAppB] = useState<string>("");
   const [ptsA, setPtsA] = useState<number>(0);
@@ -108,6 +116,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
     setMethod(it.method || "points");
     setNotes(it.notes || "");
     setStamped([]);
+    setYtStartSec(Math.max(0, Math.round(it.start_sec)));
+    setCurTime(Math.max(0, it.start_sec));
   }, []);
 
   const loadQueue = useCallback(
@@ -146,9 +156,15 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
   };
 
   const seekTo = (sec: number, autoPlay = true) => {
+    const clamped = Math.max(0, sec);
+    setCurTime(clamped);
+    if (useYoutubeEmbed) {
+      setYtStartSec(Math.round(clamped));
+      return;
+    }
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, sec);
+    v.currentTime = clamped;
     if (autoPlay) {
       void v.play().catch(() => {});
     }
@@ -186,7 +202,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
     setMethod(sug.method);
 
     if (stampAtVideo && delta > 0) {
-      const t = videoRef.current ? videoRef.current.currentTime : curTime;
+      const t = !useYoutubeEmbed && videoRef.current ? videoRef.current.currentTime : curTime;
       const tag = field === "pts" ? `+${delta}p` : field === "adv" ? "+1a" : "+1pen";
       setStamped((prev) => [
         ...prev,
@@ -261,6 +277,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
     }
   };
 
+  const ytId = active ? extractYoutubeId(active.youtube_url, active.match_id) : "";
+
   return (
     <main
       data-testid="annotation-studio-view"
@@ -274,7 +292,6 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
         gap: "0.75rem",
       }}
     >
-      {/* Top Header */}
       <header
         style={{
           display: "flex",
@@ -367,7 +384,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             alignItems: "start",
           }}
         >
-          {/* LEFT: Video Player + Quick Jump Chips */}
+          {/* LEFT: Video / Inline YouTube Player + Quick Jump Chips */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
             <div
               style={{
@@ -377,25 +394,40 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 overflow: "hidden",
               }}
             >
-              <video
-                key={active.match_id}
-                ref={videoRef}
-                src={withAuthUrl(`/api/admin/annotations/video/${encodeURIComponent(active.match_id)}`)}
-                controls
-                playsInline
-                preload="metadata"
-                onLoadedMetadata={() => {
-                  if (videoRef.current) {
-                    videoRef.current.playbackRate = speed;
-                    videoRef.current.currentTime = Math.max(0, active.start_sec);
-                  }
-                }}
-                onTimeUpdate={(e) => setCurTime(e.currentTarget.currentTime)}
-                style={{ width: "100%", maxHeight: "62dvh", display: "block", background: "#000" }}
-              />
+              {useYoutubeEmbed && ytId ? (
+                <iframe
+                  key={`${active.match_id}-${ytStartSec}`}
+                  title={active.title}
+                  data-testid="annotate-youtube-iframe"
+                  src={`https://www.youtube.com/embed/${ytId}?start=${ytStartSec}&autoplay=1&rel=0`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  style={{ width: "100%", aspectRatio: "16 / 9", border: "none", display: "block" }}
+                />
+              ) : (
+                <video
+                  key={active.match_id}
+                  ref={videoRef}
+                  data-testid="annotate-mp4-video"
+                  src={withAuthUrl(`/api/admin/annotations/video/${encodeURIComponent(active.match_id)}`)}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  onError={() => {
+                    if (ytId) setUseYoutubeEmbed(true);
+                  }}
+                  onLoadedMetadata={() => {
+                    if (videoRef.current) {
+                      videoRef.current.playbackRate = speed;
+                      videoRef.current.currentTime = Math.max(0, active.start_sec);
+                    }
+                  }}
+                  onTimeUpdate={(e) => setCurTime(e.currentTarget.currentTime)}
+                  style={{ width: "100%", maxHeight: "62dvh", display: "block", background: "#000" }}
+                />
+              )}
             </div>
 
-            {/* Transport & Speed Controls */}
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
                 <button type="button" className="mini-btn" onClick={() => seekTo(active.start_sec + 2, false)}>
@@ -410,33 +442,48 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 <button type="button" className="mini-btn" onClick={() => seekTo(Math.max(0, active.end_sec - 4), false)}>
                   Finish ({fmtTime(Math.max(0, active.end_sec - 4))})
                 </button>
-                <span style={{ fontSize: "0.75rem", color: "#94A3B8", marginLeft: "0.3rem" }}>Speed:</span>
-                {[0.5, 1, 1.5, 2].map((r) => (
+                {!useYoutubeEmbed && (
+                  <>
+                    <span style={{ fontSize: "0.75rem", color: "#94A3B8", marginLeft: "0.3rem" }}>Speed:</span>
+                    {[0.5, 1, 1.5, 2].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className="mini-btn"
+                        style={{
+                          background: speed === r ? "rgba(248,250,252,0.18)" : "transparent",
+                          fontWeight: speed === r ? 700 : 400,
+                        }}
+                        onClick={() => changeRate(r)}
+                      >
+                        {r}x
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                {ytId && (
                   <button
-                    key={r}
                     type="button"
                     className="mini-btn"
-                    style={{
-                      background: speed === r ? "rgba(248,250,252,0.18)" : "transparent",
-                      fontWeight: speed === r ? 700 : 400,
-                    }}
-                    onClick={() => changeRate(r)}
+                    data-testid="toggle-player-mode-btn"
+                    onClick={() => setUseYoutubeEmbed((v) => !v)}
                   >
-                    {r}x
+                    {useYoutubeEmbed ? "Use MP4 Stream" : "Use YouTube Embed"}
                   </button>
-                ))}
+                )}
+                <a
+                  href={`${active.youtube_url}${active.youtube_url.includes("?") ? "&" : "?"}t=${Math.round(active.start_sec)}s`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: "0.76rem", color: "#93C5FD" }}
+                >
+                  YouTube Tab
+                </a>
               </div>
-              <a
-                href={`${active.youtube_url}${active.youtube_url.includes("?") ? "&" : "?"}t=${Math.round(active.start_sec)}s`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ fontSize: "0.76rem", color: "#93C5FD" }}
-              >
-                Open on YouTube
-              </a>
             </div>
 
-            {/* Pre-detected Moments to Jump Straight to Action */}
             <div
               style={{
                 background: "rgba(255,255,255,0.03)",
@@ -466,7 +513,6 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            {/* Optional: Stamp Event at Current Playhead */}
             <div
               style={{
                 background: "rgba(255,255,255,0.02)",
@@ -521,7 +567,6 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               gap: "0.75rem",
             }}
           >
-            {/* Match Picker */}
             <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
               <button type="button" className="mini-btn" disabled={idx <= 0} onClick={() => selectMatch(idx - 1)}>
                 Prev
@@ -553,7 +598,6 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               {active.source_badge} · {active.match_id}
             </div>
 
-            {/* Athlete A Card */}
             <div
               style={{
                 background: "rgba(255,255,255,0.03)",
@@ -601,7 +645,6 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            {/* Athlete B Card */}
             <div
               style={{
                 background: "rgba(255,255,255,0.03)",
@@ -649,7 +692,6 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            {/* Winner & Method */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
               <div>
                 <label style={{ fontSize: "0.72rem", color: "#94A3B8", display: "block", marginBottom: "0.2rem" }}>

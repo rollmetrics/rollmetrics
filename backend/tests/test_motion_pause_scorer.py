@@ -310,3 +310,108 @@ async def test_score_video_motion_pause_me_and_provider_integration(
     assert pred.final_score_a.advantages == 1
     assert pred.winner == "A"
     assert pred.cost_usd == pytest.approx(0.042)
+
+
+def test_motion_pause_media_helpers_and_retries(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # find_media_binary
+    fake_bin = tmp_path / "ffmpeg"
+    fake_bin.write_bytes(b"bin")
+    monkeypatch.setattr(mps.shutil, "which", lambda _n: str(fake_bin))
+    assert mps.find_media_binary("ffmpeg") == str(fake_bin)
+    monkeypatch.setattr(mps.shutil, "which", lambda _n: None)
+
+    # _call_with_transient_retries retries 503 then succeeds, and raises non-retryable
+    calls = {"n": 0}
+    monkeypatch.setattr(mps.time, "sleep", lambda _s: None)
+
+    def _flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("503 UNAVAILABLE")
+        return "ok"
+
+    assert mps._call_with_transient_retries(_flaky, attempts=3, base_delay=0.01) == "ok"
+    assert calls["n"] == 2
+
+    with pytest.raises(ValueError, match="bad input"):
+        mps._call_with_transient_retries(lambda: (_ for _ in ()).throw(ValueError("bad input")), attempts=2)
+
+    # probe_video_duration & extract_identity_anchor_jpeg
+    vid = tmp_path / "clip.mp4"
+    vid.write_bytes(b"mp4")
+    monkeypatch.setattr(mps, "find_media_binary", lambda _n: None)
+    assert mps.probe_video_duration(vid) is None
+    assert mps.extract_identity_anchor_jpeg(vid) is None
+
+    monkeypatch.setattr(mps, "find_media_binary", lambda _n: str(fake_bin))
+    monkeypatch.setattr(
+        mps.subprocess,
+        "run",
+        lambda *_a, **_kw: MagicMock(returncode=0, stdout="42.5\n"),
+    )
+    assert mps.probe_video_duration(vid) == pytest.approx(42.5)
+
+    def _raise_os(*_a: Any, **_kw: Any) -> Any:
+        raise OSError("boom")
+
+    monkeypatch.setattr(mps.subprocess, "run", _raise_os)
+    assert mps.probe_video_duration(vid) is None
+
+    monkeypatch.setattr(
+        mps.subprocess,
+        "run",
+        lambda *_a, **_kw: MagicMock(returncode=0, stdout=b"\xff\xd8anchor"),
+    )
+    assert mps.extract_identity_anchor_jpeg(vid) == b"\xff\xd8anchor"
+    monkeypatch.setattr(
+        mps.subprocess,
+        "run",
+        lambda *_a, **_kw: MagicMock(returncode=1, stdout=b""),
+    )
+    assert mps.extract_identity_anchor_jpeg(vid) is None
+
+    # stitch_stateful_span_events terminal + advantage branches & grappling_only prompt
+    st = mps.stitch_stateful_span_events(
+        [
+            (
+                0,
+                0.0,
+                30.0,
+                [
+                    {"timestamp_sec": 1.0, "actor": "A", "kind": "unknown_kind_xyz"},
+                    {
+                        "timestamp_sec": 5.0,
+                        "actor": "A",
+                        "kind": "advantage",
+                        "hold_duration_sec": 1.5,
+                        "in_bounds": True,
+                        "already_established_at_clip_start": False,
+                        "confidence": 0.8,
+                    },
+                    {
+                        "timestamp_sec": 22.0,
+                        "actor": "B",
+                        "kind": "submission",
+                        "hold_duration_sec": 1.0,
+                        "in_bounds": True,
+                        "already_established_at_clip_start": False,
+                        "confidence": 0.99,
+                    },
+                ],
+            )
+        ]
+    )
+    assert [e.kind for e in st] == [
+        EventKind.POSITION_CHANGE,
+        EventKind.ADVANTAGE,
+        EventKind.SUBMISSION,
+    ]
+    p_grap = mps._build_chunk_prompt(
+        MatchDivisionConfig(),
+        0.0,
+        30.0,
+        prompt_variant="grappling_only",
+        is_final_window=True,
+    )
+    assert "SUBMISSION CHECK" in p_grap
+
