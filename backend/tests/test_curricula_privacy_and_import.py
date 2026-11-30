@@ -201,3 +201,198 @@ def test_cloud_cold_start_hydrates_private_cta_from_gcs(
     hits = academies.search_academy_references(cloud_cfg, "cta", "SECRET CTA 50/50", top_k=3)
     assert len(hits) == 1
     assert hits[0].doc_id == "cta-online-50-50.intro_to_50_50_test"
+
+
+def test_gcs_helpers_cloud_embeddings_and_belt_floors(tmp_path: Path, monkeypatch) -> None:
+    import httpx
+    import numpy as np
+    from rollmetrics.knowledge import academies
+
+    # 1. Empty build_academy_sqlite_index + stale db unlink
+    cfg = Settings(
+        environment="cloud",
+        gcs_bucket="rollmetrics-media-store",
+        gemini_api_key="test-key",
+        runtime_dir=tmp_path / "rt_gcs",
+        knowledge_dir=tmp_path / "kb_gcs",
+        owner_email="",
+        allowlist_emails=f"{TEST_OWNER_EMAIL},second@example.com",
+    )
+    assert can_access_academy(TEST_OWNER_EMAIL, "cta", cfg) is True
+    academies._HYDRATED_KEYS.add(f"{cfg.runtime_dir}:empty-acad")
+    stale_db = academies._academy_index_db_path(cfg, "empty-acad")
+    stale_db.parent.mkdir(parents=True, exist_ok=True)
+    stale_db.write_bytes(b"stale")
+    res_empty = academies.build_academy_sqlite_index(cfg, "empty-acad")
+    assert res_empty["doc_count"] == 0 and not stale_db.exists()
+
+    # 2. _gcs_download_file and push_academy_to_gcs HTTP paths
+    monkeypatch.setattr(academies, "_get_gcs_bearer_token", lambda: None)
+    assert academies._gcs_download_file("b", "o", tmp_path / "x") is False
+    assert academies.push_academy_to_gcs(cfg, "cta") == {"jsonl": False, "sqlite": False}
+
+    monkeypatch.setattr(academies, "_get_gcs_bearer_token", lambda: "tok-123")
+
+    class _FakeResp:
+        def __init__(self, status_code: int, content: bytes = b"payload") -> None:
+            self.status_code = status_code
+            self.content = content
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: _FakeResp(200, b"downloaded-bytes"))
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: _FakeResp(200, b"ok"))
+    dl_dest = tmp_path / "dl" / "file.bin"
+    assert academies._gcs_download_file("rollmetrics-media-store", "obj.bin", dl_dest) is True
+    assert dl_dest.read_bytes() == b"downloaded-bytes"
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: _FakeResp(404, b""))
+    assert academies._gcs_download_file("rollmetrics-media-store", "missing.bin", dl_dest) is False
+
+    # 3. Cloud add_academy_reference triggers push_academy_to_gcs + cloud embedding search
+    academies._HYDRATED_KEYS.add(f"{cfg.runtime_dir}:cta")
+    academies.add_academy_reference(
+        cfg,
+        "cta",
+        title="Cloud Synced Note",
+        text="Collar drag to single leg finish.",
+        position="takedowns",
+    )
+    unit_vec = np.zeros(768, dtype=np.float32)
+    unit_vec[0] = 1.0
+    monkeypatch.setattr(academies, "compute_cloud_embeddings", lambda texts, **kw: [unit_vec for _ in texts])
+    idx_res = academies.build_academy_sqlite_index(cfg, "cta", embed_cloud=True)
+    assert idx_res["embedding_backend"] == "gemini-embedding-2"
+    push_res = academies.push_academy_to_gcs(cfg, "cta")
+    assert push_res == {"jsonl": True, "sqlite": True}
+
+    hits = academies.search_academy_references(cfg, "cta", "collar drag", top_k=3, position="takedowns")
+    assert len(hits) == 1
+    assert academies.search_academy_references(cfg, "cta", "collar drag", top_k=3, position="mount") == []
+
+    # Cloud embedding error fallback in build_academy_sqlite_index
+    def _boom(*a, **kw):
+        raise RuntimeError("embed error")
+
+    monkeypatch.setattr(academies, "compute_cloud_embeddings", _boom)
+    fb_res = academies.build_academy_sqlite_index(cfg, "cta", embed_cloud=True)
+    assert fb_res["embedding_backend"] == "local-ngram-768"
+
+    # 4. Importer missing-dir errors + wristlock/kneebar belt floor mapping
+    import pytest as _pytest
+
+    with _pytest.raises(FileNotFoundError):
+        import_ibjjf_adult_gi_global(tmp_path / "missing_repo", settings=cfg)
+    with _pytest.raises(FileNotFoundError):
+        import_caio_terra_private(tmp_path / "missing_repo", settings=cfg)
+
+    repo2 = _make_fake_curricula_repo(tmp_path / "r2")
+    vid_dir = repo2 / "curricula" / "caio-terra-online" / "data" / "videos" / "50-50"
+    (vid_dir / "wrist.json").write_text(
+        json.dumps({"video_id": "50-50.wristlock_trap", "section_name": "CustomPos", "video_title": "Wristlock", "summary": "Wrist compression"}),
+        encoding="utf-8",
+    )
+    (vid_dir / "knee.json").write_text(
+        json.dumps({"video_id": "50-50.kneebar_entry", "section_name": "50/50", "video_title": "Kneebar", "summary": "Straight kneebar", "verbatim_transcript": [{"timestamp_label": "00:05", "text": "Pin the hip."}]}),
+        encoding="utf-8",
+    )
+    imp2 = import_caio_terra_private(repo2, settings=cfg, embed_cloud=False, push_gcs=True)
+    assert imp2["imported_count"] == 3
+    refs2 = {d.doc_id: d for d in academies.list_academy_references(cfg, "cta")}
+    assert refs2["cta-online-50-50.wristlock_trap"].metadata["min_belt"] == "blue"
+    assert refs2["cta-online-50-50.kneebar_entry"].metadata["min_belt"] == "brown"
+
+
+def test_stabilization_verifier_coverage(tmp_path: Path, monkeypatch) -> None:
+    import subprocess
+
+    from google import genai
+    from PIL import Image
+    from rollmetrics.evals.scoreboard_bench import stabilization_verifier as sv
+    from rollmetrics.rules.schema import (
+        AgeDivision,
+        AthleteId,
+        BeltRank,
+        EventKind,
+        MatchDivisionConfig,
+        RawObservedEvent,
+        UniformType,
+    )
+
+    div = MatchDivisionConfig(uniform=UniformType.GI, belt=BeltRank.BLUE, age_division=AgeDivision.ADULT)
+    fake_mp4 = tmp_path / "bout.mp4"
+    fake_mp4.write_bytes(b"fake")
+
+    # 1. Missing ffmpeg returns None -> verify_event_6s_zoom fallback
+    monkeypatch.setattr(sv, "_find_binary", lambda name: None)
+    assert sv.extract_6s_zoom_sheet(fake_mp4, center_sec=5.0) is None
+    ev_mount = RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5)
+    fb = sv.verify_event_6s_zoom(ev_mount, video_path=fake_mp4, division=div)
+    assert fb.reason == "sheet_unavailable_fallback"
+
+    # 2. extract_6s_zoom_sheet with <4 frames vs >=4 frames
+    monkeypatch.setattr(sv, "_find_binary", lambda name: "/usr/bin/true")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: None)
+    assert sv.extract_6s_zoom_sheet(fake_mp4, center_sec=5.0) is None
+
+    def _fake_ffmpeg_frames(cmd, **kw):
+        out_pattern = Path(cmd[-1])
+        for idx in range(1, 7):
+            im = Image.new("RGB", (64, 36), (20 * idx, 30, 40))
+            im.save(out_pattern.parent / f"z_{idx:02d}.jpg", format="JPEG")
+
+    monkeypatch.setattr(subprocess, "run", _fake_ffmpeg_frames)
+    sheet = sv.extract_6s_zoom_sheet(fake_mp4, center_sec=5.0)
+    assert sheet is not None and len(sheet) > 500
+
+    # 3. verify_event_6s_zoom + apply_6s_zoom_verification across confirm, downgrade+swap, reject, and error
+    responses = iter(
+        [
+            '{"verdict": "confirm_points", "consecutive_controlled_frames": 3, "actor_matches_proposal": false, "reason": "brief"}',
+            '{"verdict": "reject_scramble", "consecutive_controlled_frames": 0, "actor_matches_proposal": true, "reason": "scramble"}',
+            '{"verdict": "unknown_val", "consecutive_controlled_frames": 8, "actor_matches_proposal": true, "reason": "solid"}',
+        ]
+    )
+
+    class _FakeUsage:
+        total_input_tokens = 100
+        total_output_tokens = 25
+
+    class _FakeResp:
+        def __init__(self, txt: str) -> None:
+            self.output_text = txt
+            self.usage = _FakeUsage()
+
+    class _FakeInteractions:
+        def create(self, **kw):
+            nxt = next(responses)
+            if nxt == "BOOM":
+                raise RuntimeError("verifier boom")
+            return _FakeResp(nxt)
+
+    class _FakeClient:
+        def __init__(self, **kw) -> None:
+            self.interactions = _FakeInteractions()
+
+    monkeypatch.setattr(genai, "Client", _FakeClient)
+    cfg = Settings(gemini_api_key="test-key", runtime_dir=tmp_path / "rt_sv")
+    events = [
+        RawObservedEvent(timestamp_sec=2.0, actor=AthleteId.ATHLETE_A, kind=EventKind.ADVANTAGE),
+        RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5),
+        RawObservedEvent(timestamp_sec=12.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5),  # deduped
+        RawObservedEvent(timestamp_sec=25.0, actor=AthleteId.ATHLETE_B, kind=EventKind.SWEEP, hold_duration_sec=3.5),
+        RawObservedEvent(timestamp_sec=40.0, actor=AthleteId.ATHLETE_A, kind=EventKind.BACK_CONTROL, hold_duration_sec=3.5),
+        RawObservedEvent(timestamp_sec=55.0, actor=AthleteId.ATHLETE_A, kind=EventKind.GUARD_PASS, hold_duration_sec=3.5),
+    ]
+    responses = iter(
+        [
+            '{"verdict": "confirm_points", "consecutive_controlled_frames": 3, "actor_matches_proposal": false, "reason": "brief"}',
+            '{"verdict": "reject_scramble", "consecutive_controlled_frames": 0, "actor_matches_proposal": true, "reason": "scramble"}',
+            '{"verdict": "unknown_val", "consecutive_controlled_frames": 8, "actor_matches_proposal": true, "reason": "solid"}',
+            "BOOM",
+        ]
+    )
+    verified, stats = sv.apply_6s_zoom_verification(events, video_path=fake_mp4, division=div, settings=cfg)
+    assert stats["after_dedupe"] == 5
+    assert stats["downgraded_to_advantage"] == 1
+    assert stats["swapped_actor"] == 1
+    assert stats["rejected_scrambles"] == 1
+    assert stats["confirmed_points"] == 1
+    assert len(verified) == 4
