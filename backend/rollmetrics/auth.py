@@ -562,7 +562,12 @@ def is_admin_user(user: dict[str, Any], settings: Settings) -> bool:
     return bool(email) and email in settings.parsed_allowlist()
 
 
-def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, Any]:
+def upsert_user_profile(
+    settings: Settings,
+    user: dict[str, Any],
+    *,
+    fast_read: bool = False,
+) -> dict[str, Any]:
     """Persist or update a signed-in user profile in users.json and RuntimeStateStore."""
     email = str(user.get("email") or "").strip().lower()
     if not email:
@@ -588,8 +593,19 @@ def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, A
     resolved_teams: list[str] = list(default_teams)
     profiles: dict[str, dict[str, Any]] = {}
     with contextlib.suppress(OSError):
-        profiles = load_user_profiles(settings)
-        existing = profiles.get(email, {})
+        store = RuntimeStateStore(settings)
+        user_key = _email_state_key(email)
+        out_path = settings.runtime_dir / "users.json"
+        if fast_read:
+            if out_path.is_file():
+                with contextlib.suppress(OSError, json.JSONDecodeError):
+                    raw_u = json.loads(out_path.read_text(encoding="utf-8"))
+                    if isinstance(raw_u, dict):
+                        profiles = {str(k).lower(): v for k, v in raw_u.items() if isinstance(v, dict)}
+            existing = profiles.get(email) or store.get_record("users", user_key) or {}
+        else:
+            profiles = load_user_profiles(settings)
+            existing = profiles.get(email, {})
         if role == "member" and (user.get("role") == "coach" or existing.get("role") == "coach"):
             role = "coach"
         resolved_acad_id = str(
@@ -620,10 +636,10 @@ def upsert_user_profile(settings: Settings, user: dict[str, Any]) -> dict[str, A
             "last_seen": now_str,
         }
         profiles[email] = profile_record
-        out_path = settings.runtime_dir / "users.json"
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
-        RuntimeStateStore(settings).put_record("users", _email_state_key(email), profile_record)
+        if not fast_read or not existing:
+            store.put_record("users", user_key, profile_record)
     return {
         **user,
         "name": str(profiles.get(email, {}).get("name") or user.get("name") or email.split("@")[0]),
@@ -714,7 +730,7 @@ def authenticate_token_or_bypass(
 ) -> dict[str, Any]:
     """Authenticate an incoming token or permit local bypass strictly in local/test modes."""
     if token == DEMO_SEBASTIAN_TOKEN:
-        return upsert_user_profile(settings, build_demo_sebastian_user())
+        return upsert_user_profile(settings, build_demo_sebastian_user(), fast_read=True)
     if token.startswith(f"{_SESSION_PREFIX}."):
         claims = verify_session_token(token, settings)
         if not _is_email_authorized(claims["email"], settings):
@@ -722,9 +738,13 @@ def authenticate_token_or_bypass(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Account '{claims['email']}' is outside the authorized RollMetrics allowlist.",
             )
-        return upsert_user_profile(settings, claims)
+        return upsert_user_profile(settings, claims, fast_read=True)
     if token:
-        return upsert_user_profile(settings, verify_google_token_and_allowlist(token, settings))
+        return upsert_user_profile(
+            settings,
+            verify_google_token_and_allowlist(token, settings),
+            fast_read=True,
+        )
 
     if settings.environment in ("local", "test") and settings.allow_local_dev_bypass:
         owner_email = settings.owner_email.strip().lower()
@@ -739,6 +759,7 @@ def authenticate_token_or_bypass(
                 "picture": "",
                 "auth_mode": "local_bypass",
             },
+            fast_read=True,
         )
 
     raise HTTPException(
@@ -762,7 +783,9 @@ async def require_user(
 ) -> dict[str, Any]:
     """FastAPI dependency protecting /api/* routes via Bearer header, ?token=, or HttpOnly cookie."""
     token = extract_bearer_token(request) or extract_session_cookie(request)
-    if token and token != DEMO_SEBASTIAN_TOKEN and not token.startswith(f"{_SESSION_PREFIX}."):
+    if settings.environment == "cloud" or (
+        token and token != DEMO_SEBASTIAN_TOKEN and not token.startswith(f"{_SESSION_PREFIX}.")
+    ):
         return await asyncio.to_thread(authenticate_token_or_bypass, token, settings)
     return authenticate_token_or_bypass(token, settings)
 
