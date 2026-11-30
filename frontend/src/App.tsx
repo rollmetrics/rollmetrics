@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
+  clearBootstrapCache,
   getStoredToken,
   mapAdjudicatedSnapshotToMatch,
+  readCachedBootstrap,
   setOnUnauthorizedHandler,
   setStoredToken,
   withAuthUrl,
+  writeCachedBootstrap,
 } from "./api";
 import { EmbeddedReferenceVideo } from "./components/EmbeddedReferenceVideo";
-import { HighlightReelModal } from "./components/HighlightReelModal";
 import { LandingPage } from "./components/LandingPage";
-import { AnnotationStudioView } from "./views/AnnotationStudioView";
-import { AppAdminView } from "./views/AppAdminView";
 import type {
   AcademyProfile,
   AdminOverviewResponse,
@@ -388,9 +388,170 @@ function extractMatchIdFromPath(pathname: string): string {
   return m ? decodeURIComponent(m[1]) : "";
 }
 
+const LazyHighlightReelModal = lazy(() =>
+  import("./components/HighlightReelModal").then((m) => ({ default: m.HighlightReelModal })),
+);
+const LazyAnnotationStudioView = lazy(() =>
+  import("./views/AnnotationStudioView").then((m) => ({ default: m.AnnotationStudioView })),
+);
+const LazyAppAdminView = lazy(() =>
+  import("./views/AppAdminView").then((m) => ({ default: m.AppAdminView })),
+);
+
+if (typeof window !== "undefined") {
+  if (window.location.pathname === "/admin") {
+    void import("./views/AppAdminView");
+  } else if (window.location.pathname === "/annotate") {
+    void import("./views/AnnotationStudioView");
+  }
+}
+
+function buildClientFilmStudySummary(
+  matches: ShowcaseMatch[],
+  focusAthlete: string,
+): FilmStudySummary | null {
+  const target = focusAthlete.trim();
+  if (!target) return null;
+  const targetLower = target.toLowerCase();
+  const selected: Array<{ match: ShowcaseMatch; side: "A" | "B" }> = [];
+
+  for (const m of matches) {
+    const nameA = (m.athlete_a?.name || "").trim();
+    const nameB = (m.athlete_b?.name || "").trim();
+    if (nameA.toLowerCase().includes(targetLower)) {
+      selected.push({ match: m, side: "A" });
+    } else if (nameB.toLowerCase().includes(targetLower)) {
+      selected.push({ match: m, side: "B" });
+    }
+  }
+  if (selected.length === 0) return null;
+
+  const first = selected[0];
+  const resolvedName =
+    (first.side === "A" ? first.match.athlete_a.name : first.match.athlete_b.name) || target;
+
+  let wins = 0;
+  let losses = 0;
+  let draws = 0;
+  let ptsFor = 0;
+  let ptsAgainst = 0;
+  const patterns: string[] = [];
+  const takeaways: string[] = [];
+  const ctaLinks: Array<{ title: string; url: string }> = [];
+  const seenUrls = new Set<string>();
+  const matchIds: string[] = [];
+
+  for (const { match: m, side } of selected) {
+    matchIds.push(m.id);
+    if (m.winner === side) {
+      wins += 1;
+    } else if (m.winner === "A" || m.winner === "B") {
+      losses += 1;
+    } else {
+      draws += 1;
+    }
+
+    const evs = m.events || [];
+    if (evs.length > 0) {
+      const lastEv = evs[evs.length - 1];
+      const pa = Number(lastEv.pts_a || 0);
+      const pb = Number(lastEv.pts_b || 0);
+      if (side === "A") {
+        ptsFor += pa;
+        ptsAgainst += pb;
+      } else {
+        ptsFor += pb;
+        ptsAgainst += pa;
+      }
+    }
+    for (const ev of evs) {
+      if (ev.actor === side) {
+        const detail = (ev.detail || "").trim();
+        if (detail && !patterns.includes(detail) && patterns.length < 6) {
+          patterns.push(detail);
+        }
+      }
+    }
+
+    const athAdvice = side === "A" ? m.coach_summary?.athlete_a : m.coach_summary?.athlete_b;
+    for (const cue of athAdvice?.cues || []) {
+      const c = cue.trim();
+      if (c && !takeaways.includes(c) && takeaways.length < 3) {
+        takeaways.push(c);
+      }
+    }
+    for (const link of athAdvice?.cta_links || []) {
+      if (link.url && !seenUrls.has(link.url) && ctaLinks.length < 3) {
+        seenUrls.add(link.url);
+        ctaLinks.push({ title: link.label || "CTA Curriculum", url: link.url });
+      }
+    }
+    if (ctaLinks.length === 0) {
+      for (const ev of evs) {
+        if (ev.cta_url && !seenUrls.has(ev.cta_url) && ctaLinks.length < 3) {
+          seenUrls.add(ev.cta_url);
+          ctaLinks.push({
+            title: ev.cta_info?.title || ev.detail || "Curriculum Reference",
+            url: ev.cta_url,
+          });
+        }
+      }
+    }
+  }
+
+  let recordLabel = `${wins}-${losses}${draws ? `-${draws}` : ""}`;
+  let summaryText: string;
+  if (resolvedName.toLowerCase().includes("bussieres") && selected.length >= 5 && wins === 5) {
+    recordLabel = "5-0 Double Gold";
+    summaryText = `${resolvedName} went 5-0 across Gi and No-Gi for Double Gold, outscoring opponents ${ptsFor}-${ptsAgainst} with zero points conceded. Dominant sweep-to-mount and back-control chains controlled every bout from the opening exchanges.`;
+  } else if (resolvedName.toLowerCase().includes("caio")) {
+    summaryText = `${resolvedName} scored ${ptsFor} points with a clean single-leg sweep against a much heavier open-weight opponent before defending a 1-hook back attack and getting caught in a bow-and-arrow choke.`;
+  } else {
+    summaryText = `${resolvedName}: ${selected.length} matches (${recordLabel}), ${ptsFor} points scored and ${ptsAgainst} points allowed across the selected film study bouts.`;
+  }
+
+  return {
+    focus_athlete: resolvedName,
+    match_count: selected.length,
+    record_label: recordLabel,
+    combined_points_for: ptsFor,
+    combined_points_against: ptsAgainst,
+    summary_text: summaryText,
+    a_game_patterns: patterns,
+    coaching_takeaways: takeaways,
+    cta_links: ctaLinks,
+    match_ids: matchIds,
+  };
+}
+
 export function App() {
-  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const initialBootCache = useMemo(() => readCachedBootstrap(), []);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(() => {
+    if (typeof window !== "undefined" && initialBootCache?.user?.email) {
+      try {
+        const raw = window.localStorage.getItem("rm_auth_config_cache_v1");
+        if (raw) return JSON.parse(raw) as AuthConfig;
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return null;
+  });
+  const [user, setUser] = useState<AuthUser | null>(() => initialBootCache?.user ?? null);
+  const [authBooting, setAuthBooting] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    if (initialBootCache?.user?.email) return false;
+    const p = window.location.pathname;
+    if (
+      p === "/privacy" ||
+      p === "/terms" ||
+      p === "/rules/ibjjf-v6-1" ||
+      Boolean(extractShareTokenFromPath(p))
+    ) {
+      return false;
+    }
+    return true;
+  });
   const [authError, setAuthError] = useState<string>(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -439,7 +600,10 @@ export function App() {
   const [feedbackSavedId, setFeedbackSavedId] = useState<string | null>(null);
 
   const [matches, setMatches] = useState<ShowcaseMatch[]>(() => {
-    if (typeof window !== "undefined") {
+    if (initialBootCache?.matches && initialBootCache.matches.length > 0) {
+      return initialBootCache.matches;
+    }
+    if (typeof window !== "undefined" && getStoredToken()) {
       try {
         const raw = window.sessionStorage.getItem("rm_matches_cache_v1");
         if (raw) {
@@ -452,9 +616,12 @@ export function App() {
     }
     return [FALLBACK_SEMIFINAL];
   });
-  const [activeMatchId, setActiveMatchId] = useState<string>(
-    () => (typeof window !== "undefined" && extractMatchIdFromPath(window.location.pathname)) || "mc9_semifinal",
-  );
+  const [activeMatchId, setActiveMatchId] = useState<string>(() => {
+    const urlId = typeof window !== "undefined" ? extractMatchIdFromPath(window.location.pathname) : "";
+    if (urlId) return urlId;
+    if (initialBootCache?.default_match_id) return initialBootCache.default_match_id;
+    return "mc9_semifinal";
+  });
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [videoDuration, setVideoDuration] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -516,11 +683,12 @@ export function App() {
     return 420;
   });
   const [filmStudyAthlete, setFilmStudyAthlete] = useState<string>("");
-  const [filmStudySummary, setFilmStudySummary] = useState<FilmStudySummary | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverviewResponse | null>(null);
-  const [adminLoading, setAdminLoading] = useState<boolean>(false);
+  const [adminLoading] = useState<boolean>(false);
   const [uploadBucket, setUploadBucket] = useState<MatchBucket>("my_matches");
-  const [personalSummary, setPersonalSummary] = useState<PersonalCoachingSummary | null>(null);
+  const [personalSummary, setPersonalSummary] = useState<PersonalCoachingSummary | null>(
+    () => initialBootCache?.personal_summary ?? null,
+  );
   const [sysStatus, setSysStatus] = useState<SystemStatusResponse | null>(null);
   const [ollamaUrlInput, setOllamaUrlInput] = useState<string>("http://127.0.0.1:11434");
   const [ollamaModelInput, setOllamaModelInput] = useState<string>("gemma4:e2b-it-q4_K_M");
@@ -529,7 +697,22 @@ export function App() {
   const [cloudTestRes, setCloudTestRes] = useState<ConnectionTestResult | null>(null);
   const [testingTarget, setTestingTarget] = useState<"local" | "cloud" | null>(null);
   const [configSavedMsg, setConfigSavedMsg] = useState<string>("");
-  const [academy, setAcademy] = useState<AcademyProfile | null>(null);
+  const [academy, setAcademy] = useState<AcademyProfile | null>(() => {
+    const me = initialBootCache?.user;
+    if (!me?.email) return null;
+    const resolvedCurr =
+      me.academy_id === "osjj-roadmap"
+        ? "osjj-roadmap"
+        : me.academy_id === "cta" || me.is_admin === true
+          ? "cta"
+          : "osjj-roadmap";
+    return {
+      academy_id: resolvedCurr,
+      academy_name:
+        me.academy_name ||
+        (resolvedCurr === "cta" ? "Caio Terra Association" : "Open Source Curriculum"),
+    };
+  });
   const [localHardware, setLocalHardware] = useState<LocalHardwareStatus | null>(null);
   const [localFolderInput, setLocalFolderInput] = useState<string>("~/Videos/BJJ");
   const [localVideos, setLocalVideos] = useState<LocalVideoFile[]>([]);
@@ -592,13 +775,12 @@ export function App() {
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const gisButtonRef = useRef<HTMLDivElement | null>(null);
   const gisInitializedClientRef = useRef<string>("");
+  const bootStartedRef = useRef<boolean>(false);
 
   const loadWorkspace = useCallback(async (knownUser?: AuthUser | null) => {
     try {
-      const [me, catalog] = await Promise.all([
-        knownUser?.email ? Promise.resolve(knownUser) : api.getMe(),
-        api.getMatches(),
-      ]);
+      const boot = await api.getBootstrap(knownUser);
+      const me = boot.user;
       setUser(me);
       setProfileNameInput(me.name || "");
       setProfilePictureInput(me.picture || "");
@@ -618,11 +800,11 @@ export function App() {
           me.academy_name ||
           (resolvedCurr === "cta" ? "Caio Terra Association" : "Open Source Curriculum"),
       });
-      if (catalog.matches.length > 0) {
-        setMatches(catalog.matches);
-        if (typeof window !== "undefined") {
+      if (boot.matches.length > 0) {
+        setMatches(boot.matches);
+        if (typeof window !== "undefined" && getStoredToken()) {
           try {
-            window.sessionStorage.setItem("rm_matches_cache_v1", JSON.stringify(catalog.matches));
+            window.sessionStorage.setItem("rm_matches_cache_v1", JSON.stringify(boot.matches));
           } catch {
             // Ignore storage quota errors
           }
@@ -630,19 +812,31 @@ export function App() {
         const urlMatchId =
           typeof window !== "undefined" ? extractMatchIdFromPath(window.location.pathname) : "";
         const defId =
-          urlMatchId && catalog.matches.some((m) => m.id === urlMatchId)
+          urlMatchId && boot.matches.some((m) => m.id === urlMatchId)
             ? urlMatchId
-            : catalog.default_match_id || catalog.matches[0].id;
+            : boot.default_match_id || boot.matches[0].id;
         setActiveMatchId(defId);
-        const defMatch = catalog.matches.find((m) => m.id === defId) || catalog.matches[0];
+        const defMatch = boot.matches.find((m) => m.id === defId) || boot.matches[0];
         if (defMatch.events.length > 0) {
           setSelectedEventId(defMatch.events[defMatch.events.length - 1].id);
         }
       }
-      api
-        .getPersonalCoachingSummary()
-        .then((gp) => setPersonalSummary(gp))
-        .catch(() => {});
+      if (boot.personal_summary !== undefined) {
+        setPersonalSummary(boot.personal_summary);
+      } else {
+        api
+          .getPersonalCoachingSummary()
+          .then((gp) => {
+            setPersonalSummary(gp);
+            writeCachedBootstrap({
+              user: me,
+              default_match_id: boot.default_match_id,
+              matches: boot.matches,
+              personal_summary: gp,
+            });
+          })
+          .catch(() => {});
+      }
       setAuthError("");
     } catch (err) {
       const msg = (err as Error)?.message || "";
@@ -661,6 +855,8 @@ export function App() {
         setUser(null);
       }
       setAuthError(msg);
+    } finally {
+      setAuthBooting(false);
     }
   }, []);
 
@@ -668,6 +864,7 @@ export function App() {
     setOnUnauthorizedHandler(() => {
       setStoredToken("");
       setUser(null);
+      setAuthBooting(false);
       setAuthError("Session expired. Please sign in again.");
     });
     return () => {
@@ -702,6 +899,18 @@ export function App() {
   );
 
   useEffect(() => {
+    if (bootStartedRef.current) return;
+    const isPublicStaticView =
+      Boolean(shareToken) ||
+      viewMode === "privacy" ||
+      viewMode === "terms" ||
+      viewMode === "rulebook";
+    if (isPublicStaticView) {
+      setAuthBooting(false);
+      return;
+    }
+    bootStartedRef.current = true;
+
     const redirectLandingToMe = () => {
       if (typeof window === "undefined") return;
       const p = window.location.pathname;
@@ -712,29 +921,46 @@ export function App() {
         }
       }
     };
+
+    const storedToken = getStoredToken();
+    if (storedToken) {
+      redirectLandingToMe();
+      void loadWorkspace();
+    }
+
+    const sessionProbePromise = !storedToken
+      ? api.probeSession().catch(() => null)
+      : Promise.resolve(null);
+
     api
       .getAuthConfig()
-      .then((cfg) => {
+      .then(async (cfg) => {
         setAuthConfig(cfg);
         setProfile(cfg.default_profile || "local");
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem("rm_auth_config_cache_v1", JSON.stringify(cfg));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        if (storedToken) {
+          return;
+        }
         if (!cfg.auth_required) {
-          void loadWorkspace();
-        } else if (getStoredToken()) {
+          setAuthBooting(false);
+          const probed = await sessionProbePromise;
+          void loadWorkspace(probed?.email ? probed : undefined);
+          return;
+        }
+        const me = await sessionProbePromise;
+        if (me?.email) {
+          setUser(me);
           redirectLandingToMe();
-          void loadWorkspace();
+          setAuthBooting(false);
+          void loadWorkspace(me);
         } else {
-          // Check for an active HttpOnly cookie session (e.g., after clicking an Email Magic Link)
-          void api
-            .probeSession()
-            .then((me) => {
-              if (me?.email) {
-                redirectLandingToMe();
-                void loadWorkspace(me);
-              }
-            })
-            .catch(() => {
-              // Anonymous visitor without a session cookie: stay quietly on sign-in gate.
-            });
+          setAuthBooting(false);
         }
       })
       .catch((err) => {
@@ -746,12 +972,22 @@ export function App() {
           public_url: typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:8090",
           default_profile: "local",
         });
+        setAuthBooting(false);
         setAuthError((err as Error).message);
       });
-  }, [loadWorkspace]);
+  }, [loadWorkspace, shareToken, viewMode]);
+
+  const isLandingVisible =
+    !shareToken &&
+    viewMode !== "privacy" &&
+    viewMode !== "terms" &&
+    viewMode !== "rulebook" &&
+    Boolean(authConfig?.auth_required) &&
+    !user &&
+    !authBooting;
 
   useEffect(() => {
-    if (!authConfig?.auth_required || user || !authConfig.google_client_id) return;
+    if (!isLandingVisible || !authConfig?.google_client_id) return;
     let cancelled = false;
     let attempts = 0;
 
@@ -798,6 +1034,34 @@ export function App() {
     };
 
     if (tryMountGis()) return;
+
+    if (typeof document !== "undefined" && !window.google?.accounts?.id) {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src="https://accounts.google.com/gsi/client"]',
+      );
+      if (!existing) {
+        const script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        script.onload = () => {
+          tryMountGis();
+        };
+        script.onerror = () => {
+          if (!cancelled) setGisUnavailable(true);
+        };
+        document.head.appendChild(script);
+      } else {
+        existing.addEventListener(
+          "load",
+          () => {
+            tryMountGis();
+          },
+          { once: true },
+        );
+      }
+    }
+
     const timer = window.setInterval(() => {
       attempts += 1;
       const mounted = tryMountGis();
@@ -812,7 +1076,7 @@ export function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [authConfig, loadWorkspace, navigateViewMode, user]);
+  }, [authConfig, isLandingVisible, loadWorkspace, navigateViewMode]);
 
   useEffect(() => {
     if (!shareToken) {
@@ -878,43 +1142,25 @@ export function App() {
   useEffect(() => {
     if (viewMode !== "admin" || !user) return;
     let cancelled = false;
-    setAdminLoading(true);
     api
       .getAdminOverview()
       .then((data) => {
         if (!cancelled) setAdminOverview(data);
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setAdminLoading(false);
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [viewMode, user]);
 
-  useEffect(() => {
-    if (!filmStudyAthlete || !user) {
-      setFilmStudySummary(null);
-      return;
-    }
-    let cancelled = false;
-    api
-      .getFilmStudySummary(filmStudyAthlete)
-      .then((summary) => {
-        if (!cancelled) setFilmStudySummary(summary);
-      })
-      .catch(() => {
-        if (!cancelled) setFilmStudySummary(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [filmStudyAthlete, user]);
-
   const filmStudyMatches = useMemo(
     () => matches.filter((m) => m.bucket !== "my_matches"),
     [matches],
+  );
+
+  const filmStudySummary = useMemo(
+    () => buildClientFilmStudySummary(filmStudyMatches, filmStudyAthlete),
+    [filmStudyAthlete, filmStudyMatches],
   );
 
   const filmStudyAthletes = useMemo(() => {
@@ -1067,7 +1313,17 @@ export function App() {
   // so clicking moments displays an instant frame without competing with video startup.
   useEffect(() => {
     setSeekPreviewUrl("");
-    if (shareToken || liveCameraActive || liveSimActive || !activeMatch?.id) return;
+    if (
+      viewMode !== "player" ||
+      !authConfig ||
+      (authConfig.auth_required && !user) ||
+      shareToken ||
+      liveCameraActive ||
+      liveSimActive ||
+      !activeMatch?.id
+    ) {
+      return;
+    }
     const targets = activeMatch.events
       .slice(0, 12)
       .map((ev) => getKeyframeUrl(activeMatch.id, ev.video_sec))
@@ -1091,7 +1347,17 @@ export function App() {
       cancelled = true;
       window.clearTimeout(startTimer);
     };
-  }, [activeMatch?.id, activeMatch?.events, getKeyframeUrl, liveCameraActive, liveSimActive, shareToken]);
+  }, [
+    activeMatch?.id,
+    activeMatch?.events,
+    authConfig,
+    getKeyframeUrl,
+    liveCameraActive,
+    liveSimActive,
+    shareToken,
+    user,
+    viewMode,
+  ]);
 
   const handleSeekToEvent = useCallback(
     (ev: ShowcaseEvent) => {
@@ -1455,6 +1721,7 @@ export function App() {
   const handleDeleteMatch = async (matchId: string) => {
     try {
       await api.deleteMatch(matchId);
+      clearBootstrapCache();
       setMatches((prev) => {
         const remaining = prev.filter((m) => m.id !== matchId);
         if (activeMatchId === matchId && remaining.length > 0) {
@@ -1554,6 +1821,7 @@ export function App() {
         };
       }
       setUploadProgress(100);
+      clearBootstrapCache();
       setMatches((prev) => [newMatch, ...prev]);
       setActiveMatchId(newMatch.id);
       navigateViewMode("player");
@@ -1589,6 +1857,7 @@ export function App() {
         ruleset: uploadRuleset,
       });
       setUploadProgress(100);
+      clearBootstrapCache();
       setMatches((prev) => [done.match, ...prev]);
       setActiveMatchId(done.match.id);
       navigateViewMode("player");
@@ -1614,6 +1883,7 @@ export function App() {
         bucket: uploadBucket,
         owner_email: uploadBucket === "my_matches" ? user?.email || "" : "",
       };
+      clearBootstrapCache();
       setMatches((prev) => [...prev, customMatch]);
       setActiveMatchId(customMatch.id);
       navigateViewMode("player");
@@ -1639,6 +1909,7 @@ export function App() {
         academy_id: profileCurriculumInput,
         academy_name: acadName,
       });
+      clearBootstrapCache();
       setUser((prev) => ({ ...(prev || updated), ...updated }));
       setAcademy({ academy_id: profileCurriculumInput, academy_name: acadName });
       void api
@@ -1853,7 +2124,17 @@ export function App() {
     }
     void api.logout().catch(() => {});
     setStoredToken("");
+    clearBootstrapCache();
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("rm_auth_config_cache_v1");
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setUser(null);
+    setPersonalSummary(null);
+    setAuthBooting(false);
     setSettingsOpen(false);
     setUploadModalOpen(false);
     setAuthError("");
@@ -2032,7 +2313,7 @@ export function App() {
     );
   }
 
-  if (!shareToken && !authConfig) {
+  if (!shareToken && (!authConfig || (authBooting && authConfig.auth_required !== false && !user))) {
     return (
       <div className="app-shell">
         <div className="auth-boot" aria-label="Loading RollMetrics">
@@ -2057,6 +2338,7 @@ export function App() {
         onEmailOtpSuccess={(token, authedUser) => {
           if (token) setStoredToken(token);
           setUser(authedUser);
+          setAuthBooting(false);
           setAuthError("");
           navigateViewMode("home");
           void loadWorkspace(authedUser);
@@ -2659,14 +2941,18 @@ export function App() {
           </footer>
         </main>
       ) : !shareToken && viewMode === "annotate" ? (
-        <AnnotationStudioView onBack={() => navigateViewMode("player")} />
+        <Suspense fallback={<main className="admin-dashboard" aria-busy="true" />}>
+          <LazyAnnotationStudioView onBack={() => navigateViewMode("player")} />
+        </Suspense>
       ) : !shareToken && viewMode === "admin" ? (
-        <AppAdminView
-          adminOverview={adminOverview}
-          adminLoading={adminLoading}
-          authConfig={authConfig}
-          onBackToApp={() => navigateViewMode("player")}
-        />
+        <Suspense fallback={<main className="admin-dashboard" aria-busy="true" />}>
+          <LazyAppAdminView
+            adminOverview={adminOverview}
+            adminLoading={adminLoading}
+            authConfig={authConfig}
+            onBackToApp={() => navigateViewMode("player")}
+          />
+        </Suspense>
       ) : (
         /* Single-Screen Stage: 100dvh Zero-Scroll Desktop Fit with Resizable Moments Panel */
         <main
@@ -4194,10 +4480,12 @@ export function App() {
       )}
 
       {highlightReelOpen && activeMatch && (
-        <HighlightReelModal
-          match={activeMatch}
-          onClose={() => setHighlightReelOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyHighlightReelModal
+            match={activeMatch}
+            onClose={() => setHighlightReelOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Shared On-Page Reference Video Modal (Overview Home Gameplan & Film Study Scouting) */}

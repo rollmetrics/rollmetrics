@@ -1741,4 +1741,238 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent(window, new MouseEvent("pointermove", { clientX: 740 }));
     fireEvent(window, new MouseEvent("pointerup"));
   }, 15000);
+
+  it("prevents ghost LandingPage mount during auth boot, caches /api/bootstrap with ETag 304 SWR, dedupes Encyclopedia Vault, and lazy-loads Reel modal", async () => {
+    const lsMap = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => lsMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        lsMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        lsMap.delete(k);
+      },
+    });
+
+    let resolveBootstrap: (() => void) | null = null;
+    let bootstrapCalls = 0;
+    let vaultStatsCalls = 0;
+    let vaultMatchesCalls = 0;
+    let keyframeCalls = 0;
+
+    setStoredToken("owner-session-jwt");
+    window.history.pushState({}, "", "/me");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const hdrs = new Headers(init?.headers || {});
+        if (url.includes("/keyframe")) {
+          keyframeCalls += 1;
+          return new Response("", { status: 200 });
+        }
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({
+              environment: "cloud",
+              google_client_id: "cloud-cid.apps.googleusercontent.com",
+              allow_local_dev_bypass: false,
+              auth_required: true,
+              public_url: "https://rollmetrics.ca",
+              default_profile: "cloud",
+              app_version: "0.1.0",
+              build_sha: "iter100",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/bootstrap")) {
+          bootstrapCalls += 1;
+          if (hdrs.get("If-None-Match") === 'W/"boot-v1"') {
+            return new Response(null, { status: 304 });
+          }
+          await new Promise<void>((r) => {
+            resolveBootstrap = r;
+          });
+          return new Response(
+            JSON.stringify({
+              user: {
+                email: "coach@example.com",
+                name: "Coach Athlete",
+                picture: "",
+                auth_mode: "session_jwt",
+                role: "admin",
+                is_admin: true,
+                academy_id: "cta",
+                academy_name: "Caio Terra Association",
+              },
+              default_match_id: "mc9_semifinal",
+              matches: MOCK_MATCHES,
+              personal_summary: {
+                user_email: "coach@example.com",
+                match_count: 1,
+                record: { wins: 1, losses: 0, draws: 0, subs: 1, decisions: 0, label: "1-0 (1 SUB)" },
+                points_scored: 0,
+                points_allowed: 0,
+                recurring_positions: ["Closed Guard"],
+                summary_line: "1 match logged (1-0).",
+                top_cta_priorities: [],
+              },
+            }),
+            { status: 200, headers: { ETag: 'W/"boot-v1"' } },
+          );
+        }
+        if (url.includes("/api/admin/overview")) {
+          return new Response(
+            JSON.stringify({
+              environment: "cloud",
+              app_version: "0.1.0",
+              build_sha: "iter100",
+              scoreboard_eval: { benchmark_id: "v1", evaluated_at: "", total_matches: 1, calibration: 1, heldout: 0, leakage_gate: "ok", splits: { calibration: [], heldout: [] } },
+              knowledge_eval: { version: "v0.1.0", total_docs: 1, ibjjf_docs: 1, cta_docs: 0, suites: { ibjjf_rules: "1/1", match_timelines: "1/1", cta_recall_at_3: "1/1" } },
+              users_and_usage: [{ email: "coach@example.com", name: "Coach Athlete", role: "admin", my_matches: 1, film_study: 1, uploaded_videos: 0, analyses_run: 1, live_sessions: 0, last_seen: "now" }],
+              teams: [],
+              curricula: [],
+              rulesets: [],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/admin/encyclopedia/stats")) {
+          vaultStatsCalls += 1;
+          return new Response(
+            JSON.stringify({
+              available: true,
+              total_videos: 10,
+              total_matches: 25,
+              gcs_ingested_raw: 12,
+              gcs_ingested_masked: 10,
+              gcs_segmented: 8,
+              ocr_labels: 6,
+              annotated_matches: 4,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/admin/encyclopedia/matches/vault-1") && init?.method === "PATCH") {
+          return new Response(JSON.stringify({ match_id: "vault-1" }), { status: 200 });
+        }
+        if (url.includes("/api/admin/encyclopedia/matches")) {
+          vaultMatchesCalls += 1;
+          return new Response(
+            JSON.stringify({
+              count: 1,
+              items: [
+                {
+                  match_id: "vault-1",
+                  video_id: "vid1",
+                  url: "https://youtube.com/watch?v=abc",
+                  start_sec: 0,
+                  end_sec: 300,
+                  duration_sec: 300,
+                  athlete_a: "Alpha",
+                  athlete_b: "Beta",
+                  event_name: "Worlds",
+                  event_year: 2024,
+                  belt: "black",
+                  uniform: "gi",
+                  source: "IBJJF",
+                  footage_type: "broadcast_scoreboard",
+                  tier: 1,
+                  gcs_raw_uri: "gs://vault/raw.mp4",
+                  gcs_masked_uri: "gs://vault/mask.mp4",
+                  gcs_segmented_uri: "gs://vault/seg.mp4",
+                  gcs_annotation_uri: "",
+                  active_bout_start_sec: 10,
+                  active_bout_end_sec: 280,
+                  crop_box_json: "[0,0,100,100]",
+                  tags: "sweep,armbar",
+                  notes: "clean bout",
+                  title_raw: "Alpha vs Beta",
+                  has_ocr: true,
+                  ocr_winner: "A",
+                  ocr_method: "PTS",
+                  ocr_events: 3,
+                  has_annotation: true,
+                  annotation_summary: "Verified 4-layer sequence",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/media/highlight-reel/plan/")) {
+          return new Response(
+            JSON.stringify({
+              match_id: "mc9_semifinal",
+              athlete_a_name: "Alex Rivera",
+              athlete_b_name: "Michael Dube",
+              total_duration_sec: 6,
+              clips: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
+
+    const { unmount } = render(<App />);
+
+    // Wait a tick so /api/auth/config resolves while /api/bootstrap is still pending
+    await new Promise((r) => setTimeout(r, 40));
+    expect(screen.queryByTestId("cloud-signin-gate")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Loading RollMetrics")).toBeInTheDocument();
+
+    // Resolve /api/bootstrap -> transitions directly to /me with 0 keyframe prefetches
+    expect(resolveBootstrap).not.toBeNull();
+    resolveBootstrap!();
+    await waitFor(() => {
+      expect(screen.getByTestId("overview-home")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("my-game-plan")).toHaveTextContent("1-0 (1 SUB)");
+    expect(keyframeCalls).toBe(0);
+    unmount();
+
+    // Warm reload on /me paints synchronously from localStorage SWR cache and hits 304 ETag
+    const { unmount: unmountWarm } = render(<App />);
+    expect(screen.getByTestId("home-my-matches")).toHaveTextContent("Rivera vs. Dube");
+    await waitFor(() => {
+      expect(bootstrapCalls).toBe(2);
+    });
+
+    // Navigate to /admin -> EncyclopediaVaultPanel fires stats & matches strictly once on mount
+    window.history.pushState({}, "", "/admin");
+    fireEvent(window, new PopStateEvent("popstate"));
+    await waitFor(() => {
+      expect(screen.getByTestId("admin-encyclopedia-table")).toHaveTextContent("Alpha vs Beta");
+    });
+    expect(vaultStatsCalls).toBe(1);
+    expect(vaultMatchesCalls).toBe(1);
+
+    // Edit & save metadata row in EncyclopediaVaultPanel -> refreshes cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByPlaceholderText("tags (comma separated)"), {
+      target: { value: "sweep,updated" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(vaultMatchesCalls).toBe(2);
+    });
+
+    // Return to player and open lazy-loaded HighlightReelModal
+    fireEvent.click(screen.getByTestId("admin-back-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("open-highlight-reel-btn")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("open-highlight-reel-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("highlight-reel-modal")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("close-highlight-reel-btn"));
+
+    unmountWarm();
+    setStoredToken("");
+  }, 15000);
 });
