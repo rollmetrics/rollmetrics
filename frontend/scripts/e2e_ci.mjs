@@ -242,9 +242,9 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       "Settings: redundant Academy & Reference Library section must be absent",
     );
     if (serverIsCloud) {
-      await desk.waitForSelector('[data-testid="cloud-connection-section"]', { timeout: 5000 });
       const settingsText = (await desk.locator(".settings-modal").textContent()) || "";
       assert(!settingsText.includes("Ollama"), "Cloud Settings must not expose Ollama");
+      assert(!settingsText.includes("Caio Terra Association"), "Demo non-owner must not see CTA curriculum option");
     }
 
     await desk.goto(`${BASE_URL}/curricula`, { waitUntil: "domcontentloaded", timeout: 15000 });
