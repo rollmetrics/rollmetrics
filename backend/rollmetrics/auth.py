@@ -601,12 +601,14 @@ def upsert_user_profile(
         store = RuntimeStateStore(settings)
         user_key = _email_state_key(email)
         out_path = settings.runtime_dir / "users.json"
+        has_local_profile = False
         if fast_read:
             if out_path.is_file():
                 with contextlib.suppress(OSError, json.JSONDecodeError):
                     raw_u = json.loads(out_path.read_text(encoding="utf-8"))
                     if isinstance(raw_u, dict):
                         profiles = {str(k).lower(): v for k, v in raw_u.items() if isinstance(v, dict)}
+            has_local_profile = email in profiles
             existing = profiles.get(email) or store.get_record("users", user_key) or {}
         else:
             profiles = load_user_profiles(settings)
@@ -645,9 +647,11 @@ def upsert_user_profile(
             "created_at": str(existing.get("created_at") or now_str),
             "last_seen": now_str,
         }
+        prev_last_seen = str(existing.get("last_seen") or "")
         profiles[email] = profile_record
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
+        if not (fast_read and has_local_profile and prev_last_seen[:15] == now_str[:15]):
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
         if not fast_read or not existing:
             store.put_record("users", user_key, profile_record)
     return {

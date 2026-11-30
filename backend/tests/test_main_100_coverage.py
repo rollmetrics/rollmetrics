@@ -613,6 +613,8 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
 
     def _mock_gcs_handler(req: httpx.Request) -> httpx.Response:
         transport_calls.append((req.method, str(req.url)))
+        if "missing_stream" in str(req.url):
+            return httpx.Response(404)
         if req.method == "HEAD":
             return httpx.Response(200, headers={"content-length": "65536"})
         return httpx.Response(
@@ -625,7 +627,7 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
     main_mod._SHARED_GCS_CLIENT = mock_client
     main_mod._SHARED_GCS_CLIENT_LOOP_ID = id(asyncio.get_running_loop())
     try:
-        # GET populates _GCS_OBJECT_SIZE_CACHE from Content-Range total
+        # GET streams 256 KiB chunks via aiter_bytes and populates _GCS_OBJECT_SIZE_CACHE
         r_gcs_get = await main_mod._proxy_gcs_object_range(
             bucket="perf-bkt",
             object_name="matches/m_perf.mp4",
@@ -635,8 +637,22 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         )
         assert r_gcs_get.status_code == 206
         assert r_gcs_get.headers["Cache-Control"] == "private, max-age=3600"
+        streamed = b"".join([c async for c in r_gcs_get.body_iterator])  # type: ignore[attr-defined]
+        assert streamed == b"MP4CHUNK"
         assert main_mod._GCS_OBJECT_SIZE_CACHE[("perf-bkt", "matches/m_perf.mp4")] == 50000
         assert len(transport_calls) == 1
+
+        # Unpatched streaming 404 closes response cleanly and raises HTTPException
+        with pytest.raises(HTTPException) as exc_gcs_404:
+            await main_mod._proxy_gcs_object_range(
+                bucket="perf-bkt",
+                object_name="matches/missing_stream.mp4",
+                label="missing_stream",
+                range_header="bytes=0-7",
+                head_only=False,
+            )
+        assert exc_gcs_404.value.status_code == 404
+        assert len(transport_calls) == 2
 
         # Subsequent HEAD returns directly from _GCS_OBJECT_SIZE_CACHE without network RTT
         r_gcs_cached_head = await main_mod._proxy_gcs_object_range(
@@ -649,7 +665,7 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert r_gcs_cached_head.status_code == 200
         assert r_gcs_cached_head.headers["Content-Length"] == "50000"
         assert r_gcs_cached_head.headers["Cache-Control"] == "private, max-age=3600"
-        assert len(transport_calls) == 1
+        assert len(transport_calls) == 2
 
         # Uncached HEAD populates _GCS_OBJECT_SIZE_CACHE from Content-Length
         r_gcs_miss_head = await main_mod._proxy_gcs_object_range(
@@ -661,7 +677,7 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         )
         assert r_gcs_miss_head.status_code == 200
         assert main_mod._GCS_OBJECT_SIZE_CACHE[("perf-bkt", "matches/m_head.mp4")] == 65536
-        assert len(transport_calls) == 2
+        assert len(transport_calls) == 3
     finally:
         await mock_client.aclose()
         main_mod._SHARED_GCS_CLIENT = None
@@ -681,7 +697,7 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
     (fake_dist / "logo-mark.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'>" + ("<g/>" * 200) + "</svg>", encoding="utf-8")
     (fake_dist / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><circle r='4'/></svg>", encoding="utf-8")
     (fake_dist / "landing-preview-poster.jpg").write_bytes(b"\xff\xd8\xff\xe0" + (b"J" * 1024))
-    (fake_dist / "landing-preview.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + (b"M" * 1024))
+    (fake_dist / "landing-preview.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + (b"M" * (600 * 1024)))
 
     monkeypatch.setattr(main_mod, "REPO_ROOT", fake_repo)
     s_http = Settings(environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_http")
@@ -689,6 +705,21 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
     assert tiny_mp4.is_file()
 
     with TestClient(create_app(s_http)) as c_http:
+        # SEO /robots.txt plaintext + 24h cache
+        r_rob = c_http.get("/robots.txt")
+        assert r_rob.status_code == 200
+        assert "User-agent: *" in r_rob.text and "Allow: /" in r_rob.text
+        assert r_rob.headers.get("cache-control") == "public, max-age=86400"
+
+        # /api/auth/config exposes has_session false without cookie and true with session cookie
+        r_ac_no = c_http.get("/api/auth/config")
+        assert r_ac_no.status_code == 200 and r_ac_no.json()["has_session"] is False
+        r_ac_yes = c_http.get(
+            "/api/auth/config",
+            headers={"Cookie": f"{main_mod.SESSION_COOKIE_NAME}=rm_sess.demo.sig"},
+        )
+        assert r_ac_yes.status_code == 200 and r_ac_yes.json()["has_session"] is True
+
         # Hashed Vite assets: gzipped + 1-year immutable cache
         r_js = c_http.get("/assets/index-bundle123.js", headers={"Accept-Encoding": "gzip"})
         assert r_js.status_code == 200
@@ -715,10 +746,19 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert "content-encoding" not in r_jpg.headers
         assert r_jpg.headers.get("cache-control") == "public, max-age=86400"
 
-        r_lmp4 = c_http.get("/landing-preview.mp4", headers={"Accept-Encoding": "gzip"})
-        assert r_lmp4.status_code == 200
+        # Bounded 384 KiB 206 Partial Content for /landing-preview.mp4 + 404 when absent
+        r_lmp4_head = c_http.head("/landing-preview.mp4")
+        assert r_lmp4_head.status_code == 200
+        assert r_lmp4_head.headers.get("cache-control") == "public, max-age=86400"
+
+        r_lmp4 = c_http.get("/landing-preview.mp4", headers={"Accept-Encoding": "gzip", "Range": "bytes=0-"})
+        assert r_lmp4.status_code == 206
+        assert len(r_lmp4.content) == main_mod.LANDING_PREVIEW_MAX_CHUNK_BYTES
         assert "content-encoding" not in r_lmp4.headers
         assert r_lmp4.headers.get("cache-control") == "public, max-age=86400"
+
+        (fake_dist / "landing-preview.mp4").unlink()
+        assert c_http.get("/landing-preview.mp4").status_code == 404
 
         # HTML routes: no-cache + COOP
         for html_route in ("/", "/me", "/index.html"):
@@ -727,7 +767,7 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
             assert r_html.headers.get("cache-control") == "no-cache"
             assert r_html.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
 
-        # JSON APIs: gzipped; 206 video range stream: unbuffered without gzip + max-age=3600
+        # JSON APIs: gzipped; 206 video range stream: unbuffered without gzip + max-age=3600 (4 MiB cap intact)
         r_matches = c_http.get("/api/matches", headers={"Accept-Encoding": "gzip"})
         assert r_matches.status_code == 200
         assert r_matches.headers.get("content-encoding") == "gzip"
@@ -736,6 +776,14 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert r_rules.status_code == 200
         assert r_rules.headers.get("content-encoding") == "gzip"
 
+        # Admin overview weak ETag + 304 Not Modified
+        r_adm = c_http.get("/api/admin/overview", headers={"Accept-Encoding": "gzip"})
+        assert r_adm.status_code == 200
+        assert r_adm.headers.get("content-encoding") == "gzip"
+        adm_etag = r_adm.headers.get("etag") or ""
+        assert adm_etag.startswith('W/"')
+        assert c_http.get("/api/admin/overview", headers={"If-None-Match": adm_etag}).status_code == 304
+
         r_vid = c_http.get(
             "/api/matches/mc9_semifinal/video",
             headers={"Accept-Encoding": "gzip", "Range": "bytes=0-63"},
@@ -743,6 +791,7 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert r_vid.status_code == 206
         assert "content-encoding" not in r_vid.headers
         assert r_vid.headers.get("cache-control") == "private, max-age=3600"
+        assert main_mod.MAX_RANGE_CHUNK_BYTES == 4 * 1024 * 1024
 
         # Share media path also bypasses gzip cleanly
         share_tok = c_http.post("/api/matches/mc9_semifinal/share").json()["token"]
@@ -773,7 +822,32 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert r_demo_boot.json()["default_match_id"] == "seb_gi_sf"
     monkeypatch.undo()
 
-    # 5. Cloud Run lifespan pre-warming populates retriever + showcase rule/CTA caches
+    # 5. Auth fast_read users.json disk-write throttle: writes on first sight, skips within same minute
+    import rollmetrics.auth as auth_mod
+
+    s_throttle = Settings(environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_throttle")
+    users_file = s_throttle.runtime_dir / "users.json"
+    assert not users_file.exists()
+    u1 = auth_mod.upsert_user_profile(
+        s_throttle,
+        {"email": "fast@example.com", "name": "Fast User", "auth_mode": "session_token"},
+        fast_read=True,
+    )
+    assert u1["email"] == "fast@example.com" and users_file.is_file()
+
+    def _forbid_repeat_write(*_a: Any, **_kw: Any) -> Any:
+        raise AssertionError("fast_read within same minute must skip users.json disk write")
+
+    monkeypatch.setattr(Path, "write_text", _forbid_repeat_write)
+    u2 = auth_mod.upsert_user_profile(
+        s_throttle,
+        {"email": "fast@example.com", "name": "Fast User", "auth_mode": "session_token"},
+        fast_read=True,
+    )
+    assert u2["email"] == "fast@example.com"
+    monkeypatch.undo()
+
+    # 6. Cloud Run lifespan pre-warming populates retriever, academy SQLite, and showcase caches
     main_mod._RULE_INFO_CACHE.clear()
     main_mod._CTA_INFO_CACHE.clear()
     s_cloud_warm = Settings(
@@ -786,3 +860,6 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert c_warm.get("/healthz").status_code == 200
         assert len(main_mod._RULE_INFO_CACHE) > 0
         assert len(main_mod._CTA_INFO_CACHE) > 0
+    if main_mod._SHARED_GCS_CLIENT is not None and not main_mod._SHARED_GCS_CLIENT.is_closed:
+        await main_mod._SHARED_GCS_CLIENT.aclose()
+        main_mod._SHARED_GCS_CLIENT = None
