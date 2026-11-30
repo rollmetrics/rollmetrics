@@ -37,7 +37,13 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
@@ -53,6 +59,7 @@ from rollmetrics.auth import (
     check_and_record_daily_quota,
     create_email_otp_challenge,
     create_session_token,
+    extract_session_cookie,
     get_app_settings,
     get_daily_cloud_budget_status,
     is_admin_user,
@@ -2754,7 +2761,9 @@ def _record_usage_event(settings: Settings, email: str, counter_field: str | Non
     if not clean_email:
         return
     with contextlib.suppress(OSError):
+        out_path = settings.runtime_dir / "usage_telemetry.json"
         data = _load_usage_telemetry(settings)
+        had_entry = clean_email in data
         entry = data.get(
             clean_email,
             {
@@ -2764,11 +2773,14 @@ def _record_usage_event(settings: Settings, email: str, counter_field: str | Non
                 "last_seen": "",
             },
         )
+        now_str = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+        prev_seen = str(entry.get("last_seen") or "")
+        if counter_field is None and had_entry and out_path.is_file() and prev_seen[:15] == now_str[:15]:
+            return
         if counter_field in ("uploaded_videos", "analyses_run", "live_sessions"):
             entry[counter_field] = int(entry.get(counter_field) or 0) + 1
-        entry["last_seen"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+        entry["last_seen"] = now_str
         data[clean_email] = entry
-        out_path = settings.runtime_dir / "usage_telemetry.json"
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
@@ -3354,6 +3366,7 @@ def _local_showcase_candidates(match_id: str, settings: Settings) -> list[Path]:
 
 
 MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB cap stays safely below Cloud Run 32 MiB HTTP/1.1 limit
+LANDING_PREVIEW_MAX_CHUNK_BYTES = 384 * 1024  # 384 KiB initial chunk cap for landing preview MP4
 _GCS_ADC_CREDS: Any | None = None
 _ORIG_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
 _ORIG_HTTPX_ASYNC_GET = httpx.AsyncClient.get
@@ -3404,8 +3417,13 @@ def _get_gcs_bearer_token() -> str | None:
         return None
 
 
-def _parse_bounded_range(range_header: str | None, file_size: int | None = None) -> tuple[int, int]:
-    """Parse HTTP Range header and enforce <= 4 MiB chunk size for Cloud Run & iOS WebKit."""
+def _parse_bounded_range(
+    range_header: str | None,
+    file_size: int | None = None,
+    *,
+    max_chunk_bytes: int = MAX_RANGE_CHUNK_BYTES,
+) -> tuple[int, int]:
+    """Parse HTTP Range header and enforce bounded chunk size for Cloud Run & iOS WebKit."""
     start = 0
     requested_end: int | None = None
     if range_header and range_header.startswith("bytes="):
@@ -3424,14 +3442,14 @@ def _parse_bounded_range(range_header: str | None, file_size: int | None = None)
             return 0, 0
         start = min(start, file_size - 1)
         raw_end = (file_size - 1) if requested_end is None else min(requested_end, file_size - 1)
-        end = min(raw_end, start + MAX_RANGE_CHUNK_BYTES - 1)
+        end = min(raw_end, start + max_chunk_bytes - 1)
         end = max(start, end)
         return start, end
 
     end = (
-        start + MAX_RANGE_CHUNK_BYTES - 1
+        start + max_chunk_bytes - 1
         if requested_end is None
-        else min(requested_end, start + MAX_RANGE_CHUNK_BYTES - 1)
+        else min(requested_end, start + max_chunk_bytes - 1)
     )
     return start, max(start, end)
 
@@ -3489,6 +3507,9 @@ def _stream_file_with_range(
     file_path: Path,
     range_header: str | None,
     head_only: bool = False,
+    *,
+    max_chunk_bytes: int = MAX_RANGE_CHUNK_BYTES,
+    cache_control: str = "private, max-age=3600",
 ) -> Response:
     file_size = file_path.stat().st_size
     if head_only:
@@ -3498,11 +3519,15 @@ def _stream_file_with_range(
             headers={
                 "Content-Length": str(file_size),
                 "Accept-Ranges": "bytes",
-                "Cache-Control": "private, max-age=3600",
+                "Cache-Control": cache_control,
             },
         )
 
-    start, end = _parse_bounded_range(range_header, file_size=file_size)
+    start, end = _parse_bounded_range(
+        range_header,
+        file_size=file_size,
+        max_chunk_bytes=max_chunk_bytes,
+    )
     chunk_len = (end - start) + 1
 
     def _iter_bytes() -> Iterator[bytes]:
@@ -3520,7 +3545,7 @@ def _stream_file_with_range(
         "Content-Range": f"bytes {start}-{end}/{file_size}",
         "Accept-Ranges": "bytes",
         "Content-Length": str(chunk_len),
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": cache_control,
     }
     return StreamingResponse(
         _iter_bytes(),
@@ -3590,6 +3615,51 @@ async def _proxy_gcs_object_range(
         cached_size = _GCS_OBJECT_SIZE_CACHE.get(size_key)
         start, end = _parse_bounded_range(range_header, file_size=cached_size)
         req_headers = {**auth_headers, "Range": f"bytes={start}-{end}"}
+        if unpatched:
+            req = client.build_request("GET", url, headers=req_headers)
+            gcs_resp = await client.send(req, stream=True)
+            if gcs_resp.status_code not in (200, 206):
+                status_err = gcs_resp.status_code
+                await gcs_resp.aclose()
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Video '{label}' unavailable from GCS ({status_err}).",
+                )
+            content_range = gcs_resp.headers.get("content-range", "")
+            if "/" in content_range:
+                total_part = content_range.rpartition("/")[2].strip()
+                if total_part.isdigit() and int(total_part) > 0:
+                    _GCS_OBJECT_SIZE_CACHE[size_key] = int(total_part)
+            resp_headers = {
+                "Accept-Ranges": "bytes",
+                "Cache-Control": "private, max-age=3600",
+                **base_extra,
+            }
+            clen = gcs_resp.headers.get("content-length")
+            if clen:
+                resp_headers["Content-Length"] = clen
+            if content_range:
+                resp_headers["Content-Range"] = content_range
+
+            async def _iter_gcs_stream() -> Any:
+                try:
+                    async for chunk in gcs_resp.aiter_bytes(chunk_size=262144):
+                        if chunk:
+                            yield chunk
+                finally:
+                    await gcs_resp.aclose()
+
+            return StreamingResponse(
+                _iter_gcs_stream(),
+                status_code=(
+                    status.HTTP_206_PARTIAL_CONTENT
+                    if gcs_resp.status_code == 206
+                    else status.HTTP_200_OK
+                ),
+                media_type="video/mp4",
+                headers=resp_headers,
+            )
+
         gcs_resp = await client.get(url, headers=req_headers)
         if gcs_resp.status_code not in (200, 206):
             raise HTTPException(
@@ -4292,8 +4362,10 @@ class _HttpPolicyAndCacheMiddleware:
 
 
 def _prewarm_cloud_state(app_cfg: Settings) -> None:
-    """Pre-warm KnowledgeRetriever matrices and showcase rule/CTA caches on Cloud Run startup."""
-    with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
+    """Pre-warm GCS auth, KnowledgeRetriever, academy SQLite, and showcase caches on startup."""
+    with contextlib.suppress(Exception):
+        _get_gcs_bearer_token()
+    with contextlib.suppress(Exception):
         retriever = _get_retriever(app_cfg)
         if retriever is not None and hasattr(retriever, "_ensure_loaded"):
             retriever._ensure_loaded()
@@ -4312,6 +4384,16 @@ def _prewarm_cloud_state(app_cfg: Settings) -> None:
                             str(ev.get("detail") or ""),
                             app_cfg,
                         )
+    with contextlib.suppress(Exception):
+        from rollmetrics.knowledge import academies
+
+        academies.search_academy_references(
+            app_cfg,
+            academy_id="cta",
+            query="guard",
+            top_k=1,
+            fast_local=True,
+        )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -4323,6 +4405,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def _lifespan(_app: FastAPI) -> Any:
         if cfg.environment == "cloud":
+            with contextlib.suppress(Exception):
+                _get_shared_gcs_client()
             await asyncio.to_thread(_prewarm_cloud_state, cfg)
         yield
 
@@ -4364,7 +4448,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @application.get("/api/auth/config")
-    async def auth_config(app_cfg: SettingsDep) -> dict[str, Any]:
+    async def auth_config(request: Request, app_cfg: SettingsDep) -> dict[str, Any]:
         bypass_enabled = app_cfg.environment in ("local", "test") and app_cfg.allow_local_dev_bypass
         build_sha = (os.getenv("ROLLMETRICS_BUILD_SHA", "").strip()[:7]) or BUILD_SHA
         return {
@@ -4374,6 +4458,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "allow_open_signup": app_cfg.allow_open_signup,
             "email_otp_enabled": True,
             "auth_required": not bypass_enabled,
+            "has_session": bool(extract_session_cookie(request)),
             "public_url": app_cfg.public_url,
             "default_profile": getattr(application.state, "active_profile", app_cfg.profile),
             "app_version": APP_VERSION,
@@ -4895,13 +4980,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             subset = [m for m in all_matches if m.get("bucket") != "my_matches"]
         return _build_collection_scouting_summary(subset, focus_athlete=payload.focus_athlete)
 
-    @application.get("/api/admin/overview")
-    @application.get("/api/ml/overview")
-    @application.get("/api/ml-admin/overview")
+    @application.get("/api/admin/overview", response_model=None)
+    @application.get("/api/ml/overview", response_model=None)
+    @application.get("/api/ml-admin/overview", response_model=None)
     async def get_admin_overview(
+        request: Request,
         app_cfg: SettingsDep,
         user: UserDep,
-    ) -> dict[str, Any]:
+    ) -> Response:
         if not is_admin_user(user, app_cfg):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -4909,7 +4995,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         email = str(user.get("email") or "").strip().lower()
         _record_usage_event(app_cfg, email)
-        return _load_admin_overview_payload(app_cfg, email)
+        return _json_response_with_weak_etag(request, _load_admin_overview_payload(app_cfg, email))
 
     @application.get("/api/admin/encyclopedia/stats")
     async def get_admin_encyclopedia_stats(
@@ -7591,6 +7677,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "<h1>RollMetrics API Online</h1><p>Build <code>frontend/dist</code> to serve the SPA.</p>"
             "</body></html>",
             headers={"Cache-Control": "no-cache"},
+        )
+
+    @application.api_route("/robots.txt", methods=["GET", "HEAD"], response_model=None)
+    async def serve_robots_txt() -> PlainTextResponse:
+        return PlainTextResponse(
+            "User-agent: *\nAllow: /\n",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @application.api_route("/landing-preview.mp4", methods=["GET", "HEAD"], response_model=None)
+    async def serve_landing_preview_mp4(request: Request) -> Response:
+        mp4_path = dist_dir / "landing-preview.mp4"
+        if not mp4_path.is_file():
+            raise HTTPException(status_code=404, detail="Landing preview video not found.")
+        return _stream_file_with_range(
+            mp4_path,
+            request.headers.get("range"),
+            head_only=request.method.upper() == "HEAD",
+            max_chunk_bytes=LANDING_PREVIEW_MAX_CHUNK_BYTES,
+            cache_control="public, max-age=86400",
         )
 
     @application.get("/pitch", response_model=None)
