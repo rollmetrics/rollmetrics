@@ -820,3 +820,149 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
     assert sf_school["events"][-1]["cta_info"]["source_kind"] == "text"
     assert "Northstar Armbar Clamp" in sf_school["events"][-1]["cta_info"]["title"]
 
+
+def test_genai_client_singleton_cache_and_background_cta_prewarm(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import threading
+    import types
+
+    import pytest as _pytest
+    from google import genai
+    from rollmetrics.knowledge import academies, embedder
+    from rollmetrics.knowledge import retriever as retriever_mod
+
+    # 1. Persistent _GENAI_CLIENT_CACHE reuse keyed by (api_key, id(genai.Client))
+    init_calls: list[str] = []
+
+    class _MockGenaiClientA:
+        def __init__(self, *, api_key: str) -> None:
+            init_calls.append(f"A:{api_key}")
+            self.api_key = api_key
+            self.models = self
+
+        def embed_content(self, *, model: str, contents, config) -> types.SimpleNamespace:
+            del model, config
+            if isinstance(contents, list):
+                return types.SimpleNamespace(
+                    embeddings=[types.SimpleNamespace(values=[3.0, 4.0] + [0.0] * 766) for _ in contents]
+                )
+            return types.SimpleNamespace(embeddings=[types.SimpleNamespace(values=[1.0] * 12)])
+
+    embedder._GENAI_CLIENT_CACHE.clear()
+    monkeypatch.setattr(genai, "Client", _MockGenaiClientA)
+
+    v1 = embedder.compute_cloud_embeddings(["scissor sweep"], api_key="key-one")
+    v2 = embedder.compute_cloud_embeddings(["armbar finish"], api_key="key-one")
+    assert len(v1) == 1 and v1[0].shape == (768,)
+    assert len(v2) == 1 and v2[0].shape == (768,)
+    assert init_calls == ["A:key-one"]
+    assert ("key-one", id(_MockGenaiClientA)) in embedder._GENAI_CLIENT_CACHE
+
+    # Distinct api_key gets its own singleton
+    embedder.compute_cloud_embeddings(["collar drag"], api_key="key-two")
+    assert init_calls == ["A:key-one", "A:key-two"]
+
+    # Monkeypatching genai.Client to a new class invalidates via id(genai.Client)
+    class _MockGenaiClientB:
+        def __init__(self, *, api_key: str) -> None:
+            init_calls.append(f"B:{api_key}")
+            self.models = self
+            self.collapse_batch = True
+
+        def embed_content(self, *, model: str, contents, config) -> types.SimpleNamespace:
+            del model, config
+            if isinstance(contents, list) and self.collapse_batch:
+                return types.SimpleNamespace(embeddings=[types.SimpleNamespace(values=[0.0] * 10)])
+            if contents == "FAIL_EMPTY":
+                return types.SimpleNamespace(embeddings=[])
+            return types.SimpleNamespace(embeddings=[types.SimpleNamespace(values=[0.0] * 10)])
+
+    monkeypatch.setattr(genai, "Client", _MockGenaiClientB)
+    v_fb = embedder.compute_cloud_embeddings(["doc-a", "doc-b"], api_key="key-one", dim=768)
+    assert len(v_fb) == 2 and v_fb[0].shape == (768,)
+    assert init_calls == ["A:key-one", "A:key-two", "B:key-one"]
+
+    with _pytest.raises(RuntimeError):
+        embedder.compute_cloud_embeddings(["doc-a", "FAIL_EMPTY"], api_key="key-one", dim=768)
+
+    # 2. warm_academy_index returns False when missing and True when hydrated into _ACADEMY_SQL_CACHE
+    repo = _make_fake_curricula_repo(tmp_path / "repo_warm")
+    src_cfg = Settings(
+        runtime_dir=tmp_path / "src_rt",
+        knowledge_dir=tmp_path / "kb_warm",
+        owner_email=TEST_OWNER_EMAIL,
+        active_index_version="v-warm",
+    )
+    import_ibjjf_adult_gi_global(repo, settings=src_cfg, version="v-warm", embed_cloud=False)
+    import_caio_terra_private(repo, settings=src_cfg, embed_cloud=False)
+
+    empty_cfg = Settings(runtime_dir=tmp_path / "empty_local_rt", knowledge_dir=src_cfg.knowledge_dir)
+    assert academies.warm_academy_index(empty_cfg, "cta") is False
+
+    src_jsonl = (src_cfg.runtime_dir / "academy_references" / "cta.jsonl").read_bytes()
+    src_db = (src_cfg.runtime_dir / "academy_references" / "cta_index.sqlite").read_bytes()
+
+    def _fake_download(bucket: str, object_name: str, dest: Path, timeout_sec: float = 30.0) -> bool:
+        del bucket, timeout_sec
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if object_name.endswith("cta.jsonl"):
+            dest.write_bytes(src_jsonl)
+            return True
+        if object_name.endswith("cta_index.sqlite"):
+            dest.write_bytes(src_db)
+            return True
+        return False
+
+    monkeypatch.setattr(academies, "_gcs_download_file", _fake_download)
+
+    direct_cloud_cfg = Settings(
+        environment="cloud",
+        gcs_bucket="rollmetrics-media-store",
+        gemini_api_key="warm-key",
+        runtime_dir=tmp_path / "cloud_rt_direct",
+        knowledge_dir=src_cfg.knowledge_dir,
+        owner_email=TEST_OWNER_EMAIL,
+    )
+    assert academies.warm_academy_index(direct_cloud_cfg, "cta") is True
+    assert ("warm-key", id(_MockGenaiClientB)) in embedder._GENAI_CLIENT_CACHE
+    direct_db = academies._academy_index_db_path(direct_cloud_cfg, "cta")
+    assert any(k.startswith(f"{direct_db}:cta:") for k in academies._ACADEMY_SQL_CACHE)
+
+    # 3. KnowledgeRetriever._ensure_loaded() kicks off daemon background thread once per runtime_dir in cloud mode
+    warmed_event = threading.Event()
+    warm_calls: list[str] = []
+    real_warm = academies.warm_academy_index
+
+    def _tracked_warm(settings_arg: Settings, academy_id: str = "cta") -> bool:
+        res = real_warm(settings_arg, academy_id)
+        warm_calls.append(f"{settings_arg.runtime_dir}:{academy_id}:{res}")
+        warmed_event.set()
+        return res
+
+    monkeypatch.setattr(retriever_mod, "warm_academy_index", _tracked_warm)
+
+    bg_cloud_cfg = Settings(
+        environment="cloud",
+        gcs_bucket="rollmetrics-media-store",
+        gemini_api_key="bg-warm-key",
+        runtime_dir=tmp_path / "cloud_rt_bg",
+        knowledge_dir=src_cfg.knowledge_dir,
+        active_index_version="v-warm",
+        owner_email=TEST_OWNER_EMAIL,
+    )
+    r_cloud_1 = KnowledgeRetriever(knowledge_dir=src_cfg.knowledge_dir, version="v-warm", settings=bg_cloud_cfg)
+    r_cloud_1._ensure_loaded()
+    assert warmed_event.wait(timeout=5.0) is True
+    assert len(warm_calls) == 1 and warm_calls[0].endswith(":cta:True")
+
+    bg_db = academies._academy_index_db_path(bg_cloud_cfg, "cta")
+    assert any(k.startswith(f"{bg_db}:cta:") for k in academies._ACADEMY_SQL_CACHE)
+
+    # Second retriever on same runtime_dir does not spawn a duplicate background prewarm thread
+    r_cloud_2 = KnowledgeRetriever(knowledge_dir=src_cfg.knowledge_dir, version="v-warm", settings=bg_cloud_cfg)
+    r_cloud_2._ensure_loaded()
+    assert len(warm_calls) == 1
+
+

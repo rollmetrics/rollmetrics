@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
@@ -20,10 +21,10 @@ import httpx
 import numpy as np
 
 from rollmetrics.config import Settings
+from rollmetrics.knowledge.embedder import compute_cloud_embeddings, get_genai_client
 from rollmetrics.knowledge.indexer import (
     EMBEDDING_DIM,
     _build_sqlite_db,
-    compute_cloud_embeddings,
     compute_local_embedding,
 )
 from rollmetrics.knowledge.schema import (
@@ -124,6 +125,8 @@ def _academy_index_db_path(settings: Settings, academy_id: str) -> Path:
 
 
 _HYDRATED_KEYS: set[str] = set()
+_HYDRATE_LOCK = threading.Lock()
+_SQL_CACHE_LOCK = threading.Lock()
 _ACADEMY_SQL_CACHE: dict[str, dict[str, Any]] = {}
 _CLOUD_QUERY_EMBED_CACHE_MAX = 256
 _CLOUD_QUERY_EMBED_CACHE: OrderedDict[tuple[str, str], np.ndarray] = OrderedDict()
@@ -170,62 +173,63 @@ def _get_or_load_academy_sql_cache(
     db_stat: os.stat_result,
 ) -> dict[str, Any]:
     cache_key = f"{db_path}:{slug}:{db_stat.st_mtime_ns}:{db_stat.st_size}"
-    cached = _ACADEMY_SQL_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
+    with _SQL_CACHE_LOCK:
+        cached = _ACADEMY_SQL_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
 
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    conn.row_factory = sqlite3.Row
-    try:
-        meta = {
-            str(r["key"]): str(r["value"])
-            for r in conn.execute("SELECT key, value FROM meta;").fetchall()
-        }
-        backend = meta.get("embedding_backend", "local-ngram-768")
-        raw_rows = conn.execute(
-            "SELECT doc_id, corpus, academy_id, title, section_or_belt, position, "
-            "SUBSTR(text, 1, 2400) AS text, source_url, timestamp_sec, metadata_json, "
-            "embedding, local_embedding "
-            "FROM documents WHERE academy_id = ?;",
-            (slug,),
-        ).fetchall()
-    finally:
-        conn.close()
-
-    n_rows = len(raw_rows)
-    rows: list[dict[str, Any]] = []
-    primary_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
-    local_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
-    for idx, r in enumerate(raw_rows):
-        title_str = str(r["title"])
-        rows.append(
-            {
-                "doc_id": str(r["doc_id"]),
-                "corpus": str(r["corpus"]),
-                "academy_id": str(r["academy_id"]),
-                "title": title_str,
-                "title_low": title_str.lower(),
-                "section_or_belt": str(r["section_or_belt"]),
-                "position": str(r["position"]),
-                "text": str(r["text"])[:2400],
-                "source_url": str(r["source_url"]),
-                "timestamp_sec": r["timestamp_sec"],
-                "metadata": json.loads(r["metadata_json"]),
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            meta = {
+                str(r["key"]): str(r["value"])
+                for r in conn.execute("SELECT key, value FROM meta;").fetchall()
             }
-        )
-        primary_matrix[idx] = np.frombuffer(r["embedding"], dtype=np.float32)
-        local_matrix[idx] = np.frombuffer(r["local_embedding"], dtype=np.float32)
+            backend = meta.get("embedding_backend", "local-ngram-768")
+            raw_rows = conn.execute(
+                "SELECT doc_id, corpus, academy_id, title, section_or_belt, position, "
+                "SUBSTR(text, 1, 2400) AS text, source_url, timestamp_sec, metadata_json, "
+                "embedding, local_embedding "
+                "FROM documents WHERE academy_id = ?;",
+                (slug,),
+            ).fetchall()
+        finally:
+            conn.close()
 
-    _invalidate_academy_sql_cache(db_path, slug)
-    entry: dict[str, Any] = {
-        "backend": backend,
-        "rows": rows,
-        "primary_matrix": primary_matrix,
-        "local_matrix": local_matrix,
-        "fts_cache": {},
-    }
-    _ACADEMY_SQL_CACHE[cache_key] = entry
-    return entry
+        n_rows = len(raw_rows)
+        rows: list[dict[str, Any]] = []
+        primary_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
+        local_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
+        for idx, r in enumerate(raw_rows):
+            title_str = str(r["title"])
+            rows.append(
+                {
+                    "doc_id": str(r["doc_id"]),
+                    "corpus": str(r["corpus"]),
+                    "academy_id": str(r["academy_id"]),
+                    "title": title_str,
+                    "title_low": title_str.lower(),
+                    "section_or_belt": str(r["section_or_belt"]),
+                    "position": str(r["position"]),
+                    "text": str(r["text"])[:2400],
+                    "source_url": str(r["source_url"]),
+                    "timestamp_sec": r["timestamp_sec"],
+                    "metadata": json.loads(r["metadata_json"]),
+                }
+            )
+            primary_matrix[idx] = np.frombuffer(r["embedding"], dtype=np.float32)
+            local_matrix[idx] = np.frombuffer(r["local_embedding"], dtype=np.float32)
+
+        _invalidate_academy_sql_cache(db_path, slug)
+        entry: dict[str, Any] = {
+            "backend": backend,
+            "rows": rows,
+            "primary_matrix": primary_matrix,
+            "local_matrix": local_matrix,
+            "fts_cache": {},
+        }
+        _ACADEMY_SQL_CACHE[cache_key] = entry
+        return entry
 
 
 def _gcs_download_file(bucket: str, object_name: str, dest: Path, timeout_sec: float = 30.0) -> bool:
@@ -240,7 +244,7 @@ def _gcs_download_file(bucket: str, object_name: str, dest: Path, timeout_sec: f
         resp = httpx.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=timeout_sec)
         if resp.status_code == 200 and resp.content:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dest.with_suffix(f".{os.getpid()}.tmp")
+            tmp = dest.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
             tmp.write_bytes(resp.content)
             os.replace(tmp, dest)
             return True
@@ -284,20 +288,40 @@ def ensure_academy_hydrated_from_gcs(settings: Settings, academy_id: str) -> Non
         return
     slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
     cache_key = f"{settings.runtime_dir}:{slug}"
-    if cache_key in _HYDRATED_KEYS:
-        return
-    _HYDRATED_KEYS.add(cache_key)
+    with _HYDRATE_LOCK:
+        if cache_key in _HYDRATED_KEYS:
+            return
+        bucket = settings.gcs_bucket.strip()
+        jsonl_path = _academy_refs_path(settings, slug)
+        db_path = _academy_index_db_path(settings, slug)
+        if not jsonl_path.is_file():
+            _gcs_download_file(bucket, f"private/academy_references/{slug}.jsonl", jsonl_path)
+        if not db_path.is_file():
+            _gcs_download_file(bucket, f"private/academy_references/{slug}_index.sqlite", db_path)
+        if jsonl_path.is_file() and db_path.is_file():
+            now = time.time()
+            os.utime(db_path, (now + 1.0, now + 1.0))
+        _HYDRATED_KEYS.add(cache_key)
 
-    bucket = settings.gcs_bucket.strip()
+
+def warm_academy_index(
+    settings: Settings,
+    academy_id: str = DEFAULT_SEEDED_ACADEMY_ID,
+) -> bool:
+    """Hydrates an academy index from GCS if needed, warms _ACADEMY_SQL_CACHE, and primes the GenAI client."""
+    slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
+    if settings.gemini_api_key:
+        with contextlib.suppress(Exception):
+            get_genai_client(settings.gemini_api_key)
+    ensure_academy_hydrated_from_gcs(settings, slug)
     jsonl_path = _academy_refs_path(settings, slug)
     db_path = _academy_index_db_path(settings, slug)
-    if not jsonl_path.is_file():
-        _gcs_download_file(bucket, f"private/academy_references/{slug}.jsonl", jsonl_path)
-    if not db_path.is_file():
-        _gcs_download_file(bucket, f"private/academy_references/{slug}_index.sqlite", db_path)
-    if jsonl_path.is_file() and db_path.is_file():
-        now = time.time()
-        os.utime(db_path, (now + 1.0, now + 1.0))
+    if db_path.is_file() and jsonl_path.is_file():
+        db_stat = db_path.stat()
+        if db_stat.st_mtime >= jsonl_path.stat().st_mtime:
+            entry = _get_or_load_academy_sql_cache(db_path, slug, db_stat)
+            return bool(entry["rows"])
+    return False
 
 
 def _seed_defaults(data: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
