@@ -567,3 +567,222 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     (local_priv_dir / "delStore001.json").write_text(json.dumps({"id": "delStore001"}), encoding="utf-8")
     assert c_priv.delete("/api/matches/delStore001").status_code == 200
     assert store_priv.get_record("matches", "delStore001") is None
+
+
+@pytest.mark.asyncio
+async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    import rollmetrics.providers.factory as factory_mod
+
+    # 1. Cloud mode skips loopback Ollama HTTP probe immediately
+    async def _forbid_probe(*_a: Any, **_kw: Any) -> Any:
+        raise AssertionError("Loopback Ollama probe must be skipped in cloud mode")
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", _forbid_probe)
+    cloud_health = await factory_mod.check_providers_health(
+        Settings(environment="cloud", profile="cloud", gemini_api_key="AIzaCloudKey1234")
+    )
+    assert cloud_health["ollama_reachable"] is False
+    assert cloud_health["ollama_models"] == []
+    assert cloud_health["cloud_gemini_configured"] is True
+    monkeypatch.undo()
+
+    # 2. _get_retriever singleton cache reuses instance and refreshes settings reference
+    s_ret_1 = Settings(environment="test", runtime_dir=tmp_path / "rt_ret1")
+    s_ret_2 = Settings(environment="test", runtime_dir=tmp_path / "rt_ret2")
+    r_one = main_mod._get_retriever(s_ret_1)
+    r_two = main_mod._get_retriever(s_ret_2)
+    assert r_one is not None and r_one is r_two
+    assert r_two.settings == s_ret_2
+
+    # 3. Unpatched shared GCS AsyncClient + _GCS_OBJECT_SIZE_CACHE hit on HEAD and bounded GET
+    assert main_mod._is_httpx_async_client_unpatched() is True
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "gcs-test-token")
+    main_mod._GCS_OBJECT_SIZE_CACHE.clear()
+    main_mod._SHARED_GCS_CLIENT = None
+
+    shared_default = main_mod._get_shared_gcs_client()
+    assert main_mod._get_shared_gcs_client() is shared_default
+    await shared_default.aclose()
+
+    transport_calls: list[tuple[str, str]] = []
+
+    def _mock_gcs_handler(req: httpx.Request) -> httpx.Response:
+        transport_calls.append((req.method, str(req.url)))
+        if req.method == "HEAD":
+            return httpx.Response(200, headers={"content-length": "65536"})
+        return httpx.Response(
+            206,
+            content=b"MP4CHUNK",
+            headers={"content-range": "bytes 0-7/50000"},
+        )
+
+    mock_client = main_mod._ORIG_HTTPX_ASYNC_CLIENT(transport=httpx.MockTransport(_mock_gcs_handler))
+    main_mod._SHARED_GCS_CLIENT = mock_client
+    main_mod._SHARED_GCS_CLIENT_LOOP_ID = id(asyncio.get_running_loop())
+    try:
+        # GET populates _GCS_OBJECT_SIZE_CACHE from Content-Range total
+        r_gcs_get = await main_mod._proxy_gcs_object_range(
+            bucket="perf-bkt",
+            object_name="matches/m_perf.mp4",
+            label="m_perf",
+            range_header="bytes=0-7",
+            head_only=False,
+        )
+        assert r_gcs_get.status_code == 206
+        assert r_gcs_get.headers["Cache-Control"] == "private, max-age=3600"
+        assert main_mod._GCS_OBJECT_SIZE_CACHE[("perf-bkt", "matches/m_perf.mp4")] == 50000
+        assert len(transport_calls) == 1
+
+        # Subsequent HEAD returns directly from _GCS_OBJECT_SIZE_CACHE without network RTT
+        r_gcs_cached_head = await main_mod._proxy_gcs_object_range(
+            bucket="perf-bkt",
+            object_name="matches/m_perf.mp4",
+            label="m_perf",
+            range_header=None,
+            head_only=True,
+        )
+        assert r_gcs_cached_head.status_code == 200
+        assert r_gcs_cached_head.headers["Content-Length"] == "50000"
+        assert r_gcs_cached_head.headers["Cache-Control"] == "private, max-age=3600"
+        assert len(transport_calls) == 1
+
+        # Uncached HEAD populates _GCS_OBJECT_SIZE_CACHE from Content-Length
+        r_gcs_miss_head = await main_mod._proxy_gcs_object_range(
+            bucket="perf-bkt",
+            object_name="matches/m_head.mp4",
+            label="m_head",
+            range_header=None,
+            head_only=True,
+        )
+        assert r_gcs_miss_head.status_code == 200
+        assert main_mod._GCS_OBJECT_SIZE_CACHE[("perf-bkt", "matches/m_head.mp4")] == 65536
+        assert len(transport_calls) == 2
+    finally:
+        await mock_client.aclose()
+        main_mod._SHARED_GCS_CLIENT = None
+    monkeypatch.undo()
+
+    # 4. Smart GZip compression, static Cache-Control tiers, video bypass, and /api/bootstrap ETag 304
+    fake_repo = tmp_path / "perf_repo"
+    fake_dist = fake_repo / "frontend" / "dist"
+    fake_assets = fake_dist / "assets"
+    fake_assets.mkdir(parents=True, exist_ok=True)
+    (fake_dist / "index.html").write_text(
+        "<!doctype html><html><head><title>RollMetrics</title></head><body>" + ("A" * 700) + "</body></html>",
+        encoding="utf-8",
+    )
+    (fake_assets / "index-bundle123.js").write_text("console.log('rollmetrics');" * 80, encoding="utf-8")
+    (fake_assets / "styles-bundle123.css").write_text(".arena-stage{background:#0B0E13;}" * 60, encoding="utf-8")
+    (fake_dist / "logo-mark.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'>" + ("<g/>" * 200) + "</svg>", encoding="utf-8")
+    (fake_dist / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><circle r='4'/></svg>", encoding="utf-8")
+    (fake_dist / "landing-preview-poster.jpg").write_bytes(b"\xff\xd8\xff\xe0" + (b"J" * 1024))
+    (fake_dist / "landing-preview.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + (b"M" * 1024))
+
+    monkeypatch.setattr(main_mod, "REPO_ROOT", fake_repo)
+    s_http = Settings(environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_http")
+    tiny_mp4 = _make_tiny_mp4(s_http.runtime_dir / "matches" / "mc9_semifinal.mp4")
+    assert tiny_mp4.is_file()
+
+    with TestClient(create_app(s_http)) as c_http:
+        # Hashed Vite assets: gzipped + 1-year immutable cache
+        r_js = c_http.get("/assets/index-bundle123.js", headers={"Accept-Encoding": "gzip"})
+        assert r_js.status_code == 200
+        assert r_js.headers.get("content-encoding") == "gzip"
+        assert r_js.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+        r_css = c_http.get("/assets/styles-bundle123.css", headers={"Accept-Encoding": "gzip"})
+        assert r_css.status_code == 200
+        assert r_css.headers.get("content-encoding") == "gzip"
+        assert r_css.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+        # Public brand/landing media: 24h cache; SVG gzipped, JPG/MP4 bypassed from gzip
+        r_svg = c_http.get("/logo-mark.svg", headers={"Accept-Encoding": "gzip"})
+        assert r_svg.status_code == 200
+        assert r_svg.headers.get("content-encoding") == "gzip"
+        assert r_svg.headers.get("cache-control") == "public, max-age=86400"
+
+        r_fav = c_http.get("/favicon.svg")
+        assert r_fav.status_code == 200
+        assert r_fav.headers.get("cache-control") == "public, max-age=86400"
+
+        r_jpg = c_http.get("/landing-preview-poster.jpg?v=2", headers={"Accept-Encoding": "gzip"})
+        assert r_jpg.status_code == 200
+        assert "content-encoding" not in r_jpg.headers
+        assert r_jpg.headers.get("cache-control") == "public, max-age=86400"
+
+        r_lmp4 = c_http.get("/landing-preview.mp4", headers={"Accept-Encoding": "gzip"})
+        assert r_lmp4.status_code == 200
+        assert "content-encoding" not in r_lmp4.headers
+        assert r_lmp4.headers.get("cache-control") == "public, max-age=86400"
+
+        # HTML routes: no-cache + COOP
+        for html_route in ("/", "/me", "/index.html"):
+            r_html = c_http.get(html_route, headers={"Accept-Encoding": "gzip"})
+            assert r_html.status_code == 200
+            assert r_html.headers.get("cache-control") == "no-cache"
+            assert r_html.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
+
+        # JSON APIs: gzipped; 206 video range stream: unbuffered without gzip + max-age=3600
+        r_matches = c_http.get("/api/matches", headers={"Accept-Encoding": "gzip"})
+        assert r_matches.status_code == 200
+        assert r_matches.headers.get("content-encoding") == "gzip"
+
+        r_rules = c_http.get("/api/rules/ibjjf-v6-1", headers={"Accept-Encoding": "gzip"})
+        assert r_rules.status_code == 200
+        assert r_rules.headers.get("content-encoding") == "gzip"
+
+        r_vid = c_http.get(
+            "/api/matches/mc9_semifinal/video",
+            headers={"Accept-Encoding": "gzip", "Range": "bytes=0-63"},
+        )
+        assert r_vid.status_code == 206
+        assert "content-encoding" not in r_vid.headers
+        assert r_vid.headers.get("cache-control") == "private, max-age=3600"
+
+        # Share media path also bypasses gzip cleanly
+        share_tok = c_http.post("/api/matches/mc9_semifinal/share").json()["token"]
+        r_sm = c_http.get(f"/api/share/{share_tok}/media/missing.mp4", headers={"Accept-Encoding": "gzip"})
+        assert r_sm.status_code == 404
+
+        # Combined GET /api/bootstrap single-pass payload + weak ETag 304 revalidation
+        r_boot = c_http.get("/api/bootstrap", headers={"Accept-Encoding": "gzip"})
+        assert r_boot.status_code == 200
+        assert r_boot.headers.get("content-encoding") == "gzip"
+        etag = r_boot.headers.get("etag") or ""
+        assert etag.startswith('W/"')
+        boot_json = r_boot.json()
+        assert boot_json["default_match_id"] == "mc9_semifinal"
+        assert boot_json["user"]["email"]
+        assert len(boot_json["matches"]) >= 2
+        assert boot_json["personal_summary"]["user_email"] == boot_json["user"]["email"]
+
+        r_boot_304 = c_http.get("/api/bootstrap", headers={"If-None-Match": etag})
+        assert r_boot_304.status_code == 304
+        assert r_boot_304.content == b""
+        assert r_boot_304.headers.get("etag") == etag
+
+        # Demo session on /api/bootstrap resolves seb_gi_sf default
+        demo_tok = c_http.post("/api/auth/demo-login").json()["token"]
+        r_demo_boot = c_http.get("/api/bootstrap", headers={"Authorization": f"Bearer {demo_tok}"})
+        assert r_demo_boot.status_code == 200
+        assert r_demo_boot.json()["default_match_id"] == "seb_gi_sf"
+    monkeypatch.undo()
+
+    # 5. Cloud Run lifespan pre-warming populates retriever + showcase rule/CTA caches
+    main_mod._RULE_INFO_CACHE.clear()
+    main_mod._CTA_INFO_CACHE.clear()
+    s_cloud_warm = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allowlist_emails="admin@example.com",
+        runtime_dir=tmp_path / "rt_warm",
+    )
+    with TestClient(create_app(s_cloud_warm)) as c_warm:
+        assert c_warm.get("/healthz").status_code == 200
+        assert len(main_mod._RULE_INFO_CACHE) > 0
+        assert len(main_mod._CTA_INFO_CACHE) > 0

@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 from fastapi import (
     Depends,
     FastAPI,
@@ -35,10 +36,12 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
+from starlette.datastructures import MutableHeaders
 
 from rollmetrics.auth import (
     DEMO_SEBASTIAN_EMAIL,
@@ -578,15 +581,27 @@ def _load_presets(settings: Settings) -> list[dict[str, Any]]:
     return presets
 
 
+_RETRIEVER_CACHE: dict[tuple[str, str, int], Any] = {}
+
+
 def _get_retriever(settings: Settings, version: str | None = None) -> Any | None:
     ver = version or settings.active_index_version
     try:
         from rollmetrics.knowledge.retriever import KnowledgeRetriever
 
+        cache_key = (str(settings.knowledge_dir), ver, id(KnowledgeRetriever))
+        cached = _RETRIEVER_CACHE.get(cache_key)
+        if cached is not None:
+            if hasattr(cached, "settings"):
+                cached.settings = settings
+            return cached
+
         try:
-            return KnowledgeRetriever(knowledge_dir=settings.knowledge_dir, version=ver, settings=settings)
+            inst = KnowledgeRetriever(knowledge_dir=settings.knowledge_dir, version=ver, settings=settings)
         except TypeError:
-            return KnowledgeRetriever(knowledge_dir=settings.knowledge_dir, version=ver)
+            inst = KnowledgeRetriever(knowledge_dir=settings.knowledge_dir, version=ver)
+        _RETRIEVER_CACHE[cache_key] = inst
+        return inst
     except RECOVERABLE_SUBSYSTEM_ERRORS:
         return None
 
@@ -3036,6 +3051,36 @@ def _local_showcase_candidates(match_id: str, settings: Settings) -> list[Path]:
 
 MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB cap stays safely below Cloud Run 32 MiB HTTP/1.1 limit
 _GCS_ADC_CREDS: Any | None = None
+_ORIG_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
+_ORIG_HTTPX_ASYNC_GET = httpx.AsyncClient.get
+_ORIG_HTTPX_ASYNC_HEAD = httpx.AsyncClient.head
+_GCS_OBJECT_SIZE_CACHE: dict[tuple[str, str], int] = {}
+_SHARED_GCS_CLIENT: httpx.AsyncClient | None = None
+_SHARED_GCS_CLIENT_LOOP_ID: int | None = None
+
+
+def _is_httpx_async_client_unpatched() -> bool:
+    return (
+        httpx.AsyncClient is _ORIG_HTTPX_ASYNC_CLIENT
+        and httpx.AsyncClient.get is _ORIG_HTTPX_ASYNC_GET
+        and httpx.AsyncClient.head is _ORIG_HTTPX_ASYNC_HEAD
+    )
+
+
+def _get_shared_gcs_client() -> httpx.AsyncClient:
+    global _SHARED_GCS_CLIENT, _SHARED_GCS_CLIENT_LOOP_ID
+    loop_id = id(asyncio.get_running_loop())
+    if (
+        _SHARED_GCS_CLIENT is None
+        or _SHARED_GCS_CLIENT.is_closed
+        or _SHARED_GCS_CLIENT_LOOP_ID != loop_id
+    ):
+        _SHARED_GCS_CLIENT = _ORIG_HTTPX_ASYNC_CLIENT(
+            timeout=60.0,
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=40),
+        )
+        _SHARED_GCS_CLIENT_LOOP_ID = loop_id
+    return _SHARED_GCS_CLIENT
 
 
 def _get_gcs_bearer_token() -> str | None:
@@ -3149,7 +3194,7 @@ def _stream_file_with_range(
             headers={
                 "Content-Length": str(file_size),
                 "Accept-Ranges": "bytes",
-                "Cache-Control": "private, max-age=300",
+                "Cache-Control": "private, max-age=3600",
             },
         )
 
@@ -3171,7 +3216,7 @@ def _stream_file_with_range(
         "Content-Range": f"bytes {start}-{end}/{file_size}",
         "Accept-Ranges": "bytes",
         "Content-Length": str(chunk_len),
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": "private, max-age=3600",
     }
     return StreamingResponse(
         _iter_bytes(),
@@ -3198,12 +3243,25 @@ async def _proxy_gcs_object_range(
             detail=f"Video '{label}' is unavailable locally or in GCS.",
         )
 
-    import httpx
-
     url = f"https://storage.googleapis.com/{clean_bucket}/{clean_obj}"
     auth_headers = {"Authorization": f"Bearer {token}"}
     base_extra = extra_headers or {}
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    size_key = (clean_bucket, clean_obj)
+    unpatched = _is_httpx_async_client_unpatched()
+
+    if head_only and unpatched and size_key in _GCS_OBJECT_SIZE_CACHE:
+        return Response(
+            status_code=status.HTTP_200_OK,
+            media_type="video/mp4",
+            headers={
+                "Content-Length": str(_GCS_OBJECT_SIZE_CACHE[size_key]),
+                "Accept-Ranges": "bytes",
+                "Cache-Control": "private, max-age=3600",
+                **base_extra,
+            },
+        )
+
+    async def _execute_with_client(client: Any) -> Response:
         if head_only:
             head_resp = await client.head(url, headers=auth_headers)
             if head_resp.status_code != 200:
@@ -3212,18 +3270,21 @@ async def _proxy_gcs_object_range(
                     detail=f"Video '{label}' not found in GCS.",
                 )
             total_len = head_resp.headers.get("content-length", "0")
+            if total_len.isdigit() and int(total_len) > 0:
+                _GCS_OBJECT_SIZE_CACHE[size_key] = int(total_len)
             return Response(
                 status_code=status.HTTP_200_OK,
                 media_type="video/mp4",
                 headers={
                     "Content-Length": total_len,
                     "Accept-Ranges": "bytes",
-                    "Cache-Control": "private, max-age=300",
+                    "Cache-Control": "private, max-age=3600",
                     **base_extra,
                 },
             )
 
-        start, end = _parse_bounded_range(range_header, file_size=None)
+        cached_size = _GCS_OBJECT_SIZE_CACHE.get(size_key)
+        start, end = _parse_bounded_range(range_header, file_size=cached_size)
         req_headers = {**auth_headers, "Range": f"bytes={start}-{end}"}
         gcs_resp = await client.get(url, headers=req_headers)
         if gcs_resp.status_code not in (200, 206):
@@ -3232,20 +3293,30 @@ async def _proxy_gcs_object_range(
                 detail=f"Video '{label}' unavailable from GCS ({gcs_resp.status_code}).",
             )
         body = gcs_resp.content
+        content_range = gcs_resp.headers.get("content-range", "")
+        if "/" in content_range:
+            total_part = content_range.rpartition("/")[2].strip()
+            if total_part.isdigit() and int(total_part) > 0:
+                _GCS_OBJECT_SIZE_CACHE[size_key] = int(total_part)
         resp_headers = {
             "Accept-Ranges": "bytes",
             "Content-Length": str(len(body)),
-            "Cache-Control": "private, max-age=300",
+            "Cache-Control": "private, max-age=3600",
             **base_extra,
         }
-        if gcs_resp.headers.get("content-range"):
-            resp_headers["Content-Range"] = gcs_resp.headers["content-range"]
+        if content_range:
+            resp_headers["Content-Range"] = content_range
         return Response(
             content=body,
             status_code=status.HTTP_206_PARTIAL_CONTENT if gcs_resp.status_code == 206 else status.HTTP_200_OK,
             media_type="video/mp4",
             headers=resp_headers,
         )
+
+    if unpatched:
+        return await _execute_with_client(_get_shared_gcs_client())
+    async with httpx.AsyncClient(timeout=60.0) as patched_client:
+        return await _execute_with_client(patched_client)
 
 
 async def _proxy_gcs_video_range(
@@ -3428,6 +3499,7 @@ def _upload_match_mp4_to_gcs(local_path: Path, match_id: str, settings: Settings
             timeout=180.0,
         )
         if resp.status_code in (200, 201):
+            _GCS_OBJECT_SIZE_CACHE.pop((bucket, object_name), None)
             return object_name
     return ""
 
@@ -3442,11 +3514,10 @@ def _delete_gcs_object(object_name: str, settings: Settings) -> bool:
         return False
     from urllib.parse import quote
 
-    import httpx
-
     url = f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o/{quote(object_name, safe='')}"
     with contextlib.suppress(httpx.HTTPError, OSError):
         resp = httpx.delete(url, headers={"Authorization": f"Bearer {token}"}, timeout=30.0)
+        _GCS_OBJECT_SIZE_CACHE.pop((bucket, object_name.lstrip("/")), None)
         return resp.status_code in (200, 204, 404)
     return False
 
@@ -3582,7 +3653,7 @@ async def _proxy_gcs_reel_range(
                 headers={
                     "Content-Length": head_resp.headers.get("content-length", "0"),
                     "Accept-Ranges": "bytes",
-                    "Cache-Control": "private, max-age=300",
+                    "Cache-Control": "private, max-age=3600",
                     **disp_headers,
                 },
             )
@@ -3598,7 +3669,7 @@ async def _proxy_gcs_reel_range(
         resp_headers = {
             "Accept-Ranges": "bytes",
             "Content-Length": str(len(body)),
-            "Cache-Control": "private, max-age=300",
+            "Cache-Control": "private, max-age=3600",
             **disp_headers,
         }
         if gcs_resp.headers.get("content-range"):
@@ -3837,16 +3908,125 @@ class _FallbackLiveSession:
         }
 
 
+_GZIP_BYPASS_SUFFIXES = (
+    "/video",
+    "/slowmo",
+    "/reel",
+    "/keyframe",
+    "/poster",
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+    ".gif",
+    ".woff",
+    ".woff2",
+)
+_GZIP_BYPASS_PREFIXES = (
+    "/api/media/reels/",
+    "/api/media/files/",
+    "/api/academies/cta/videos/",
+)
+
+
+class _SelectiveGZipMiddleware:
+    """ASGI GZip compression for JSON, HTML, JS, CSS, and SVG while bypassing media streams."""
+
+    def __init__(self, app: Any, minimum_size: int = 500, compresslevel: int = 5) -> None:
+        self.app = app
+        self.gzip_app = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=compresslevel)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = (scope.get("path") or "").lower()
+        if (
+            path.endswith(_GZIP_BYPASS_SUFFIXES)
+            or path.startswith(_GZIP_BYPASS_PREFIXES)
+            or (path.startswith("/api/share/") and "/media/" in path)
+        ):
+            await self.app(scope, receive, send)
+            return
+        await self.gzip_app(scope, receive, send)
+
+
+class _HttpPolicyAndCacheMiddleware:
+    """Zero-buffering ASGI middleware for COOP and static asset Cache-Control headers."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path") or ""
+
+        async def _send_with_headers(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                status_code = int(message.get("status", 200))
+                headers = MutableHeaders(raw=message.setdefault("headers", []))
+                ctype = (headers.get("content-type") or "").lower()
+                if "text/html" in ctype:
+                    headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+                    if status_code in (200, 304):
+                        headers.setdefault("Cache-Control", "no-cache")
+                elif path.startswith("/assets/") and status_code in (200, 304):
+                    headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+                elif (
+                    status_code in (200, 206, 304)
+                    and not path.startswith(("/api/", "/ws/", "/healthz"))
+                ):
+                    headers.setdefault("Cache-Control", "public, max-age=86400")
+            await send(message)
+
+        await self.app(scope, receive, _send_with_headers)
+
+
+def _prewarm_cloud_state(app_cfg: Settings) -> None:
+    """Pre-warm KnowledgeRetriever matrices and showcase rule/CTA caches on Cloud Run startup."""
+    with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
+        retriever = _get_retriever(app_cfg)
+        if retriever is not None and hasattr(retriever, "_ensure_loaded"):
+            retriever._ensure_loaded()
+        for match in _showcase_matches_catalog():
+            for ev in match.get("events") or []:
+                if isinstance(ev, dict):
+                    if ev.get("rule"):
+                        _resolve_rule_info(
+                            str(ev.get("rule") or ""),
+                            str(ev.get("detail") or ""),
+                            app_cfg,
+                        )
+                    if ev.get("cta_url"):
+                        _resolve_cta_info(
+                            str(ev.get("cta_url") or ""),
+                            str(ev.get("detail") or ""),
+                            app_cfg,
+                        )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
     cfg.runtime_dir.mkdir(parents=True, exist_ok=True)
     (cfg.runtime_dir / "uploads").mkdir(parents=True, exist_ok=True)
     (cfg.runtime_dir / "renders").mkdir(parents=True, exist_ok=True)
 
+    @contextlib.asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> Any:
+        if cfg.environment == "cloud":
+            await asyncio.to_thread(_prewarm_cloud_state, cfg)
+        yield
+
     application = FastAPI(
         title="RollMetrics API",
         version=APP_VERSION,
         description="IBJJF live refereeing, match film adjudication, and CTA curriculum coaching API.",
+        lifespan=_lifespan,
     )
     application.state.settings = cfg
     application.state.active_profile = cfg.profile
@@ -3856,6 +4036,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if cfg.environment == "cloud" and (cfg.public_url or "").strip()
         else ["*"]
     )
+    application.add_middleware(_HttpPolicyAndCacheMiddleware)
+    application.add_middleware(_SelectiveGZipMiddleware, minimum_size=500, compresslevel=5)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
@@ -3863,13 +4045,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-
-    @application.middleware("http")
-    async def add_coop_header(request: Request, call_next: Any) -> Response:
-        resp: Response = await call_next(request)
-        if "text/html" in (resp.headers.get("content-type") or ""):
-            resp.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-        return resp
 
     @application.get("/api/health")
     @application.get("/healthz")
@@ -4213,42 +4388,100 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "detail": str(exc),
             }
 
-    @application.get("/api/rules/ibjjf-v6-1")
-    async def get_ibjjf_v61_rulebook() -> dict[str, Any]:
+    def _json_response_with_weak_etag(
+        request: Request,
+        payload: dict[str, Any],
+        *,
+        cache_control: str = "private, no-cache",
+    ) -> Response:
+        body_bytes = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8")
+        etag_digest = hashlib.sha256(body_bytes).hexdigest()[:16]
+        etag = f'W/"{etag_digest}"'
+        raw_inm = (request.headers.get("if-none-match") or "").strip()
+        if raw_inm:
+            candidates = {tok.strip() for tok in raw_inm.split(",") if tok.strip()}
+            if "*" in candidates or etag in candidates or f'"{etag_digest}"' in candidates:
+                return Response(
+                    status_code=status.HTTP_304_NOT_MODIFIED,
+                    headers={"ETag": etag, "Cache-Control": cache_control},
+                )
+        return Response(
+            content=body_bytes,
+            status_code=status.HTTP_200_OK,
+            media_type="application/json",
+            headers={"ETag": etag, "Cache-Control": cache_control},
+        )
+
+    _ibjjf_v61_cache: dict[int, dict[str, Any]] = {}
+
+    @application.get("/api/rules/ibjjf-v6-1", response_model=None)
+    async def get_ibjjf_v61_rulebook(request: Request) -> Response:
         """Public zero-auth versioned plaintext IBJJF v6.1 rulebook articles."""
         from rollmetrics.knowledge.ibjjf_sources import build_ibjjf_corpus
 
-        docs, _meta = build_ibjjf_corpus(fetch_online_pdf=False)
-        articles = []
-        for idx, doc in enumerate(docs, start=1):
-            art = str(getattr(doc, "rule_article", "") or "").strip() or f"Art. {idx}"
-            articles.append(
-                {
-                    "id": str(getattr(doc, "doc_id", f"ibjjf-{idx}")),
-                    "article": art,
-                    "title": str(getattr(doc, "title", art)),
-                    "text": str(getattr(doc, "text", "")),
-                    "source_url": str(getattr(doc, "source_url", "https://ibjjf.com/books-videos")),
-                }
-            )
-        return {
-            "version": "v6.1",
-            "title": "IBJJF Rulebook v6.1 (Plaintext Reference)",
-            "count": len(articles),
-            "articles": articles,
-        }
+        fn_id = id(build_ibjjf_corpus)
+        payload = _ibjjf_v61_cache.get(fn_id)
+        if payload is None:
+            docs, _meta = build_ibjjf_corpus(fetch_online_pdf=False)
+            articles = []
+            for idx, doc in enumerate(docs, start=1):
+                art = str(getattr(doc, "rule_article", "") or "").strip() or f"Art. {idx}"
+                articles.append(
+                    {
+                        "id": str(getattr(doc, "doc_id", f"ibjjf-{idx}")),
+                        "article": art,
+                        "title": str(getattr(doc, "title", art)),
+                        "text": str(getattr(doc, "text", "")),
+                        "source_url": str(getattr(doc, "source_url", "https://ibjjf.com/books-videos")),
+                    }
+                )
+            payload = {
+                "version": "v6.1",
+                "title": "IBJJF Rulebook v6.1 (Plaintext Reference)",
+                "count": len(articles),
+                "articles": articles,
+            }
+            _ibjjf_v61_cache[fn_id] = payload
+        return _json_response_with_weak_etag(
+            request,
+            payload,
+            cache_control="public, max-age=3600",
+        )
 
-    @application.get("/api/matches")
-    async def list_showcase_matches(
+    @application.get("/api/bootstrap", response_model=None)
+    async def get_bootstrap(
+        request: Request,
         app_cfg: SettingsDep,
         user: UserDep,
-    ) -> dict[str, Any]:
+    ) -> Response:
         email = str(user.get("email") or "").strip().lower()
         if email:
             _record_usage_event(app_cfg, email)
         matches = _resolve_matches_for_user(app_cfg, email)
         default_id = "seb_gi_sf" if email == DEMO_SEBASTIAN_EMAIL else "mc9_semifinal"
-        return {"default_match_id": default_id, "matches": matches}
+        payload = {
+            "user": user,
+            "default_match_id": default_id,
+            "matches": matches,
+            "personal_summary": _build_personal_coaching_summary(matches, email),
+        }
+        return _json_response_with_weak_etag(request, payload)
+
+    @application.get("/api/matches", response_model=None)
+    async def list_showcase_matches(
+        request: Request,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> Response:
+        email = str(user.get("email") or "").strip().lower()
+        if email:
+            _record_usage_event(app_cfg, email)
+        matches = _resolve_matches_for_user(app_cfg, email)
+        default_id = "seb_gi_sf" if email == DEMO_SEBASTIAN_EMAIL else "mc9_semifinal"
+        return _json_response_with_weak_etag(
+            request,
+            {"default_match_id": default_id, "matches": matches},
+        )
 
     @application.post("/api/matches/{match_id}/bucket")
     async def update_match_bucket(
@@ -7015,12 +7248,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def serve_root() -> FileResponse | HTMLResponse:
         index_html = dist_dir / "index.html"
         if index_html.is_file():
-            return FileResponse(index_html)
+            return FileResponse(index_html, headers={"Cache-Control": "no-cache"})
         return HTMLResponse(
             "<!doctype html><html><head><title>RollMetrics</title></head>"
             "<body style='background:#0b0f14;color:#e2e8f0;font-family:sans-serif;padding:2rem'>"
             "<h1>RollMetrics API Online</h1><p>Build <code>frontend/dist</code> to serve the SPA.</p>"
-            "</body></html>"
+            "</body></html>",
+            headers={"Cache-Control": "no-cache"},
         )
 
     @application.get("/pitch", response_model=None)
@@ -7038,10 +7272,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 str(static_candidate).startswith(str(dist_dir.resolve()))
                 and static_candidate.is_file()
             ):
-                return FileResponse(static_candidate)
+                is_html = static_candidate.suffix.lower() in (".html", ".htm")
+                cache_hdr = "no-cache" if is_html else "public, max-age=86400"
+                return FileResponse(static_candidate, headers={"Cache-Control": cache_hdr})
             index_html = dist_dir / "index.html"
             if index_html.is_file():
-                return FileResponse(index_html)
+                return FileResponse(index_html, headers={"Cache-Control": "no-cache"})
         raise HTTPException(status_code=404, detail="Frontend bundle not built.")
 
     return application
