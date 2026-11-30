@@ -10,7 +10,11 @@ from typing import Any
 from rollmetrics.encyclopedia.ingestor import _match_to_manifest_entry
 from rollmetrics.encyclopedia.store import EncyclopediaStore
 from rollmetrics.evals.scoreboard_bench.schema import GroundTruthMatchLabel, MatchManifestEntry
-from rollmetrics.evals.scoreboard_bench.splits import build_deterministic_splits, write_splits_manifest
+from rollmetrics.evals.scoreboard_bench.splits import (
+    build_deterministic_splits,
+    compute_splits_content_hash,
+    write_splits_manifest,
+)
 
 
 def _sha256_file(path: Path) -> str:
@@ -85,6 +89,11 @@ def export_scoreboard_v2(
         calibration_ratio=calibration_ratio,
     )
     splits.benchmark_id = "rollmetrics-scoreboard-v2"
+    splits.splits_content_sha256 = compute_splits_content_hash(
+        splits.calibration_match_ids,
+        splits.heldout_match_ids,
+        benchmark_id=splits.benchmark_id,
+    )
     write_splits_manifest(splits_path, splits)
 
     manifest = {
