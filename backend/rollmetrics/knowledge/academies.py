@@ -10,6 +10,8 @@ import os
 import re
 import sqlite3
 import time
+from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -122,6 +124,108 @@ def _academy_index_db_path(settings: Settings, academy_id: str) -> Path:
 
 
 _HYDRATED_KEYS: set[str] = set()
+_ACADEMY_SQL_CACHE: dict[str, dict[str, Any]] = {}
+_CLOUD_QUERY_EMBED_CACHE_MAX = 256
+_CLOUD_QUERY_EMBED_CACHE: OrderedDict[tuple[str, str], np.ndarray] = OrderedDict()
+_CLOUD_QUERY_EMBED_FN_TAGS: dict[tuple[str, str], Any] = {}
+
+
+def _lookup_cloud_query_embed(
+    cache_key: tuple[str, str],
+    embed_fn: Callable[..., list[np.ndarray]],
+) -> np.ndarray | None:
+    cached_vec = _CLOUD_QUERY_EMBED_CACHE.get(cache_key)
+    if cached_vec is None:
+        return None
+    if _CLOUD_QUERY_EMBED_FN_TAGS.get(cache_key, embed_fn) is not embed_fn:
+        return None
+    _CLOUD_QUERY_EMBED_CACHE.move_to_end(cache_key)
+    return cached_vec
+
+
+def _store_cloud_query_embed(
+    cache_key: tuple[str, str],
+    vec: np.ndarray,
+    embed_fn: Callable[..., list[np.ndarray]],
+) -> np.ndarray:
+    arr = np.asarray(vec, dtype=np.float32)
+    _CLOUD_QUERY_EMBED_CACHE[cache_key] = arr
+    _CLOUD_QUERY_EMBED_CACHE.move_to_end(cache_key)
+    _CLOUD_QUERY_EMBED_FN_TAGS[cache_key] = embed_fn
+    while len(_CLOUD_QUERY_EMBED_CACHE) > _CLOUD_QUERY_EMBED_CACHE_MAX:
+        evicted_key, _ = _CLOUD_QUERY_EMBED_CACHE.popitem(last=False)
+        _CLOUD_QUERY_EMBED_FN_TAGS.pop(evicted_key, None)
+    return arr
+
+
+def _invalidate_academy_sql_cache(db_path: Path, slug: str | None = None) -> None:
+    prefix = f"{db_path}:{slug}:" if slug else f"{db_path}:"
+    for key in [k for k in _ACADEMY_SQL_CACHE if k.startswith(prefix)]:
+        _ACADEMY_SQL_CACHE.pop(key, None)
+
+
+def _get_or_load_academy_sql_cache(
+    db_path: Path,
+    slug: str,
+    db_stat: os.stat_result,
+) -> dict[str, Any]:
+    cache_key = f"{db_path}:{slug}:{db_stat.st_mtime_ns}:{db_stat.st_size}"
+    cached = _ACADEMY_SQL_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        meta = {
+            str(r["key"]): str(r["value"])
+            for r in conn.execute("SELECT key, value FROM meta;").fetchall()
+        }
+        backend = meta.get("embedding_backend", "local-ngram-768")
+        raw_rows = conn.execute(
+            "SELECT doc_id, corpus, academy_id, title, section_or_belt, position, "
+            "SUBSTR(text, 1, 2400) AS text, source_url, timestamp_sec, metadata_json, "
+            "embedding, local_embedding "
+            "FROM documents WHERE academy_id = ?;",
+            (slug,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    n_rows = len(raw_rows)
+    rows: list[dict[str, Any]] = []
+    primary_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
+    local_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
+    for idx, r in enumerate(raw_rows):
+        title_str = str(r["title"])
+        rows.append(
+            {
+                "doc_id": str(r["doc_id"]),
+                "corpus": str(r["corpus"]),
+                "academy_id": str(r["academy_id"]),
+                "title": title_str,
+                "title_low": title_str.lower(),
+                "section_or_belt": str(r["section_or_belt"]),
+                "position": str(r["position"]),
+                "text": str(r["text"])[:2400],
+                "source_url": str(r["source_url"]),
+                "timestamp_sec": r["timestamp_sec"],
+                "metadata": json.loads(r["metadata_json"]),
+            }
+        )
+        primary_matrix[idx] = np.frombuffer(r["embedding"], dtype=np.float32)
+        local_matrix[idx] = np.frombuffer(r["local_embedding"], dtype=np.float32)
+
+    _invalidate_academy_sql_cache(db_path, slug)
+    entry: dict[str, Any] = {
+        "backend": backend,
+        "rows": rows,
+        "primary_matrix": primary_matrix,
+        "local_matrix": local_matrix,
+        "fts_cache": {},
+    }
+    _ACADEMY_SQL_CACHE[cache_key] = entry
+    return entry
 
 
 def _gcs_download_file(bucket: str, object_name: str, dest: Path, timeout_sec: float = 30.0) -> bool:
@@ -387,6 +491,7 @@ def add_academy_reference(
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(doc.model_dump(mode="json"), ensure_ascii=True, sort_keys=True) + "\n")
+    _invalidate_academy_sql_cache(_academy_index_db_path(settings, slug), slug)
     if settings.environment == "cloud" and (settings.gcs_bucket or "").strip():
         push_academy_to_gcs(settings, slug)
     return doc
@@ -405,6 +510,7 @@ def build_academy_sqlite_index(
     if not docs:
         if db_path.exists():
             db_path.unlink()
+        _invalidate_academy_sql_cache(db_path, slug)
         return {"academy_id": slug, "doc_count": 0, "embedding_backend": "none"}
 
     embed_inputs = [
@@ -441,6 +547,7 @@ def build_academy_sqlite_index(
         embedding_model=embedding_model,
         version=f"academy-{slug}",
     )
+    _invalidate_academy_sql_cache(db_path, slug)
     return {
         "academy_id": slug,
         "doc_count": len(docs),
@@ -455,6 +562,8 @@ def search_academy_references(
     query: str,
     top_k: int = 5,
     position: str | None = None,
+    query_embedding: np.ndarray | None = None,
+    fast_local: bool = False,
 ) -> list[KnowledgeHit]:
     """Searches strictly within a single academy's private store using FTS5 BM25 + Gemini Embedding 2 + n-grams."""
     slug = normalize_academy_slug(academy_id, default=DEFAULT_SEEDED_ACADEMY_ID)
@@ -465,98 +574,115 @@ def search_academy_references(
     q_lower = q_clean.lower()
     q_pos_can = canonicalize_position(position) if position else None
 
-    if (
-        top_k > 0
-        and db_path.is_file()
-        and jsonl_path.is_file()
-        and db_path.stat().st_mtime >= jsonl_path.stat().st_mtime
-    ):
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        conn.row_factory = sqlite3.Row
-        try:
-            meta = {
-                str(r["key"]): str(r["value"])
-                for r in conn.execute("SELECT key, value FROM meta;").fetchall()
-            }
-            backend = meta.get("embedding_backend", "local-ngram-768")
-            rows = conn.execute(
-                "SELECT doc_id, corpus, academy_id, title, section_or_belt, position, "
-                "text, source_url, timestamp_sec, metadata_json, embedding, local_embedding "
-                "FROM documents WHERE academy_id = ?;",
-                (slug,),
-            ).fetchall()
+    if top_k > 0 and db_path.is_file() and jsonl_path.is_file():
+        db_stat = db_path.stat()
+        if db_stat.st_mtime >= jsonl_path.stat().st_mtime:
+            cached = _get_or_load_academy_sql_cache(db_path, slug, db_stat)
+            rows: list[dict[str, Any]] = cached["rows"]
             if rows:
+                backend: str = cached["backend"]
+                primary_matrix: np.ndarray = cached["primary_matrix"]
+                local_matrix: np.ndarray = cached["local_matrix"]
+
+                fts_cache: dict[str, dict[str, float]] = cached["fts_cache"]
                 bm25_map: dict[str, float] = {}
                 fts_toks = [t.lower() for t in re.findall(r"[a-zA-Z0-9]{2,}", q_clean)]
                 if fts_toks:
                     fts_expr = " OR ".join(f'"{tok}"*' for tok in dict.fromkeys(fts_toks[:16]))
-                    with contextlib.suppress(sqlite3.Error):
-                        fts_rows = conn.execute(
-                            "SELECT doc_id, -bm25(documents_fts, 0.0, 0.4, 4.0, 3.5, 2.5, 1.4, 3.0) AS sc "
-                            "FROM documents_fts WHERE documents_fts MATCH ? LIMIT 120;",
-                            (fts_expr,),
-                        ).fetchall()
-                        for fr in fts_rows:
-                            bm25_map[str(fr["doc_id"])] = max(0.0, float(fr["sc"]))
-                        if bm25_map:
-                            mx = max(bm25_map.values())
-                            if mx > 1e-8:
-                                bm25_map = {k: v / mx for k, v in bm25_map.items()}
+                    cached_bm25 = fts_cache.get(fts_expr)
+                    if cached_bm25 is not None:
+                        bm25_map = cached_bm25
+                    else:
+                        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+                        conn.row_factory = sqlite3.Row
+                        try:
+                            with contextlib.suppress(sqlite3.Error):
+                                fts_rows = conn.execute(
+                                    "SELECT doc_id, -bm25(documents_fts, 0.0, 0.4, 4.0, 3.5, 2.5, 1.4, 3.0) AS sc "
+                                    "FROM documents_fts WHERE documents_fts MATCH ? LIMIT 120;",
+                                    (fts_expr,),
+                                ).fetchall()
+                                for fr in fts_rows:
+                                    bm25_map[str(fr["doc_id"])] = max(0.0, float(fr["sc"]))
+                                if bm25_map:
+                                    mx = max(bm25_map.values())
+                                    if mx > 1e-8:
+                                        bm25_map = {k: v / mx for k, v in bm25_map.items()}
+                        finally:
+                            conn.close()
+                        if len(fts_cache) < 256:
+                            fts_cache[fts_expr] = bm25_map
 
                 q_local = compute_local_embedding(q_clean or (position or ""), EMBEDDING_DIM)
                 q_prim = q_local
                 used_cloud = False
-                if backend == "gemini-embedding-2" and settings.gemini_api_key and q_clean:
-                    with contextlib.suppress(Exception):
-                        q_prim = compute_cloud_embeddings(
-                            [q_clean],
-                            api_key=settings.gemini_api_key,
-                            model_name=settings.embedding_model,
-                            dim=EMBEDDING_DIM,
-                        )[0]
+                if not fast_local and backend == "gemini-embedding-2":
+                    if query_embedding is not None:
+                        q_prim = np.asarray(query_embedding, dtype=np.float32)
                         used_cloud = True
+                    elif settings.gemini_api_key and q_clean:
+                        embed_key = (settings.embedding_model, q_clean)
+                        cached_q = _lookup_cloud_query_embed(embed_key, compute_cloud_embeddings)
+                        if cached_q is not None:
+                            q_prim = cached_q
+                            used_cloud = True
+                        else:
+                            with contextlib.suppress(Exception):
+                                computed = compute_cloud_embeddings(
+                                    [q_clean],
+                                    api_key=settings.gemini_api_key,
+                                    model_name=settings.embedding_model,
+                                    dim=EMBEDDING_DIM,
+                                )[0]
+                                q_prim = _store_cloud_query_embed(
+                                    embed_key,
+                                    computed,
+                                    compute_cloud_embeddings,
+                                )
+                                used_cloud = True
 
+                sem_vec = primary_matrix @ q_prim
+                ng_vec = local_matrix @ q_local
                 q_tokens = [tok for tok in q_lower.split() if len(tok) >= 2]
-                scored_sql: list[tuple[float, sqlite3.Row]] = []
-                for r in rows:
-                    if q_pos_can and q_pos_can != "all" and not positions_match(q_pos_can, str(r["position"])):
+                inv_tok_len = (1.0 / float(len(q_tokens))) if q_tokens else 0.0
+                has_long_q = len(q_lower) >= 4
+
+                scored_sql: list[tuple[float, dict[str, Any]]] = []
+                for idx, r in enumerate(rows):
+                    if q_pos_can and q_pos_can != "all" and not positions_match(q_pos_can, r["position"]):
                         continue
-                    p_vec = np.frombuffer(r["embedding"], dtype=np.float32)
-                    l_vec = np.frombuffer(r["local_embedding"], dtype=np.float32)
-                    sem = max(0.0, float(p_vec @ q_prim))
-                    ng = max(0.0, float(l_vec @ q_local))
-                    lex = bm25_map.get(str(r["doc_id"]), 0.0)
-                    title_low = str(r["title"]).lower()
+                    sem = max(0.0, float(sem_vec[idx]))
+                    ng = max(0.0, float(ng_vec[idx]))
+                    lex = bm25_map.get(r["doc_id"], 0.0)
+                    title_low = r["title_low"]
                     title_lex = (
-                        sum(1 for tok in q_tokens if tok in title_low) / float(len(q_tokens))
+                        sum(1 for tok in q_tokens if tok in title_low) * inv_tok_len
                         if q_tokens
                         else 0.0
                     )
                     base = (0.40 * lex + 0.45 * sem + 0.15 * ng) if used_cloud else (0.54 * lex + 0.46 * ng)
                     sc = base + 0.22 * title_lex + 0.12
-                    if len(q_lower) >= 4 and q_lower in title_low:
+                    if has_long_q and q_lower in title_low:
                         sc += 0.16
                     scored_sql.append((sc, r))
 
                 scored_sql.sort(key=lambda pair: pair[0], reverse=True)
                 return [
                     KnowledgeHit(
-                        doc_id=str(r["doc_id"]),
-                        corpus=str(r["corpus"]),  # type: ignore[arg-type]
-                        academy_id=str(r["academy_id"]),
-                        title=str(r["title"]),
-                        section_or_belt=str(r["section_or_belt"]),
-                        position=str(r["position"]),
-                        text=str(r["text"])[:2400],
-                        source_url=str(r["source_url"]),
+                        doc_id=r["doc_id"],
+                        corpus=r["corpus"],  # type: ignore[arg-type]
+                        academy_id=r["academy_id"],
+                        title=r["title"],
+                        section_or_belt=r["section_or_belt"],
+                        position=r["position"],
+                        text=r["text"],
+                        source_url=r["source_url"],
                         timestamp_sec=r["timestamp_sec"],
                         score=round(float(sc), 4),
-                        metadata=json.loads(r["metadata_json"]),
+                        metadata=dict(r["metadata"]),
                     )
                     for sc, r in scored_sql[:top_k]
                 ]
-        finally:
-            conn.close()
 
     docs = list_academy_references(settings, academy_id)
     if not docs or top_k <= 0:

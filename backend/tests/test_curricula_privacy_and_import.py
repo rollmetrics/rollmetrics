@@ -543,3 +543,171 @@ def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) 
     assert r_owner.status_code == 206
     assert r_owner.headers.get("content-range") == "bytes 0-69/1048576"
     assert r_owner.headers.get("cross-origin-resource-policy") == "cross-origin"
+
+
+def test_academy_ram_cache_invalidation_and_single_query_embedding(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import numpy as np
+    from rollmetrics.knowledge import academies, indexer
+    from rollmetrics.knowledge import retriever as retriever_mod
+
+    # Local dev bypass coverage when owner_email is unset
+    bypass_cfg = Settings(
+        environment="test",
+        allow_local_dev_bypass=True,
+        owner_email="",
+        allowlist_emails="",
+        runtime_dir=tmp_path / "rt_bypass",
+        knowledge_dir=tmp_path / "kb_bypass",
+    )
+    assert can_access_academy("", "cta", bypass_cfg) is True
+    assert resolve_authorized_academy_id({"auth_mode": "local_bypass"}, bypass_cfg) == "cta"
+
+    repo = _make_fake_curricula_repo(tmp_path / "repo_perf")
+    cfg = Settings(
+        environment="test",
+        gemini_api_key="test-embed-key",
+        embedding_model="gemini-embedding-2-preview",
+        owner_email=TEST_OWNER_EMAIL,
+        runtime_dir=tmp_path / "rt_perf",
+        knowledge_dir=tmp_path / "kb_perf",
+        active_index_version="v-perf",
+    )
+
+    def _build_deterministic_vecs(texts: list[str], **_kw):
+        out = []
+        for idx, txt in enumerate(texts):
+            v = np.zeros(768, dtype=np.float32)
+            v[idx % 768] = 1.0
+            if "50/50" in txt or "fifty" in txt.lower():
+                v[0] = 1.0
+            norm = float(np.linalg.norm(v)) or 1.0
+            out.append(v / norm)
+        return out
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-embed-key")
+    monkeypatch.setattr(indexer, "compute_cloud_embeddings", _build_deterministic_vecs)
+    monkeypatch.setattr(academies, "compute_cloud_embeddings", _build_deterministic_vecs)
+    monkeypatch.setattr(retriever_mod, "compute_cloud_embeddings", _build_deterministic_vecs)
+
+    import_ibjjf_adult_gi_global(repo, settings=cfg, version="v-perf", embed_cloud=True)
+    import_caio_terra_private(repo, settings=cfg, embed_cloud=True)
+
+    db_path = academies._academy_index_db_path(cfg, "cta")
+    db_stat = db_path.stat()
+    expected_key = f"{db_path}:cta:{db_stat.st_mtime_ns}:{db_stat.st_size}"
+    assert not any(k.startswith(f"{db_path}:") for k in academies._ACADEMY_SQL_CACHE)
+
+    # 1. Single-embedding pass-through + RAM matrix cache load
+    embed_calls: list[list[str]] = []
+
+    def _spy_embed(texts: list[str], **_kw):
+        embed_calls.append(list(texts))
+        return _build_deterministic_vecs(texts)
+
+    monkeypatch.setattr(academies, "compute_cloud_embeddings", _spy_embed)
+    monkeypatch.setattr(retriever_mod, "compute_cloud_embeddings", _spy_embed)
+    academies._CLOUD_QUERY_EMBED_CACHE.clear()
+    academies._CLOUD_QUERY_EMBED_FN_TAGS.clear()
+
+    retriever = KnowledgeRetriever(knowledge_dir=cfg.knowledge_dir, version="v-perf", settings=cfg)
+    hits_first = retriever.search("SECRET CTA 50/50", corpus="all", top_k=5, academy_id="cta")
+    assert any(h.doc_id == "cta-online-50-50.intro_to_50_50_test" for h in hits_first)
+    # Must call cloud embedding ONCE across both global retriever and private CTA search
+    assert len(embed_calls) == 1
+    assert (cfg.embedding_model, "SECRET CTA 50/50") in academies._CLOUD_QUERY_EMBED_CACHE
+
+    # Verify RAM matrix cache entry structure and contiguous float32 matrices
+    assert expected_key in academies._ACADEMY_SQL_CACHE
+    cached_entry = academies._ACADEMY_SQL_CACHE[expected_key]
+    assert cached_entry["backend"] == "gemini-embedding-2"
+    assert len(cached_entry["rows"]) == 1
+    row0 = cached_entry["rows"][0]
+    assert row0["title_low"] == row0["title"].lower()
+    assert isinstance(row0["metadata"], dict)
+    assert len(row0["text"]) <= 2400
+    assert cached_entry["primary_matrix"].shape == (1, 768)
+    assert cached_entry["primary_matrix"].dtype == np.float32
+    assert cached_entry["primary_matrix"].flags["C_CONTIGUOUS"]
+    assert cached_entry["local_matrix"].shape == (1, 768)
+    assert cached_entry["local_matrix"].dtype == np.float32
+    assert cached_entry["local_matrix"].flags["C_CONTIGUOUS"]
+
+    # 2. Warm repeat query hits both _CLOUD_QUERY_EMBED_CACHE and _ACADEMY_SQL_CACHE (0 cloud calls, 0 json.loads)
+    orig_json_loads = academies.json.loads
+    monkeypatch.setattr(
+        academies.json,
+        "loads",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("json.loads must not run on RAM cache hit")),
+    )
+    hits_warm = retriever.search("SECRET CTA 50/50", corpus="all", top_k=5, academy_id="cta")
+    assert [h.doc_id for h in hits_warm] == [h.doc_id for h in hits_first]
+    assert len(embed_calls) == 1
+
+    # Direct search_academy_references also hits shared _CLOUD_QUERY_EMBED_CACHE without extra cloud calls
+    direct_warm = academies.search_academy_references(cfg, "cta", "SECRET CTA 50/50", top_k=3)
+    assert len(direct_warm) == 1
+    assert len(embed_calls) == 1
+
+    # Direct search_academy_references on a fresh query computes once and caches it
+    direct_new = academies.search_academy_references(cfg, "cta", "symmetrical leg entanglement", top_k=3)
+    assert len(direct_new) == 1
+    assert len(embed_calls) == 2
+    academies.search_academy_references(cfg, "cta", "symmetrical leg entanglement", top_k=3)
+    assert len(embed_calls) == 2
+
+    # fast_local=True forwarded from recommend_cta_for_position skips cloud embeddings entirely
+    local_recs = retriever.recommend_cta_for_position(
+        "fifty_fifty",
+        "brand new offline situation cue",
+        belt="white",
+        academy_id="cta",
+        fast_local=True,
+    )
+    assert len(local_recs) >= 1
+    assert len(embed_calls) == 2
+
+    # Cross-academy isolation check while CTA RAM cache is warm
+    other_hits = retriever.search("SECRET CTA 50/50", corpus="all", top_k=5, academy_id="osjj-roadmap")
+    assert all(h.academy_id != "cta" for h in other_hits)
+
+    monkeypatch.setattr(academies.json, "loads", orig_json_loads)
+
+    # 3. Cache invalidation on add_academy_reference and build_academy_sqlite_index
+    added_doc = academies.add_academy_reference(
+        cfg,
+        "cta",
+        title="CTA Collar Sleeve Tripod Sweep",
+        text="Step on hip, hook far ankle, pull sleeve overhead to finish tripod sweep.",
+        position="open_guard",
+    )
+    assert not any(k.startswith(f"{db_path}:cta:") for k in academies._ACADEMY_SQL_CACHE)
+
+    academies.build_academy_sqlite_index(cfg, "cta", embed_cloud=True)
+    assert not any(k.startswith(f"{db_path}:cta:") for k in academies._ACADEMY_SQL_CACHE)
+
+    rebuilt_hits = academies.search_academy_references(cfg, "cta", "Tripod Sweep", top_k=5, fast_local=True)
+    assert any(h.doc_id == added_doc.doc_id for h in rebuilt_hits)
+    new_stat = db_path.stat()
+    new_key = f"{db_path}:cta:{new_stat.st_mtime_ns}:{new_stat.st_size}"
+    assert new_key in academies._ACADEMY_SQL_CACHE
+    assert len(academies._ACADEMY_SQL_CACHE[new_key]["rows"]) == 2
+
+    # 4. Bounded LRU eviction at max 256 entries + function-tag fallback safety
+    for idx in range(262):
+        retriever._embed_query(f"lru-query-{idx}")
+    assert len(academies._CLOUD_QUERY_EMBED_CACHE) == 256
+    assert (cfg.embedding_model, "lru-query-0") not in academies._CLOUD_QUERY_EMBED_CACHE
+    assert (cfg.embedding_model, "lru-query-261") in academies._CLOUD_QUERY_EMBED_CACHE
+
+    monkeypatch.setattr(
+        retriever_mod,
+        "compute_cloud_embeddings",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("cloud unavailable")),
+    )
+    fb_vec, fb_used = retriever._embed_query("lru-query-261")
+    assert fb_used is False and fb_vec.shape == (768,)
+
+

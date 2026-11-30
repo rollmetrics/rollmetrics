@@ -12,7 +12,12 @@ from typing import Any
 import numpy as np
 
 from rollmetrics.config import Settings, get_settings
-from rollmetrics.knowledge.academies import search_academy_references
+from rollmetrics.knowledge.academies import (
+    _CLOUD_QUERY_EMBED_CACHE,
+    _lookup_cloud_query_embed,
+    _store_cloud_query_embed,
+    search_academy_references,
+)
 from rollmetrics.knowledge.indexer import (
     EMBEDDING_DIM,
     build_knowledge_index,
@@ -28,6 +33,8 @@ from rollmetrics.knowledge.schema import (
 )
 
 logger = logging.getLogger(__name__)
+
+__all__ = ["_CLOUD_QUERY_EMBED_CACHE", "KnowledgeRetriever"]
 
 _FTS_WORDS_RE = re.compile(r"[a-zA-Z0-9]{2,}")
 _ARTICLE_NUM_RE = re.compile(r"\b([1-8]\.[0-9]+(?:\.[0-9]+)?)\b")
@@ -89,6 +96,7 @@ class KnowledgeRetriever:
         self._local_matrix: np.ndarray | None = None
         self._primary_matrix: np.ndarray | None = None
         self._index_backend: str = "local-ngram-768"
+        self._fts_cache: dict[str, dict[str, float]] = {}
 
     def _connect_ro(self) -> sqlite3.Connection:
         conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
@@ -117,10 +125,16 @@ class KnowledgeRetriever:
         finally:
             conn.close()
 
+        n_rows = len(raw_rows)
         rows: list[dict[str, Any]] = []
-        p_vecs: list[np.ndarray] = []
-        l_vecs: list[np.ndarray] = []
-        for r in raw_rows:
+        if n_rows:
+            primary_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
+            local_matrix = np.empty((n_rows, EMBEDDING_DIM), dtype=np.float32)
+        else:
+            primary_matrix = np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
+            local_matrix = np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
+
+        for idx, r in enumerate(raw_rows):
             row_corpus = str(r["corpus"])
             raw_acad = str(r["academy_id"]) if has_academy_col else ""
             resolved_acad = (
@@ -128,12 +142,14 @@ class KnowledgeRetriever:
                 if raw_acad
                 else ("global" if row_corpus == "ibjjf" else "cta")
             )
+            title_str = str(r["title"])
             rows.append(
                 {
                     "doc_id": r["doc_id"],
                     "corpus": row_corpus,
                     "academy_id": resolved_acad,
-                    "title": r["title"],
+                    "title": title_str,
+                    "title_low": title_str.lower(),
                     "section_or_belt": r["section_or_belt"],
                     "position": r["position"],
                     "text": r["text"],
@@ -143,16 +159,12 @@ class KnowledgeRetriever:
                     "metadata": json.loads(r["metadata_json"]),
                 }
             )
-            p_vecs.append(np.frombuffer(r["embedding"], dtype=np.float32).copy())
-            l_vecs.append(np.frombuffer(r["local_embedding"], dtype=np.float32).copy())
+            primary_matrix[idx] = np.frombuffer(r["embedding"], dtype=np.float32)
+            local_matrix[idx] = np.frombuffer(r["local_embedding"], dtype=np.float32)
 
         self._rows_cache = rows
-        if rows:
-            self._primary_matrix = np.vstack(p_vecs)
-            self._local_matrix = np.vstack(l_vecs)
-        else:
-            self._primary_matrix = np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
-            self._local_matrix = np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
+        self._primary_matrix = primary_matrix
+        self._local_matrix = local_matrix
 
     def manifest(self) -> dict[str, Any]:
         """Returns the versioned manifest.json dictionary."""
@@ -166,6 +178,9 @@ class KnowledgeRetriever:
         if not tokens:
             return {}
         fts_expr = " OR ".join(f'"{tok}"*' for tok in dict.fromkeys(tokens[:16]))
+        use_cache = "_connect_ro" not in self.__dict__
+        if use_cache and fts_expr in self._fts_cache:
+            return self._fts_cache[fts_expr]
         scores: dict[str, float] = {}
         conn = self._connect_ro()
         try:
@@ -191,21 +206,34 @@ class KnowledgeRetriever:
             return {}
         max_sc = max(scores.values())
         if max_sc > 1e-8:
-            return {k: v / max_sc for k, v in scores.items()}
+            scores = {k: v / max_sc for k, v in scores.items()}
+        if use_cache and len(self._fts_cache) < 256:
+            self._fts_cache[fts_expr] = scores
         return scores
 
     def _embed_query(self, query: str, *, fast_local: bool = False) -> tuple[np.ndarray, bool]:
-        if not fast_local and self._index_backend == "gemini-embedding-2" and self.settings.gemini_api_key:
+        q_clean = (query or "").strip()
+        if (
+            not fast_local
+            and q_clean
+            and self._index_backend == "gemini-embedding-2"
+            and self.settings.gemini_api_key
+        ):
+            cache_key = (self.settings.embedding_model, q_clean)
+            cached_vec = _lookup_cloud_query_embed(cache_key, compute_cloud_embeddings)
+            if cached_vec is not None:
+                return cached_vec, True
+
             from google.genai.errors import APIError
 
             try:
                 vecs = compute_cloud_embeddings(
-                    [query],
+                    [q_clean],
                     api_key=self.settings.gemini_api_key,
                     model_name=self.settings.embedding_model,
                     dim=EMBEDDING_DIM,
                 )
-                return vecs[0], True
+                return _store_cloud_query_embed(cache_key, vecs[0], compute_cloud_embeddings), True
             except (APIError, OSError, RuntimeError, ValueError, TypeError) as exc:
                 logger.debug("Query cloud embedding fallback to local-ngram-768: %s", exc)
         return compute_local_embedding(query, EMBEDDING_DIM), False
@@ -307,7 +335,7 @@ class KnowledgeRetriever:
                     hybrid += 0.05
 
             # Substring title match boost
-            if len(q_lower) >= 4 and q_lower in row["title"].lower():
+            if len(q_lower) >= 4 and q_lower in row["title_low"]:
                 hybrid += 0.15
 
             scored.append((hybrid, row))
@@ -339,6 +367,8 @@ class KnowledgeRetriever:
                 query=q_clean,
                 top_k=top_k,
                 position=position,
+                query_embedding=q_vec if used_primary else None,
+                fast_local=fast_local,
             )
             if priv_hits:
                 merged_by_id: dict[str, KnowledgeHit] = {h.doc_id: h for h in hits}
@@ -355,6 +385,7 @@ class KnowledgeRetriever:
         belt: str = "white",
         top_k: int = 3,
         academy_id: str | None = None,
+        fast_local: bool = False,
     ) -> list[dict[str, Any]]:
         """Returns belt-safe academy curriculum recommendations with timestamp links."""
         pos_can = canonicalize_position(position)
@@ -368,6 +399,7 @@ class KnowledgeRetriever:
             top_k=max(top_k * 3, 10),
             position=pos_can if pos_can != "all" else None,
             academy_id=academy_id,
+            fast_local=fast_local,
         )
 
         recs: list[dict[str, Any]] = []
