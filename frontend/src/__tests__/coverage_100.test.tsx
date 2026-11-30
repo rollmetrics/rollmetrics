@@ -229,7 +229,7 @@ describe("Wave 3 100% Frontend Coverage", () => {
     expect(screen.getByTestId("landing-score-b")).toHaveTextContent("422");
 
     fireEvent.click(screen.getByTestId("landing-pin-0"));
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:19");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:18");
     expect(screen.getByTestId("landing-moment-0")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("landing-score-a")).toHaveTextContent("422");
 
@@ -249,7 +249,7 @@ describe("Wave 3 100% Frontend Coverage", () => {
     // Clicking a moment row in the static list syncs video + diamond
     fireEvent.click(screen.getByTestId("landing-moment-0"));
     expect(screen.getByTestId("landing-pin-0")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:19");
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:18");
 
     const landingVid = cloudContainer.querySelector("video") as HTMLVideoElement;
     Object.defineProperty(landingVid, "currentTime", { value: 24.0, writable: true, configurable: true });

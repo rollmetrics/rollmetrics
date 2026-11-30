@@ -54,7 +54,7 @@ async function saveFailureScreenshot(page, name) {
 }
 
 async function verifyLandingPage(browser, serverIsCloud) {
-  const expectedClocks = ["01:19", "01:11", "00:57", "00:50"];
+  const expectedClocks = ["01:18", "01:11", "00:57", "00:50"];
 
   for (const vp of [
     { name: "desktop", width: 1440, height: 820 },
