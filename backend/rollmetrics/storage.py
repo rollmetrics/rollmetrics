@@ -31,6 +31,25 @@ def _safe_segment(value: str, label: str) -> str:
 _GCS_CRED_CACHE: dict[str, Any] = {"default_fn": None, "creds": None}
 _COLLECTION_SYNC_AT: dict[str, float] = {}
 _LIST_SYNC_TTL_SEC = 15.0
+_ORIG_HTTPX_GET = httpx.get
+_ORIG_HTTPX_POST = httpx.post
+_ORIG_HTTPX_DELETE = httpx.delete
+_GCS_HTTP_CLIENT = httpx.Client(timeout=15.0)
+
+
+def _http_get(url: str, **kwargs: Any) -> Any:
+    fn = _GCS_HTTP_CLIENT.get if httpx.get is _ORIG_HTTPX_GET else httpx.get
+    return fn(url, **kwargs)
+
+
+def _http_post(url: str, **kwargs: Any) -> Any:
+    fn = _GCS_HTTP_CLIENT.post if httpx.post is _ORIG_HTTPX_POST else httpx.post
+    return fn(url, **kwargs)
+
+
+def _http_delete(url: str, **kwargs: Any) -> Any:
+    fn = _GCS_HTTP_CLIENT.delete if httpx.delete is _ORIG_HTTPX_DELETE else httpx.delete
+    return fn(url, **kwargs)
 
 
 def _clear_gcs_token_cache() -> None:
@@ -109,7 +128,7 @@ class RuntimeStateStore:
             f"?uploadType=media&name={quote(object_name, safe='')}"
         )
         with contextlib.suppress(httpx.HTTPError):
-            resp = httpx.post(
+            resp = _http_post(
                 url,
                 content=payload_bytes,
                 headers={**headers, "Content-Type": "application/json"},
@@ -128,7 +147,7 @@ class RuntimeStateStore:
             f"{quote(object_name, safe='')}?alt=media"
         )
         with contextlib.suppress(httpx.HTTPError, ValueError):
-            resp = httpx.get(url, headers=headers, timeout=self.timeout_sec)
+            resp = _http_get(url, headers=headers, timeout=self.timeout_sec)
             if resp.status_code == 200:
                 parsed = resp.json()
                 if isinstance(parsed, dict):
@@ -145,7 +164,7 @@ class RuntimeStateStore:
             f"{quote(object_name, safe='')}"
         )
         with contextlib.suppress(httpx.HTTPError):
-            resp = httpx.delete(url, headers=headers, timeout=self.timeout_sec)
+            resp = _http_delete(url, headers=headers, timeout=self.timeout_sec)
             return resp.status_code in (200, 204, 404)
         return False
 
@@ -164,7 +183,7 @@ class RuntimeStateStore:
         with contextlib.suppress(httpx.HTTPError, ValueError):
             while True:
                 url = f"{base_url}&pageToken={quote(page_token, safe='')}" if page_token else base_url
-                resp = httpx.get(url, headers=headers, timeout=self.timeout_sec)
+                resp = _http_get(url, headers=headers, timeout=self.timeout_sec)
                 if resp.status_code != 200:
                     break
                 payload = resp.json()
@@ -249,11 +268,19 @@ class RuntimeStateStore:
         recently_synced = (now_mono - _COLLECTION_SYNC_AT.get(cache_key, -9999.0)) < _LIST_SYNC_TTL_SEC
 
         if self.cloud_sync_enabled and hydrate_cloud and not recently_synced:
-            for obj_name in self._gcs_list_objects(col):
-                stem = Path(obj_name).stem
-                if stem not in records_by_key and obj_name.endswith(".json"):
-                    remote = self._gcs_get(obj_name)
+            missing_objs = [
+                obj_name
+                for obj_name in self._gcs_list_objects(col)
+                if obj_name.endswith(".json") and Path(obj_name).stem not in records_by_key
+            ]
+            if missing_objs:
+                from concurrent.futures import ThreadPoolExecutor
+
+                with ThreadPoolExecutor(max_workers=min(8, len(missing_objs))) as pool:
+                    fetched = list(pool.map(self._gcs_get, missing_objs))
+                for obj_name, remote in zip(missing_objs, fetched, strict=False):
                     if remote and isinstance(remote.get("data"), dict):
+                        stem = Path(obj_name).stem
                         self._write_local_atomic(self._local_path(col, stem), remote)
                         records_by_key[stem] = dict(remote["data"])
             _COLLECTION_SYNC_AT[cache_key] = now_mono

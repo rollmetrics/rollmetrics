@@ -211,6 +211,26 @@ def test_runtime_state_store_cloud_gcs_sync_and_cold_start_hydration(
     assert store2._gcs_delete("state/matches/x.json") is False
     assert store2._gcs_list_objects("matches") == []
 
+    # Cover pooled _GCS_HTTP_CLIENT path when httpx.get/post/delete are unpatched
+    monkeypatch.setattr(httpx, "get", storage_mod._ORIG_HTTPX_GET)
+    monkeypatch.setattr(httpx, "post", storage_mod._ORIG_HTTPX_POST)
+    monkeypatch.setattr(httpx, "delete", storage_mod._ORIG_HTTPX_DELETE)
+
+    class _FakePooledClient:
+        def get(self, url: str, **_kw: Any) -> _Resp:
+            return _fake_get(url)
+
+        def post(self, url: str, content: bytes = b"", **_kw: Any) -> _Resp:
+            return _fake_post(url, content=content)
+
+        def delete(self, url: str, **_kw: Any) -> _Resp:
+            return _fake_delete(url)
+
+    monkeypatch.setattr(storage_mod, "_GCS_HTTP_CLIENT", _FakePooledClient())
+    assert storage_mod._http_post("https://example.com?name=state/matches/p1.json", content=b'{"data": {"id": "p1"}}').status_code == 200
+    assert storage_mod._http_get("https://example.com/o/state%2Fmatches%2Fp1.json?alt=media").status_code == 200
+    assert storage_mod._http_delete("https://example.com/o/state%2Fmatches%2Fp1.json").status_code == 204
+
 
 # ---------------------------------------------------------------------------
 # 1B. Pluggable RulesetEngine + ADCCRefereeEngine + SparringRoundEngine (100%)
