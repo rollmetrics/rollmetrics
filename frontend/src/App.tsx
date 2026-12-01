@@ -370,13 +370,6 @@ function mapLiveTimelineToEvents(timeline: Array<Record<string, unknown>>): Show
   });
 }
 
-function compactDivisionLabel(fullLabel: string): string {
-  const parts = fullLabel.split("·").map((p) => p.trim());
-  const beltWord = (parts[0] || "White").replace(/\s+Belt$/i, "");
-  const ruleWord = parts[1] || "Gi";
-  return `${beltWord} · ${ruleWord}`;
-}
-
 function compactWinBadge(winLabel: string): string {
   const upper = winLabel.trim().toUpperCase();
   if (upper.includes("SUB")) return "SUB";
@@ -2825,8 +2818,9 @@ export function App() {
             <>
               <button
                 type="button"
-                className="analyze-trigger-btn"
+                className="analyze-trigger-btn topbar-add-icon-btn"
                 aria-label="Analyze or Live Camera"
+                title="Add Match"
                 data-testid="topbar-add-match-btn"
                 onClick={() => {
                   setSimMatchId(activeMatch.id);
@@ -2838,7 +2832,6 @@ export function App() {
                 <span className="analyze-plus" aria-hidden="true">
                   +
                 </span>
-                <span className="analyze-label">Add Match</span>
               </button>
             </>
           )}
@@ -3324,29 +3317,10 @@ export function App() {
           style={{ ["--rail-width" as string]: `${railWidth}px` }}
         >
         <section className="video-column" aria-label="Match Video and Scoreboard">
-          {/* Swiss IBJJF Broadcast Scoreboard Strip above video (#291) */}
-          <div className="scoreboard-strip" aria-label="IBJJF Scoreboard">
-            <div className="scoreboard-head">
-              <div className="clock-group">
-                <span className="swiss-clock" data-testid="match-clock">
-                  {displayScore.clock}
-                </span>
-                <div className="belt-chip" data-testid="scoreboard-division">
-                  <BeltSwatch belt={activeMatch.belt} />
-                  <span className="division-full">{activeMatch.belt_label}</span>
-                  <span className="division-short">{compactDivisionLabel(activeMatch.belt_label)}</span>
-                </div>
-                {displayScore.stabilizingNow && (
-                  <span className="control-pill">{displayScore.stabLabel}</span>
-                )}
-              </div>
-              <span className="col-label">PTS</span>
-              <span className="col-label">ADV</span>
-              <span className="col-label">PEN</span>
-            </div>
-
-            <div className="competitor-row" data-testid="row-athlete-a">
-              <div className="competitor-id">
+          {/* Single-Row Swiss Broadcast Scoreboard Strip above video */}
+          <div className="scoreboard-strip scoreboard-broadcast-bar" aria-label="IBJJF Scoreboard">
+            <div className="broadcast-side broadcast-side-a" data-testid="row-athlete-a">
+              <div className="broadcast-athlete">
                 <span
                   className={`gi-dot ${activeMatch.athlete_a.gi}`}
                   title={`${activeMatch.athlete_a.gi} gi`}
@@ -3357,38 +3331,60 @@ export function App() {
                   <span className="win-pill">{compactWinBadge(activeMatch.win_label)}</span>
                 )}
               </div>
-              <span className="num-cell pts" data-testid="pts-a">
-                {displayScore.ptsA}
-              </span>
-              <span className="num-cell adv" data-testid="adv-a">
-                {displayScore.advA}
-              </span>
-              <span className="num-cell pen" data-testid="pen-a">
-                {displayScore.penA}
-              </span>
+              <div className="broadcast-nums">
+                <span className="bnum">
+                  <span className="num-cell pts" data-testid="pts-a">{displayScore.ptsA}</span>
+                  <span className="bnum-lbl">PTS</span>
+                </span>
+                <span className="bnum">
+                  <span className="num-cell adv" data-testid="adv-a">{displayScore.advA}</span>
+                  <span className="bnum-lbl">ADV</span>
+                </span>
+                <span className="bnum">
+                  <span className="num-cell pen" data-testid="pen-a">{displayScore.penA}</span>
+                  <span className="bnum-lbl">PEN</span>
+                </span>
+              </div>
             </div>
 
-            <div className="competitor-row" data-testid="row-athlete-b">
-              <div className="competitor-id">
+            <div className="broadcast-center">
+              <span className="swiss-clock" data-testid="match-clock">
+                {displayScore.clock}
+              </span>
+              <span className="broadcast-division" data-testid="scoreboard-division">
+                {activeMatch.belt_label}
+              </span>
+              {displayScore.stabilizingNow && (
+                <span className="control-pill">{displayScore.stabLabel}</span>
+              )}
+            </div>
+
+            <div className="broadcast-side broadcast-side-b" data-testid="row-athlete-b">
+              <div className="broadcast-nums">
+                <span className="bnum">
+                  <span className="num-cell pts" data-testid="pts-b">{displayScore.ptsB}</span>
+                  <span className="bnum-lbl">PTS</span>
+                </span>
+                <span className="bnum">
+                  <span className="num-cell adv" data-testid="adv-b">{displayScore.advB}</span>
+                  <span className="bnum-lbl">ADV</span>
+                </span>
+                <span className="bnum">
+                  <span className="num-cell pen" data-testid="pen-b">{displayScore.penB}</span>
+                  <span className="bnum-lbl">PEN</span>
+                </span>
+              </div>
+              <div className="broadcast-athlete broadcast-athlete-right">
+                {displayScore.finished && activeMatch.winner === "B" && (
+                  <span className="win-pill">{compactWinBadge(activeMatch.win_label)}</span>
+                )}
+                <span className="competitor-name">{activeMatch.athlete_b.name}</span>
+                <BeltSwatch belt={activeMatch.athlete_b.belt} />
                 <span
                   className={`gi-dot ${activeMatch.athlete_b.gi}`}
                   title={`${activeMatch.athlete_b.gi} gi`}
                 />
-                <BeltSwatch belt={activeMatch.athlete_b.belt} />
-                <span className="competitor-name">{activeMatch.athlete_b.name}</span>
-                {displayScore.finished && activeMatch.winner === "B" && (
-                  <span className="win-pill">{compactWinBadge(activeMatch.win_label)}</span>
-                )}
               </div>
-              <span className="num-cell pts" data-testid="pts-b">
-                {displayScore.ptsB}
-              </span>
-              <span className="num-cell adv" data-testid="adv-b">
-                {displayScore.advB}
-              </span>
-              <span className="num-cell pen" data-testid="pen-b">
-                {displayScore.penB}
-              </span>
             </div>
           </div>
 
@@ -3756,13 +3752,33 @@ export function App() {
           }}
         />
 
-        {/* Right Column: Unified Match Moments & Coaching Rail */}
+        {/* Right Column: Full-Height Moments | Coach Segmented Rail */}
         <aside className="event-rail" aria-label="Match Moments">
-          <div className="rail-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-              <strong style={{ fontFamily: "var(--font-display)", fontSize: "0.88rem" }}>
-                Moments ({displayedEvents.length})
-              </strong>
+          <div className="rail-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.45rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
+              <div className="rail-seg-tabs" role="tablist" aria-label="Moments and Coach Tabs">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!coachExpanded}
+                  className={`rail-seg-tab ${!coachExpanded ? "active" : ""}`}
+                  data-testid="rail-tab-moments"
+                  onClick={() => setCoachExpanded(false)}
+                >
+                  Moments ({displayedEvents.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={coachExpanded}
+                  aria-expanded={coachExpanded}
+                  className={`rail-seg-tab ${coachExpanded ? "active" : ""}`}
+                  data-testid="moments-coach-toggle"
+                  onClick={() => setCoachExpanded((prev) => !prev)}
+                >
+                  Coach
+                </button>
+              </div>
               <span className="gameplan-pos-pill" data-testid="match-ruleset-pill">
                 {activeMatch.ruleset === "adcc" ? "ADCC" : "IBJJF"}
               </span>
@@ -3801,17 +3817,7 @@ export function App() {
             )}
           </div>
           <div className="rail-list">
-            <button
-              type="button"
-              className="moments-coach-toggle"
-              data-testid="moments-coach-toggle"
-              aria-expanded={coachExpanded}
-              onClick={() => setCoachExpanded((prev) => !prev)}
-            >
-              <span>Match Coaching Summary</span>
-              <span>{coachExpanded ? "▴" : "▾"}</span>
-            </button>
-            {coachExpanded && (
+            {coachExpanded ? (
               <div className="coach-summary-panel" data-testid="coach-summary-panel" style={{ marginBottom: "0.65rem" }}>
                 <div className="coach-overview-block">
                   <div className="coach-section-label">Overview</div>
@@ -3871,9 +3877,8 @@ export function App() {
                   </div>
                 ))}
               </div>
-            )}
-
-            {displayedEvents.map((ev, idx) => {
+            ) : (
+            displayedEvents.map((ev, idx) => {
               const num = idx + 1;
               const isSelected = ev.id === (selectedEventId || highlightedEventId);
               const isHovered = hoveredEventId === ev.id;
@@ -4016,42 +4021,39 @@ export function App() {
 
                       {(ev.call.includes("PEN") ||
                         ev.call.includes("DQ") ||
-                        ev.call.includes("ILLEGAL")) && (
-                        <div className="penalty-ladder" data-testid="penalty-ladder">
-                          <div className="ladder-steps">
-                            {PENALTY_STEPS.map((ps, sIdx) => {
-                              const targetStep =
-                                ev.call.includes("DQ") || ev.call.includes("ILLEGAL")
-                                  ? 4
-                                  : ev.actor === "B"
-                                    ? ev.pen_b
-                                    : ev.pen_a;
-                              const activeStep = isBoth
-                                ? ps.step === ev.pen_a || ps.step === ev.pen_b
-                                : ps.step === targetStep;
-                              return (
-                                <span key={ps.step}>
-                                  <span className={`ladder-step ${activeStep ? "current" : ""}`}>
-                                    {ps.label}
-                                  </span>
-                                  {sIdx < PENALTY_STEPS.length - 1 ? " · " : ""}
-                                </span>
-                              );
-                            })}
+                        ev.call.includes("ILLEGAL")) && (() => {
+                        const targetStep =
+                          ev.call.includes("DQ") || ev.call.includes("ILLEGAL")
+                            ? 4
+                            : ev.actor === "B"
+                              ? ev.pen_b
+                              : ev.pen_a;
+                        const activeMeta = PENALTY_STEPS.find((ps) => ps.step === targetStep) || PENALTY_STEPS[0];
+                        const shortStep = activeMeta.label.replace(/^\d+\s+/, "");
+                        return (
+                          <div className="penalty-meter" data-testid="penalty-ladder">
+                            <span className="penalty-dots" aria-hidden="true">
+                              {PENALTY_STEPS.map((ps) => (
+                                <span
+                                  key={ps.step}
+                                  className={`penalty-dot ${ps.step <= targetStep ? "filled" : ""}`}
+                                  title={ps.label}
+                                />
+                              ))}
+                            </span>
+                            <span className="penalty-meter-label">
+                              {isBoth
+                                ? `${shortStep} (${ev.pen_a}/${ev.pen_b})`
+                                : `${shortStep} (${targetStep}/4)`}
+                            </span>
+                            <span className="penalty-meter-who">
+                              {isBoth
+                                ? `${labelA} · ${labelB}`
+                                : actorShort}
+                            </span>
                           </div>
-                          <div className="ladder-who">
-                            {isBoth
-                              ? `${labelA} ● step ${ev.pen_a} · ${labelB} ● step ${ev.pen_b}`
-                              : `${actorShort} ● step ${
-                                  ev.call.includes("DQ") || ev.call.includes("ILLEGAL")
-                                    ? 4
-                                    : ev.actor === "B"
-                                      ? ev.pen_b
-                                      : ev.pen_a
-                                }`}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {ev.call.includes("ADV") &&
                         !ev.call.includes("PEN") &&
@@ -4133,7 +4135,8 @@ export function App() {
                   )}
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </aside>
         </main>

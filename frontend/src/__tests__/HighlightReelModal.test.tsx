@@ -249,6 +249,7 @@ describe("HighlightReelModal", () => {
     expect(screen.getByTestId("reel-total-duration")).toHaveTextContent("Est. 6.0s");
 
     // Nudge start -1s (19s) and end +1s (27s) -> 8.0s total
+    fireEvent.click(screen.getByTestId("reel-clip-trim-toggle-0"));
     fireEvent.click(screen.getByTestId("reel-clip-trim-start-minus-0"));
     fireEvent.click(screen.getByTestId("reel-clip-trim-end-plus-0"));
     expect(screen.getByTestId("reel-clip-time-0")).toHaveTextContent("0:19 - 0:27");
