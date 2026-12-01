@@ -534,6 +534,7 @@ export const api = {
     if (params?.limit) qs.set("limit", String(params.limit));
     const suffix = qs.toString();
     return apiFetch<{
+      active_curriculum?: string;
       count: number;
       total_cta: number;
       total_ibjjf: number;
@@ -543,14 +544,89 @@ export const api = {
         curriculum_label: string;
         visibility: string;
         title: string;
+        section_slug?: string;
+        section_name?: string;
+        section_order?: number;
+        lesson_id?: string;
+        lesson_title?: string;
+        lesson_order?: number;
+        video_order?: number;
+        duration_sec?: number;
         position: string;
         belt: string;
+        points?: number;
+        legality_v61?: Record<string, string>;
+        coaching_cue?: string;
         timestamp_sec: number;
         source_url: string;
+        description?: string;
+        transcript_count?: number;
+        segment_count?: number;
         text: string;
+        transcript?: Array<{
+          timestamp_sec: number;
+          timestamp_label: string;
+          speaker: string;
+          text: string;
+        }>;
+        segments?: Array<{
+          start_sec: number;
+          end_sec: number;
+          timestamp_label: string;
+          title: string;
+          coaching_cues: string[];
+        }>;
+        micro_details?: string[];
+        key_grips?: Array<{ hand: string; target: string; detail: string }>;
+        common_mistakes?: string[];
+        page_url?: string;
       }>;
     }>(`/api/admin/curricula${suffix ? `?${suffix}` : ""}`);
   },
+  getAdminCurriculumDetail: (docId: string) =>
+    apiFetch<{
+      doc_id: string;
+      curriculum_id: string;
+      curriculum_label: string;
+      visibility: string;
+      title: string;
+      section_slug?: string;
+      section_name?: string;
+      section_order?: number;
+      lesson_id?: string;
+      lesson_title?: string;
+      lesson_order?: number;
+      video_order?: number;
+      duration_sec?: number;
+      position: string;
+      belt: string;
+      points?: number;
+      legality_v61?: Record<string, string>;
+      coaching_cue?: string;
+      timestamp_sec: number;
+      source_url: string;
+      description?: string;
+      transcript_count?: number;
+      segment_count?: number;
+      text: string;
+      transcript?: Array<{
+        timestamp_sec: number;
+        timestamp_label: string;
+        speaker: string;
+        text: string;
+      }>;
+      segments?: Array<{
+        start_sec: number;
+        end_sec: number;
+        timestamp_label: string;
+        title: string;
+        coaching_cues: string[];
+      }>;
+      micro_details?: string[];
+      key_grips?: Array<{ hand: string; target: string; detail: string }>;
+      common_mistakes?: string[];
+      page_url?: string;
+    }>(`/api/admin/curricula/${encodeURIComponent(docId)}`),
   getMyAcademy: () => apiFetch<AcademyProfile>("/api/academies/me", { skipUnauthorized: true }),
   updateMyAcademy: (payload: { academy_name: string; academy_id?: string }) =>
     apiFetch<AcademyProfile>("/api/academies/me", {

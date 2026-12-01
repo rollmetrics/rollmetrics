@@ -1031,8 +1031,47 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
 ) -> None:
     from fastapi.testclient import TestClient
     from rollmetrics import auth as auth_mod
+    from rollmetrics import main as main_mod
     from rollmetrics.knowledge import academies
+    from rollmetrics.knowledge.curricula_importer import _load_cta_manifest_order
     from rollmetrics.main import create_app
+
+    # Helper edge cases
+    assert main_mod._humanize_curriculum_slug("") == "General"
+    assert main_mod._humanize_curriculum_slug("50-50") == "50/50"
+    assert main_mod._humanize_curriculum_slug("standing_takedowns") == "Standing Takedowns"
+    assert main_mod._parse_timestamp_label_sec("01:02:03") == 3723.0
+    assert main_mod._parse_timestamp_label_sec("bad") == 0.0
+
+    # Manifest order loader coverage
+    fake_repo = tmp_path / "repo_manifest"
+    man_file = fake_repo / "curricula" / "caio-terra-online" / "data" / "manifest.json"
+    man_file.parent.mkdir(parents=True, exist_ok=True)
+    man_file.write_text(
+        json.dumps(
+            {
+                "sections": [
+                    {
+                        "section_slug": "50-50",
+                        "section_name": "50/50",
+                        "order_index": 2,
+                        "lessons": [
+                            {
+                                "lesson_id": "50-50.guard",
+                                "lesson_title": "50/50 GUARD",
+                                "order_index": 1,
+                                "videos": [{"video_id": "50-50.v1"}],
+                            }
+                        ],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    order_map = _load_cta_manifest_order(fake_repo)
+    assert order_map["50-50.v1"]["section_order"] == 2
+    assert order_map["50-50.v1"]["video_order"] == 1
 
     kb_dir = tmp_path / "kb"
     ver_dir = kb_dir / "versions" / "v-curr"
@@ -1044,11 +1083,14 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
                 json.dumps(
                     {
                         "doc_id": "cta-fb-1",
-                        "title": "Closed Guard Armbar",
+                        "title": "CTA (Closed Guard): Closed Guard Armbar",
                         "position": "closed_guard",
                         "section_or_belt": "white",
-                        "text": "Clamp shoulder and pivot hips.",
-                        "source_url": "gs://cta-sr/closed_guard/armbar.mp4",
+                        "text": (
+                            "Clamp shoulder and pivot hips. Caio details: Keep knees pinched. "
+                            "Transcript: [00:21] Frame the hip. [00:40] Pivot 45 degrees."
+                        ),
+                        "source_url": "/api/academies/cta/videos/closed-guard/armbar.mp4",
                         "timestamp_sec": 30,
                     }
                 ),
@@ -1069,6 +1111,13 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
                         "section_or_belt": "white",
                         "text": "Control cross sleeve and collar.",
                         "source_url": "local://bjj-curricula/ibjjf-adult-gi/white/scissor-sweep",
+                        "metadata": {
+                            "domain_id": "sweeps",
+                            "position_id": "sweeps.closed_guard_sweeps",
+                            "points": 2,
+                            "legality_v61": {"white": "legal", "blue": "legal"},
+                            "coaching_cue": "Load shin across torso.",
+                        },
                     }
                 ),
                 json.dumps({"doc_id": "ibjjf-1", "title": "Duplicate IBJJF"}),
@@ -1096,16 +1145,30 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
     owner_h = {"Authorization": f"Bearer {owner_tok}"}
     member_h = {"Authorization": f"Bearer {member_tok}"}
 
-    # 1. Non-admin gets 403
+    # 1. Non-admin gets 403 on list and detail
     assert client.get("/api/admin/curricula", headers=member_h).status_code == 403
+    assert client.get("/api/admin/curricula/cta-fb-1", headers=member_h).status_code == 403
 
-    # 2. CTA JSONL fallback + IBJJF JSONL + filter/search branches
-    res_all = client.get("/api/admin/curricula", headers=owner_h)
+    # 2. CTA JSONL fallback + IBJJF JSONL + filter/search branches + detail endpoint
+    res_all = client.get("/api/admin/curricula?curriculum=all", headers=owner_h)
     assert res_all.status_code == 200
     body_all = res_all.json()
     assert body_all["total_cta"] == 1
     assert body_all["total_ibjjf"] == 1
     assert {it["doc_id"] for it in body_all["items"]} == {"cta-fb-1", "ibjjf-1"}
+
+    det_cta_fb = client.get("/api/admin/curricula/cta-fb-1", headers=owner_h)
+    assert det_cta_fb.status_code == 200
+    assert det_cta_fb.json()["description"] == "Clamp shoulder and pivot hips."
+    assert len(det_cta_fb.json()["transcript"]) == 2
+    assert det_cta_fb.json()["transcript"][0]["timestamp_sec"] == 21.0
+
+    det_ibjjf = client.get("/api/admin/curricula/ibjjf-1", headers=owner_h)
+    assert det_ibjjf.status_code == 200
+    assert det_ibjjf.json()["points"] == 2
+    assert det_ibjjf.json()["section_name"] == "Sweeps"
+
+    assert client.get("/api/admin/curricula/missing-doc", headers=owner_h).status_code == 404
 
     res_only_ibjjf = client.get("/api/admin/curricula?curriculum=ibjjf-adult-gi&q=scissor", headers=owner_h)
     assert res_only_ibjjf.status_code == 200
@@ -1115,22 +1178,39 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
     assert res_cta_miss.status_code == 200
     assert res_cta_miss.json()["items"] == []
 
-    # 3. Private academy references path (supersedes CTA JSONL fallback) + dedupe + filters
+    # 3. Private academy references path with structured verbatim_transcript
     academies.add_academy_reference(
         cfg,
         "cta",
-        title="Half Guard Underhook",
+        title="CTA (Half Guard): Half Guard Underhook",
         text="Fight for far knee and come up to dogfight.",
         position="half_guard",
-        source_url="gs://cta-sr/half_guard/underhook.mp4",
+        source_url="/api/academies/cta/videos/half-guard/underhook.mp4",
         timestamp_sec=15,
     )
     ref_list = academies.list_academy_references(cfg, "cta")
     assert len(ref_list) == 1
-    res_refs_all = client.get("/api/admin/curricula", headers=owner_h)
+    ref_id = ref_list[0].doc_id
+    # Inject structured transcript metadata to cover structured branch
+    refs_file = academies._academy_refs_path(cfg, "cta")
+    loaded_ref = json.loads(refs_file.read_text(encoding="utf-8").splitlines()[0])
+    loaded_ref["metadata"]["summary"] = "Structured summary for half guard underhook."
+    loaded_ref["metadata"]["verbatim_transcript"] = [
+        "skip-non-dict",
+        {"text": ""},
+        {"timestamp_sec": 12.0, "timestamp_label": "00:12", "speaker": "Caio Terra", "text": "Pummel underhook."},
+    ]
+    refs_file.write_text(json.dumps(loaded_ref) + "\n", encoding="utf-8")
+
+    res_refs_all = client.get("/api/admin/curricula?curriculum=cta", headers=owner_h)
     assert res_refs_all.status_code == 200
     assert res_refs_all.json()["total_cta"] == 1
     assert any(it["title"] == "Half Guard Underhook" for it in res_refs_all.json()["items"])
+
+    det_ref = client.get(f"/api/admin/curricula/{ref_id}", headers=owner_h)
+    assert det_ref.status_code == 200
+    assert det_ref.json()["description"] == "Structured summary for half guard underhook."
+    assert len(det_ref.json()["transcript"]) == 1
 
     res_refs_filter_ibjjf = client.get("/api/admin/curricula?curriculum=ibjjf-adult-gi&q=nomatch", headers=owner_h)
     assert res_refs_filter_ibjjf.status_code == 200
