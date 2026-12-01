@@ -1047,7 +1047,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.queryByText("Local Connection (Ollama)")).not.toBeInTheDocument();
     expect(screen.queryByTestId("academy-library-section")).not.toBeInTheDocument();
 
-    // App Admin (/admin) + Curriculum Explorer external link (#268)
+    // App Admin (/admin) + internal Curriculum Explorer (/curricula)
     fireEvent.click(screen.getByTestId("open-admin-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("admin-dashboard")).toBeInTheDocument();
@@ -1060,10 +1060,15 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "href",
       "https://github.com/rollmetrics/rollmetrics/tree/main/benchmarks",
     );
-    expect(screen.getByTestId("open-curricula-btn")).toHaveAttribute(
-      "href",
-      "https://study.rollmetrics.ca/bjj-curricula/",
-    );
+    fireEvent.click(screen.getByTestId("open-curricula-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("admin-curricula-view")).toBeInTheDocument();
+    });
+    expect(window.location.pathname).toBe("/curricula");
+    fireEvent.click(screen.getByTestId("curricula-back-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("admin-dashboard")).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByText(/Back to App/i));
     await waitFor(() => {
       expect(screen.queryByTestId("admin-dashboard")).not.toBeInTheDocument();

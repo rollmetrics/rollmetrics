@@ -527,6 +527,30 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
+  getAdminCurricula: (params?: { q?: string; curriculum?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.curriculum) qs.set("curriculum", params.curriculum);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString();
+    return apiFetch<{
+      count: number;
+      total_cta: number;
+      total_ibjjf: number;
+      items: Array<{
+        doc_id: string;
+        curriculum_id: string;
+        curriculum_label: string;
+        visibility: string;
+        title: string;
+        position: string;
+        belt: string;
+        timestamp_sec: number;
+        source_url: string;
+        text: string;
+      }>;
+    }>(`/api/admin/curricula${suffix ? `?${suffix}` : ""}`);
+  },
   getMyAcademy: () => apiFetch<AcademyProfile>("/api/academies/me", { skipUnauthorized: true }),
   updateMyAcademy: (payload: { academy_name: string; academy_id?: string }) =>
     apiFetch<AcademyProfile>("/api/academies/me", {

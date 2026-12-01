@@ -1026,3 +1026,119 @@ def test_genai_client_singleton_cache_and_background_cta_prewarm(
     assert len(warm_calls) == 1
 
 
+def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
+    tmp_path: Path,
+) -> None:
+    from fastapi.testclient import TestClient
+    from rollmetrics import auth as auth_mod
+    from rollmetrics.knowledge import academies
+    from rollmetrics.main import create_app
+
+    kb_dir = tmp_path / "kb"
+    ver_dir = kb_dir / "versions" / "v-curr"
+    ver_dir.mkdir(parents=True, exist_ok=True)
+    (ver_dir / "cta_curriculum.jsonl").write_text(
+        "\n".join(
+            [
+                "",
+                json.dumps(
+                    {
+                        "doc_id": "cta-fb-1",
+                        "title": "Closed Guard Armbar",
+                        "position": "closed_guard",
+                        "section_or_belt": "white",
+                        "text": "Clamp shoulder and pivot hips.",
+                        "source_url": "gs://cta-sr/closed_guard/armbar.mp4",
+                        "timestamp_sec": 30,
+                    }
+                ),
+                json.dumps({"doc_id": "cta-fb-1", "title": "Duplicate"}),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (ver_dir / "osjj_roadmap_curriculum.jsonl").write_text(
+        "\n".join(
+            [
+                "",
+                json.dumps(
+                    {
+                        "doc_id": "ibjjf-1",
+                        "title": "Scissor Sweep",
+                        "position": "closed_guard",
+                        "section_or_belt": "white",
+                        "text": "Control cross sleeve and collar.",
+                        "source_url": "local://bjj-curricula/ibjjf-adult-gi/white/scissor-sweep",
+                    }
+                ),
+                json.dumps({"doc_id": "ibjjf-1", "title": "Duplicate IBJJF"}),
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    cfg = Settings(
+        runtime_dir=tmp_path / "rt",
+        knowledge_dir=kb_dir,
+        active_index_version="v-curr",
+        environment="cloud",
+        allow_open_signup=True,
+        owner_email=TEST_OWNER_EMAIL,
+        allowlist_emails=TEST_OWNER_EMAIL,
+        session_secret="curr-admin-secret-0123456789abcdef",
+        google_client_id="client-curr",
+    )
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    owner_tok = auth_mod.create_session_token(TEST_OWNER_EMAIL, "Owner", cfg)
+    member_tok = auth_mod.create_session_token("member@example.com", "Member", cfg)
+    owner_h = {"Authorization": f"Bearer {owner_tok}"}
+    member_h = {"Authorization": f"Bearer {member_tok}"}
+
+    # 1. Non-admin gets 403
+    assert client.get("/api/admin/curricula", headers=member_h).status_code == 403
+
+    # 2. CTA JSONL fallback + IBJJF JSONL + filter/search branches
+    res_all = client.get("/api/admin/curricula", headers=owner_h)
+    assert res_all.status_code == 200
+    body_all = res_all.json()
+    assert body_all["total_cta"] == 1
+    assert body_all["total_ibjjf"] == 1
+    assert {it["doc_id"] for it in body_all["items"]} == {"cta-fb-1", "ibjjf-1"}
+
+    res_only_ibjjf = client.get("/api/admin/curricula?curriculum=ibjjf-adult-gi&q=scissor", headers=owner_h)
+    assert res_only_ibjjf.status_code == 200
+    assert [it["doc_id"] for it in res_only_ibjjf.json()["items"]] == ["ibjjf-1"]
+
+    res_cta_miss = client.get("/api/admin/curricula?curriculum=cta&q=nomatch", headers=owner_h)
+    assert res_cta_miss.status_code == 200
+    assert res_cta_miss.json()["items"] == []
+
+    # 3. Private academy references path (supersedes CTA JSONL fallback) + dedupe + filters
+    academies.add_academy_reference(
+        cfg,
+        "cta",
+        title="Half Guard Underhook",
+        text="Fight for far knee and come up to dogfight.",
+        position="half_guard",
+        source_url="gs://cta-sr/half_guard/underhook.mp4",
+        timestamp_sec=15,
+    )
+    ref_list = academies.list_academy_references(cfg, "cta")
+    assert len(ref_list) == 1
+    res_refs_all = client.get("/api/admin/curricula", headers=owner_h)
+    assert res_refs_all.status_code == 200
+    assert res_refs_all.json()["total_cta"] == 1
+    assert any(it["title"] == "Half Guard Underhook" for it in res_refs_all.json()["items"])
+
+    res_refs_filter_ibjjf = client.get("/api/admin/curricula?curriculum=ibjjf-adult-gi&q=nomatch", headers=owner_h)
+    assert res_refs_filter_ibjjf.status_code == 200
+    assert res_refs_filter_ibjjf.json()["items"] == []
+
+    res_refs_q_miss = client.get("/api/admin/curricula?curriculum=cta&q=nomatch", headers=owner_h)
+    assert res_refs_q_miss.status_code == 200
+    assert res_refs_q_miss.json()["items"] == []
+
+
+

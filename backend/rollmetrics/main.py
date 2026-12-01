@@ -5486,6 +5486,144 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ordered = [records[k] for k in sorted(records)]
         return {"count": len(ordered), "items": ordered}
 
+    @application.get("/api/admin/curricula")
+    async def get_admin_curricula(
+        app_cfg: SettingsDep,
+        user: UserDep,
+        q: Annotated[str, Query()] = "",
+        curriculum: Annotated[str, Query()] = "all",
+        limit: Annotated[int, Query(ge=1, le=600)] = 250,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.knowledge.academies import can_access_academy, list_academy_references
+
+        email = str(user.get("email") or "").strip().lower()
+        allow_cta = can_access_academy(email, "cta", app_cfg)
+
+        def _load_admin_curricula_sync() -> dict[str, Any]:
+            ver_dir = app_cfg.knowledge_dir / "versions" / app_cfg.active_index_version
+            q_low = q.strip().lower()
+            curr_filter = curriculum.strip().lower() or "all"
+            all_items: list[dict[str, Any]] = []
+            seen_ids: set[str] = set()
+            total_cta = 0
+            total_ibjjf = 0
+
+            # 1) Owner-only private Caio Terra Online Curriculum
+            if allow_cta:
+                for ref in list_academy_references(app_cfg, "cta"):
+                    doc_id = str(ref.doc_id or "")
+                    if not doc_id or doc_id in seen_ids:
+                        continue
+                    seen_ids.add(doc_id)
+                    total_cta += 1
+                    signed_url = _sign_cta_stream_url(str(ref.source_url or ""), app_cfg)
+                    title = str(ref.title or "").replace("\u2014", "-")
+                    pos = str(ref.position or "general")
+                    belt = str(ref.section_or_belt or ref.metadata.get("belt") or "all")
+                    body = str(ref.metadata.get("coaching_cue") or ref.text or "").replace("\u2014", "-")
+                    if curr_filter not in ("all", "cta"):
+                        continue
+                    if q_low and q_low not in f"{title} {pos} {belt} {body}".lower():
+                        continue
+                    all_items.append(
+                        {
+                            "doc_id": doc_id,
+                            "curriculum_id": "cta",
+                            "curriculum_label": "Caio Terra Online",
+                            "visibility": "private",
+                            "title": title,
+                            "position": pos,
+                            "belt": belt,
+                            "timestamp_sec": int(ref.timestamp_sec or 0),
+                            "source_url": signed_url,
+                            "text": body,
+                        }
+                    )
+
+                cta_jsonl = ver_dir / "cta_curriculum.jsonl"
+                if total_cta == 0 and cta_jsonl.is_file():
+                    for raw_ln in cta_jsonl.read_text(encoding="utf-8").splitlines():
+                        if not raw_ln.strip():
+                            continue
+                        doc = json.loads(raw_ln)
+                        doc_id = str(doc.get("doc_id") or "")
+                        if not doc_id or doc_id in seen_ids:
+                            continue
+                        seen_ids.add(doc_id)
+                        total_cta += 1
+                        title = str(doc.get("title") or "").replace("\u2014", "-")
+                        pos = str(doc.get("position") or "general")
+                        belt = str(doc.get("section_or_belt") or "all")
+                        body = str(doc.get("text") or "").replace("\u2014", "-")
+                        raw_u = _sign_cta_stream_url(str(doc.get("source_url") or ""), app_cfg)
+                        if curr_filter not in ("all", "cta"):
+                            continue
+                        if q_low and q_low not in f"{title} {pos} {belt} {body}".lower():
+                            continue
+                        all_items.append(
+                            {
+                                "doc_id": doc_id,
+                                "curriculum_id": "cta",
+                                "curriculum_label": "Caio Terra Online",
+                                "visibility": "private",
+                                "title": title,
+                                "position": pos,
+                                "belt": belt,
+                                "timestamp_sec": int(doc.get("timestamp_sec") or 0),
+                                "source_url": raw_u,
+                                "text": body,
+                            }
+                        )
+
+            # 2) Open-Source Adult IBJJF Gi Curriculum
+            osjj_jsonl = ver_dir / "osjj_roadmap_curriculum.jsonl"
+            if osjj_jsonl.is_file():
+                for raw_ln in osjj_jsonl.read_text(encoding="utf-8").splitlines():
+                    if not raw_ln.strip():
+                        continue
+                    doc = json.loads(raw_ln)
+                    doc_id = str(doc.get("doc_id") or "")
+                    if not doc_id or doc_id in seen_ids:
+                        continue
+                    seen_ids.add(doc_id)
+                    total_ibjjf += 1
+                    title = str(doc.get("title") or "").replace("\u2014", "-")
+                    pos = str(doc.get("position") or "general")
+                    belt = str(doc.get("section_or_belt") or (doc.get("metadata") or {}).get("belt") or "all")
+                    body = str(doc.get("text") or "").replace("\u2014", "-")
+                    doc_url = str(doc.get("source_url") or "local://bjj-curricula/ibjjf-adult-gi")
+                    if curr_filter not in ("all", "ibjjf-adult-gi", "open"):
+                        continue
+                    if q_low and q_low not in f"{title} {pos} {belt} {body}".lower():
+                        continue
+                    all_items.append(
+                        {
+                            "doc_id": doc_id,
+                            "curriculum_id": "ibjjf-adult-gi",
+                            "curriculum_label": "IBJJF Gi Curriculum",
+                            "visibility": "public",
+                            "title": title,
+                            "position": pos,
+                            "belt": belt,
+                            "timestamp_sec": 0,
+                            "source_url": doc_url,
+                            "text": body,
+                        }
+                    )
+
+            return {
+                "count": len(all_items),
+                "total_cta": total_cta,
+                "total_ibjjf": total_ibjjf,
+                "items": all_items[:limit],
+            }
+
+        return await asyncio.to_thread(_load_admin_curricula_sync)
+
     @application.api_route(
         "/api/matches/{match_id}/video",
         methods=["GET", "HEAD"],

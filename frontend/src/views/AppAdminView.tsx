@@ -5,17 +5,18 @@ interface AppAdminViewProps {
   adminOverview: AdminOverviewResponse | null;
   adminLoading: boolean;
   authConfig: AuthConfig | null;
+  onOpenCurricula?: () => void;
   onBackToApp: () => void;
 }
 
 const BENCHMARKS_GITHUB_URL =
   "https://github.com/rollmetrics/rollmetrics/tree/main/benchmarks";
-const CURRICULA_EXPLORER_URL = "https://study.rollmetrics.ca/bjj-curricula/";
 
 export function AppAdminView({
   adminOverview,
   adminLoading,
   authConfig,
+  onOpenCurricula,
   onBackToApp,
 }: AppAdminViewProps) {
   const athletes = adminOverview?.athletes || adminOverview?.users_and_usage || [];
@@ -132,16 +133,20 @@ export function AppAdminView({
           <section className="admin-section" aria-label="Curricula">
             <div className="overview-library-head">
               <h2>Curricula</h2>
-              <a
-                href={CURRICULA_EXPLORER_URL}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
                 className="mini-btn"
                 data-testid="open-curricula-btn"
-                style={{ textDecoration: "none" }}
+                onClick={() => {
+                  if (onOpenCurricula) {
+                    onOpenCurricula();
+                  } else if (typeof window !== "undefined") {
+                    window.location.href = "/curricula";
+                  }
+                }}
               >
                 Open Curriculum Explorer -&gt;
-              </a>
+              </button>
             </div>
             <div className="admin-table-wrap">
               <table className="admin-table" data-testid="admin-curricula-table">

@@ -394,6 +394,9 @@ const LazyHighlightReelModal = lazy(() =>
 const LazyAnnotationStudioView = lazy(() =>
   import("./views/AnnotationStudioView").then((m) => ({ default: m.AnnotationStudioView })),
 );
+const LazyAdminCurriculaView = lazy(() =>
+  import("./views/AdminCurriculaView").then((m) => ({ default: m.AdminCurriculaView })),
+);
 const LazyAppAdminView = lazy(() =>
   import("./views/AppAdminView").then((m) => ({ default: m.AppAdminView })),
 );
@@ -403,6 +406,8 @@ if (typeof window !== "undefined") {
     void import("./views/AppAdminView");
   } else if (window.location.pathname === "/annotate") {
     void import("./views/AnnotationStudioView");
+  } else if (window.location.pathname === "/curricula") {
+    void import("./views/AdminCurriculaView");
   }
 }
 
@@ -681,13 +686,14 @@ export function App() {
   const [demoLoginBusy, setDemoLoginBusy] = useState<boolean>(false);
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<
-    "player" | "home" | "admin" | "annotate" | "privacy" | "terms" | "rulebook"
+    "player" | "home" | "admin" | "annotate" | "curricula" | "privacy" | "terms" | "rulebook"
   >(() => {
     if (typeof window === "undefined") return "player";
     const p = window.location.pathname;
-    if (p === "/me" || p === "/home" || p === "/curricula") return "home";
+    if (p === "/me" || p === "/home") return "home";
     if (p === "/admin") return "admin";
     if (p === "/annotate") return "annotate";
+    if (p === "/curricula") return "curricula";
     if (p === "/privacy") return "privacy";
     if (p === "/terms") return "terms";
     if (p === "/rules/ibjjf-v6-1") return "rulebook";
@@ -907,7 +913,10 @@ export function App() {
   }, []);
 
   const navigateViewMode = useCallback(
-    (next: "player" | "home" | "admin" | "annotate" | "privacy" | "terms", matchIdOverride?: string) => {
+    (
+      next: "player" | "home" | "admin" | "annotate" | "curricula" | "privacy" | "terms",
+      matchIdOverride?: string,
+    ) => {
       setViewMode(next);
       if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
         const targetPath =
@@ -917,13 +926,15 @@ export function App() {
               ? "/admin"
               : next === "annotate"
                 ? "/annotate"
-                : next === "privacy"
-                  ? "/privacy"
-                  : next === "terms"
-                    ? "/terms"
-                    : next === "player" && matchIdOverride
-                      ? `/m/${encodeURIComponent(matchIdOverride)}`
-                      : "/";
+                : next === "curricula"
+                  ? "/curricula"
+                  : next === "privacy"
+                    ? "/privacy"
+                    : next === "terms"
+                      ? "/terms"
+                      : next === "player" && matchIdOverride
+                        ? `/m/${encodeURIComponent(matchIdOverride)}`
+                        : "/";
         if (window.location.pathname !== targetPath) {
           window.history.pushState({ viewMode: next, matchId: matchIdOverride }, "", targetPath);
         }
@@ -948,7 +959,7 @@ export function App() {
     const redirectLandingToMe = () => {
       if (typeof window === "undefined") return;
       const p = window.location.pathname;
-      if (p === "/" || p === "/home" || p === "/me" || p === "/curricula") {
+      if (p === "/" || p === "/home" || p === "/me") {
         setViewMode("home");
         if (p !== "/me" && typeof window.history?.replaceState === "function") {
           window.history.replaceState({ viewMode: "home" }, "", "/me");
@@ -1033,17 +1044,25 @@ export function App() {
           callback: (resp) => {
             if (resp.credential) {
               const rawCred = resp.credential;
+              const postLoginMode =
+                window.location.pathname === "/annotate"
+                  ? "annotate"
+                  : window.location.pathname === "/curricula"
+                    ? "curricula"
+                    : window.location.pathname === "/admin"
+                      ? "admin"
+                      : "home";
               api
                 .exchangeGoogleToken(rawCred)
                 .then((res) => {
                   setStoredToken(res.token || rawCred);
                   if (res.user) setUser(res.user);
-                  navigateViewMode("home");
+                  navigateViewMode(postLoginMode);
                   void loadWorkspace(res.user);
                 })
                 .catch(() => {
                   setStoredToken(rawCred);
-                  navigateViewMode("home");
+                  navigateViewMode(postLoginMode);
                   void loadWorkspace();
                 });
             }
@@ -1150,19 +1169,26 @@ export function App() {
         return;
       }
       setSettingsOpen(false);
-      if (p === "/me" || p === "/home" || p === "/curricula") {
+      if (p === "/me" || p === "/home") {
         setViewMode("home");
       } else if (p === "/admin") {
         setViewMode("admin");
       } else if (p === "/annotate") {
         setViewMode("annotate");
+      } else if (p === "/curricula") {
+        setViewMode("curricula");
       } else if (p === "/privacy") {
         setViewMode("privacy");
       } else if (p === "/terms") {
         setViewMode("terms");
       } else {
         setViewMode((prev) =>
-          prev === "home" || prev === "admin" || prev === "annotate" || prev === "privacy" || prev === "terms"
+          prev === "home" ||
+          prev === "admin" ||
+          prev === "annotate" ||
+          prev === "curricula" ||
+          prev === "privacy" ||
+          prev === "terms"
             ? "player"
             : prev,
         );
@@ -2562,7 +2588,15 @@ export function App() {
           setUser(authedUser);
           setAuthBooting(false);
           setAuthError("");
-          navigateViewMode("home");
+          const postOtpMode =
+            typeof window !== "undefined" && window.location.pathname === "/annotate"
+              ? "annotate"
+              : typeof window !== "undefined" && window.location.pathname === "/curricula"
+                ? "curricula"
+                : typeof window !== "undefined" && window.location.pathname === "/admin"
+                  ? "admin"
+                  : "home";
+          navigateViewMode(postOtpMode);
           void loadWorkspace(authedUser);
         }}
       />
@@ -3210,12 +3244,17 @@ export function App() {
         <Suspense fallback={<main className="admin-dashboard admin-suspense-shell" aria-busy="true" />}>
           <LazyAnnotationStudioView onBack={() => navigateViewMode("player")} />
         </Suspense>
+      ) : !shareToken && viewMode === "curricula" ? (
+        <Suspense fallback={<main className="admin-dashboard admin-suspense-shell" aria-busy="true" />}>
+          <LazyAdminCurriculaView onBack={() => navigateViewMode("admin")} />
+        </Suspense>
       ) : !shareToken && viewMode === "admin" ? (
         <Suspense fallback={<main className="admin-dashboard admin-suspense-shell" aria-busy="true" />}>
           <LazyAppAdminView
             adminOverview={adminOverview}
             adminLoading={adminLoading}
             authConfig={authConfig}
+            onOpenCurricula={() => navigateViewMode("curricula")}
             onBackToApp={() => navigateViewMode("player")}
           />
         </Suspense>
