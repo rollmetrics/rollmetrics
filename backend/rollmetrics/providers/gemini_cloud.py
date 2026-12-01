@@ -894,6 +894,59 @@ class GeminiCloudProvider(VisionProvider):
             telemetry=tel,
         )
 
+    async def analyze_video_global_var(
+        self,
+        video_path: Path,
+        division: MatchDivisionConfig,
+    ) -> VideoVisionResult:
+        """Runs two-pass Dual-Global Proposal + Zoomed Active-Mat Video VAR full-match scoring."""
+        from rollmetrics.video.global_var_scorer import score_video_global_var
+
+        primary_model = self._adjudicator_model_id()
+        companion_model = self._tracker_model_id() if not self.model_override else ""
+        gv_out = await asyncio.to_thread(
+            score_video_global_var,
+            video_path,
+            division,
+            primary_model=primary_model,
+            companion_model=companion_model,
+            var_model=primary_model,
+            prompt_variant="id_locked_v2",
+            genai_client=self._client,
+            settings=self.settings,
+        )
+        tel: dict[str, Any] = {
+            "model_id": primary_model,
+            "companion_model_id": companion_model,
+            "adjudicator_model_id": primary_model,
+            "latency_ms": gv_out.latency_ms,
+            "input_tokens": gv_out.input_tokens,
+            "output_tokens": gv_out.output_tokens,
+            "thought_tokens": gv_out.thought_tokens,
+            "service_tier": "standard",
+            "estimated_cost_usd": gv_out.cost_usd,
+            "sliding_windows_count": gv_out.var_clusters_inspected,
+            "sliding_window_mode": "global_var",
+            "tiebreak_leader": gv_out.tiebreak_leader,
+        }
+        self.last_telemetry = dict(tel)
+        return VideoVisionResult(
+            events=gv_out.events,
+            coaching_notes=[],
+            dispute_rulings=[],
+            model_used=primary_model,
+            model_id=primary_model,
+            adjudicator_model_used=primary_model,
+            summary=(
+                f"Analyzed match with {primary_model} + {companion_model or primary_model} Global-VAR "
+                f"across {gv_out.var_clusters_inspected} zoomed Video VAR windows."
+            ),
+            latency_ms=gv_out.latency_ms,
+            input_tokens=gv_out.input_tokens,
+            output_tokens=gv_out.output_tokens,
+            telemetry=tel,
+        )
+
     async def adjudicate_dispute_or_synthesize(
         self,
         events: list[RawObservedEvent],

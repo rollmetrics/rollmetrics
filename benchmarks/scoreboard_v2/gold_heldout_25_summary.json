@@ -65,7 +65,7 @@
     {
       "slug": "06_neon_motion_pause_me_vis",
       "short_label": "Neon Motion-Pause M-E (Production)",
-      "highlight": true,
+      "highlight": false,
       "evaluated_matches": 25,
       "winner_accuracy": 0.64,
       "exact_points_rate": 0.48,
@@ -76,6 +76,21 @@
       "id_swap_count": 1,
       "avg_cost_usd": 0.40844,
       "avg_latency_ms": 326964.2
+    },
+    {
+      "slug": "08_global_var_vis",
+      "short_label": "Consensus Global-VAR (Production)",
+      "highlight": true,
+      "evaluated_matches": 25,
+      "winner_accuracy": 0.72,
+      "exact_points_rate": 0.48,
+      "exact_full_score_rate": 0.08,
+      "points_mae": 0.98,
+      "event_f1": 0.2174,
+      "pre_signal_f1": 0.064,
+      "id_swap_count": 3,
+      "avg_cost_usd": 0.19743,
+      "avg_latency_ms": 246033.6
     }
   ],
   "ref_pairs": [
@@ -96,6 +111,15 @@
       "mask_mae": 2.74,
       "vis_exact": 0.48,
       "mask_exact": 0.16
+    },
+    {
+      "name": "Consensus Global-VAR",
+      "vis_winner_acc": 0.72,
+      "mask_winner_acc": 0.72,
+      "vis_mae": 0.98,
+      "mask_mae": 1.36,
+      "vis_exact": 0.48,
+      "mask_exact": 0.36
     }
   ],
   "matside_10_acc": 0.9,

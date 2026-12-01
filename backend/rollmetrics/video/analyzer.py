@@ -500,6 +500,16 @@ class MatchAnalyzer:
             )
         elif (
             active_profile == "cloud"
+            and hasattr(provider, "analyze_video_global_var")
+            and self.settings.full_video_strategy == "global_var"
+            and float(meta.duration_sec or 0.0) >= 40.0
+        ):
+            vision_res = await provider.analyze_video_global_var(
+                video_path=meta.path,
+                division=div,
+            )
+        elif (
+            active_profile == "cloud"
             and hasattr(provider, "analyze_video_motion_pause_me")
             and self.settings.full_video_strategy in ("motion_pause_me", "motion_pause_hybrid")
             and float(meta.duration_sec or 0.0) >= 40.0
