@@ -830,8 +830,12 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(screen.getByTestId("brand-home-btn"));
     expect(screen.getByTestId("overview-home")).toHaveTextContent("My Game Plan");
     expect(screen.getByTestId("overview-home")).not.toHaveTextContent("Local or Cloud");
-    expect(screen.getByTestId("my-game-plan")).toHaveTextContent("2-0 (1 SUB, 1 DEC)");
-    expect(screen.getByTestId("my-game-plan")).toHaveTextContent("0 points allowed");
+    expect(screen.getByTestId("athlete-profile-strip")).toHaveTextContent("2-0");
+    expect(screen.getByTestId("athlete-profile-strip")).toHaveTextContent("RECORD");
+    expect(screen.getByTestId("positional-flow-strip")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("flow-node-closed_guard"));
+    expect(screen.getByTestId("flow-node-closed_guard")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("flow-node-closed_guard"));
     expect(screen.getByTestId("my-game-plan")).not.toHaveTextContent("Recurring Positions");
     expect(screen.getByTestId("athlete-profile-strip")).toBeInTheDocument();
     expect(screen.getByTestId("home-github-issues-link")).toHaveAttribute(
@@ -1921,7 +1925,8 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     await waitFor(() => {
       expect(screen.getByTestId("overview-home")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("my-game-plan")).toHaveTextContent("1-0 (1 SUB)");
+    expect(screen.getByTestId("athlete-profile-strip")).toHaveTextContent("1-0");
+    expect(screen.getByTestId("my-game-plan")).toBeInTheDocument();
     expect(keyframeCalls).toBe(0);
     unmount();
 
