@@ -56,6 +56,7 @@ interface AdminCurriculaViewProps {
 
 type CurriculumChoice = "cta" | "ibjjf-adult-gi";
 type BeltFilter = "all" | "white" | "blue" | "purple" | "brown" | "black";
+type RightPanelKey = "transcript" | "details" | "grips" | "mistakes" | "chapters" | "legality";
 
 const BELT_ORDER: BeltFilter[] = ["all", "white", "blue", "purple", "brown", "black"];
 const BELT_COLORS: Record<string, string> = {
@@ -90,12 +91,21 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
   const [items, setItems] = useState<AdminCurriculumItem[]>([]);
   const [totalCta, setTotalCta] = useState<number>(0);
   const [totalIbjjf, setTotalIbjjf] = useState<number>(0);
-  const [totalMatches, setTotalMatches] = useState<number>(0);
   const [selectedId, setSelectedId] = useState<string>("");
   const [detailById, setDetailById] = useState<Record<string, AdminCurriculumItem>>({});
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [expandedLessons, setExpandedLessons] = useState<Record<string, boolean>>({});
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(true);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState<boolean>(true);
+  const [rightPanelsOpen, setRightPanelsOpen] = useState<Record<RightPanelKey, boolean>>({
+    transcript: true,
+    details: false,
+    grips: false,
+    mistakes: false,
+    chapters: false,
+    legality: true,
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>("");
   const [currentTime, setCurrentTime] = useState<number>(0);
@@ -104,6 +114,10 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRigRef = useRef<AudioRig | null>(null);
   const detailCacheRef = useRef<Record<string, AdminCurriculumItem>>({});
+
+  const toggleRightPanel = useCallback((key: RightPanelKey) => {
+    setRightPanelsOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   const ensureAudioRig = useCallback((el: HTMLVideoElement | null, monoOn: boolean) => {
     if (!el || typeof window === "undefined") return;
@@ -191,7 +205,6 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
         return;
       }
       setItems(res.items);
-      setTotalMatches(res.count);
       setSelectedId((prev) =>
         res.items.some((it) => it.doc_id === prev) ? prev : res.items[0]?.doc_id || "",
       );
@@ -228,7 +241,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
     [filteredItems, selectedId],
   );
 
-  // Fetch full lesson detail (transcript, segments, micro details) on demand with in-memory cache
+  // Fetch full lesson detail (transcript, segments, micro details, grips, mistakes) on demand
   useEffect(() => {
     if (!activeSummary) return;
     const id = activeSummary.doc_id;
@@ -260,7 +273,6 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
 
   const active = activeSummary ? detailById[activeSummary.doc_id] || activeSummary : null;
 
-  // Reset video time when switching lesson
   useEffect(() => {
     setCurrentTime(0);
   }, [active?.doc_id]);
@@ -376,20 +388,19 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
   );
 
   return (
-    <main className="admin-dashboard" data-testid="admin-curricula-view">
-      <div className="admin-header">
-        <div>
-          <h1 className="admin-title">Curricula Explorer</h1>
-          <p className="admin-subtitle">
-            {selectedCurriculum === "cta"
-              ? `Caio Terra Online structured video curriculum (${totalCta} videos across 14 sections).`
-              : `Open-Source Adult IBJJF Gi text curriculum (${totalIbjjf} techniques across 5 belts).`}
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
-          <label htmlFor="curricula-switcher" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-            Curriculum
-          </label>
+    <main className="curricula-studio" data-testid="admin-curricula-view">
+      {/* Compact Sticky Top Toolbar */}
+      <header className="curricula-toolbar">
+        <div className="curricula-toolbar-group">
+          <button
+            type="button"
+            className={`mini-btn ${leftSidebarOpen ? "active" : ""}`}
+            data-testid="toggle-left-sidebar-btn"
+            aria-expanded={leftSidebarOpen}
+            onClick={() => setLeftSidebarOpen((prev) => !prev)}
+          >
+            {leftSidebarOpen ? "Hide Curriculum" : "Show Curriculum"}
+          </button>
           <select
             id="curricula-switcher"
             className="input-clean"
@@ -403,7 +414,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
               setSearchQuery("");
               setSelectedId("");
             }}
-            style={{ width: "auto", minWidth: "230px", padding: "0.35rem 0.65rem" }}
+            style={{ width: "auto", minWidth: "220px", padding: "0.32rem 0.6rem" }}
           >
             {(totalCta > 0 || selectedCurriculum === "cta") && (
               <option value="cta">
@@ -414,6 +425,35 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
               IBJJF Gi Text (Open Source){totalIbjjf > 0 ? ` (${totalIbjjf})` : ""}
             </option>
           </select>
+        </div>
+
+        <div className="curricula-toolbar-group" style={{ flex: "1 1 220px", maxWidth: "460px" }}>
+          <input
+            type="search"
+            className="input-clean"
+            data-testid="curricula-search-input"
+            aria-label="Search curricula"
+            placeholder={
+              selectedCurriculum === "cta"
+                ? "Search section, lesson, video, or transcript..."
+                : "Search IBJJF technique, position, or belt..."
+            }
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ width: "100%", padding: "0.32rem 0.65rem" }}
+          />
+        </div>
+
+        <div className="curricula-toolbar-group">
+          <button
+            type="button"
+            className={`mini-btn ${rightSidebarOpen ? "active" : ""}`}
+            data-testid="toggle-right-sidebar-btn"
+            aria-expanded={rightSidebarOpen}
+            onClick={() => setRightSidebarOpen((prev) => !prev)}
+          >
+            {rightSidebarOpen ? "Hide Study Notes" : "Show Study Notes"}
+          </button>
           <button
             type="button"
             className="mini-btn"
@@ -423,324 +463,301 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
             &lt;- Back
           </button>
         </div>
-      </div>
+      </header>
 
-      <section className="admin-section" style={{ padding: "0.7rem 0.95rem" }}>
-        <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", flexWrap: "wrap" }}>
-          <input
-            type="search"
-            className="input-clean"
-            data-testid="curricula-search-input"
-            aria-label="Search curricula"
-            placeholder={
-              selectedCurriculum === "cta"
-                ? "Search section, lesson, technique, or spoken transcript..."
-                : "Search IBJJF technique, position, grip, or belt..."
-            }
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ flex: "1 1 240px" }}
-          />
-          {selectedCurriculum === "ibjjf-adult-gi" && (
-            <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }} role="group" aria-label="Filter by belt">
-              {BELT_ORDER.map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  data-testid={`curricula-belt-${b}`}
-                  className={`mini-btn ${beltFilter === b ? "active" : ""}`}
-                  onClick={() => setBeltFilter(b)}
-                  style={{
-                    borderLeft: b !== "all" ? `3px solid ${BELT_COLORS[b]}` : undefined,
-                  }}
-                >
-                  {b === "all" ? "All Belts" : b.charAt(0).toUpperCase() + b.slice(1)}
-                </button>
-              ))}
-            </div>
-          )}
-          <span
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: "0.74rem",
-              color: "var(--text-muted)",
-            }}
-          >
-            {filteredItems.length} {filteredItems.length === 1 ? "entry" : "entries"}
-            {totalMatches > filteredItems.length ? ` of ${totalMatches}` : ""}
+      {/* IBJJF Belt Filter Strip */}
+      {selectedCurriculum === "ibjjf-adult-gi" && (
+        <div className="curricula-belt-bar" role="group" aria-label="Filter by belt">
+          {BELT_ORDER.map((b) => (
+            <button
+              key={b}
+              type="button"
+              data-testid={`curricula-belt-${b}`}
+              className={`mini-btn ${beltFilter === b ? "active" : ""}`}
+              onClick={() => setBeltFilter(b)}
+              style={{
+                borderLeft: b !== "all" ? `3px solid ${BELT_COLORS[b]}` : undefined,
+              }}
+            >
+              {b === "all" ? "All Belts" : b.charAt(0).toUpperCase() + b.slice(1)}
+            </button>
+          ))}
+          <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: "0.72rem", color: "var(--text-muted)" }}>
+            {filteredItems.length} techniques
           </span>
         </div>
-      </section>
+      )}
 
       {error ? (
-        <section className="admin-section" role="alert" data-testid="curricula-error">
+        <section className="admin-section" role="alert" data-testid="curricula-error" style={{ margin: "1rem" }}>
           {error}
         </section>
       ) : loading && items.length === 0 ? (
-        <section className="admin-section">Loading curriculum...</section>
+        <section className="admin-section" style={{ margin: "1rem" }}>
+          Loading curriculum...
+        </section>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(min(100%, 310px), 1fr) minmax(min(100%, 420px), 1.85fr)",
-            gap: "0.9rem",
-            alignItems: "start",
-          }}
-        >
-          {/* Left Navigation Tree */}
-          <section
-            className="admin-section"
-            aria-label="Curriculum Navigation"
-            data-testid="curricula-tree"
-            style={{ maxHeight: "76dvh", overflowY: "auto", padding: "0.55rem" }}
-          >
-            {filteredItems.length === 0 ? (
-              <div style={{ padding: "0.75rem", color: "var(--text-muted)" }}>
-                No curriculum entries match your filter.
-              </div>
-            ) : selectedCurriculum === "cta" ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                {ctaTree.map((sec) => {
-                  const secOpen = isSearching || Boolean(expandedSections[sec.slug]);
-                  return (
-                    <div
-                      key={sec.slug}
-                      style={{
-                        border: "1px solid rgba(248, 250, 252, 0.08)",
-                        borderRadius: "6px",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        data-testid={`cta-section-${sec.slug}`}
-                        onClick={() =>
-                          setExpandedSections((prev) => ({ ...prev, [sec.slug]: !secOpen }))
-                        }
+        <div className="curricula-workspace">
+          {/* Pane 1: Collapsible Left Curriculum Sidebar */}
+          {leftSidebarOpen && (
+            <aside
+              className="curricula-left-rail"
+              aria-label="Curriculum Navigation"
+              data-testid="curricula-tree"
+            >
+              {filteredItems.length === 0 ? (
+                <div style={{ padding: "0.75rem", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                  No curriculum entries match your filter.
+                </div>
+              ) : selectedCurriculum === "cta" ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                  {ctaTree.map((sec) => {
+                    const secOpen = isSearching || Boolean(expandedSections[sec.slug]);
+                    return (
+                      <div
+                        key={sec.slug}
                         style={{
-                          width: "100%",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: "0.5rem",
-                          padding: "0.55rem 0.65rem",
-                          background: "rgba(248, 250, 252, 0.04)",
-                          border: "none",
-                          color: "var(--text-primary)",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                          fontSize: "0.84rem",
-                          textAlign: "left",
+                          border: "1px solid rgba(248, 250, 252, 0.08)",
+                          borderRadius: "6px",
+                          overflow: "hidden",
                         }}
                       >
-                        <span>
-                          {secOpen ? "▾ " : "▸ "}
-                          {sec.name}
-                        </span>
-                        <span
+                        <button
+                          type="button"
+                          data-testid={`cta-section-${sec.slug}`}
+                          onClick={() =>
+                            setExpandedSections((prev) => ({ ...prev, [sec.slug]: !secOpen }))
+                          }
                           style={{
-                            fontFamily: "var(--font-mono)",
-                            fontSize: "0.7rem",
-                            color: "var(--text-muted)",
+                            width: "100%",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "0.45rem",
+                            padding: "0.52rem 0.6rem",
+                            background: "rgba(248, 250, 252, 0.04)",
+                            border: "none",
+                            color: "var(--text-primary)",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                            fontSize: "0.82rem",
+                            textAlign: "left",
                           }}
                         >
-                          {sec.lessons.length}L · {sec.videoCount}V
-                        </span>
-                      </button>
+                          <span>
+                            {secOpen ? "▾ " : "▸ "}
+                            {sec.name}
+                          </span>
+                          <span
+                            style={{
+                              fontFamily: "var(--font-mono)",
+                              fontSize: "0.68rem",
+                              color: "var(--text-muted)",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {sec.lessons.length}L · {sec.videoCount}V
+                          </span>
+                        </button>
 
-                      {secOpen && (
-                        <div style={{ padding: "0.35rem 0.45rem 0.45rem", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                          {sec.lessons.map((les) => {
-                            const lesOpen = isSearching || Boolean(expandedLessons[les.id]);
-                            return (
-                              <div key={les.id}>
-                                <button
-                                  type="button"
-                                  data-testid={`cta-lesson-${les.id}`}
-                                  onClick={() =>
-                                    setExpandedLessons((prev) => ({ ...prev, [les.id]: !lesOpen }))
-                                  }
-                                  style={{
-                                    width: "100%",
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    gap: "0.4rem",
-                                    padding: "0.35rem 0.45rem",
-                                    background: "transparent",
-                                    border: "none",
-                                    color: "var(--text-muted)",
-                                    cursor: "pointer",
-                                    fontSize: "0.74rem",
-                                    fontWeight: 600,
-                                    letterSpacing: "0.02em",
-                                    textAlign: "left",
-                                  }}
-                                >
-                                  <span>
-                                    {lesOpen ? "▾ " : "▸ "}
-                                    {les.title}
-                                  </span>
-                                  <span style={{ fontFamily: "var(--font-mono)" }}>
-                                    {les.videos.length}
-                                  </span>
-                                </button>
-                                {lesOpen && (
-                                  <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem", paddingLeft: "0.6rem" }}>
-                                    {les.videos.map((v) => {
-                                      const isSelected = active?.doc_id === v.doc_id;
-                                      const dur = formatDuration(v.duration_sec);
-                                      return (
-                                        <button
-                                          key={v.doc_id}
-                                          type="button"
-                                          data-testid={`curricula-item-${v.doc_id}`}
-                                          onClick={() => setSelectedId(v.doc_id)}
-                                          style={{
-                                            display: "flex",
-                                            justifyContent: "space-between",
-                                            alignItems: "center",
-                                            gap: "0.45rem",
-                                            textAlign: "left",
-                                            padding: "0.42rem 0.55rem",
-                                            borderRadius: "5px",
-                                            border: isSelected
-                                              ? "1px solid rgba(248, 250, 252, 0.45)"
-                                              : "1px solid transparent",
-                                            background: isSelected
-                                              ? "rgba(248, 250, 252, 0.1)"
-                                              : "transparent",
-                                            color: "var(--text-primary)",
-                                            cursor: "pointer",
-                                            fontSize: "0.8rem",
-                                          }}
-                                        >
-                                          <span style={{ lineHeight: 1.3 }}>{v.title}</span>
-                                          {dur && (
-                                            <span
-                                              style={{
-                                                fontFamily: "var(--font-mono)",
-                                                fontSize: "0.69rem",
-                                                color: "var(--text-muted)",
-                                                flexShrink: 0,
-                                              }}
-                                            >
-                                              {dur}
-                                            </span>
-                                          )}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                {ibjjfGroups.map((grp) => {
-                  const grpOpen = isSearching || beltFilter !== "all" || Boolean(expandedSections[grp.slug]);
-                  return (
-                    <div
-                      key={grp.slug}
-                      style={{
-                        border: "1px solid rgba(248, 250, 252, 0.08)",
-                        borderRadius: "6px",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        data-testid={`ibjjf-domain-${grp.slug}`}
-                        onClick={() =>
-                          setExpandedSections((prev) => ({ ...prev, [grp.slug]: !grpOpen }))
-                        }
+                        {secOpen && (
+                          <div style={{ padding: "0.3rem 0.4rem 0.4rem", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+                            {sec.lessons.map((les) => {
+                              const lesOpen = isSearching || Boolean(expandedLessons[les.id]);
+                              return (
+                                <div key={les.id}>
+                                  <button
+                                    type="button"
+                                    data-testid={`cta-lesson-${les.id}`}
+                                    onClick={() =>
+                                      setExpandedLessons((prev) => ({ ...prev, [les.id]: !lesOpen }))
+                                    }
+                                    style={{
+                                      width: "100%",
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      gap: "0.35rem",
+                                      padding: "0.32rem 0.4rem",
+                                      background: "transparent",
+                                      border: "none",
+                                      color: "var(--text-muted)",
+                                      cursor: "pointer",
+                                      fontSize: "0.72rem",
+                                      fontWeight: 600,
+                                      letterSpacing: "0.02em",
+                                      textAlign: "left",
+                                    }}
+                                  >
+                                    <span>
+                                      {lesOpen ? "▾ " : "▸ "}
+                                      {les.title}
+                                    </span>
+                                    <span style={{ fontFamily: "var(--font-mono)", flexShrink: 0 }}>
+                                      {les.videos.length}
+                                    </span>
+                                  </button>
+                                  {lesOpen && (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "0.18rem", paddingLeft: "0.55rem" }}>
+                                      {les.videos.map((v) => {
+                                        const isSelected = active?.doc_id === v.doc_id;
+                                        const dur = formatDuration(v.duration_sec);
+                                        return (
+                                          <button
+                                            key={v.doc_id}
+                                            type="button"
+                                            data-testid={`curricula-item-${v.doc_id}`}
+                                            onClick={() => setSelectedId(v.doc_id)}
+                                            style={{
+                                              display: "flex",
+                                              justifyContent: "space-between",
+                                              alignItems: "center",
+                                              gap: "0.4rem",
+                                              textAlign: "left",
+                                              padding: "0.4rem 0.5rem",
+                                              borderRadius: "5px",
+                                              border: isSelected
+                                                ? "1px solid rgba(248, 250, 252, 0.45)"
+                                                : "1px solid transparent",
+                                              background: isSelected
+                                                ? "rgba(248, 250, 252, 0.1)"
+                                                : "transparent",
+                                              color: "var(--text-primary)",
+                                              cursor: "pointer",
+                                              fontSize: "0.78rem",
+                                            }}
+                                          >
+                                            <span style={{ lineHeight: 1.3 }}>{v.title}</span>
+                                            {dur && (
+                                              <span
+                                                style={{
+                                                  fontFamily: "var(--font-mono)",
+                                                  fontSize: "0.67rem",
+                                                  color: "var(--text-muted)",
+                                                  flexShrink: 0,
+                                                }}
+                                              >
+                                                {dur}
+                                              </span>
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                  {ibjjfGroups.map((grp) => {
+                    const grpOpen = isSearching || beltFilter !== "all" || Boolean(expandedSections[grp.slug]);
+                    return (
+                      <div
+                        key={grp.slug}
                         style={{
-                          width: "100%",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: "0.52rem 0.65rem",
-                          background: "rgba(248, 250, 252, 0.04)",
-                          border: "none",
-                          color: "var(--text-primary)",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                          fontSize: "0.82rem",
-                          textAlign: "left",
+                          border: "1px solid rgba(248, 250, 252, 0.08)",
+                          borderRadius: "6px",
+                          overflow: "hidden",
                         }}
                       >
-                        <span>
-                          {grpOpen ? "▾ " : "▸ "}
-                          {grp.name}
-                        </span>
-                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                          {grp.items.length}
-                        </span>
-                      </button>
-                      {grpOpen && (
-                        <div style={{ padding: "0.3rem 0.45rem", display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                          {grp.items.map((it) => {
-                            const isSelected = active?.doc_id === it.doc_id;
-                            const beltCol = BELT_COLORS[(it.belt || "").toLowerCase()];
-                            return (
-                              <button
-                                key={it.doc_id}
-                                type="button"
-                                data-testid={`curricula-item-${it.doc_id}`}
-                                onClick={() => setSelectedId(it.doc_id)}
-                                style={{
-                                  display: "flex",
-                                  justifyContent: "space-between",
-                                  alignItems: "center",
-                                  gap: "0.45rem",
-                                  textAlign: "left",
-                                  padding: "0.45rem 0.55rem",
-                                  borderRadius: "5px",
-                                  border: isSelected
-                                    ? "1px solid rgba(248, 250, 252, 0.45)"
-                                    : "1px solid transparent",
-                                  borderLeft: beltCol ? `3px solid ${beltCol}` : undefined,
-                                  background: isSelected ? "rgba(248, 250, 252, 0.1)" : "transparent",
-                                  color: "var(--text-primary)",
-                                  cursor: "pointer",
-                                  fontSize: "0.8rem",
-                                }}
-                              >
-                                <span style={{ lineHeight: 1.3 }}>{it.title}</span>
-                                <span
+                        <button
+                          type="button"
+                          data-testid={`ibjjf-domain-${grp.slug}`}
+                          onClick={() =>
+                            setExpandedSections((prev) => ({ ...prev, [grp.slug]: !grpOpen }))
+                          }
+                          style={{
+                            width: "100%",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: "0.5rem 0.6rem",
+                            background: "rgba(248, 250, 252, 0.04)",
+                            border: "none",
+                            color: "var(--text-primary)",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                            fontSize: "0.8rem",
+                            textAlign: "left",
+                          }}
+                        >
+                          <span>
+                            {grpOpen ? "▾ " : "▸ "}
+                            {grp.name}
+                          </span>
+                          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                            {grp.items.length}
+                          </span>
+                        </button>
+                        {grpOpen && (
+                          <div style={{ padding: "0.28rem 0.4rem", display: "flex", flexDirection: "column", gap: "0.18rem" }}>
+                            {grp.items.map((it) => {
+                              const isSelected = active?.doc_id === it.doc_id;
+                              const beltCol = BELT_COLORS[(it.belt || "").toLowerCase()];
+                              return (
+                                <button
+                                  key={it.doc_id}
+                                  type="button"
+                                  data-testid={`curricula-item-${it.doc_id}`}
+                                  onClick={() => setSelectedId(it.doc_id)}
                                   style={{
-                                    fontFamily: "var(--font-mono)",
-                                    fontSize: "0.68rem",
-                                    color: "var(--text-muted)",
-                                    flexShrink: 0,
-                                    textTransform: "capitalize",
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    alignItems: "center",
+                                    gap: "0.4rem",
+                                    textAlign: "left",
+                                    padding: "0.42rem 0.5rem",
+                                    borderRadius: "5px",
+                                    border: isSelected
+                                      ? "1px solid rgba(248, 250, 252, 0.45)"
+                                      : "1px solid transparent",
+                                    borderLeft: beltCol ? `3px solid ${beltCol}` : undefined,
+                                    background: isSelected ? "rgba(248, 250, 252, 0.1)" : "transparent",
+                                    color: "var(--text-primary)",
+                                    cursor: "pointer",
+                                    fontSize: "0.78rem",
                                   }}
                                 >
-                                  {it.belt}
-                                  {it.points ? ` · +${it.points}` : ""}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                                  <span style={{ lineHeight: 1.3 }}>{it.title}</span>
+                                  <span
+                                    style={{
+                                      fontFamily: "var(--font-mono)",
+                                      fontSize: "0.66rem",
+                                      color: "var(--text-muted)",
+                                      flexShrink: 0,
+                                      textTransform: "capitalize",
+                                    }}
+                                  >
+                                    {it.belt}
+                                    {it.points ? ` · +${it.points}` : ""}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </aside>
+          )}
 
-          {/* Right Detail Workspace */}
-          <section className="admin-section" aria-label="Lesson Detail" data-testid="curricula-detail-pane">
+          {/* Pane 2: Center Stage (Video + Core Lesson Description) */}
+          <section
+            className="curricula-center-stage"
+            aria-label="Lesson Stage"
+            data-testid="curricula-detail-pane"
+          >
             {active ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+              <>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "0.65rem", flexWrap: "wrap", alignItems: "flex-start" }}>
                   <div>
                     <div style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
@@ -748,7 +765,9 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {active.lesson_title ? ` / ${active.lesson_title}` : ""}
                       {active.duration_sec ? ` · ${formatDuration(active.duration_sec)}` : ""}
                     </div>
-                    <h2 style={{ margin: "0.2rem 0 0", fontSize: "1.1rem" }}>{active.title}</h2>
+                    <h1 style={{ margin: "0.2rem 0 0", fontSize: "1.18rem", lineHeight: 1.25 }}>
+                      {active.title}
+                    </h1>
                   </div>
                   <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", alignItems: "center" }}>
                     {isDirectVideo && (
@@ -783,9 +802,9 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                   </div>
                 </div>
 
-                {/* Video Player (CTO direct MP4 with Center Audio + Timestamp Seeking) */}
+                {/* Video Player */}
                 {isDirectVideo ? (
-                  <div style={{ borderRadius: "8px", overflow: "hidden", background: "#000" }}>
+                  <div style={{ borderRadius: "8px", overflow: "hidden", background: "#000", flexShrink: 0 }}>
                     <video
                       ref={videoRef}
                       data-testid="curricula-video-player"
@@ -796,7 +815,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       crossOrigin="anonymous"
                       onPlay={(e) => ensureAudioRig(e.currentTarget, centerAudio)}
                       onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                      style={{ width: "100%", maxHeight: "480px", display: "block", background: "#000" }}
+                      style={{ width: "100%", maxHeight: "540px", display: "block", background: "#000" }}
                     />
                   </div>
                 ) : active.source_url && !active.source_url.startsWith("local://") ? (
@@ -808,49 +827,14 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                   />
                 ) : null}
 
-                {/* IBJJF Belt Legality Matrix */}
-                {active.curriculum_id === "ibjjf-adult-gi" &&
-                  active.legality_v61 &&
-                  Object.keys(active.legality_v61).length > 0 && (
-                    <div
-                      data-testid="ibjjf-legality-strip"
-                      style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" }}
-                    >
-                      {active.points ? (
-                        <span className="gameplan-pos-pill">+{active.points} PTS</span>
-                      ) : null}
-                      {(["white", "blue", "purple", "brown", "black"] as const).map((b) => {
-                        const status = active.legality_v61?.[b];
-                        if (!status) return null;
-                        const legal = status.toLowerCase() === "legal";
-                        return (
-                          <span
-                            key={b}
-                            style={{
-                              fontSize: "0.7rem",
-                              padding: "0.2rem 0.45rem",
-                              borderRadius: "4px",
-                              border: `1px solid ${legal ? "rgba(34, 197, 94, 0.35)" : "rgba(239, 68, 68, 0.4)"}`,
-                              background: legal ? "rgba(34, 197, 94, 0.1)" : "rgba(239, 68, 68, 0.12)",
-                              color: "var(--text-primary)",
-                              textTransform: "capitalize",
-                            }}
-                          >
-                            {b}: {status}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                {/* Description */}
+                {/* Lesson Description */}
                 {(active.description || active.text) && (
                   <div
                     data-testid="curricula-description"
                     style={{
-                      padding: "0.8rem 0.9rem",
-                      borderRadius: "6px",
-                      background: "rgba(248, 250, 252, 0.04)",
+                      padding: "0.85rem 0.95rem",
+                      borderRadius: "8px",
+                      background: "rgba(248, 250, 252, 0.035)",
                       border: "1px solid rgba(248, 250, 252, 0.08)",
                     }}
                   >
@@ -860,12 +844,12 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                         textTransform: "uppercase",
                         letterSpacing: "0.06em",
                         color: "var(--text-muted)",
-                        marginBottom: "0.35rem",
+                        marginBottom: "0.4rem",
                       }}
                     >
                       Description
                     </div>
-                    <p style={{ margin: 0, fontSize: "0.87rem", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
+                    <p style={{ margin: 0, fontSize: "0.88rem", lineHeight: 1.58, whiteSpace: "pre-wrap" }}>
                       {active.description || active.text}
                     </p>
                     {active.curriculum_id === "ibjjf-adult-gi" &&
@@ -874,9 +858,9 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       active.text !== active.description && (
                         <p
                           style={{
-                            margin: "0.6rem 0 0",
-                            fontSize: "0.83rem",
-                            lineHeight: 1.55,
+                            margin: "0.65rem 0 0",
+                            fontSize: "0.84rem",
+                            lineHeight: 1.58,
                             color: "var(--text-muted)",
                             whiteSpace: "pre-wrap",
                           }}
@@ -886,69 +870,116 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       )}
                   </div>
                 )}
+              </>
+            ) : (
+              <div style={{ color: "var(--text-muted)" }}>
+                Select a lesson to inspect its video, description, and study notes.
+              </div>
+            )}
+          </section>
 
-                {/* Caio Micro-Details & Key Grips */}
-                {((active.micro_details && active.micro_details.length > 0) ||
-                  (active.key_grips && active.key_grips.length > 0)) && (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-                      gap: "0.65rem",
-                    }}
+          {/* Pane 3: Collapsible Right Study Content Sidebar */}
+          {rightSidebarOpen && active && (
+            <aside
+              className="curricula-right-rail"
+              aria-label="Lesson Study Content"
+              data-testid="curricula-right-rail"
+            >
+              {/* 1. Timestamped Transcript (CTO) */}
+              {selectedCurriculum === "cta" && (
+                <div className="curricula-accordion" data-testid="curricula-transcript-panel">
+                  <button
+                    type="button"
+                    className="curricula-accordion-head"
+                    data-testid="accordion-toggle-transcript"
+                    aria-expanded={rightPanelsOpen.transcript}
+                    onClick={() => toggleRightPanel("transcript")}
                   >
-                    {active.micro_details && active.micro_details.length > 0 && (
-                      <div
-                        style={{
-                          padding: "0.7rem 0.85rem",
-                          borderRadius: "6px",
-                          background: "rgba(248, 250, 252, 0.03)",
-                          border: "1px solid rgba(248, 250, 252, 0.07)",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
-                          Key Details
+                    <span>
+                      {rightPanelsOpen.transcript ? "▾ " : "▸ "}
+                      Timestamped Transcript
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      {detailLoading && transcript.length === 0 ? "..." : transcript.length}
+                    </span>
+                  </button>
+                  {rightPanelsOpen.transcript && (
+                    <div className="curricula-accordion-body">
+                      {transcript.length === 0 ? (
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                          {detailLoading
+                            ? "Loading transcript..."
+                            : "No timestamped transcript available for this video."}
                         </div>
-                        <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.82rem", lineHeight: 1.45 }}>
-                          {active.micro_details.map((d, i) => (
-                            <li key={i} style={{ marginBottom: "0.25rem" }}>
-                              {d}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {active.key_grips && active.key_grips.length > 0 && (
-                      <div
-                        style={{
-                          padding: "0.7rem 0.85rem",
-                          borderRadius: "6px",
-                          background: "rgba(248, 250, 252, 0.03)",
-                          border: "1px solid rgba(248, 250, 252, 0.07)",
-                        }}
-                      >
-                        <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", marginBottom: "0.35rem" }}>
-                          Key Grips
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.28rem" }}>
+                          {transcript.map((line, idx) => {
+                            const isCurrent = idx === activeTranscriptIdx;
+                            return (
+                              <button
+                                key={`${line.timestamp_label}-${idx}`}
+                                type="button"
+                                data-testid={`transcript-line-${idx}`}
+                                onClick={() => seekVideoTo(line.timestamp_sec)}
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns: "50px 1fr",
+                                  gap: "0.5rem",
+                                  textAlign: "left",
+                                  padding: "0.42rem 0.5rem",
+                                  borderRadius: "5px",
+                                  border: isCurrent
+                                    ? "1px solid rgba(248, 250, 252, 0.4)"
+                                    : "1px solid transparent",
+                                  background: isCurrent
+                                    ? "rgba(248, 250, 252, 0.1)"
+                                    : "transparent",
+                                  color: "var(--text-primary)",
+                                  cursor: "pointer",
+                                  alignItems: "start",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontFamily: "var(--font-mono)",
+                                    fontSize: "0.72rem",
+                                    color: isCurrent ? "#F8FAFC" : "var(--text-muted)",
+                                    paddingTop: "0.1rem",
+                                  }}
+                                >
+                                  {line.timestamp_label}
+                                </span>
+                                <span style={{ fontSize: "0.82rem", lineHeight: 1.48 }}>{line.text}</span>
+                              </button>
+                            );
+                          })}
                         </div>
-                        <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.82rem", lineHeight: 1.45 }}>
-                          {active.key_grips.map((g, i) => (
-                            <li key={i} style={{ marginBottom: "0.25rem" }}>
-                              <strong>{g.hand.replace(/_/g, " ")}</strong> ({g.target.replace(/_/g, " ")}): {g.detail}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Chapters / Segments quick jump */}
-                {active.segments && active.segments.length > 0 && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                    <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
-                      Chapters
+                      )}
                     </div>
-                    <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                  )}
+                </div>
+              )}
+
+              {/* 2. Chapters / Segments (CTO) */}
+              {active.segments && active.segments.length > 0 && (
+                <div className="curricula-accordion">
+                  <button
+                    type="button"
+                    className="curricula-accordion-head"
+                    data-testid="accordion-toggle-chapters"
+                    aria-expanded={rightPanelsOpen.chapters}
+                    onClick={() => toggleRightPanel("chapters")}
+                  >
+                    <span>
+                      {rightPanelsOpen.chapters ? "▾ " : "▸ "}
+                      Chapters
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      {active.segments.length}
+                    </span>
+                  </button>
+                  {rightPanelsOpen.chapters && (
+                    <div className="curricula-accordion-body" style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
                       {active.segments.map((seg, i) => (
                         <button
                           key={i}
@@ -956,114 +987,177 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                           className="mini-btn"
                           data-testid={`curricula-segment-${i}`}
                           onClick={() => seekVideoTo(seg.start_sec)}
-                          style={{ fontSize: "0.74rem" }}
+                          style={{ textAlign: "left", padding: "0.45rem 0.55rem", fontSize: "0.76rem", lineHeight: 1.4 }}
                         >
-                          <span style={{ fontFamily: "var(--font-mono)", marginRight: "0.35rem", opacity: 0.8 }}>
+                          <div style={{ fontFamily: "var(--font-mono)", fontSize: "0.68rem", color: "var(--text-muted)" }}>
                             {seg.timestamp_label}
-                          </span>
-                          {seg.title}
+                          </div>
+                          <div style={{ fontWeight: 600 }}>{seg.title}</div>
                         </button>
                       ))}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
+              )}
 
-                {/* Interactive Timestamped Transcript (CTO) */}
-                {selectedCurriculum === "cta" && (
-                  <div
-                    data-testid="curricula-transcript-panel"
-                    style={{
-                      padding: "0.8rem 0.9rem",
-                      borderRadius: "6px",
-                      background: "rgba(248, 250, 252, 0.03)",
-                      border: "1px solid rgba(248, 250, 252, 0.08)",
-                    }}
+              {/* 3. Key Details (Caio Micro-Details) */}
+              {active.micro_details && active.micro_details.length > 0 && (
+                <div className="curricula-accordion">
+                  <button
+                    type="button"
+                    className="curricula-accordion-head"
+                    data-testid="accordion-toggle-details"
+                    aria-expanded={rightPanelsOpen.details}
+                    onClick={() => toggleRightPanel("details")}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: "0.5rem",
-                      }}
-                    >
-                      <span style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
-                        Timestamped Transcript
-                      </span>
-                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                        {detailLoading && transcript.length === 0
-                          ? "Loading..."
-                          : `${transcript.length} segments`}
-                      </span>
+                    <span>
+                      {rightPanelsOpen.details ? "▾ " : "▸ "}
+                      Key Details
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      {active.micro_details.length}
+                    </span>
+                  </button>
+                  {rightPanelsOpen.details && (
+                    <div className="curricula-accordion-body">
+                      <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.82rem", lineHeight: 1.48 }}>
+                        {active.micro_details.map((d, i) => (
+                          <li key={i} style={{ marginBottom: "0.35rem" }}>
+                            {d}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                    {transcript.length === 0 ? (
-                      <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
-                        {detailLoading
-                          ? "Loading transcript..."
-                          : "No timestamped transcript available for this video."}
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.3rem",
-                          maxHeight: "360px",
-                          overflowY: "auto",
-                          paddingRight: "0.25rem",
-                        }}
-                      >
-                        {transcript.map((line, idx) => {
-                          const isCurrent = idx === activeTranscriptIdx;
-                          return (
-                            <button
-                              key={`${line.timestamp_label}-${idx}`}
-                              type="button"
-                              data-testid={`transcript-line-${idx}`}
-                              onClick={() => seekVideoTo(line.timestamp_sec)}
-                              style={{
-                                display: "grid",
-                                gridTemplateColumns: "56px 1fr",
-                                gap: "0.6rem",
-                                textAlign: "left",
-                                padding: "0.45rem 0.55rem",
-                                borderRadius: "5px",
-                                border: isCurrent
-                                  ? "1px solid rgba(248, 250, 252, 0.4)"
-                                  : "1px solid transparent",
-                                background: isCurrent
-                                  ? "rgba(248, 250, 252, 0.1)"
-                                  : "transparent",
-                                color: "var(--text-primary)",
-                                cursor: "pointer",
-                                alignItems: "start",
-                              }}
-                            >
-                              <span
+                  )}
+                </div>
+              )}
+
+              {/* 4. Key Grips */}
+              {active.key_grips && active.key_grips.length > 0 && (
+                <div className="curricula-accordion">
+                  <button
+                    type="button"
+                    className="curricula-accordion-head"
+                    data-testid="accordion-toggle-grips"
+                    aria-expanded={rightPanelsOpen.grips}
+                    onClick={() => toggleRightPanel("grips")}
+                  >
+                    <span>
+                      {rightPanelsOpen.grips ? "▾ " : "▸ "}
+                      Key Grips
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      {active.key_grips.length}
+                    </span>
+                  </button>
+                  {rightPanelsOpen.grips && (
+                    <div className="curricula-accordion-body">
+                      <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.82rem", lineHeight: 1.48 }}>
+                        {active.key_grips.map((g, i) => (
+                          <li key={i} style={{ marginBottom: "0.35rem" }}>
+                            <strong>{g.hand.replace(/_/g, " ")}</strong> ({g.target.replace(/_/g, " ")}): {g.detail}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 5. Common Mistakes */}
+              {active.common_mistakes && active.common_mistakes.length > 0 && (
+                <div className="curricula-accordion">
+                  <button
+                    type="button"
+                    className="curricula-accordion-head"
+                    data-testid="accordion-toggle-mistakes"
+                    aria-expanded={rightPanelsOpen.mistakes}
+                    onClick={() => toggleRightPanel("mistakes")}
+                  >
+                    <span>
+                      {rightPanelsOpen.mistakes ? "▾ " : "▸ "}
+                      Common Mistakes
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      {active.common_mistakes.length}
+                    </span>
+                  </button>
+                  {rightPanelsOpen.mistakes && (
+                    <div className="curricula-accordion-body">
+                      <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.82rem", lineHeight: 1.48 }}>
+                        {active.common_mistakes.map((m, i) => (
+                          <li key={i} style={{ marginBottom: "0.35rem" }}>
+                            {m}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 6. IBJJF Belt Legality Matrix & Scoring (IBJJF mode) */}
+              {active.curriculum_id === "ibjjf-adult-gi" && (
+                <div className="curricula-accordion" data-testid="ibjjf-legality-strip">
+                  <button
+                    type="button"
+                    className="curricula-accordion-head"
+                    data-testid="accordion-toggle-legality"
+                    aria-expanded={rightPanelsOpen.legality}
+                    onClick={() => toggleRightPanel("legality")}
+                  >
+                    <span>
+                      {rightPanelsOpen.legality ? "▾ " : "▸ "}
+                      IBJJF v6.1 Legality &amp; Points
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      {active.points ? `+${active.points} PTS` : active.belt}
+                    </span>
+                  </button>
+                  {rightPanelsOpen.legality && (
+                    <div className="curricula-accordion-body" style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                      {active.points ? (
+                        <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+                          Scoring Value: +{active.points} PTS
+                        </div>
+                      ) : null}
+                      {active.legality_v61 && Object.keys(active.legality_v61).length > 0 ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+                          {(["white", "blue", "purple", "brown", "black"] as const).map((b) => {
+                            const st = active.legality_v61?.[b];
+                            if (!st) return null;
+                            const legal = st.toLowerCase() === "legal";
+                            return (
+                              <div
+                                key={b}
                                 style={{
-                                  fontFamily: "var(--font-mono)",
-                                  fontSize: "0.75rem",
-                                  color: isCurrent ? "#F8FAFC" : "var(--text-muted)",
-                                  paddingTop: "0.1rem",
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  fontSize: "0.78rem",
+                                  padding: "0.32rem 0.5rem",
+                                  borderRadius: "5px",
+                                  borderLeft: `3px solid ${BELT_COLORS[b]}`,
+                                  background: legal ? "rgba(34, 197, 94, 0.08)" : "rgba(239, 68, 68, 0.1)",
                                 }}
                               >
-                                {line.timestamp_label}
-                              </span>
-                              <span style={{ fontSize: "0.84rem", lineHeight: 1.5 }}>{line.text}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div style={{ color: "var(--text-muted)" }}>
-                Select a lesson to inspect its video, description, and transcript.
-              </div>
-            )}
-          </section>
+                                <span style={{ textTransform: "capitalize" }}>{b} Belt</span>
+                                <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.72rem" }}>{st}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                          Minimum belt: {active.belt}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </aside>
+          )}
         </div>
       )}
     </main>

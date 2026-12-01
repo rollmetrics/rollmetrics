@@ -33,6 +33,7 @@ describe("AdminCurriculaView", () => {
             description: "Transition from 50/50 to back control when opponent back-steps.",
             micro_details: ["Switch pant grips above the knees before extending legs."],
             key_grips: [{ hand: "both_hands", target: "front_of_thighs", detail: "Grip above knees." }],
+            common_mistakes: ["Grabbing below the knees prevents pulling them onto your lap."],
             segments: [
               {
                 start_sec: 21,
@@ -168,13 +169,33 @@ describe("AdminCurriculaView", () => {
       expect(screen.getByTestId("transcript-line-0")).toHaveTextContent("Frame him with my foot");
     });
 
-    // Clicking transcript line seeks video & Center Audio toggle works
+    // Clicking transcript line seeks video, collapsible right accordions & sidebars work
     const videoEl = screen.getByTestId("curricula-video-player") as HTMLVideoElement;
     vi.spyOn(videoEl, "play").mockResolvedValue(undefined);
     fireEvent.click(screen.getByTestId("transcript-line-1"));
     expect(videoEl.currentTime).toBe(40);
+
+    // Expand collapsible right-hand accordions (Chapters, Key Details, Key Grips, Common Mistakes)
+    fireEvent.click(screen.getByTestId("accordion-toggle-chapters"));
     fireEvent.click(screen.getByTestId("curricula-segment-0"));
     expect(videoEl.currentTime).toBe(21);
+    fireEvent.click(screen.getByTestId("accordion-toggle-details"));
+    expect(screen.getByTestId("curricula-right-rail")).toHaveTextContent("Switch pant grips");
+    fireEvent.click(screen.getByTestId("accordion-toggle-grips"));
+    expect(screen.getByTestId("curricula-right-rail")).toHaveTextContent("Grip above knees.");
+    fireEvent.click(screen.getByTestId("accordion-toggle-mistakes"));
+    expect(screen.getByTestId("curricula-right-rail")).toHaveTextContent("Grabbing below the knees");
+
+    // Collapse & reopen left and right sidebars
+    fireEvent.click(screen.getByTestId("toggle-left-sidebar-btn"));
+    expect(screen.queryByTestId("curricula-tree")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("toggle-left-sidebar-btn"));
+    expect(screen.getByTestId("curricula-tree")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("toggle-right-sidebar-btn"));
+    expect(screen.queryByTestId("curricula-right-rail")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("toggle-right-sidebar-btn"));
+    expect(screen.getByTestId("curricula-right-rail")).toBeInTheDocument();
 
     const centerBtn = screen.getByTestId("curricula-center-audio-btn");
     expect(centerBtn).toHaveTextContent("Center Audio: ON");
