@@ -2424,8 +2424,71 @@ def _apply_curriculum_to_match(
         m["coach_summary"] = next_cs
 
 
-DEMO_SEBASTIAN_MY_MATCH_IDS = ("seb_gi_sf", "seb_nogi_final")
-DEMO_SEBASTIAN_FILM_STUDY_IDS = ("mc9_semifinal",)
+DEMO_SEBASTIAN_MY_MATCH_IDS = (
+    "seb_gi_sf",
+    "seb_nogi_r16",
+    "seb_nogi_qf",
+    "seb_nogi_sf",
+    "seb_nogi_final",
+)
+DEMO_SEBASTIAN_FILM_STUDY_IDS = ("malfacine_terra_2019",)
+_DEMO_SEBASTIAN_ALLOWED_IDS = frozenset((*DEMO_SEBASTIAN_MY_MATCH_IDS, *DEMO_SEBASTIAN_FILM_STUDY_IDS))
+_SHOWCASE_MATCH_IDS = frozenset(
+    (
+        "mc9_semifinal",
+        "mc9_final",
+        "seb_gi_sf",
+        "seb_nogi_r16",
+        "seb_nogi_qf",
+        "seb_nogi_sf",
+        "seb_nogi_final",
+        "caio_vitor_2014",
+        "malfacine_terra_2019",
+    )
+)
+
+
+def _resolve_owner_email(app_cfg: Settings, fallback_email: str = "") -> str:
+    owner_cfg = app_cfg.owner_email.strip().lower()
+    if owner_cfg:
+        return owner_cfg
+    allow = sorted(app_cfg.parsed_allowlist())
+    if allow:
+        return allow[0]
+    return fallback_email.strip().lower() if app_cfg.environment in ("local", "test") else ""
+
+
+def _assert_user_can_access_match(
+    match_id: str,
+    user: dict[str, Any],
+    app_cfg: Settings,
+) -> None:
+    """Enforce strict per-user match isolation on video, keyframe, poster, and bucket endpoints."""
+    req_email = str(user.get("email") or "").strip().lower()
+    is_demo = _is_demo_session(user)
+    from rollmetrics.storage import RuntimeStateStore
+
+    stored_meta = RuntimeStateStore(app_cfg).get_record("matches", match_id)
+    if stored_meta is None:
+        local_meta_path = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
+        if local_meta_path.is_file():
+            with contextlib.suppress(OSError, json.JSONDecodeError):
+                parsed = json.loads(local_meta_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    stored_meta = parsed
+    if stored_meta is not None:
+        match_owner = str(stored_meta.get("owner_email") or "").strip().lower()
+        if not req_email or req_email != match_owner:
+            raise HTTPException(status_code=403, detail="Private match is restricted to its owner.")
+        return
+    if match_id in _SHOWCASE_MATCH_IDS:
+        if is_demo:
+            if match_id not in _DEMO_SEBASTIAN_ALLOWED_IDS:
+                raise HTTPException(status_code=403, detail="Match is not available in the demo sandbox.")
+            return
+        owner_cfg = _resolve_owner_email(app_cfg, fallback_email=req_email)
+        if not req_email or req_email != owner_cfg:
+            raise HTTPException(status_code=403, detail="Private match is restricted to its owner.")
 
 
 def _is_demo_session(user: dict[str, Any]) -> bool:
@@ -2461,10 +2524,8 @@ def _resolve_matches_for_user(
 
     email = user_email.strip().lower()
     is_demo_seb = email == DEMO_SEBASTIAN_EMAIL
-    owner_cfg = app_cfg.owner_email.strip().lower()
-    if not owner_cfg:
-        allow = sorted(app_cfg.parsed_allowlist())
-        owner_cfg = allow[0] if allow else (email if app_cfg.environment in ("local", "test") else "")
+    owner_cfg = _resolve_owner_email(app_cfg, fallback_email=email)
+    is_owner = bool(email) and email == owner_cfg
 
     if force_open_source or is_demo_seb:
         acad_id = "ibjjf-adult-gi"
@@ -2481,37 +2542,37 @@ def _resolve_matches_for_user(
             acad_id = DEFAULT_PUBLIC_ACADEMY_ID
         allow_cta = acad_id == "cta" and can_access_academy(email, "cta", app_cfg)
 
-    matches = _showcase_matches_catalog(owner_email=owner_cfg)
-    known_ids = {m["id"] for m in matches}
-    if not is_demo_seb:
+    if is_demo_seb:
+        by_id = {str(m.get("id") or ""): m for m in _showcase_matches_catalog(owner_email=owner_cfg)}
+        allowed_demo_order = [*DEMO_SEBASTIAN_MY_MATCH_IDS, *DEMO_SEBASTIAN_FILM_STUDY_IDS]
+        matches = [by_id[mid] for mid in allowed_demo_order if mid in by_id]
+    else:
+        matches = _showcase_matches_catalog(owner_email=owner_cfg) if is_owner else []
+        known_ids = {str(m["id"]) for m in matches}
         extra_dir = app_cfg.runtime_dir / "matches"
         if extra_dir.is_dir():
             for jf in sorted(extra_dir.glob("*.json")):
                 with contextlib.suppress(OSError, json.JSONDecodeError):
                     entry = json.loads(jf.read_text(encoding="utf-8"))
-                    if isinstance(entry, dict) and entry.get("id") and entry["id"] not in known_ids:
-                        if entry.get("private_to_owner") and str(entry.get("owner_email") or "").strip().lower() != email:
+                    if isinstance(entry, dict) and entry.get("id") and str(entry["id"]) not in known_ids:
+                        if str(entry.get("owner_email") or "").strip().lower() != email:
                             continue
                         entry.setdefault("bucket", "film_study")
-                        entry.setdefault("owner_email", "")
+                        entry["private_to_owner"] = True
                         matches.append(entry)
                         known_ids.add(str(entry["id"]))
         from rollmetrics.storage import RuntimeStateStore
 
         for stored in RuntimeStateStore(app_cfg).list_records("matches"):
-            if not isinstance(stored, dict) or not stored.get("id") or stored["id"] in known_ids:
+            if not isinstance(stored, dict) or not stored.get("id") or str(stored["id"]) in known_ids:
                 continue
-            if stored.get("private_to_owner") and str(stored.get("owner_email") or "").strip().lower() != email:
+            if str(stored.get("owner_email") or "").strip().lower() != email:
                 continue
             entry = dict(stored)
             entry.setdefault("bucket", "film_study")
-            entry.setdefault("owner_email", "")
+            entry["private_to_owner"] = True
             matches.append(entry)
             known_ids.add(str(entry["id"]))
-    else:
-        allowed_demo_order = [*DEMO_SEBASTIAN_MY_MATCH_IDS, *DEMO_SEBASTIAN_FILM_STUDY_IDS]
-        by_id = {str(m.get("id") or ""): m for m in matches}
-        matches = [by_id[mid] for mid in allowed_demo_order if mid in by_id]
 
     overrides = {} if is_demo_seb else _load_user_bucket_overrides(app_cfg).get(email, {})
     for m in matches:
@@ -3395,6 +3456,7 @@ def _persist_analyzed_match(
         "belt_label": belt_title,
         "bucket": bucket,
         "owner_email": owner_email.strip().lower(),
+        "private_to_owner": True,
         "regulation_sec": 300.0,
         "video_duration_sec": max(300.0, (events[-1]["video_sec"] + 15.0) if events else 300.0),
         "video_start_sec": 0.0,
@@ -3439,6 +3501,18 @@ def _resolve_match_by_id_unscoped(app_cfg: Settings, match_id: str) -> dict[str,
                     allow_private_cta=False,
                 )
                 return entry
+    from rollmetrics.storage import RuntimeStateStore
+
+    stored = RuntimeStateStore(app_cfg).get_record("matches", match_id)
+    if isinstance(stored, dict):
+        entry = dict(stored)
+        _apply_curriculum_to_match(
+            entry,
+            app_cfg,
+            academy_id="ibjjf-adult-gi",
+            allow_private_cta=False,
+        )
+        return entry
     return None
 
 
@@ -4958,7 +5032,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             active_academy_id=str(user.get("academy_id") or ""),
             force_open_source=curriculum.strip().lower() == "open",
         )
-        default_id = "seb_gi_sf" if email == DEMO_SEBASTIAN_EMAIL else "mc9_semifinal"
+        default_id = str(matches[0]["id"]) if matches else ""
         payload = {
             "user": user,
             "default_match_id": default_id,
@@ -4983,7 +5057,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             active_academy_id=str(user.get("academy_id") or ""),
             force_open_source=curriculum.strip().lower() == "open",
         )
-        default_id = "seb_gi_sf" if email == DEMO_SEBASTIAN_EMAIL else "mc9_semifinal"
+        default_id = str(matches[0]["id"]) if matches else ""
         return _json_response_with_weak_etag(
             request,
             {"default_match_id": default_id, "matches": matches},
@@ -4999,6 +5073,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _require_non_demo_upload(user)
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        _assert_user_can_access_match(match_id, user, app_cfg)
         email = str(user.get("email") or "").strip().lower()
         _save_user_bucket_override(app_cfg, email, match_id, payload.bucket)
         return {"match_id": match_id, "bucket": payload.bucket, "owner_email": email}
@@ -5278,13 +5353,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Response:
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
-        from rollmetrics.storage import RuntimeStateStore
-
-        stored_meta = RuntimeStateStore(app_cfg).get_record("matches", match_id)
-        if stored_meta and stored_meta.get("private_to_owner"):
-            req_email = str(_user.get("email") or "").strip().lower()
-            if req_email != str(stored_meta.get("owner_email") or "").strip().lower():
-                raise HTTPException(status_code=403, detail="Private match video is restricted to its owner.")
+        _assert_user_can_access_match(match_id, _user, app_cfg)
         head_only = request.method.upper() == "HEAD"
         local_file = _find_local_showcase_video(match_id, app_cfg)
         if local_file is not None:
@@ -5305,13 +5374,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Response:
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
-        from rollmetrics.storage import RuntimeStateStore
-
-        stored_meta = RuntimeStateStore(app_cfg).get_record("matches", match_id)
-        if stored_meta and stored_meta.get("private_to_owner"):
-            req_email = str(_user.get("email") or "").strip().lower()
-            if req_email != str(stored_meta.get("owner_email") or "").strip().lower():
-                raise HTTPException(status_code=403, detail="Private match keyframe is restricted to its owner.")
+        _assert_user_can_access_match(match_id, _user, app_cfg)
 
         t_ms = int(round(max(0.0, float(t)) * 2.0) * 500)
         kf_dir = app_cfg.runtime_dir / "keyframes"
@@ -5344,6 +5407,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Response:
         if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        _assert_user_can_access_match(match_id, _user, app_cfg)
         poster_dir = app_cfg.runtime_dir / "posters"
         poster_dir.mkdir(parents=True, exist_ok=True)
         poster_path = poster_dir / f"{match_id}.jpg"

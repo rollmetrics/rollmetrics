@@ -621,13 +621,13 @@ export function App() {
         // Ignore storage parse errors
       }
     }
-    return [FALLBACK_SEMIFINAL];
+    return [];
   });
   const [activeMatchId, setActiveMatchId] = useState<string>(() => {
     const urlId = typeof window !== "undefined" ? extractMatchIdFromPath(window.location.pathname) : "";
     if (urlId) return urlId;
     if (initialBootCache?.default_match_id) return initialBootCache.default_match_id;
-    return "mc9_semifinal";
+    return "";
   });
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [videoDuration, setVideoDuration] = useState<number>(0);
@@ -811,15 +811,19 @@ export function App() {
           me.academy_name ||
           (resolvedCurr === "cta" ? "Caio Terra Association" : "IBJJF Gi Curriculum"),
       });
-      if (boot.matches.length > 0) {
-        setMatches(boot.matches);
-        if (typeof window !== "undefined" && getStoredToken()) {
-          try {
+      setMatches(boot.matches);
+      if (typeof window !== "undefined" && getStoredToken()) {
+        try {
+          if (boot.matches.length > 0) {
             window.sessionStorage.setItem("rm_matches_cache_v2", JSON.stringify(boot.matches));
-          } catch {
-            // Ignore storage quota errors
+          } else {
+            window.sessionStorage.removeItem("rm_matches_cache_v2");
           }
+        } catch {
+          // Ignore storage quota errors
         }
+      }
+      if (boot.matches.length > 0) {
         const urlMatchId =
           typeof window !== "undefined" ? extractMatchIdFromPath(window.location.pathname) : "";
         const defId =
@@ -831,6 +835,10 @@ export function App() {
         if (defMatch.events.length > 0) {
           setSelectedEventId(defMatch.events[defMatch.events.length - 1].id);
         }
+      } else {
+        setActiveMatchId("");
+        setSelectedEventId("");
+        setViewMode((prev) => (prev === "player" ? "home" : prev));
       }
       if (boot.personal_summary !== undefined) {
         setPersonalSummary(boot.personal_summary);
@@ -1782,10 +1790,10 @@ export function App() {
       clearBootstrapCache();
       setMatches((prev) => {
         const remaining = prev.filter((m) => m.id !== matchId);
-        if (activeMatchId === matchId && remaining.length > 0) {
-          setActiveMatchId(remaining[0].id);
+        if (activeMatchId === matchId) {
+          setActiveMatchId(remaining[0]?.id || "");
         }
-        return remaining.length > 0 ? remaining : [FALLBACK_SEMIFINAL];
+        return remaining;
       });
     } catch {
       // Ignore delete error if match is built-in
@@ -2823,9 +2831,14 @@ export function App() {
               )}
             </div>
             <div className="match-library-grid">
-              {matches
-                .filter((m) => m.bucket === "my_matches")
-                .map((m) => (
+              {matches.filter((m) => m.bucket === "my_matches").length === 0 ? (
+                <div className="empty-library-note" data-testid="empty-my-matches" style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "0.6rem 0" }}>
+                  No matches yet. Upload a match video or paste a link to start your private library.
+                </div>
+              ) : (
+                matches
+                  .filter((m) => m.bucket === "my_matches")
+                  .map((m) => (
                   <button
                     key={m.id}
                     type="button"
@@ -2867,7 +2880,8 @@ export function App() {
                       </div>
                     ) : null}
                   </button>
-                ))}
+                ))
+              )}
             </div>
           </section>
 
@@ -2978,27 +2992,33 @@ export function App() {
             )}
 
             <div className="match-library-grid">
-              {filteredFilmStudyMatches.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className="match-library-card"
-                  data-testid={`home-match-${m.id}`}
-                  onMouseEnter={() => prefetchMatchMedia(m)}
-                  onPointerDown={() => prefetchMatchMedia(m)}
-                  onClick={() => handleSelectMatch(m.id)}
-                >
-                  <div className="library-card-top">
-                    <span className="library-card-pill">{m.pill}</span>
-                    <span className="win-pill">{compactWinBadge(m.win_label)}</span>
-                  </div>
-                  <div className="library-card-meta">
-                    <BeltSwatch belt={m.belt} />
-                    <span>{m.belt_label}</span>
-                  </div>
-                  <div className="library-card-sub">{m.title}</div>
-                </button>
-              ))}
+              {filteredFilmStudyMatches.length === 0 ? (
+                <div className="empty-library-note" data-testid="empty-film-study" style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "0.6rem 0" }}>
+                  No film study matches yet. Add a clip to build your private study library.
+                </div>
+              ) : (
+                filteredFilmStudyMatches.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="match-library-card"
+                    data-testid={`home-match-${m.id}`}
+                    onMouseEnter={() => prefetchMatchMedia(m)}
+                    onPointerDown={() => prefetchMatchMedia(m)}
+                    onClick={() => handleSelectMatch(m.id)}
+                  >
+                    <div className="library-card-top">
+                      <span className="library-card-pill">{m.pill}</span>
+                      <span className="win-pill">{compactWinBadge(m.win_label)}</span>
+                    </div>
+                    <div className="library-card-meta">
+                      <BeltSwatch belt={m.belt} />
+                      <span>{m.belt_label}</span>
+                    </div>
+                    <div className="library-card-sub">{m.title}</div>
+                  </button>
+                ))
+              )}
             </div>
           </section>
           <footer
