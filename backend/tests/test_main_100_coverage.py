@@ -212,6 +212,42 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
     main_mod._attach_direct_video_urls([{"id": ""}], s_cloud_bkt)
     main_mod._SIGNED_GET_URL_CACHE.clear()
 
+    # 9c. _assert_user_can_access_match, local match owner skip, and _resolve_match_by_id_unscoped store fallback
+    from rollmetrics.storage import RuntimeStateStore
+
+    s_priv = Settings(
+        environment="cloud",
+        runtime_dir=tmp_path / "rt_priv_iso",
+        owner_email="owner@example.com",
+    )
+    local_dir = s_priv.runtime_dir / "matches"
+    local_dir.mkdir(parents=True, exist_ok=True)
+    (local_dir / "local_only_1.json").write_text(
+        json.dumps({"id": "local_only_1", "owner_email": "alice@example.com", "events": []}),
+        encoding="utf-8",
+    )
+    main_mod._assert_user_can_access_match("local_only_1", {"email": "alice@example.com"}, s_priv)
+    with pytest.raises(HTTPException) as exc_priv:
+        main_mod._assert_user_can_access_match("local_only_1", {"email": "bob@example.com"}, s_priv)
+    assert exc_priv.value.status_code == 403
+    assert main_mod._resolve_matches_for_user(s_priv, "bob@example.com") == []
+
+    # Demo user allowed on malfacine_terra_2019, denied on mc9_semifinal
+    demo_u = {"email": main_mod.DEMO_SEBASTIAN_EMAIL, "role": "demo", "auth_mode": "demo_session"}
+    main_mod._assert_user_can_access_match("malfacine_terra_2019", demo_u, s_priv)
+    with pytest.raises(HTTPException) as exc_demo:
+        main_mod._assert_user_can_access_match("mc9_semifinal", demo_u, s_priv)
+    assert exc_demo.value.status_code == 403
+
+    # _resolve_match_by_id_unscoped falls back to RuntimeStateStore("matches") for shared cloud uploads
+    RuntimeStateStore(s_priv).put_record(
+        "matches",
+        "cloud_shared_1",
+        {"id": "cloud_shared_1", "owner_email": "alice@example.com", "belt": "blue", "events": []},
+    )
+    resolved_unscoped = main_mod._resolve_match_by_id_unscoped(s_priv, "cloud_shared_1")
+    assert resolved_unscoped is not None and resolved_unscoped["id"] == "cloud_shared_1"
+
     # 10. _get_gcs_bearer_token refresh (L2695) + error (L2697-2698)
     main_mod._GCS_ADC_CREDS = type("C", (), {"valid": False, "token": "t2", "refresh": lambda self, _r: None})()
     assert main_mod._get_gcs_bearer_token() == "t2"
