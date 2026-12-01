@@ -244,6 +244,33 @@ function BeltSwatch({ belt }: { belt: BeltRank }) {
   );
 }
 
+const TITLE_MINOR_WORDS = new Set([
+  "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on", "or", "the", "to", "with",
+]);
+
+function formatCurriculumTitle(raw: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  const stripped = trimmed
+    .replace(/^CTA(?:\s+Online)?(?:\s*\([^)]*\))?\s*[:\-–]\s*/i, "")
+    .trim();
+  if (!stripped) return trimmed;
+  const letters = stripped.replace(/[^A-Za-z]/g, "");
+  const isAllCaps = letters.length >= 4 && letters === letters.toUpperCase();
+  if (!isAllCaps) return stripped;
+  return stripped
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word, idx) => {
+      if (word === "bjj" || word === "ibjjf" || word === "dlr" || word === "rdlr" || word === "slx") {
+        return word.toUpperCase();
+      }
+      if (idx > 0 && TITLE_MINOR_WORDS.has(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
+}
+
 function extractVideoStartSec(url?: string, explicitSec?: number): number | undefined {
   if (typeof explicitSec === "number" && explicitSec > 0) return Math.floor(explicitSec);
   if (!url || url.trim().toLowerCase().startsWith("local://")) return undefined;
@@ -585,6 +612,7 @@ export function App() {
 
   const [uploadModalOpen, setUploadModalOpen] = useState<boolean>(false);
   const [highlightReelOpen, setHighlightReelOpen] = useState<boolean>(false);
+  const [savedReelMatchIds, setSavedReelMatchIds] = useState<Record<string, boolean>>({});
   const [uploadTab, setUploadTab] = useState<"file" | "link" | "live">("file");
   const [profileNameInput, setProfileNameInput] = useState<string>("");
   const [profilePictureInput, setProfilePictureInput] = useState<string>("");
@@ -679,10 +707,6 @@ export function App() {
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [coachExpanded, setCoachExpanded] = useState<boolean>(false);
-  const [inlineGifByEvent, setInlineGifByEvent] = useState<
-    Record<string, { url: string; label: string }>
-  >({});
-  const [inlineGifOpenId, setInlineGifOpenId] = useState<string | null>(null);
   const [demoLoginBusy, setDemoLoginBusy] = useState<boolean>(false);
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<
@@ -791,8 +815,6 @@ export function App() {
     framesSent: 0,
     position: "Standing",
   });
-
-  const [mediaBusy, setMediaBusy] = useState<boolean>(false);
 
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1744,42 +1766,6 @@ export function App() {
       }
     } finally {
       setTestingTarget(null);
-    }
-  };
-
-  const handleRenderHighlight = async (ev: ShowcaseEvent, num: number) => {
-    if (inlineGifOpenId === ev.id) {
-      setInlineGifOpenId(null);
-      return;
-    }
-    if (inlineGifByEvent[ev.id]) {
-      setInlineGifOpenId(ev.id);
-      return;
-    }
-    setMediaBusy(true);
-    try {
-      const actorName = ev.actor === "B" ? labelB : labelA;
-      const res = shareToken
-        ? await api.generateSharedHighlight(shareToken, {
-            start_sec: Math.max(0, ev.video_sec - 5.5),
-            duration_sec: 7.5,
-            speed: 0.4,
-          })
-        : await api.generateSlowmo({
-            match_id: activeMatch.video_path ? undefined : activeMatch.id,
-            video_path: activeMatch.video_path,
-            start_sec: Math.max(0, ev.video_sec - 5.5),
-            duration_sec: 7.5,
-            speed: 0.4,
-          });
-      const clip = {
-        url: shareToken ? res.url : withAuthUrl(res.url),
-        label: `#${num} · ${actorName} · 0.4x GIF (${ev.detail})`,
-      };
-      setInlineGifByEvent((prev) => ({ ...prev, [ev.id]: clip }));
-      setInlineGifOpenId(ev.id);
-    } finally {
-      setMediaBusy(false);
     }
   };
 
@@ -2984,6 +2970,7 @@ export function App() {
                   <div className="scouting-video-grid">
                     {personalSummary.top_cta_priorities.map((item, idx) => {
                       const ts = formatVideoTimestamp(item.url);
+                      const cleanTitle = formatCurriculumTitle(item.title);
                       return (
                         <button
                           key={item.url + item.title}
@@ -2992,7 +2979,7 @@ export function App() {
                           data-testid={`gameplan-video-btn-${idx}`}
                           onClick={() =>
                             setReferenceModal({
-                              title: item.title,
+                              title: cleanTitle,
                               subtitle: item.source_kind === "text" ? "IBJJF Gi Curriculum" : item.cue,
                               excerpt: item.source_kind === "text" ? item.cue : undefined,
                               url: item.url,
@@ -3000,7 +2987,7 @@ export function App() {
                           }
                         >
                           <span aria-hidden="true">{item.source_kind === "text" ? "§" : "▶"}</span>
-                          <span>{item.title}</span>
+                          <span>{cleanTitle}</span>
                           {ts && <span className="scouting-video-ts">{ts}</span>}
                         </button>
                       );
@@ -3181,6 +3168,7 @@ export function App() {
                     <div className="scouting-video-grid">
                       {filmStudySummary.cta_links.map((item, idx) => {
                         const ts = formatVideoTimestamp(item.url);
+                        const cleanTitle = formatCurriculumTitle(item.title);
                         return (
                           <button
                             key={item.url + item.title}
@@ -3189,7 +3177,7 @@ export function App() {
                             data-testid={`scouting-video-btn-${idx}`}
                             onClick={() =>
                               setReferenceModal({
-                                title: item.title,
+                                title: cleanTitle,
                                 subtitle: filmStudySummary.focus_athlete,
                                 excerpt: item.excerpt,
                                 url: item.url,
@@ -3197,7 +3185,7 @@ export function App() {
                             }
                           >
                             <span aria-hidden="true">{item.source_kind === "text" ? "§" : "▶"}</span>
-                            <span>{item.title}</span>
+                            <span>{cleanTitle}</span>
                             {ts && <span className="scouting-video-ts">{ts}</span>}
                           </button>
                         );
@@ -3747,12 +3735,12 @@ export function App() {
               <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
                 <button
                   type="button"
-                  className="mini-btn"
+                  className={`mini-btn ${savedReelMatchIds[activeMatch.id] ? "reel-ready-btn" : ""}`}
                   data-testid="open-highlight-reel-btn"
-                  aria-label="Create Match Highlight Reel"
+                  aria-label={savedReelMatchIds[activeMatch.id] ? "View Saved Highlight Reel" : "Create Match Highlight Reel"}
                   onClick={() => setHighlightReelOpen(true)}
                 >
-                  Reel
+                  {savedReelMatchIds[activeMatch.id] ? "Reel ✓" : "Reel"}
                 </button>
                 <button
                   type="button"
@@ -3820,13 +3808,13 @@ export function App() {
                                 setCoachOpenLinkKey((prev) => (prev === linkKey ? null : linkKey))
                               }
                             >
-                              {academyShortLabel} · {link.label}
+                              {academyShortLabel} · {formatCurriculumTitle(link.label)}
                               {ts ? ` (${ts})` : ""} {isExpanded ? "▴" : "▾"}
                             </button>
                             {isExpanded && (
                               <EmbeddedReferenceVideo
                                 url={previewAsUser ? "local://bjj-curricula/ibjjf-adult-gi" : link.url}
-                                title={link.label}
+                                title={formatCurriculumTitle(link.label)}
                                 excerpt={link.excerpt}
                                 resolveVideoUrl={(u) => (shareToken ? u : withAuthUrl(u))}
                                 testId={`coach-video-embed-${slugifyName(athleteAdvice.name)}-${linkIdx}`}
@@ -3857,8 +3845,6 @@ export function App() {
                   ? ""
                   : ev.cta_info?.video_url || ev.cta_url;
               const ctaTs = formatVideoTimestamp(effectiveRefUrl, ev.cta_info?.start_sec);
-              const inlineGif = inlineGifByEvent[ev.id];
-              const isGifOpen = inlineGifOpenId === ev.id && Boolean(inlineGif);
 
               return (
                 <div
@@ -3912,50 +3898,13 @@ export function App() {
                             {academyLinkLabel}
                             {ctaTs ? ` · ${ctaTs}` : ""} {ctaPeekEventId === ev.id ? "▴" : "▾"}
                           </button>
-                          <button
-                            type="button"
-                            className="rule-cite-btn gif-desktop-only"
-                            data-testid="highlight-btn"
-                            aria-expanded={isGifOpen}
-                            disabled={mediaBusy}
-                            onClick={() => void handleRenderHighlight(ev, num)}
-                          >
-                            {mediaBusy ? "GIF..." : `GIF ${isGifOpen ? "▴" : "▾"}`}
-                          </button>
                         </div>
                       </div>
-
-                      {isGifOpen && inlineGif && (
-                        <div className="inline-gif-box" data-testid="highlight-lightbox">
-                          <div className="inline-gif-head">
-                            <span>{inlineGif.label}</span>
-                            <a
-                              href={inlineGif.url}
-                              download
-                              className="cta-jump"
-                              data-testid="highlight-download-link"
-                              style={{ textDecoration: "none" }}
-                            >
-                              Download
-                            </a>
-                          </div>
-                          <video
-                            src={inlineGif.url}
-                            data-testid="highlight-video"
-                            controls
-                            autoPlay
-                            loop
-                            muted
-                            playsInline
-                            {...({ "webkit-playsinline": "true" } as Record<string, string>)}
-                          />
-                        </div>
-                      )}
 
                       {ctaPeekEventId === ev.id && (
                         <div className="rule-peek-box" data-testid="cta-peek-box">
                           <div className="rule-peek-title">
-                            {ev.cta_info?.title || ev.detail}
+                            {formatCurriculumTitle(ev.cta_info?.title || ev.detail)}
                           </div>
                           <p className="rule-peek-excerpt">
                             {ev.cta_info?.excerpt ||
@@ -4233,18 +4182,32 @@ export function App() {
                 </select>
               </div>
               <div className="athlete-profile-meta-row" data-testid="athlete-profile-meta-row">
-                <select
-                  className="input-clean"
+                <div
+                  className="belt-selector-group"
+                  role="radiogroup"
                   aria-label="Athlete Belt Rank"
-                  value={profileBeltInput}
-                  onChange={(e) => setProfileBeltInput(e.target.value as BeltRank)}
+                  data-testid="belt-selector-group"
                 >
-                  <option value="white">White Belt</option>
-                  <option value="blue">Blue Belt</option>
-                  <option value="purple">Purple Belt</option>
-                  <option value="brown">Brown Belt</option>
-                  <option value="black">Black Belt</option>
-                </select>
+                  {(["white", "blue", "purple", "brown", "black"] as BeltRank[]).map((b) => {
+                    const label = `${b.charAt(0).toUpperCase()}${b.slice(1)} Belt`;
+                    const active = profileBeltInput === b;
+                    return (
+                      <button
+                        key={b}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={label}
+                        title={label}
+                        data-testid={`belt-option-${b}`}
+                        className={`belt-selector-btn ${active ? "active" : ""}`}
+                        onClick={() => setProfileBeltInput(b)}
+                      >
+                        <BeltSwatch belt={b} />
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
                   className="input-clean"
                   aria-label="Athlete Academy"
@@ -4954,6 +4917,9 @@ export function App() {
           <LazyHighlightReelModal
             match={activeMatch}
             onClose={() => setHighlightReelOpen(false)}
+            onReelReady={(matchId) =>
+              setSavedReelMatchIds((prev) => (prev[matchId] ? prev : { ...prev, [matchId]: true }))
+            }
           />
         </Suspense>
       )}

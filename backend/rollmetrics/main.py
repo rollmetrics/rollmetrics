@@ -7619,12 +7619,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         clip_dicts = [c.to_dict() for c in clips]
         total_dur = round(sum(c["duration_sec"] for c in clip_dicts), 2)
+        saved_reels: list[dict[str, Any]] = []
+        try:
+            from rollmetrics.storage import RuntimeStateStore
+
+            all_reels = RuntimeStateStore(app_cfg).list_records("highlight_reels")
+            saved_reels = [
+                {**r, "cached": True}
+                for r in all_reels
+                if isinstance(r, dict)
+                and r.get("match_id") == match_id
+                and r.get("status") == "completed"
+                and r.get("url")
+            ]
+            saved_reels.sort(key=lambda r: float(r.get("created_at") or 0.0), reverse=True)
+        except Exception:  # noqa: BLE001
+            saved_reels = []
         return {
             "match_id": match_id,
             "athlete_a_name": athlete_a_name,
             "athlete_b_name": athlete_b_name,
             "clips": clip_dicts,
             "total_duration_sec": total_dur,
+            "saved_reels": saved_reels,
         }
 
     @application.post("/api/media/highlight-reel")
@@ -7689,7 +7706,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         is_cached = (out_path.is_file() and out_path.stat().st_size > 1024) or _gcs_reel_exists(filename, app_cfg)
         if is_cached:
             cached_job_id = f"cached_{cache_key}"
-            return {
+            cached_payload = {
                 "job_id": cached_job_id,
                 "match_id": payload.match_id,
                 "status": "completed",
@@ -7702,7 +7719,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "aspect_ratio": payload.aspect_ratio,
                 "clip_count": len(chosen_clips),
                 "duration_sec": est_duration,
+                "created_at": time.time(),
             }
+            store.put_record("highlight_reels", cache_key, cached_payload)
+            return cached_payload
 
         src_video = _resolve_media_video_path(
             payload.video_path or match.get("video_path"),
@@ -7762,6 +7782,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "stage": "Ready",
                     "duration_sec": meta_out.get("duration_sec", est_duration),
                     "size_bytes": meta_out.get("size_bytes", 0),
+                    "created_at": time.time(),
                 }
                 job_store.put_record("highlight_reel_jobs", job_id, done_payload)
                 job_store.put_record("highlight_reels", cache_key, done_payload)
