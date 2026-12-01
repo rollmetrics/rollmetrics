@@ -4716,3 +4716,268 @@ body {
     min-height: 40px;
   }
 }
+
+/* Film Review v2: Quiet Topbar, Single-Row Broadcast Scoreboard, Moments|Coach Tabs, Hairline Rows, 4-Dot Penalty Meter, 32px Transport */
+.topbar-add-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.topbar .user-name {
+  display: none;
+}
+
+.scoreboard-broadcast-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.32rem 0.85rem;
+  min-height: 46px;
+}
+
+.broadcast-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.broadcast-athlete {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.broadcast-athlete-right {
+  justify-content: flex-end;
+}
+
+.broadcast-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.bnum {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  min-width: 22px;
+}
+
+.bnum .num-cell {
+  font-size: 1rem;
+  line-height: 1.05;
+}
+
+.bnum-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.broadcast-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0 0.7rem;
+  border-left: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.broadcast-center .swiss-clock {
+  font-size: 1.08rem;
+  line-height: 1.05;
+}
+
+.broadcast-division {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-seg-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(11, 14, 19, 0.75);
+  border: 1px solid var(--border-hairline);
+}
+
+.rail-seg-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 130ms ease, background-color 130ms ease;
+}
+
+.rail-seg-tab:hover {
+  color: var(--text-primary);
+}
+
+.rail-seg-tab.active {
+  background: rgba(248, 250, 252, 0.12);
+  color: var(--text-primary);
+}
+
+/* Hairline-divided moment rows with elevated active moment (zero nested boxes) */
+.event-rail .rail-list {
+  gap: 0;
+}
+
+.event-rail .event-item {
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  background: transparent;
+  border-left: 2.5px solid transparent;
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.event-rail .event-item:last-child {
+  border-bottom: none;
+}
+
+.event-rail .event-item.active {
+  background: rgba(248, 250, 252, 0.045);
+  border-left-color: var(--text-primary);
+  border-radius: 0;
+}
+
+.event-rail .rule-peek-box {
+  border: none;
+  border-left: 2px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.25rem 0 0.25rem 0.7rem;
+  margin-top: 0.25rem;
+}
+
+/* Visual 4-dot penalty cascade meter */
+.penalty-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.2rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.penalty-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.penalty-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-focus);
+  background: transparent;
+}
+
+.penalty-dot.filled {
+  background: var(--signal-pen);
+  border-color: var(--signal-pen);
+}
+
+.penalty-meter-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.penalty-meter-who {
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+/* Ergonomic 32px desktop video transport bar */
+.transport-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.stepper-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.transport-speed-btn {
+  height: 28px;
+  padding: 0 0.55rem;
+}
+
+.scrubber-hitbox:hover .scrubber-rail {
+  height: 6px;
+}
+
+/* Compact 1-line Highlight Reel clip header */
+.highlight-clip-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.highlight-clip-dur {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 768px) {
+  .scoreboard-broadcast-bar {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    padding: 0.45rem 0.7rem;
+  }
+
+  .broadcast-center {
+    order: -1;
+    flex-direction: row;
+    justify-content: space-between;
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 0 0 0.3rem;
+  }
+
+  .broadcast-side-b {
+    flex-direction: row-reverse;
+  }
+
+  .broadcast-athlete-right {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+
+  .rail-seg-tab {
+    min-height: 36px;
+    padding: 0.35rem 0.65rem;
+  }
+}

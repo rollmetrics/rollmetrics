@@ -912,9 +912,8 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "src",
       "https://www.youtube-nocookie.com/embed/RAwwWq7cI_o?rel=0&modestbranding=1",
     );
-    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("1 Warning");
-    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("2 +1 Adv to opp");
-    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Dube ● step 1");
+    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Warning (1/4)");
+    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Dube");
     // Click Curriculum Peek toggle -> embeds academy reference inline (#215)
     expect(screen.getByTestId("cta-peek-btn")).toHaveTextContent(/Caio Terra/i);
     fireEvent.click(screen.getByTestId("cta-peek-btn"));

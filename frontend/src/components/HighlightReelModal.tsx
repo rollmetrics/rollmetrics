@@ -31,6 +31,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
   const [includeAll, setIncludeAll] = useState<boolean>(false);
 
   const [clips, setClips] = useState<HighlightReelClip[]>([]);
+  const [expandedClipIdx, setExpandedClipIdx] = useState<number | null>(null);
   const [savedReels, setSavedReels] = useState<HighlightReelJobResponse[]>([]);
   const [loadingPlan, setLoadingPlan] = useState<boolean>(true);
   const [planError, setPlanError] = useState<string>("");
@@ -377,59 +378,70 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
                   <div className="highlight-clip-main">
                     <div className="highlight-clip-top">
                       <strong>{clip.call}</strong>
-                      <span className="highlight-clip-time" data-testid={`reel-clip-time-${idx}`}>
-                        {fmtSec(clip.start_sec)} - {fmtSec(clip.end_sec)}
-                      </span>
+                      <div className="highlight-clip-top-right">
+                        <span className="highlight-clip-time" data-testid={`reel-clip-time-${idx}`}>
+                          {fmtSec(clip.start_sec)} - {fmtSec(clip.end_sec)}
+                        </span>
+                        <span className="highlight-clip-dur">{clip.duration_sec.toFixed(1)}s</span>
+                        <button
+                          type="button"
+                          className="highlight-trim-btn"
+                          data-testid={`reel-clip-trim-toggle-${idx}`}
+                          aria-expanded={expandedClipIdx === idx}
+                          onClick={() =>
+                            setExpandedClipIdx((prev) => (prev === idx ? null : idx))
+                          }
+                        >
+                          {expandedClipIdx === idx ? "Done" : "Trim"}
+                        </button>
+                      </div>
                     </div>
-                    <div className="highlight-clip-sub">
-                      <span>{clip.actor_name}</span>
-                      {clip.score_label ? <span>Score {clip.score_label}</span> : null}
-                      <span>{clip.duration_sec.toFixed(1)}s</span>
-                    </div>
-                    <div className="highlight-clip-trim-row">
-                      <span className="highlight-trim-group">
-                        <span className="highlight-trim-label">In</span>
-                        <button
-                          type="button"
-                          className="highlight-trim-btn"
-                          data-testid={`reel-clip-trim-start-minus-${idx}`}
-                          aria-label={`Trim clip ${idx + 1} start earlier by 1 second`}
-                          onClick={() => nudgeClipTrim(idx, "start", -1)}
-                        >
-                          -1s
-                        </button>
-                        <button
-                          type="button"
-                          className="highlight-trim-btn"
-                          data-testid={`reel-clip-trim-start-plus-${idx}`}
-                          aria-label={`Trim clip ${idx + 1} start later by 1 second`}
-                          onClick={() => nudgeClipTrim(idx, "start", 1)}
-                        >
-                          +1s
-                        </button>
-                      </span>
-                      <span className="highlight-trim-group">
-                        <span className="highlight-trim-label">Out</span>
-                        <button
-                          type="button"
-                          className="highlight-trim-btn"
-                          data-testid={`reel-clip-trim-end-minus-${idx}`}
-                          aria-label={`Trim clip ${idx + 1} end earlier by 1 second`}
-                          onClick={() => nudgeClipTrim(idx, "end", -1)}
-                        >
-                          -1s
-                        </button>
-                        <button
-                          type="button"
-                          className="highlight-trim-btn"
-                          data-testid={`reel-clip-trim-end-plus-${idx}`}
-                          aria-label={`Trim clip ${idx + 1} end later by 1 second`}
-                          onClick={() => nudgeClipTrim(idx, "end", 1)}
-                        >
-                          +1s
-                        </button>
-                      </span>
-                    </div>
+                    {expandedClipIdx === idx && (
+                      <div className="highlight-clip-trim-row">
+                        <span className="highlight-trim-group">
+                          <span className="highlight-trim-label">In</span>
+                          <button
+                            type="button"
+                            className="highlight-trim-btn"
+                            data-testid={`reel-clip-trim-start-minus-${idx}`}
+                            aria-label={`Trim clip ${idx + 1} start earlier by 1 second`}
+                            onClick={() => nudgeClipTrim(idx, "start", -1)}
+                          >
+                            -1s
+                          </button>
+                          <button
+                            type="button"
+                            className="highlight-trim-btn"
+                            data-testid={`reel-clip-trim-start-plus-${idx}`}
+                            aria-label={`Trim clip ${idx + 1} start later by 1 second`}
+                            onClick={() => nudgeClipTrim(idx, "start", 1)}
+                          >
+                            +1s
+                          </button>
+                        </span>
+                        <span className="highlight-trim-group">
+                          <span className="highlight-trim-label">Out</span>
+                          <button
+                            type="button"
+                            className="highlight-trim-btn"
+                            data-testid={`reel-clip-trim-end-minus-${idx}`}
+                            aria-label={`Trim clip ${idx + 1} end earlier by 1 second`}
+                            onClick={() => nudgeClipTrim(idx, "end", -1)}
+                          >
+                            -1s
+                          </button>
+                          <button
+                            type="button"
+                            className="highlight-trim-btn"
+                            data-testid={`reel-clip-trim-end-plus-${idx}`}
+                            aria-label={`Trim clip ${idx + 1} end later by 1 second`}
+                            onClick={() => nudgeClipTrim(idx, "end", 1)}
+                          >
+                            +1s
+                          </button>
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
