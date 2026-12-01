@@ -1,17 +1,20 @@
 {
   "benchmark_id": "rollmetrics-scoreboard-v2",
-  "gcs_vault_bucket": "gs://rollmetrics-ibjjf-vault",
-  "total_matches": 239,
-  "ocr_ground_truth_labels": 79,
-  "four_layer_annotations": 239,
   "calibration_count": 73,
-  "heldout_count": 166,
-  "splits_content_hash": "32eaeedbd51e38765d67d8c97d1cc491f8efbdcd52fa56e9857eee6b1eb85859",
   "files": {
-    "matches.jsonl": "528b0f9ce4347f2d44fa37f7695309f31fb833ecbdbf71443261cccbe562b8a4",
-    "labels.jsonl": "bf3d99bcf1425f44c787588ac8614dfb44480b77f1a944dbfc84eec262dbb20a",
     "annotations.jsonl": "725184723a0d30e8b84dee534e8a79469478378e8d4f2a4882950b7ed69b2850",
+    "labels.jsonl": "bf3d99bcf1425f44c787588ac8614dfb44480b77f1a944dbfc84eec262dbb20a",
+    "matches.jsonl": "528b0f9ce4347f2d44fa37f7695309f31fb833ecbdbf71443261cccbe562b8a4",
     "splits.json": "d43badcdf12a8ab8fafa7bbd7340bb382b5f3a9f91cbd359b5291abd947f2033"
   },
-  "gold_human_verified_heldout": 25
+  "four_layer_annotations": 239,
+  "gcs_vault_bucket": "gs://rollmetrics-ibjjf-vault",
+  "gold_human_verified_heldout": 25,
+  "heldout_count": 166,
+  "labeled_matches": 78,
+  "labels_sha256": "48b9dad5a71542942266ce41be0b39a7ae60732e02d9921195225ab968b08c06",
+  "matches_sha256": "1d91d961a9de889f8aa8ba97ab44c439b5bd88f61c2ad1632f165676cc765e63",
+  "ocr_ground_truth_labels": 79,
+  "splits_content_hash": "32eaeedbd51e38765d67d8c97d1cc491f8efbdcd52fa56e9857eee6b1eb85859",
+  "total_matches": 239
 }

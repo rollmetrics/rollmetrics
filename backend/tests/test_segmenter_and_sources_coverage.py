@@ -379,7 +379,7 @@ def test_render_ref_ablated_clip_modes_and_missing_ffmpeg(tmp_path: Path, monkey
     out_bl = ref_ablation.render_ref_ablated_clip(src, dst_blur, ref_box, mode="blur")
     assert out_bl == dst_blur
     assert "-filter_complex" in cmds[1]
-    assert "boxblur=20:5" in cmds[1][cmds[1].index("-filter_complex") + 1]
+    assert "gblur=sigma=22" in cmds[1][cmds[1].index("-filter_complex") + 1]
 
 
 # ---------------------------------------------------------------------------

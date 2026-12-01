@@ -1131,6 +1131,7 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
         knowledge_dir=kb_dir,
         active_index_version="v-curr",
         environment="cloud",
+        gcs_bucket="",
         allow_open_signup=True,
         owner_email=TEST_OWNER_EMAIL,
         allowlist_emails=TEST_OWNER_EMAIL,

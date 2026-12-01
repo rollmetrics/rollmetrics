@@ -176,8 +176,8 @@ def render_ref_ablated_clip(
             f"split[base][ref];"
             f"[ref]crop=w='trunc(iw*{cw:.4f}/2)*2':h='trunc(ih*{ch:.4f}/2)*2':"
             f"x='trunc(iw*{ref_box.x0:.4f}/2)*2':y='trunc(ih*{ref_box.y0:.4f}/2)*2',"
-            f"boxblur=20:5[blurred];"
-            f"[base][blurred]overlay=x='trunc(iw*{ref_box.x0:.4f}/2)*2':y='trunc(ih*{ref_box.y0:.4f}/2)*2'"
+            f"gblur=sigma=22[blurred];"
+            f"[base][blurred]overlay=x='trunc(main_w*{ref_box.x0:.4f}/2)*2':y='trunc(main_h*{ref_box.y0:.4f}/2)*2'"
         )
 
     subprocess.run(
