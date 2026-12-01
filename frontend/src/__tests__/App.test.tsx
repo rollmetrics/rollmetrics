@@ -1009,6 +1009,12 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByText("Profile, Connection & Model Config")).toBeInTheDocument();
     });
     expect(screen.getByTestId("athlete-profile-section")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-avatar-picker")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Profile Picture URL")).not.toBeInTheDocument();
+    const metaRow = screen.getByTestId("athlete-profile-meta-row");
+    expect(metaRow).toContainElement(screen.getByLabelText("Athlete Belt Rank"));
+    expect(metaRow).toContainElement(screen.getByLabelText("Athlete Academy"));
+    expect(metaRow).toContainElement(screen.getByLabelText("Athlete Coach"));
     fireEvent.change(screen.getByLabelText("Athlete Academy"), { target: { value: "Plateau BJJ" } });
     fireEvent.change(screen.getByLabelText("Athlete Coach"), { target: { value: "Chris B" } });
     fireEvent.click(screen.getByTestId("save-athlete-profile-btn"));
@@ -1700,11 +1706,12 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByTestId("moment-feedback-saved")).toHaveTextContent("Feedback saved");
     });
 
-    // 3. Settings modal -> Export Data (.zip) link & View-as-User hides CTA option
+    // 3. Settings modal -> No Export Data (.zip) link & View-as-User hides CTA option
     fireEvent.click(screen.getByTestId("user-profile"));
     await waitFor(() => {
-      expect(screen.getByTestId("export-data-zip-link")).toHaveAttribute("href", "/api/me/export.zip");
+      expect(screen.getByTestId("athlete-profile-section")).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("export-data-zip-link")).not.toBeInTheDocument();
     expect(screen.queryByTestId("academy-library-section")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("toggle-preview-user-btn"));
     const currSelect = screen.getByTestId("profile-curriculum-select") as HTMLSelectElement;

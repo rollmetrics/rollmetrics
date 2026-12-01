@@ -2387,6 +2387,73 @@ select option {
   gap: 0.45rem;
 }
 
+.athlete-profile-top-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.athlete-profile-meta-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.profile-avatar-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  cursor: pointer;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated, #151a23);
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.profile-avatar-picker:hover {
+  border-color: var(--text-primary);
+}
+
+.profile-avatar-img,
+.profile-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.profile-avatar-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0b0e13;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.profile-avatar-picker:hover .profile-avatar-badge {
+  color: var(--text-primary);
+  border-color: var(--text-primary);
+}
+
 .academy-ref-list {
   display: flex;
   flex-direction: column;
@@ -2414,8 +2481,17 @@ select option {
 }
 
 @media (max-width: 768px) {
-  .academy-ref-grid {
+  .academy-ref-grid,
+  .athlete-profile-meta-row {
     grid-template-columns: 1fr;
+  }
+
+  .athlete-profile-top-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .athlete-profile-top-row > select {
+    grid-column: 1 / -1;
   }
 }
 

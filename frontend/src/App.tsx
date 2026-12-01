@@ -2127,6 +2127,41 @@ export function App() {
     }
   };
 
+  const handleProfilePictureFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const size = 128;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            setProfilePictureInput(dataUrl);
+            return;
+          }
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          setProfilePictureInput(canvas.toDataURL("image/jpeg", 0.85));
+        } catch {
+          setProfilePictureInput(dataUrl);
+        }
+      };
+      img.onerror = () => setProfilePictureInput(dataUrl);
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveAthleteProfile = async () => {
     try {
       const acadName =
@@ -4141,7 +4176,42 @@ export function App() {
                   Save Profile
                 </button>
               </div>
-              <div className="academy-ref-grid">
+              <div className="athlete-profile-top-row">
+                <label
+                  className="profile-avatar-picker"
+                  title="Change profile picture"
+                  data-testid="profile-avatar-picker"
+                >
+                  {profilePictureInput ? (
+                    <img
+                      src={profilePictureInput}
+                      alt={profileNameInput || user?.name || "Athlete"}
+                      className="profile-avatar-img"
+                      data-testid="profile-avatar-img"
+                    />
+                  ) : (
+                    <span
+                      className="profile-avatar-fallback"
+                      data-testid="profile-avatar-fallback"
+                      aria-hidden="true"
+                    >
+                      {getInitials(profileNameInput || user?.name || "Athlete")}
+                    </span>
+                  )}
+                  <span className="profile-avatar-badge" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="Profile Picture"
+                    style={{ display: "none" }}
+                    onChange={handleProfilePictureFileChange}
+                  />
+                </label>
                 <input
                   className="input-clean"
                   aria-label="Athlete Display Name"
@@ -4149,13 +4219,20 @@ export function App() {
                   value={profileNameInput}
                   onChange={(e) => setProfileNameInput(e.target.value)}
                 />
-                <input
+                <select
                   className="input-clean"
-                  aria-label="Profile Picture URL"
-                  placeholder="Profile picture URL (optional)"
-                  value={profilePictureInput}
-                  onChange={(e) => setProfilePictureInput(e.target.value)}
-                />
+                  aria-label="Preferred Curriculum"
+                  data-testid="profile-curriculum-select"
+                  value={profileCurriculumInput}
+                  onChange={(e) => setProfileCurriculumInput(e.target.value)}
+                >
+                  {user?.is_admin !== false && !previewAsUser && (
+                    <option value="cta">Caio Terra Association</option>
+                  )}
+                  <option value="osjj-roadmap">IBJJF Gi Curriculum (Open Source)</option>
+                </select>
+              </div>
+              <div className="athlete-profile-meta-row" data-testid="athlete-profile-meta-row">
                 <select
                   className="input-clean"
                   aria-label="Athlete Belt Rank"
@@ -4182,18 +4259,6 @@ export function App() {
                   value={profileCoachInput}
                   onChange={(e) => setProfileCoachInput(e.target.value)}
                 />
-                <select
-                  className="input-clean"
-                  aria-label="Preferred Curriculum"
-                  data-testid="profile-curriculum-select"
-                  value={profileCurriculumInput}
-                  onChange={(e) => setProfileCurriculumInput(e.target.value)}
-                >
-                  {user?.is_admin !== false && !previewAsUser && (
-                    <option value="cta">Caio Terra Association</option>
-                  )}
-                  <option value="osjj-roadmap">IBJJF Gi Curriculum (Open Source)</option>
-                </select>
               </div>
               {profileSaveMsg && (
                 <div style={{ fontSize: "0.8rem", color: "#a7f3d0" }} data-testid="profile-save-msg">
@@ -4492,15 +4557,6 @@ export function App() {
                     Sign Out
                   </button>
                 )}
-                <a
-                  href={api.getExportDataUrl()}
-                  download
-                  className="mini-btn"
-                  data-testid="export-data-zip-link"
-                  style={{ textDecoration: "none" }}
-                >
-                  Export Data (.zip)
-                </a>
                 {authConfig?.environment !== "cloud" && (
                   <button
                     type="button"

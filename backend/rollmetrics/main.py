@@ -355,7 +355,7 @@ class AutoTagReferenceRequest(BaseModel):
 
 class AthleteProfileUpdateRequest(BaseModel):
     name: str | None = Field(default=None, max_length=120)
-    picture: str | None = Field(default=None, max_length=500)
+    picture: str | None = Field(default=None, max_length=65536)
     belt: str | None = Field(default=None, pattern="^(white|blue|purple|brown|black)$")
     academy: str | None = Field(default=None, max_length=120)
     coach: str | None = Field(default=None, max_length=120)
