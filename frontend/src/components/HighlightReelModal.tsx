@@ -294,53 +294,56 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
             </div>
           </div>
 
-          <div className="highlight-toggles">
-            <label className="highlight-toggle-item">
-              <input
-                type="checkbox"
-                checked={smartCrop}
-                data-testid="reel-toggle-crop"
-                onChange={(e) => setSmartCrop(e.target.checked)}
-              />
-              <span>Smart action zoom</span>
-            </label>
-            <label className="highlight-toggle-item">
-              <input
-                type="checkbox"
-                checked={keepAudio}
-                data-testid="reel-toggle-audio"
-                onChange={(e) => setKeepAudio(e.target.checked)}
-              />
-              <span>Keep mat audio</span>
-            </label>
-            <label className="highlight-toggle-item">
-              <input
-                type="checkbox"
-                checked={showOverlays}
-                data-testid="reel-toggle-overlays"
-                onChange={(e) => setShowOverlays(e.target.checked)}
-              />
-              <span>Move &amp; score tags</span>
-            </label>
-            <label className="highlight-toggle-item">
-              <input
-                type="checkbox"
-                checked={showWatermark}
-                data-testid="reel-toggle-watermark"
-                onChange={(e) => setShowWatermark(e.target.checked)}
-              />
-              <span>Top RollMetrics badge</span>
-            </label>
-            <label className="highlight-toggle-item">
-              <input
-                type="checkbox"
-                checked={includeAll}
-                data-testid="reel-toggle-all"
-                onChange={(e) => setIncludeAll(e.target.checked)}
-              />
-              <span>Include all moments</span>
-            </label>
-          </div>
+          <details className="highlight-advanced-details" data-testid="reel-options-details">
+            <summary className="highlight-advanced-summary">Reel Options</summary>
+            <div className="highlight-toggles">
+              <label className="highlight-toggle-item">
+                <input
+                  type="checkbox"
+                  checked={smartCrop}
+                  data-testid="reel-toggle-crop"
+                  onChange={(e) => setSmartCrop(e.target.checked)}
+                />
+                <span>Smart action zoom</span>
+              </label>
+              <label className="highlight-toggle-item">
+                <input
+                  type="checkbox"
+                  checked={keepAudio}
+                  data-testid="reel-toggle-audio"
+                  onChange={(e) => setKeepAudio(e.target.checked)}
+                />
+                <span>Keep mat audio</span>
+              </label>
+              <label className="highlight-toggle-item">
+                <input
+                  type="checkbox"
+                  checked={showOverlays}
+                  data-testid="reel-toggle-overlays"
+                  onChange={(e) => setShowOverlays(e.target.checked)}
+                />
+                <span>Move &amp; score tags</span>
+              </label>
+              <label className="highlight-toggle-item">
+                <input
+                  type="checkbox"
+                  checked={showWatermark}
+                  data-testid="reel-toggle-watermark"
+                  onChange={(e) => setShowWatermark(e.target.checked)}
+                />
+                <span>Top RollMetrics badge</span>
+              </label>
+              <label className="highlight-toggle-item">
+                <input
+                  type="checkbox"
+                  checked={includeAll}
+                  data-testid="reel-toggle-all"
+                  onChange={(e) => setIncludeAll(e.target.checked)}
+                />
+                <span>Include all moments</span>
+              </label>
+            </div>
+          </details>
         </div>
 
         <div className="highlight-clips-section">

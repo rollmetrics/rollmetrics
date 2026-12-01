@@ -202,7 +202,7 @@ export function EncyclopediaVaultPanel() {
                 padding: "0.55rem 0.7rem",
               }}
             >
-              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>{kpi.label}</div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{kpi.label}</div>
               <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.1rem", fontWeight: 600 }}>
                 {kpi.val}
               </div>
@@ -307,7 +307,7 @@ export function EncyclopediaVaultPanel() {
                         </a>
                       </div>
                       {row.annotation_summary && (
-                        <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: "0.15rem" }}>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.15rem" }}>
                           {row.annotation_summary.slice(0, 110)}...
                         </div>
                       )}
