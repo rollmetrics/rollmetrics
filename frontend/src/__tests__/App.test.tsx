@@ -2388,4 +2388,80 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       belt: "purple",
     });
   });
+
+  it("shows clear error message and Share Feedback button that submits bug report automatically", async () => {
+    const bugPayloads: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({ auth_required: false, environment: "local", google_client_id: "" }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              email: "Alex@example.com",
+              name: "Alex",
+              belt: "white",
+              academy_id: "cta",
+              academy_name: "Caio Terra Association",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/matches")) {
+          return new Response(
+            JSON.stringify({ default_match_id: "mc9_semifinal", matches: MOCK_MATCHES }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/analyze/url")) {
+          return new Response(
+            JSON.stringify({
+              detail:
+                "AI video analysis is temporarily unavailable right now. Please try again shortly or share feedback so we can fix it.",
+            }),
+            { status: 503, headers: { "X-RollMetrics-Error-Id": "err_test123456" } },
+          );
+        }
+        if (url.includes("/api/feedback/bug-report")) {
+          bugPayloads.push(JSON.parse(String(init?.body || "{}")) as Record<string, unknown>);
+          return new Response(
+            JSON.stringify({ ok: true, report_id: "bug_1", delivery: "smtp" }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("topbar-add-match-btn")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("topbar-add-match-btn"));
+    fireEvent.click(screen.getByRole("tab", { name: "Link (Drive / URL)" }));
+    fireEvent.change(screen.getByLabelText("Google Drive Video URL"), {
+      target: { value: "https://youtu.be/R8atiz8c5qI" },
+    });
+    fireEvent.click(screen.getByTestId("import-drive-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("temporarily unavailable");
+      expect(screen.getByTestId("share-feedback-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("share-feedback-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("share-feedback-sent")).toHaveTextContent("Feedback sent");
+    });
+    expect(bugPayloads).toHaveLength(1);
+    expect(bugPayloads[0]).toMatchObject({
+      error_id: "err_test123456",
+    });
+  });
 });
