@@ -171,6 +171,47 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(gauth_mod, "default", lambda **_kw: (_SaCreds(), "proj"))
     assert main_mod._try_mint_gcs_signed_put_url("bkt", "obj", "video/mp4") is None
 
+    # 9b. _try_mint_gcs_signed_get_url & _attach_direct_video_urls (100% coverage)
+    import base64 as _b64
+
+    main_mod._SIGNED_GET_URL_CACHE.clear()
+    assert main_mod._try_mint_gcs_signed_get_url("", "matches/m1.mp4") is None
+    monkeypatch.setattr(gauth_mod, "default", lambda **_kw: (_NoSaCreds(), "proj"))
+    assert main_mod._try_mint_gcs_signed_get_url("bkt", "matches/m1.mp4") is None
+    monkeypatch.setattr(gauth_mod, "default", lambda **_kw: (_SaCreds(), "proj"))
+    assert main_mod._try_mint_gcs_signed_get_url("bkt", "matches/m1.mp4") is None
+
+    class _OkSignResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, str]:
+            return {"signedBlob": _b64.b64encode(b"sigbytes").decode("ascii")}
+
+    sign_calls = {"n": 0}
+
+    def _ok_sign_post(*_a: Any, **_kw: Any) -> _OkSignResp:
+        sign_calls["n"] += 1
+        return _OkSignResp()
+
+    monkeypatch.setattr(httpx, "post", _ok_sign_post)
+    signed1 = main_mod._try_mint_gcs_signed_get_url("bkt", "matches/m1.mp4")
+    signed2 = main_mod._try_mint_gcs_signed_get_url("bkt", "matches/m1.mp4")
+    assert signed1 is not None and signed1 == signed2 and sign_calls["n"] == 1
+    assert "X-Goog-Signature=" in signed1 and "/bkt/matches/m1.mp4" in signed1
+
+    s_cloud_bkt = Settings(environment="cloud", runtime_dir=tmp_path / "rt_sig", gcs_bucket="bkt")
+    items_for_sig: list[dict[str, Any]] = [
+        {"id": ""},
+        {"id": "m1"},
+        {"id": "m2", "direct_video_url": "https://already.example/m2.mp4"},
+    ]
+    main_mod._attach_direct_video_urls(items_for_sig, s_cloud_bkt)
+    assert items_for_sig[1]["direct_video_url"] == signed1
+    assert items_for_sig[2]["direct_video_url"] == "https://already.example/m2.mp4"
+    main_mod._attach_direct_video_urls([{"id": ""}], s_cloud_bkt)
+    main_mod._SIGNED_GET_URL_CACHE.clear()
+
     # 10. _get_gcs_bearer_token refresh (L2695) + error (L2697-2698)
     main_mod._GCS_ADC_CREDS = type("C", (), {"valid": False, "token": "t2", "refresh": lambda self, _r: None})()
     assert main_mod._get_gcs_bearer_token() == "t2"

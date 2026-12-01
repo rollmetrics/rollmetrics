@@ -636,6 +636,8 @@ export function App() {
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [momentLoopActive, setMomentLoopActive] = useState<boolean>(false);
   const [videoLoadedData, setVideoLoadedData] = useState<boolean>(false);
+  const [directVideoFallbackIds, setDirectVideoFallbackIds] = useState<Record<string, boolean>>({});
+  const prefetchedMatchIdsRef = useRef<Set<string>>(new Set());
   const [videoBuffering, setVideoBuffering] = useState<boolean>(false);
   const [videoError, setVideoError] = useState<boolean>(false);
   const [videoRetryKey, setVideoRetryKey] = useState<number>(0);
@@ -1315,6 +1317,46 @@ export function App() {
       return withAuthUrl(`/api/matches/${encodeURIComponent(matchId)}/keyframe?t=${quantized}`);
     },
     [shareToken],
+  );
+
+  // Warm DNS/TLS to Google Cloud Storage once logged in with signed direct video URLs.
+  useEffect(() => {
+    if (typeof document === "undefined" || !user?.email) return;
+    if (!matches.some((m) => Boolean(m.direct_video_url))) return;
+    if (document.querySelector('link[rel="preconnect"][href="https://storage.googleapis.com"]')) return;
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://storage.googleapis.com";
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+  }, [user?.email, matches]);
+
+  // Prefetch the initial 512 KiB video range + first moment keyframe on match-card hover/press.
+  const prefetchMatchMedia = useCallback(
+    (match: ShowcaseMatch) => {
+      if (typeof window === "undefined" || shareToken || !match?.id) return;
+      if (prefetchedMatchIdsRef.current.has(match.id)) return;
+      prefetchedMatchIdsRef.current.add(match.id);
+      const isDirect = Boolean(match.direct_video_url) && !directVideoFallbackIds[match.id];
+      const targetUrl = isDirect
+        ? (match.direct_video_url as string)
+        : match.video_url
+          ? withAuthUrl(match.video_url)
+          : withAuthUrl(`/api/matches/${encodeURIComponent(match.id)}/video`);
+      void fetch(targetUrl, {
+        headers: { Range: "bytes=0-524287" },
+        mode: isDirect ? "cors" : "same-origin",
+      }).catch(() => {});
+      if (match.events?.[0] && typeof Image !== "undefined") {
+        const kf = getKeyframeUrl(match.id, match.events[0].video_sec);
+        if (kf) {
+          const img = new Image();
+          img.decoding = "async";
+          img.src = kf;
+        }
+      }
+    },
+    [directVideoFallbackIds, getKeyframeUrl, shareToken],
   );
 
   useEffect(() => {
@@ -2380,13 +2422,21 @@ export function App() {
     );
   }
 
+  const fallbackProxyVideoSrc = activeMatch.video_url
+    ? shareToken
+      ? activeMatch.video_url
+      : withAuthUrl(activeMatch.video_url)
+    : withAuthUrl(`/api/matches/${activeMatch.id}/video`);
+  const useDirectVideo =
+    !liveSimBlobUrl &&
+    !shareToken &&
+    Boolean(activeMatch.direct_video_url) &&
+    !directVideoFallbackIds[activeMatch.id];
   const videoSrc = liveSimBlobUrl
     ? liveSimBlobUrl
-    : activeMatch.video_url
-      ? shareToken
-        ? activeMatch.video_url
-        : withAuthUrl(activeMatch.video_url)
-      : withAuthUrl(`/api/matches/${activeMatch.id}/video`);
+    : useDirectVideo
+      ? (activeMatch.direct_video_url as string)
+      : fallbackProxyVideoSrc;
 
   const posterSrc =
     liveCameraActive || liveSimBlobUrl
@@ -2781,6 +2831,8 @@ export function App() {
                     type="button"
                     className="match-library-card"
                     data-testid={`home-match-${m.id}`}
+                    onMouseEnter={() => prefetchMatchMedia(m)}
+                    onPointerDown={() => prefetchMatchMedia(m)}
                     onClick={() => handleSelectMatch(m.id)}
                   >
                     <div className="library-card-top">
@@ -2932,6 +2984,8 @@ export function App() {
                   type="button"
                   className="match-library-card"
                   data-testid={`home-match-${m.id}`}
+                  onMouseEnter={() => prefetchMatchMedia(m)}
+                  onPointerDown={() => prefetchMatchMedia(m)}
                   onClick={() => handleSelectMatch(m.id)}
                 >
                   <div className="library-card-top">
@@ -3075,8 +3129,9 @@ export function App() {
           <div className="video-frame" ref={videoFrameRef}>
             <video
               ref={videoRef}
-              key={`${liveCameraActive ? "live-cam" : liveSimBlobUrl || activeMatch.id}-${videoRetryKey}`}
+              key={`${liveCameraActive ? "live-cam" : liveSimBlobUrl || activeMatch.id}-${useDirectVideo ? "gcs" : "proxy"}-${videoRetryKey}`}
               src={liveCameraActive ? undefined : videoSrc}
+              crossOrigin={useDirectVideo ? "anonymous" : undefined}
               poster={posterSrc}
               playsInline
               {...({ "webkit-playsinline": "true" } as Record<string, string>)}
@@ -3111,6 +3166,11 @@ export function App() {
                 setVideoBuffering(false);
               }}
               onError={() => {
+                if (useDirectVideo) {
+                  setDirectVideoFallbackIds((prev) => ({ ...prev, [activeMatch.id]: true }));
+                  setVideoRetryKey((k) => k + 1);
+                  return;
+                }
                 setIsPlaying(false);
                 setVideoBuffering(false);
                 setVideoError(true);

@@ -2120,4 +2120,99 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByTestId("cta-peek-box")).toHaveTextContent("IBJJF Gi (White): Closed Guard Armbar");
     expect(screen.getByTestId("cta-peek-video")).toHaveAttribute("data-media-kind", "text");
   });
+
+  it("streams direct GCS signed video URLs, prefetches on match-card hover, and falls back to proxy on error", async () => {
+    const directUrl = "https://storage.googleapis.com/rollmetrics-media-store/matches/mc9_semifinal.mp4?X-Goog-Signature=abc";
+    const prefetchRanges: string[] = [];
+    window.history.pushState({}, "", "/me");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const rawHeaders = init?.headers;
+        const rangeVal =
+          rawHeaders instanceof Headers
+            ? rawHeaders.get("Range")
+            : rawHeaders && typeof rawHeaders === "object"
+              ? (rawHeaders as Record<string, string>).Range || (rawHeaders as Record<string, string>).range
+              : "";
+        if (rangeVal) {
+          prefetchRanges.push(`${url}|${rangeVal}`);
+          return new Response(new Uint8Array(16), { status: 206 });
+        }
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({
+              environment: "local",
+              google_client_id: "",
+              allow_local_dev_bypass: true,
+              auth_required: false,
+              public_url: "https://rollmetrics.ca",
+              default_profile: "cloud",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              email: "coach@example.com",
+              name: "Alex Rivera",
+              role: "admin",
+              is_admin: true,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/matches")) {
+          return new Response(
+            JSON.stringify({
+              default_match_id: "mc9_semifinal",
+              matches: [
+                { ...MOCK_MATCHES[0], direct_video_url: directUrl },
+                { ...MOCK_MATCHES[1] },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    const { container } = render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("home-match-mc9_semifinal")).toBeInTheDocument();
+    });
+
+    expect(document.querySelector('link[rel="preconnect"][href="https://storage.googleapis.com"]')).not.toBeNull();
+
+    // Hovering / pressing a match card prefetches the first 512 KiB range once
+    const myCard = screen.getByTestId("home-match-mc9_semifinal");
+    fireEvent.mouseOver(myCard);
+    fireEvent.mouseOver(myCard);
+    expect(prefetchRanges).toEqual([`${directUrl}|bytes=0-524287`]);
+
+    // Hovering a Film Study card without direct_video_url prefetches the proxy endpoint
+    const studyCard = screen.getByTestId("home-match-caio_vitor_2014");
+    fireEvent.mouseOver(studyCard);
+    expect(prefetchRanges.some((r) => r.includes("/api/matches/caio_vitor_2014/video|bytes=0-524287"))).toBe(true);
+
+    // Clicking opens player directly against GCS signed URL with crossOrigin="anonymous"
+    fireEvent.click(myCard);
+    await waitFor(() => {
+      const v = container.querySelector(".video-frame video");
+      expect(v).toHaveAttribute("src", directUrl);
+      expect(v).toHaveAttribute("crossorigin", "anonymous");
+    });
+
+    // Error on direct signed URL seamlessly falls back to /api/matches/{id}/video proxy
+    fireEvent.error(container.querySelector(".video-frame video") as HTMLVideoElement);
+    await waitFor(() => {
+      const v = container.querySelector(".video-frame video");
+      expect(v?.getAttribute("src")).toContain("/api/matches/mc9_semifinal/video");
+      expect(v?.getAttribute("crossorigin")).toBeNull();
+    });
+  });
 });
