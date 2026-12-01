@@ -2395,9 +2395,17 @@ def _resolve_cta_info(
     allow_private_cta: bool = True,
     belt: str = "white",
     call: str = "",
-) -> dict[str, Any]:
+    transition: Any | None = None,
+) -> dict[str, Any] | None:
     from rollmetrics.knowledge.academies import search_academy_references
     from rollmetrics.knowledge.schema import BELT_ORDER, normalize_academy_slug
+    from rollmetrics.rules.transitions import (
+        MIN_FOUL_MATCH_SCORE,
+        StateTransition,
+        build_transition_search_query,
+        extract_curriculum_transition,
+        score_transition_match,
+    )
 
     clean_url = (cta_url or "").strip()
     clean_detail = (detail or "").strip()
@@ -2405,6 +2413,12 @@ def _resolve_cta_info(
     belt_norm = (belt or "white").strip().lower() or "white"
     acad_slug = normalize_academy_slug(academy_id, default="osjj-roadmap")
     effective_cta = bool(allow_private_cta and acad_slug == "cta")
+    t_obj = transition if isinstance(transition, StateTransition) else None
+    t_sig = (
+        f"{t_obj.from_state}>{t_obj.to_state}:{t_obj.actor_role}:{t_obj.transition_type}:{int(t_obj.is_foul)}"
+        if t_obj is not None
+        else ""
+    )
 
     key = (
         str(app_cfg.runtime_dir),
@@ -2414,12 +2428,17 @@ def _resolve_cta_info(
         belt_norm,
         acad_slug,
         "cta" if effective_cta else "open",
+        t_sig,
     )
-    cached = _CTA_INFO_CACHE.get(key)
-    if cached is not None:
-        return dict(cached)
+    if key in _CTA_INFO_CACHE:
+        cached = _CTA_INFO_CACHE[key]
+        return dict(cached) if isinstance(cached, dict) else None
 
-    search_query = f"{clean_detail} {clean_call}".strip() or "Closed Guard Fundamentals"
+    search_query = (
+        build_transition_search_query(t_obj)
+        if t_obj is not None
+        else f"{clean_detail} {clean_call}".strip()
+    ) or "Closed Guard Fundamentals"
     retriever = _get_retriever(app_cfg)
 
     if effective_cta:
@@ -2429,11 +2448,34 @@ def _resolve_cta_info(
                 app_cfg,
                 "cta",
                 search_query,
-                top_k=3,
+                top_k=10 if t_obj is not None else 3,
                 fast_local=True,
             )
             if priv_hits:
                 top_p = priv_hits[0]
+                best_transition_meta: dict[str, Any] | None = None
+                if t_obj is not None:
+                    ranked: list[tuple[float, float, Any, dict[str, Any]]] = []
+                    for hit in priv_hits:
+                        lesson_t = (
+                            hit.metadata.get("transition")
+                            if isinstance(hit.metadata, dict) and isinstance(hit.metadata.get("transition"), dict)
+                            else extract_curriculum_transition(
+                                str(hit.title or ""),
+                                str(hit.text or ""),
+                                str(hit.position or ""),
+                                list(hit.tags or []) if hasattr(hit, "tags") else None,
+                            )
+                        )
+                        t_score = score_transition_match(t_obj, lesson_t, lexical_score=float(hit.score or 0.0))
+                        ranked.append((t_score, float(hit.score or 0.0), hit, lesson_t))
+                    ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+                    best_score, _, top_p, best_lesson_t = ranked[0]
+                    if t_obj.is_foul and best_score < MIN_FOUL_MATCH_SCORE:
+                        _CTA_INFO_CACHE[key] = None  # type: ignore[assignment]
+                        return None
+                    best_transition_meta = {**best_lesson_t, "score": best_score}
+
                 priv_url = _sign_cta_stream_url(str(top_p.source_url or ""), app_cfg)
                 priv_cue = str(top_p.metadata.get("coaching_cue") or top_p.text or "")
                 priv_kind = (
@@ -2441,7 +2483,7 @@ def _resolve_cta_info(
                     if (priv_url.lower().split("?", 1)[0].endswith(".mp4") or "/api/academies/" in priv_url)
                     else ("youtube" if ("youtube.com" in priv_url or "youtu.be" in priv_url) else "reference")
                 )
-                info_priv = {
+                info_priv: dict[str, Any] = {
                     "title": str(top_p.title or clean_detail or "Caio Terra Curriculum").replace("\u2014", "-"),
                     "excerpt": _short_curriculum_excerpt(priv_cue)
                     or f"Caio Terra curriculum detail for {clean_detail or 'this exchange'}.",
@@ -2450,8 +2492,13 @@ def _resolve_cta_info(
                     "source_kind": priv_kind,
                     "doc_url": priv_url,
                 }
+                if best_transition_meta is not None:
+                    info_priv["transition_match"] = best_transition_meta
                 _CTA_INFO_CACHE[key] = info_priv
                 return dict(info_priv)
+            if t_obj is not None and t_obj.is_foul:
+                _CTA_INFO_CACHE[key] = None  # type: ignore[assignment]
+                return None
 
         # 2) Fallback when runtime cta.jsonl is absent (e.g. isolated unit test directories)
         title = clean_detail or "Curriculum Reference"
@@ -2602,10 +2649,26 @@ def _apply_curriculum_to_match(
     academy_id: str,
     allow_private_cta: bool,
 ) -> None:
+    from rollmetrics.rules.transitions import build_match_transition_graph
+
     belt_str = str(m.get("belt") or "white").strip().lower() or "white"
-    for ev in m.get("events") or []:
-        if not isinstance(ev, dict):
-            continue
+    raw_events = [ev for ev in (m.get("events") or []) if isinstance(ev, dict)]
+    athlete_a_name = str((m.get("athlete_a") or {}).get("name") or "Athlete A")
+    athlete_b_name = str((m.get("athlete_b") or {}).get("name") or "Athlete B")
+    graph = build_match_transition_graph(
+        raw_events,
+        match_id=str(m.get("id") or ""),
+        athlete_a_name=athlete_a_name,
+        athlete_b_name=athlete_b_name,
+    )
+    m["transition_graph"] = graph.model_dump()
+    edge_by_event_id = {edge.event_id: edge for edge in graph.edges}
+
+    for idx, ev in enumerate(raw_events):
+        ev_id = str(ev.get("id") or ev.get("event_id") or f"ev-{idx + 1}")
+        edge = edge_by_event_id.get(ev_id)
+        if edge is not None:
+            ev["transition"] = edge.model_dump()
         if ev.get("rule") and not ev.get("rule_info"):
             ev["rule_info"] = _resolve_rule_info(
                 str(ev.get("rule") or ""),
@@ -2620,9 +2683,10 @@ def _apply_curriculum_to_match(
             allow_private_cta=allow_private_cta,
             belt=belt_str,
             call=str(ev.get("call") or ""),
+            transition=edge,
         )
         ev["cta_info"] = info
-        ev["cta_url"] = str(info.get("video_url") or info.get("doc_url") or "")
+        ev["cta_url"] = str((info or {}).get("video_url") or (info or {}).get("doc_url") or "")
 
     cs = m.get("coach_summary")
     if isinstance(cs, dict):

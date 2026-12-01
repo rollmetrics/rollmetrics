@@ -3779,6 +3779,14 @@ export function App() {
               <div className="coach-summary-panel" data-testid="coach-summary-panel" style={{ marginBottom: "0.65rem" }}>
                 <div className="coach-overview-block">
                   <div className="coach-section-label">Overview</div>
+                  {activeMatch.transition_graph?.narrative_summary && (
+                    <div
+                      className="match-narrative-flow"
+                      data-testid="match-narrative-flow"
+                    >
+                      {activeMatch.transition_graph.narrative_summary}
+                    </div>
+                  )}
                   <p className="coach-overview-text">{activeCoachSummary.overview}</p>
                 </div>
                 {[activeCoachSummary.athlete_a, activeCoachSummary.athlete_b].map((athleteAdvice) => (
@@ -3885,20 +3893,22 @@ export function App() {
                             {ev.rule} {rulePeekEventId === ev.id ? "▴" : "▾"}
                           </button>
                         </span>
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            className="rule-cite-btn cta-jump cta-inline-btn"
-                            data-testid="cta-peek-btn"
-                            aria-expanded={ctaPeekEventId === ev.id}
-                            onClick={() =>
-                              setCtaPeekEventId((prev) => (prev === ev.id ? null : ev.id))
-                            }
-                          >
-                            {academyLinkLabel}
-                            {ctaTs ? ` · ${ctaTs}` : ""} {ctaPeekEventId === ev.id ? "▴" : "▾"}
-                          </button>
-                        </div>
+                        {(ev.cta_info || ev.cta_url) && (
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              className="rule-cite-btn cta-jump cta-inline-btn"
+                              data-testid="cta-peek-btn"
+                              aria-expanded={ctaPeekEventId === ev.id}
+                              onClick={() =>
+                                setCtaPeekEventId((prev) => (prev === ev.id ? null : ev.id))
+                              }
+                            >
+                              {academyLinkLabel}
+                              {ctaTs ? ` · ${ctaTs}` : ""} {ctaPeekEventId === ev.id ? "▴" : "▾"}
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {ctaPeekEventId === ev.id && (

@@ -61,6 +61,27 @@ export interface CtaInfo {
   doc_url?: string;
 }
 
+export interface StateTransition {
+  event_id: string;
+  timestamp_sec: number;
+  actor: "A" | "B" | "both";
+  actor_role: "top" | "bottom" | "neutral";
+  from_state: string;
+  to_state: string;
+  transition_type: string;
+  is_foul: boolean;
+  detail: string;
+  call: string;
+  narrative: string;
+}
+
+export interface MatchTransitionGraph {
+  match_id: string;
+  nodes: string[];
+  edges: StateTransition[];
+  narrative_summary: string;
+}
+
 export interface ShowcaseEvent {
   id: string;
   video_sec: number;
@@ -71,7 +92,8 @@ export interface ShowcaseEvent {
   detail: string;
   rule: string;
   rule_info?: RuleInfo;
-  cta_info?: CtaInfo;
+  cta_info?: CtaInfo | null;
+  transition?: StateTransition;
   cta_url: string;
   pts_a: number;
   adv_a: number;
@@ -282,6 +304,7 @@ export interface ShowcaseMatch {
   owner_email?: string;
   review_status?: "needs_review" | "reviewed";
   pinned_drills?: PinnedDrill[];
+  transition_graph?: MatchTransitionGraph;
   athlete_a_anchor?: AthleteAnchorPoint;
   athlete_b_anchor?: AthleteAnchorPoint;
   trim_start_sec?: number;
