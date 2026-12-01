@@ -613,6 +613,7 @@ export function App() {
   const [uploadModalOpen, setUploadModalOpen] = useState<boolean>(false);
   const [highlightReelOpen, setHighlightReelOpen] = useState<boolean>(false);
   const [savedReelMatchIds, setSavedReelMatchIds] = useState<Record<string, boolean>>({});
+  const [flowFocusState, setFlowFocusState] = useState<string>("");
   const [uploadTab, setUploadTab] = useState<"file" | "link" | "live">("file");
   const [profileNameInput, setProfileNameInput] = useState<string>("");
   const [profilePictureInput, setProfilePictureInput] = useState<string>("");
@@ -2898,334 +2899,369 @@ export function App() {
 
       {!shareToken && viewMode === "home" ? (
         <main className="overview-home" data-testid="overview-home">
-          <section className="athlete-profile-strip" data-testid="athlete-profile-strip">
-            <div className="athlete-profile-top">
-              <div className="athlete-profile-id">
-                {user?.picture ? (
-                  <img src={user.picture} alt={user.name} className="user-avatar" />
-                ) : (
-                  <span className="user-avatar" aria-hidden="true">
-                    {getInitials(user?.name || "Athlete")}
-                  </span>
-                )}
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: "1rem" }}>{user?.name || "Athlete"}</strong>
-                    <BeltSwatch belt={(user?.belt as BeltRank) || "white"} />
-                    <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", textTransform: "capitalize" }}>
-                      {(user?.belt || "white")} Belt
-                    </span>
-                  </div>
-                  <div className="athlete-profile-meta">
-                    <span>Academy: <strong>{user?.academy || user?.teams?.[0] || "Independent"}</strong></span>
-                    {user?.coach && <span>Coach: <strong>{user.coach}</strong></span>}
-                    <span>Curriculum: <strong>{academy?.academy_name || "Open Source Curriculum"}</strong></span>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="mini-btn"
-                data-testid="edit-profile-from-home-btn"
-                onClick={() => void handleOpenSettings()}
-              >
-                Edit Profile
-              </button>
-            </div>
-            <div className="athlete-profile-stats">
-              <span className="athlete-stat-item">
-                <span className="athlete-stat-label">Matches</span>
-                <strong>{matches.filter((m) => m.bucket === "my_matches").length}</strong>
-              </span>
-              {personalSummary?.record?.label && (
-                <span className="athlete-stat-item">
-                  <span className="athlete-stat-label">Record</span>
-                  <strong>{personalSummary.record.label}</strong>
-                </span>
-              )}
-              <span className="athlete-stat-item">
-                <span className="athlete-stat-label">Film Study</span>
-                <strong>{filmStudyMatches.length}</strong>
-              </span>
-            </div>
-          </section>
+          {(() => {
+            const myMatches = matches.filter((m) => m.bucket === "my_matches");
+            const flowNodes = Array.from(
+              new Set(
+                myMatches.flatMap((m) => m.transition_graph?.nodes || []),
+              ),
+            ).slice(0, 5);
+            const displayFlowNodes =
+              flowNodes.length > 0
+                ? flowNodes
+                : ["standing", "closed_guard", "mount", "submission"];
+            const allPriorities = personalSummary?.top_cta_priorities || [];
+            const filteredPriorities = flowFocusState
+              ? allPriorities.filter((item) => {
+                  const hay = `${item.title} ${item.cue}`.toLowerCase();
+                  const needle = flowFocusState.replace(/_/g, " ");
+                  return hay.includes(needle);
+                })
+              : allPriorities;
+            const visiblePriorities = (
+              filteredPriorities.length > 0 ? filteredPriorities : allPriorities
+            ).slice(0, 3);
+            const recordShort = personalSummary?.record
+              ? `${personalSummary.record.wins}-${personalSummary.record.losses}`
+              : `${myMatches.length}`;
+            const subsCount = personalSummary?.record?.subs ?? 0;
+            const ptsPair = personalSummary
+              ? `${personalSummary.points_scored}-${personalSummary.points_allowed}`
+              : "0-0";
+            const resolvePoster = (m: ShowcaseMatch) =>
+              m.poster_url
+                ? m.poster_url
+                : withAuthUrl(`/api/matches/${m.id}/poster`);
+            const fmtNode = (s: string) =>
+              s
+                .split("_")
+                .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+                .join(" ");
 
-          {personalSummary && personalSummary.match_count > 0 && (
-            <section className="gameplan-card" data-testid="my-game-plan">
-              <div className="overview-library-head">
-                <h2>My Game Plan</h2>
-                <div className="gameplan-stats">
-                  <span className="win-pill">{personalSummary.record.label}</span>
-                  <span className="gameplan-stat-muted">
-                    {personalSummary.points_allowed} points allowed
-                  </span>
-                </div>
-              </div>
-              <p className="coach-overview-text">{personalSummary.summary_line}</p>
-              {personalSummary.top_cta_priorities.length > 0 && (
-                <div className="scouting-sub-block">
-                  <div className="coach-section-label">
-                    Recommended Study Videos ({academyShortLabel})
-                  </div>
-                  <div className="scouting-video-grid">
-                    {personalSummary.top_cta_priorities.map((item, idx) => {
-                      const ts = formatVideoTimestamp(item.url);
-                      const cleanTitle = formatCurriculumTitle(item.title);
-                      return (
+            return (
+              <>
+                <section className="athlete-telemetry-bar" data-testid="athlete-profile-strip">
+                  <div className="athlete-telemetry-id">
+                    {user?.picture ? (
+                      <img src={user.picture} alt={user.name} className="telemetry-avatar" />
+                    ) : (
+                      <span className="telemetry-avatar" aria-hidden="true">
+                        {getInitials(user?.name || "Athlete")}
+                      </span>
+                    )}
+                    <div className="athlete-telemetry-name-wrap">
+                      <strong className="athlete-telemetry-name">{user?.name || "Athlete"}</strong>
+                      <div className="athlete-telemetry-sub">
+                        <BeltSwatch belt={(user?.belt as BeltRank) || "white"} />
+                        <span>{user?.academy || user?.teams?.[0] || "Independent"}</span>
                         <button
-                          key={item.url + item.title}
                           type="button"
-                          className="scouting-video-chip"
-                          data-testid={`gameplan-video-btn-${idx}`}
-                          onClick={() =>
-                            setReferenceModal({
-                              title: cleanTitle,
-                              subtitle: item.source_kind === "text" ? "IBJJF Gi Curriculum" : item.cue,
-                              excerpt: item.source_kind === "text" ? item.cue : undefined,
-                              url: item.url,
-                            })
-                          }
+                          className="telemetry-edit-btn"
+                          data-testid="edit-profile-from-home-btn"
+                          aria-label="Edit Profile"
+                          onClick={() => void handleOpenSettings()}
                         >
-                          <span aria-hidden="true">{item.source_kind === "text" ? "§" : "▶"}</span>
-                          <span>{cleanTitle}</span>
-                          {ts && <span className="scouting-video-ts">{ts}</span>}
+                          Edit
                         </button>
-                      );
-                    })}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
-              <div className="longitudinal-strip" data-testid="longitudinal-progress-strip">
-                <span>
-                  Matches: <strong>{personalSummary.match_count}</strong>
-                </span>
-                <span>
-                  Pts For / Against:{" "}
-                  <strong>
-                    {personalSummary.points_scored}-{personalSummary.points_allowed}
-                  </strong>
-                </span>
-                <span>
-                  Record: <strong>{personalSummary.record.label}</strong>
-                </span>
-              </div>
-            </section>
-          )}
+                  <div className="athlete-telemetry-kpis" data-testid="longitudinal-progress-strip">
+                    <div className="telemetry-kpi">
+                      <span className="telemetry-kpi-val">{recordShort}</span>
+                      <span className="telemetry-kpi-label">RECORD</span>
+                    </div>
+                    <div className="telemetry-kpi">
+                      <span className="telemetry-kpi-val">{subsCount}</span>
+                      <span className="telemetry-kpi-label">SUBS</span>
+                    </div>
+                    <div className="telemetry-kpi">
+                      <span className="telemetry-kpi-val">{ptsPair}</span>
+                      <span className="telemetry-kpi-label">PTS</span>
+                    </div>
+                  </div>
+                </section>
 
-          <section className="overview-library" data-testid="home-my-matches">
-            <div className="overview-library-head">
-              <h2>My Matches</h2>
-              {!isDemoUser && (
-                <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="analyze-trigger-btn"
-                    data-testid="open-upload-modal-btn"
-                    onClick={() => {
-                      setUploadBucket("my_matches");
-                      setUploadTab("file");
-                      setSimMatchId(activeMatch.id);
-                      setUploadError("");
-                      setUploadModalOpen(true);
-                    }}
-                  >
-                    + Add Match
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="match-library-grid">
-              {matches.filter((m) => m.bucket === "my_matches").length === 0 ? (
-                <div className="empty-library-note" data-testid="empty-my-matches" style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "0.6rem 0" }}>
-                  No matches yet. Upload a match video or paste a link to start your private library.
-                </div>
-              ) : (
-                matches
-                  .filter((m) => m.bucket === "my_matches")
-                  .map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className="match-library-card"
-                    data-testid={`home-match-${m.id}`}
-                    onMouseEnter={() => prefetchMatchMedia(m)}
-                    onPointerDown={() => prefetchMatchMedia(m)}
-                    onClick={() => handleSelectMatch(m.id)}
-                  >
-                    <div className="library-card-top">
-                      <span className="library-card-pill">{m.pill}</span>
-                      <span className="win-pill">{compactWinBadge(m.win_label)}</span>
+                {personalSummary && personalSummary.match_count > 0 && (
+                  <section className="gameplan-flow-section" data-testid="my-game-plan">
+                    <div className="overview-library-head">
+                      <h2>My Game Plan</h2>
                     </div>
-                    <div className="library-card-meta">
-                      <BeltSwatch belt={m.belt} />
-                      <span>{m.belt_label}</span>
+                    <div className="gameplan-flow-grid">
+                      <div
+                        className="positional-flow-strip"
+                        data-testid="positional-flow-strip"
+                        role="group"
+                        aria-label="Positional Flow"
+                      >
+                        {displayFlowNodes.map((node, idx) => {
+                          const isSelected = flowFocusState === node;
+                          return (
+                            <div key={node} className="flow-node-segment">
+                              {idx > 0 && <span className="flow-arrow" aria-hidden="true">→</span>}
+                              <button
+                                type="button"
+                                className={`flow-node-btn ${isSelected ? "active" : ""}`}
+                                data-testid={`flow-node-${node}`}
+                                aria-pressed={isSelected}
+                                onClick={() =>
+                                  setFlowFocusState((prev) => (prev === node ? "" : node))
+                                }
+                              >
+                                <span className="flow-diamond" aria-hidden="true" />
+                                <span className="flow-node-label">{fmtNode(node)}</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {visiblePriorities.length > 0 && (
+                        <div className="study-thumb-row">
+                          {visiblePriorities.map((item, idx) => {
+                            const ts = formatVideoTimestamp(item.url);
+                            const cleanTitle = formatCurriculumTitle(item.title);
+                            return (
+                              <button
+                                key={item.url + item.title}
+                                type="button"
+                                className="study-thumb-card"
+                                data-testid={`gameplan-video-btn-${idx}`}
+                                onClick={() =>
+                                  setReferenceModal({
+                                    title: cleanTitle,
+                                    subtitle: item.source_kind === "text" ? "IBJJF Gi Curriculum" : item.cue,
+                                    excerpt: item.source_kind === "text" ? item.cue : undefined,
+                                    url: item.url,
+                                  })
+                                }
+                              >
+                                <div className="study-thumb-frame">
+                                  <span className="study-thumb-play" aria-hidden="true">
+                                    {item.source_kind === "text" ? "§" : "▶"}
+                                  </span>
+                                  {ts && <span className="study-thumb-ts">{ts}</span>}
+                                </div>
+                                <span className="study-thumb-title">{cleanTitle}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                    <div className="library-card-sub">{m.title}</div>
-                    {m.id.startsWith("custom_") || m.id.startsWith("upload_") ? (
-                      <div style={{ marginTop: "0.4rem", display: "flex", justifyContent: "flex-end" }}>
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          className="legal-link-btn"
-                          data-testid={`delete-match-${m.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleDeleteMatch(m.id);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.stopPropagation();
-                              void handleDeleteMatch(m.id);
-                            }
+                  </section>
+                )}
+
+                <section className="overview-library" data-testid="home-my-matches">
+                  <div className="overview-library-head">
+                    <h2>My Matches</h2>
+                    {!isDemoUser && (
+                      <button
+                        type="button"
+                        className="analyze-trigger-btn"
+                        data-testid="open-upload-modal-btn"
+                        onClick={() => {
+                          setUploadBucket("my_matches");
+                          setUploadTab("file");
+                          setSimMatchId(activeMatch.id);
+                          setUploadError("");
+                          setUploadModalOpen(true);
+                        }}
+                      >
+                        + Add Match
+                      </button>
+                    )}
+                  </div>
+                  <div className="match-poster-grid">
+                    {myMatches.length === 0 ? (
+                      <div className="empty-library-note" data-testid="empty-my-matches" style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "0.6rem 0" }}>
+                        No matches yet. Add a match video to start your library.
+                      </div>
+                    ) : (
+                      myMatches.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className="match-library-card match-poster-card"
+                          data-testid={`home-match-${m.id}`}
+                          onMouseEnter={() => prefetchMatchMedia(m)}
+                          onPointerDown={() => prefetchMatchMedia(m)}
+                          onClick={() => handleSelectMatch(m.id)}
+                        >
+                          <div className="match-poster-frame">
+                            <img
+                              src={resolvePoster(m)}
+                              alt={m.pill}
+                              className="match-poster-img"
+                              loading="lazy"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.display = "none";
+                              }}
+                            />
+                            <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
+                            <span className={`poster-belt-stripe ${m.belt}`} aria-hidden="true" />
+                          </div>
+                          <div className="match-poster-foot">
+                            <span className="match-poster-title">{m.pill}</span>
+                            {m.id.startsWith("custom_") || m.id.startsWith("upload_") ? (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                className="legal-link-btn"
+                                data-testid={`delete-match-${m.id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDeleteMatch(m.id);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.stopPropagation();
+                                    void handleDeleteMatch(m.id);
+                                  }
+                                }}
+                              >
+                                Delete
+                              </span>
+                            ) : null}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </section>
+
+                <section className="overview-library" data-testid="home-film-study">
+                  <div className="overview-library-head">
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+                      <h2>Film Study</h2>
+                      {!isDemoUser && (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          data-testid="add-film-study-btn"
+                          onClick={() => {
+                            setUploadBucket("film_study");
+                            setUploadTab("file");
+                            setSimMatchId(activeMatch.id);
+                            setUploadError("");
+                            setUploadModalOpen(true);
                           }}
                         >
-                          Delete
-                        </span>
-                      </div>
-                    ) : null}
-                  </button>
-                ))
-              )}
-            </div>
-          </section>
-
-          <section className="overview-library" data-testid="home-film-study">
-            <div className="overview-library-head">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
-                <h2>Film Study</h2>
-                {!isDemoUser && (
-                  <button
-                    type="button"
-                    className="mini-btn"
-                    data-testid="add-film-study-btn"
-                    onClick={() => {
-                      setUploadBucket("film_study");
-                      setUploadTab("file");
-                      setSimMatchId(activeMatch.id);
-                      setUploadError("");
-                      setUploadModalOpen(true);
-                    }}
-                  >
-                    + Add to Film Study
-                  </button>
-                )}
-              </div>
-              <div className="film-study-filters" role="group" aria-label="Filter Film Study by athlete">
-                <button
-                  type="button"
-                  data-testid="film-study-filter-all"
-                  className={`filter-chip ${filmStudyAthlete === "" ? "active" : ""}`}
-                  onClick={() => setFilmStudyAthlete("")}
-                >
-                  All ({filmStudyMatches.length})
-                </button>
-                {filmStudyAthletes.map((a) => (
-                  <button
-                    key={a.name}
-                    type="button"
-                    data-testid={`film-study-filter-${slugifyName(a.name)}`}
-                    className={`filter-chip ${filmStudyAthlete === a.name ? "active" : ""}`}
-                    onClick={() => setFilmStudyAthlete(a.name)}
-                  >
-                    {a.name} ({a.count})
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {filmStudyAthlete && filmStudySummary && (
-              <div className="scouting-card" data-testid="film-study-scouting-card">
-                <div className="overview-library-head">
-                  <div>
-                    <div className="coach-section-label">Scouting &amp; Game Summary</div>
-                    <strong className="scouting-athlete-title">
-                      {filmStudySummary.focus_athlete}
-                    </strong>
-                  </div>
-                  <div className="gameplan-stats">
-                    <span className="win-pill">{filmStudySummary.record_label}</span>
-                    <span className="gameplan-stat-muted">
-                      {filmStudySummary.combined_points_for}-{filmStudySummary.combined_points_against} pts
-                    </span>
-                  </div>
-                </div>
-                <p className="coach-overview-text">{filmStudySummary.summary_text}</p>
-                {filmStudySummary.coaching_takeaways.length > 0 && (
-                  <div className="scouting-sub-block">
-                    <div className="coach-section-label">Coaching Notes</div>
-                    <ul className="coach-cue-list">
-                      {filmStudySummary.coaching_takeaways.map((cue) => (
-                        <li key={cue}>{cue}</li>
+                          + Add
+                        </button>
+                      )}
+                    </div>
+                    <div className="film-study-filters" role="group" aria-label="Filter Film Study by athlete">
+                      <button
+                        type="button"
+                        data-testid="film-study-filter-all"
+                        className={`filter-chip ${filmStudyAthlete === "" ? "active" : ""}`}
+                        onClick={() => setFilmStudyAthlete("")}
+                      >
+                        All ({filmStudyMatches.length})
+                      </button>
+                      {filmStudyAthletes.map((a) => (
+                        <button
+                          key={a.name}
+                          type="button"
+                          data-testid={`film-study-filter-${slugifyName(a.name)}`}
+                          className={`filter-chip ${filmStudyAthlete === a.name ? "active" : ""}`}
+                          onClick={() => setFilmStudyAthlete(a.name)}
+                        >
+                          {a.name} ({a.count})
+                        </button>
                       ))}
-                    </ul>
-                  </div>
-                )}
-                {filmStudySummary.cta_links.length > 0 && (
-                  <div className="scouting-sub-block">
-                    <div className="coach-section-label">
-                      Recommended Study Videos ({academyShortLabel})
-                    </div>
-                    <div className="scouting-video-grid">
-                      {filmStudySummary.cta_links.map((item, idx) => {
-                        const ts = formatVideoTimestamp(item.url);
-                        const cleanTitle = formatCurriculumTitle(item.title);
-                        return (
-                          <button
-                            key={item.url + item.title}
-                            type="button"
-                            className="scouting-video-chip"
-                            data-testid={`scouting-video-btn-${idx}`}
-                            onClick={() =>
-                              setReferenceModal({
-                                title: cleanTitle,
-                                subtitle: filmStudySummary.focus_athlete,
-                                excerpt: item.excerpt,
-                                url: item.url,
-                              })
-                            }
-                          >
-                            <span aria-hidden="true">{item.source_kind === "text" ? "§" : "▶"}</span>
-                            <span>{cleanTitle}</span>
-                            {ts && <span className="scouting-video-ts">{ts}</span>}
-                          </button>
-                        );
-                      })}
                     </div>
                   </div>
-                )}
-              </div>
-            )}
 
-            <div className="match-library-grid">
-              {filteredFilmStudyMatches.length === 0 ? (
-                <div className="empty-library-note" data-testid="empty-film-study" style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "0.6rem 0" }}>
-                  No film study matches yet. Add a clip to build your private study library.
-                </div>
-              ) : (
-                filteredFilmStudyMatches.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className="match-library-card"
-                    data-testid={`home-match-${m.id}`}
-                    onMouseEnter={() => prefetchMatchMedia(m)}
-                    onPointerDown={() => prefetchMatchMedia(m)}
-                    onClick={() => handleSelectMatch(m.id)}
-                  >
-                    <div className="library-card-top">
-                      <span className="library-card-pill">{m.pill}</span>
-                      <span className="win-pill">{compactWinBadge(m.win_label)}</span>
+                  {filmStudyAthlete && filmStudySummary && (
+                    <div className="scouting-card compact-scouting-card" data-testid="film-study-scouting-card">
+                      <div className="overview-library-head">
+                        <strong className="scouting-athlete-title">
+                          {filmStudySummary.focus_athlete}
+                        </strong>
+                        <div className="gameplan-stats">
+                          <span className="win-pill">{filmStudySummary.record_label}</span>
+                          <span className="gameplan-stat-muted">
+                            {filmStudySummary.combined_points_for}-{filmStudySummary.combined_points_against} pts
+                          </span>
+                        </div>
+                      </div>
+                      {filmStudySummary.cta_links.length > 0 && (
+                        <div className="study-thumb-row">
+                          {filmStudySummary.cta_links.slice(0, 3).map((item, idx) => {
+                            const ts = formatVideoTimestamp(item.url);
+                            const cleanTitle = formatCurriculumTitle(item.title);
+                            return (
+                              <button
+                                key={item.url + item.title}
+                                type="button"
+                                className="study-thumb-card"
+                                data-testid={`scouting-video-btn-${idx}`}
+                                onClick={() =>
+                                  setReferenceModal({
+                                    title: cleanTitle,
+                                    subtitle: filmStudySummary.focus_athlete,
+                                    excerpt: item.excerpt,
+                                    url: item.url,
+                                  })
+                                }
+                              >
+                                <div className="study-thumb-frame">
+                                  <span className="study-thumb-play" aria-hidden="true">
+                                    {item.source_kind === "text" ? "§" : "▶"}
+                                  </span>
+                                  {ts && <span className="study-thumb-ts">{ts}</span>}
+                                </div>
+                                <span className="study-thumb-title">{cleanTitle}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                    <div className="library-card-meta">
-                      <BeltSwatch belt={m.belt} />
-                      <span>{m.belt_label}</span>
-                    </div>
-                    <div className="library-card-sub">{m.title}</div>
-                  </button>
-                ))
-              )}
-            </div>
-          </section>
+                  )}
+
+                  <div className="match-poster-grid">
+                    {filteredFilmStudyMatches.length === 0 ? (
+                      <div className="empty-library-note" data-testid="empty-film-study" style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "0.6rem 0" }}>
+                        No film study matches yet. Add a clip to start your study library.
+                      </div>
+                    ) : (
+                      filteredFilmStudyMatches.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className="match-library-card match-poster-card"
+                          data-testid={`home-match-${m.id}`}
+                          onMouseEnter={() => prefetchMatchMedia(m)}
+                          onPointerDown={() => prefetchMatchMedia(m)}
+                          onClick={() => handleSelectMatch(m.id)}
+                        >
+                          <div className="match-poster-frame">
+                            <img
+                              src={resolvePoster(m)}
+                              alt={m.pill}
+                              className="match-poster-img"
+                              loading="lazy"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.display = "none";
+                              }}
+                            />
+                            <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
+                            <span className={`poster-belt-stripe ${m.belt}`} aria-hidden="true" />
+                          </div>
+                          <div className="match-poster-foot">
+                            <span className="match-poster-title">{m.pill}</span>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </section>
+              </>
+            );
+          })()}
           <footer
             data-testid="build-stamp-home"
             className="overview-footer-row"

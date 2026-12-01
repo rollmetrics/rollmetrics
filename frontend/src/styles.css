@@ -4323,3 +4323,396 @@ body {
     min-height: 36px;
   }
 }
+
+/* Low-text /me Overview Home: Athlete Telemetry Bar, Positional Flow, and 16:9 Poster Cards */
+.athlete-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1rem 1.35rem;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+}
+
+.athlete-telemetry-id {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.telemetry-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
+  background: rgba(248, 250, 252, 0.08);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.athlete-telemetry-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.athlete-telemetry-name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.athlete-telemetry-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+.telemetry-edit-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.telemetry-edit-btn:hover {
+  color: var(--text-primary);
+  background: rgba(248, 250, 252, 0.08);
+}
+
+.athlete-telemetry-kpis {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  flex-shrink: 0;
+}
+
+.telemetry-kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+}
+
+.telemetry-kpi-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.05;
+}
+
+.telemetry-kpi-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.gameplan-flow-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.gameplan-flow-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.35fr);
+  gap: 1.15rem;
+  align-items: center;
+}
+
+.positional-flow-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: rgba(17, 22, 32, 0.72);
+  border: 1px solid var(--border-hairline);
+}
+
+.flow-node-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.flow-arrow {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  user-select: none;
+}
+
+.flow-node-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.flow-node-btn:hover {
+  color: var(--text-primary);
+  background: rgba(248, 250, 252, 0.05);
+}
+
+.flow-diamond {
+  width: 14px;
+  height: 14px;
+  border-radius: 2.5px;
+  border: 1.5px solid var(--text-muted);
+  background: rgba(248, 250, 252, 0.08);
+  transform: rotate(45deg);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.flow-node-btn.active {
+  color: var(--text-primary);
+}
+
+.flow-node-btn.active .flow-diamond {
+  border-color: var(--signal-control);
+  background: rgba(16, 185, 129, 0.28);
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16);
+  transform: rotate(45deg) scale(1.12);
+}
+
+.flow-node-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.study-thumb-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.study-thumb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.study-thumb-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 9px;
+  border: 1px solid var(--border-hairline);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(37, 99, 235, 0.18), transparent 62%),
+    linear-gradient(155deg, #161d2b 0%, #0d1118 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.study-thumb-card:hover .study-thumb-frame {
+  border-color: var(--border-focus);
+  transform: translateY(-1px);
+}
+
+.study-thumb-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.16);
+  border: 1px solid rgba(248, 250, 252, 0.32);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+}
+
+.study-thumb-ts {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 0.1rem 0.36rem;
+  border-radius: 4px;
+  background: rgba(11, 14, 19, 0.82);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.study-thumb-title {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.match-poster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.95rem;
+}
+
+.match-poster-card {
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.match-poster-card:hover .match-poster-frame {
+  border-color: var(--border-focus);
+  transform: translateY(-1px);
+}
+
+.match-poster-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  background: linear-gradient(155deg, #151c29 0%, #0b0e13 100%);
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.match-poster-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.poster-win-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 0.14rem 0.46rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.92);
+  color: #06281e;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.poster-belt-stripe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3.5px;
+}
+
+.poster-belt-stripe.white { background: #f8fafc; }
+.poster-belt-stripe.blue { background: #2563eb; }
+.poster-belt-stripe.purple { background: #7c3aed; }
+.poster-belt-stripe.brown { background: #854d0e; }
+.poster-belt-stripe.black {
+  background: linear-gradient(90deg, #11151c 0%, #11151c 78%, #dc2626 78%, #dc2626 100%);
+}
+
+.match-poster-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.1rem;
+}
+
+.match-poster-title {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact-scouting-card {
+  gap: 0.65rem;
+}
+
+@media (max-width: 960px) {
+  .gameplan-flow-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .match-poster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .athlete-telemetry-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+    padding: 0.9rem 1rem;
+  }
+
+  .athlete-telemetry-kpis {
+    justify-content: space-between;
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 0.7rem;
+    gap: 0.75rem;
+  }
+
+  .study-thumb-row,
+  .match-poster-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .telemetry-edit-btn,
+  .flow-node-btn {
+    min-height: 40px;
+  }
+}
