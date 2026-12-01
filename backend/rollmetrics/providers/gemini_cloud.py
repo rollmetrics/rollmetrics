@@ -718,7 +718,6 @@ class GeminiCloudProvider(VisionProvider):
     ) -> VideoVisionResult:
         """Analyzes a public YouTube URL directly via Gemini Interactions API without yt-dlp."""
         tracker_model = self._tracker_model_id()
-        configured_tier = self.settings.gemini_service_tier
         prompt = (
             f"{build_division_context_prompt(division)}\n"
             "Inspect the full BJJ match video chronologically. Detect every IBJJF scoring transition "
@@ -733,9 +732,9 @@ class GeminiCloudProvider(VisionProvider):
                 {"type": "video", "uri": youtube_url},
                 {"type": "text", "text": prompt},
             ],
-            thinking_level="medium",
+            thinking_level="low",
             schema=VIDEO_ANALYSIS_JSON_SCHEMA,
-            service_tier=configured_tier,
+            service_tier="standard",
         )
         parsed = parse_json_lenient(extract_interaction_text(interaction))
         events: list[RawObservedEvent] = []
