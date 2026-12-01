@@ -2588,8 +2588,6 @@ def _resolve_matches_for_user(
             else:
                 m["bucket"] = "film_study"
                 m["owner_email"] = ""
-        elif m.get("bucket") == "my_matches" and str(m.get("owner_email") or "").lower() != email:
-            m["bucket"] = "film_study"
         _apply_curriculum_to_match(
             m,
             app_cfg,
