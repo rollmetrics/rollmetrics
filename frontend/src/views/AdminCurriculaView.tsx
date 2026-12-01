@@ -551,7 +551,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                           <span
                             style={{
                               fontFamily: "var(--font-mono)",
-                              fontSize: "0.68rem",
+                              fontSize: "0.75rem",
                               color: "var(--text-muted)",
                               flexShrink: 0,
                             }}
@@ -631,7 +631,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                                               <span
                                                 style={{
                                                   fontFamily: "var(--font-mono)",
-                                                  fontSize: "0.67rem",
+                                                  fontSize: "0.75rem",
                                                   color: "var(--text-muted)",
                                                   flexShrink: 0,
                                                 }}
@@ -691,7 +691,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                             {grpOpen ? "▾ " : "▸ "}
                             {grp.name}
                           </span>
-                          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                             {grp.items.length}
                           </span>
                         </button>
@@ -728,7 +728,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                                   <span
                                     style={{
                                       fontFamily: "var(--font-mono)",
-                                      fontSize: "0.66rem",
+                                      fontSize: "0.75rem",
                                       color: "var(--text-muted)",
                                       flexShrink: 0,
                                       textTransform: "capitalize",
@@ -899,7 +899,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {rightPanelsOpen.transcript ? "▾ " : "▸ "}
                       Timestamped Transcript
                     </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {detailLoading && transcript.length === 0 ? "..." : transcript.length}
                     </span>
                   </button>
@@ -974,7 +974,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {rightPanelsOpen.chapters ? "▾ " : "▸ "}
                       Chapters
                     </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {active.segments.length}
                     </span>
                   </button>
@@ -989,7 +989,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                           onClick={() => seekVideoTo(seg.start_sec)}
                           style={{ textAlign: "left", padding: "0.45rem 0.55rem", fontSize: "0.76rem", lineHeight: 1.4 }}
                         >
-                          <div style={{ fontFamily: "var(--font-mono)", fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                          <div style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                             {seg.timestamp_label}
                           </div>
                           <div style={{ fontWeight: 600 }}>{seg.title}</div>
@@ -1014,7 +1014,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {rightPanelsOpen.details ? "▾ " : "▸ "}
                       Key Details
                     </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {active.micro_details.length}
                     </span>
                   </button>
@@ -1046,7 +1046,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {rightPanelsOpen.grips ? "▾ " : "▸ "}
                       Key Grips
                     </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {active.key_grips.length}
                     </span>
                   </button>
@@ -1078,7 +1078,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {rightPanelsOpen.mistakes ? "▾ " : "▸ "}
                       Common Mistakes
                     </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {active.common_mistakes.length}
                     </span>
                   </button>
@@ -1110,7 +1110,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       {rightPanelsOpen.legality ? "▾ " : "▸ "}
                       IBJJF v6.1 Legality &amp; Points
                     </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {active.points ? `+${active.points} PTS` : active.belt}
                     </span>
                   </button>

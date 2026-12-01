@@ -1777,15 +1777,77 @@ body {
   }
 
   .scrubber-hitbox {
-    height: 34px;
+    height: 44px;
   }
 
   .scrubber-pin-wrap {
-    width: 28px;
-    height: 28px;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .transport-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .stepper-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .transport-speed-btn {
+    min-height: 38px;
+    padding: 0 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .rule-cite-btn,
+  .cta-inline-btn {
+    min-height: 38px;
+    padding: 0.35rem 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.8rem;
+  }
+
+  .mini-btn {
+    min-height: 38px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .scouting-video-chip,
+  .filter-chip,
+  .moments-coach-toggle {
+    min-height: 42px;
+    font-size: 0.82rem;
+  }
+
+  .belt-selector-group {
+    height: auto;
+    padding: 0.3rem;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .belt-selector-btn {
+    min-height: 40px;
+    flex: 1;
+  }
+
+  .highlight-trim-btn {
+    min-height: 36px;
+    min-width: 44px;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .landing-pin {
+    width: 40px;
+    height: 40px;
   }
 
   .pin-tooltip {
@@ -1793,8 +1855,8 @@ body {
   }
 
   .scoreboard-head {
-    grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
-    padding: 0.42rem 0.75rem;
+    grid-template-columns: minmax(0, 1fr) 40px 40px 40px;
+    padding: 0.2rem 0.65rem;
   }
 
   .clock-group {
@@ -1814,9 +1876,9 @@ body {
   }
 
   .competitor-row {
-    grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
-    min-height: 46px;
-    padding: 0 0.75rem;
+    grid-template-columns: minmax(0, 1fr) 40px 40px 40px;
+    min-height: 30px;
+    padding: 0 0.65rem;
   }
 
   .event-line {
@@ -4144,5 +4206,108 @@ body {
   .curricula-center-stage {
     overflow-y: visible;
     padding: 0.85rem 0.85rem 1.25rem;
+  }
+}
+
+/* Typography floor (>= 12px readable labels), density breathing room, and mobile tap targets */
+.col-label {
+  font-size: 0.68rem;
+}
+
+.win-pill,
+.control-pill {
+  font-size: 0.7rem;
+}
+
+.ev-num,
+.ev-call,
+.penalty-ladder,
+.ladder-who,
+.coach-section-label,
+.gameplan-pos-pill,
+.scouting-video-ts,
+.pin-tooltip,
+.stepper-count,
+.transport-speed-btn,
+.highlight-control-label,
+.highlight-trim-label,
+.highlight-trim-btn,
+.admin-kpi-label,
+.admin-table th {
+  font-size: 0.75rem;
+}
+
+.event-citation-row,
+.mini-btn {
+  font-size: 0.78rem;
+}
+
+.event-drawer-footer {
+  gap: 0.55rem;
+  padding-top: 0.45rem;
+}
+
+.highlight-advanced-details {
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  background: rgba(11, 14, 19, 0.5);
+}
+
+.highlight-advanced-summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.highlight-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.highlight-advanced-summary::after {
+  content: "▾";
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.highlight-advanced-details[open] .highlight-advanced-summary::after {
+  content: "▴";
+}
+
+.highlight-advanced-details[open] .highlight-toggles {
+  margin-top: 0.55rem;
+}
+
+.highlight-clip-row {
+  padding: 0.55rem 0.65rem;
+  gap: 0.6rem;
+}
+
+.highlight-clip-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.highlight-trim-btn {
+  padding: 0.22rem 0.48rem;
+  min-height: 28px;
+}
+
+@media (max-width: 768px) {
+  .topbar .analyze-trigger-btn,
+  .user-trigger-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .highlight-advanced-summary {
+    min-height: 36px;
   }
 }

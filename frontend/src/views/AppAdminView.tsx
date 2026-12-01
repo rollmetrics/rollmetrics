@@ -81,7 +81,7 @@ export function AppAdminView({
                     <tr key={u.email}>
                       <td className="mono-cell">
                         <div>{u.name || u.email}</div>
-                        <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
                           {u.email}
                         </div>
                       </td>
