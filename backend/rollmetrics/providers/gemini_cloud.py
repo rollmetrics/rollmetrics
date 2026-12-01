@@ -650,8 +650,10 @@ class GeminiCloudProvider(VisionProvider):
                 tiers_seen.add(str(adj_tel["service_tier"]))
             if adj_tel.get("flex_fallback"):
                 flex_fallbacks_count += 1
-            dispute_rulings = [r for r in (adj_res.get("rulings") or []) if isinstance(r, dict)]
+            dispute_rulings = list(adj_res.get("rulings") or [])
             for ruling in dispute_rulings:
+                if not isinstance(ruling, dict):
+                    continue
                 ev_idx = ruling.get("event_index")
                 if isinstance(ev_idx, int) and 0 <= ev_idx < len(events):
                     target = events[ev_idx]
