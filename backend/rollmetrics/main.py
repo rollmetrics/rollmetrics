@@ -5637,6 +5637,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         return await asyncio.to_thread(list_annotation_queue, queue, app_cfg)
 
+    @application.get("/api/admin/annotations/card/{match_id}", response_model=None)
+    async def get_admin_annotation_card(
+        match_id: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> Response:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.encyclopedia.annotation_studio import resolve_annotation_card_bytes
+
+        jpg_bytes = await asyncio.to_thread(resolve_annotation_card_bytes, match_id, app_cfg)
+        if not jpg_bytes:
+            raise HTTPException(status_code=404, detail="Scoreboard OCR verification card not found.")
+        return Response(
+            content=jpg_bytes,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+
     @application.api_route(
         "/api/admin/annotations/video/{match_id}",
         methods=["GET", "HEAD"],

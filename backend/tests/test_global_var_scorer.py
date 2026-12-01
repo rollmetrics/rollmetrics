@@ -515,3 +515,144 @@ def test_cli_and_v2_runner_global_var_branches(
         )
     )
     assert rc == 0 and out_rep.is_file()
+
+
+def test_metrics_bootstrap_wilson_and_ocr_card_studio(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from fastapi.testclient import TestClient
+    from rollmetrics.auth import create_session_token
+    from rollmetrics.encyclopedia import annotation_studio as studio_mod
+    from rollmetrics.evals.scoreboard_bench.metrics import (
+        bootstrap_mae_ci95,
+        paired_bootstrap_mae_test,
+        wilson_ci95,
+    )
+    from rollmetrics.main import create_app
+
+    # 1. Wilson & bootstrap CIs + paired significance test
+    assert wilson_ci95(0, 0) == [0.0, 0.0]
+    w_ci = wilson_ci95(18, 25)
+    assert 0.50 < w_ci[0] < 0.72 < w_ci[1] < 0.90
+    assert bootstrap_mae_ci95([]) == [0.0, 0.0]
+    assert bootstrap_mae_ci95([1.5]) == [1.5, 1.5]
+    b_ci = bootstrap_mae_ci95([0.0, 0.0, 1.0, 2.0, 3.0], n_resamples=500)
+    assert b_ci[0] <= 1.2 <= b_ci[1]
+
+    empty_p = paired_bootstrap_mae_test([], [])
+    assert empty_p["n_paired"] == 0 and empty_p["dual_gate_pass"] is False
+
+    base_evals = [{"match_id": f"m{i}", "pts_abs_errors": [2, 2], "winner_ok": i < 10} for i in range(15)]
+    cand_evals = [{"match_id": f"m{i}", "pts_abs_errors": [0, 0], "winner_ok": i < 14} for i in range(15)]
+    paired = paired_bootstrap_mae_test(base_evals, cand_evals, n_resamples=1000)
+    assert paired["n_paired"] == 15
+    assert paired["delta_mae"] == -2.0
+    assert paired["significant_improvement"] is True
+    assert paired["dual_gate_pass"] is True
+
+    # 2. Scoreboard OCR queue + card endpoint (local cache, 404, 403, and GCS fallback)
+    kb_dir = tmp_path / "kb"
+    v2_dir = kb_dir / "evals" / "scoreboard_v2"
+    v2_dir.mkdir(parents=True, exist_ok=True)
+    cfg_empty = Settings(environment="test", runtime_dir=tmp_path / "rt", knowledge_dir=kb_dir)
+    assert studio_mod.list_annotation_queue("scoreboard_ocr", cfg_empty)["total"] == 0
+
+    (v2_dir / "ocr_verify_queue.json").write_text(
+        json.dumps(
+            {
+                "version": "v2_gold50",
+                "count": 2,
+                "items": [
+                    {"match_id": ""},
+                    {
+                        "match_id": "flograppling-AbCdEfGhIjK",
+                        "split": "calibration",
+                        "belt": "black",
+                        "uniform": "gi",
+                        "active_bout_start_sec": 5.0,
+                        "active_bout_end_sec": 300.0,
+                        "athlete_a_appearance": "Blue Gi",
+                        "athlete_b_appearance": "White Gi",
+                        "draft_points_a": 4,
+                        "draft_points_b": 2,
+                        "draft_winner": "A",
+                        "draft_method": "points",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    q_res = studio_mod.list_annotation_queue("scoreboard_ocr", cfg_empty)
+    assert q_res["total"] == 1 and q_res["items"][0]["pts_a"] == 4
+
+    assert studio_mod.resolve_annotation_card_bytes("bad..id", cfg_empty) is None
+    assert studio_mod.resolve_annotation_card_bytes("flograppling-AbCdEfGhIjK", cfg_empty) is None
+
+    # Cover Cloud Run httpx metadata token fetch + GCSVault fallback in resolve_annotation_card_bytes
+    import httpx
+
+    fake_jpg = b"\xff\xd8\xff" + (b"0" * 800)
+    cfg_cloud_card = Settings(environment="cloud", runtime_dir=tmp_path / "rt_card_http", knowledge_dir=kb_dir, gcs_bucket="")
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: Any = None, content: bytes = b"") -> None:
+            self.status_code = status_code
+            self._payload = payload
+            self.content = content
+
+        def json(self) -> Any:
+            return self._payload
+
+    def _fake_http_get(url: str, **_kw: Any) -> _FakeResp:
+        if "metadata.google.internal" in url:
+            return _FakeResp(200, payload={"access_token": "tok-123"})
+        return _FakeResp(200, content=fake_jpg)
+
+    monkeypatch.setattr(httpx, "get", _fake_http_get)
+    assert studio_mod.resolve_annotation_card_bytes("flograppling-HttpCard01", cfg_cloud_card) == fake_jpg
+
+    # Fallback to GCSVault when metadata server fails
+    monkeypatch.setattr(httpx, "get", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("no metadata")))
+
+    class _FakeVault:
+        def __init__(self, bucket: str = "") -> None:
+            self.bucket = bucket
+
+        def download_file(self, obj: str, dst: Path) -> None:
+            if "fail" in obj:
+                raise RuntimeError("missing")
+            dst.write_bytes(fake_jpg)
+
+    monkeypatch.setattr(studio_mod, "GCSVault", _FakeVault)
+    assert studio_mod.resolve_annotation_card_bytes("flograppling-VaultCard1", cfg_cloud_card) == fake_jpg
+    assert studio_mod.resolve_annotation_card_bytes("flograppling-failCard1", cfg_cloud_card) is None
+
+    card_dir = cfg_empty.runtime_dir / "encyclopedia" / "ocr_cards"
+    card_dir.mkdir(parents=True, exist_ok=True)
+    (card_dir / "flograppling-AbCdEfGhIjK.jpg").write_bytes(fake_jpg)
+    assert studio_mod.resolve_annotation_card_bytes("flograppling-AbCdEfGhIjK", cfg_empty) == fake_jpg
+
+    # Cloud-mode 403 / 404 / 200 on /api/admin/annotations/card/{match_id}
+    cloud_cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        owner_email="owner@example.com",
+        allowlist_emails="owner@example.com",
+        session_secret="card-endpoint-test-secret-12345678",
+        runtime_dir=tmp_path / "rt",
+        knowledge_dir=kb_dir,
+        gcs_bucket="",
+    )
+    app = create_app(cloud_cfg)
+    client = TestClient(app)
+    owner_h = {"Authorization": f"Bearer {create_session_token('owner@example.com', 'Owner', cloud_cfg)}"}
+    member_h = {"Authorization": f"Bearer {create_session_token('member@example.com', 'Member', cloud_cfg)}"}
+    assert client.get("/api/admin/annotations/card/flograppling-AbCdEfGhIjK", headers=member_h).status_code == 403
+    r_ok = client.get("/api/admin/annotations/card/flograppling-AbCdEfGhIjK", headers=owner_h)
+    assert r_ok.status_code == 200 and r_ok.headers["content-type"] == "image/jpeg"
+    monkeypatch.setattr(studio_mod, "resolve_annotation_card_bytes", lambda *_a, **_kw: None)
+    assert client.get("/api/admin/annotations/card/missing_clip_123", headers=owner_h).status_code == 404
+

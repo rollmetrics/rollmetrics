@@ -186,6 +186,49 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
     human_map = load_human_annotations_map(settings)
     db_path = settings.runtime_dir / "encyclopedia" / "catalog.sqlite"
 
+    if queue == "scoreboard_ocr":
+        q_path = v2_dir / "ocr_verify_queue.json"
+        if not q_path.is_file():
+            return {"queue": "scoreboard_ocr", "total": 0, "completed": 0, "items": []}
+        raw_q = json.loads(q_path.read_text(encoding="utf-8"))
+        items_ocr: list[dict[str, Any]] = []
+        for row in raw_q.get("items") or []:
+            mid = str(row.get("match_id") or "")
+            if not mid:
+                continue
+            hum = human_map.get(mid)
+            split_tag = str(row.get("split") or "calibration").upper()
+            stripped = re.sub(r"^(ibjjf|flograppling|youtube-colo)-", "", mid)
+            items_ocr.append(
+                {
+                    "match_id": mid,
+                    "queue": "scoreboard_ocr",
+                    "title": f"{mid} ({split_tag})",
+                    "event_name": f"{split_tag} Gold-50 Verification",
+                    "belt": str(row.get("belt") or "black"),
+                    "uniform": str(row.get("uniform") or "gi"),
+                    "youtube_url": f"https://www.youtube.com/watch?v={stripped}" if len(stripped) == 11 else "",
+                    "start_sec": float(row.get("active_bout_start_sec") or 0.0),
+                    "end_sec": float(row.get("active_bout_end_sec") or 300.0),
+                    "athlete_a_appearance": str((hum or {}).get("athlete_a_appearance") or row.get("athlete_a_appearance") or "Athlete A"),
+                    "athlete_b_appearance": str((hum or {}).get("athlete_b_appearance") or row.get("athlete_b_appearance") or "Athlete B"),
+                    "pts_a": int((hum or {}).get("pts_a", row.get("draft_points_a", 0))),
+                    "adv_a": int((hum or {}).get("adv_a", row.get("draft_adv_a", 0))),
+                    "pen_a": int((hum or {}).get("pen_a", row.get("draft_pen_a", 0))),
+                    "pts_b": int((hum or {}).get("pts_b", row.get("draft_points_b", 0))),
+                    "adv_b": int((hum or {}).get("adv_b", row.get("draft_adv_b", 0))),
+                    "pen_b": int((hum or {}).get("pen_b", row.get("draft_pen_b", 0))),
+                    "winner": str((hum or {}).get("winner", row.get("draft_winner", "A"))),
+                    "method": str((hum or {}).get("method", row.get("draft_method", "points"))),
+                    "notes": str((hum or {}).get("notes", "")),
+                    "moments": [],
+                    "human_annotated": mid in human_map,
+                    "source_badge": f"{split_tag} · OCR Pre-Filled (Enter to Confirm)",
+                }
+            )
+        done_ocr = sum(1 for x in items_ocr if x["human_annotated"])
+        return {"queue": "scoreboard_ocr", "total": len(items_ocr), "completed": done_ocr, "items": items_ocr}
+
     if queue == "heldout":
         entries = load_matches_jsonl(v2_dir / "matches.jsonl")
         labels = load_labels_jsonl(v2_dir / "labels.jsonl")
@@ -305,6 +348,51 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
 
     done_ms = sum(1 for x in items_ms if x["human_annotated"])
     return {"queue": "matside", "total": len(items_ms), "completed": done_ms, "items": items_ms}
+
+
+def resolve_annotation_card_bytes(
+    match_id: str,
+    settings: Settings,
+    bucket: str = "gs://rollmetrics-ibjjf-vault",
+) -> bytes | None:
+    """Returns cached JPEG bytes for a 4-panel Scoreboard OCR Verification Card, fetching from GCS if needed."""
+    if not SAFE_MATCH_ID_RE.match(match_id):
+        return None
+    cache_dir = settings.runtime_dir / "encyclopedia" / "ocr_cards"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    local_jpg = cache_dir / f"{match_id}.jpg"
+    if local_jpg.is_file() and local_jpg.stat().st_size > 500:
+        return local_jpg.read_bytes()
+    if settings.environment == "test":
+        return None
+    # Cloud Run / GCE fast HTTP fetch via metadata bearer token
+    bkt_name = bucket.removeprefix("gs://").strip("/")
+    import contextlib
+
+    import httpx
+
+    with contextlib.suppress(OSError, ValueError, httpx.HTTPError):
+        meta_resp = httpx.get(
+            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+            headers={"Metadata-Flavor": "Google"},
+            timeout=2.0,
+        )
+        if meta_resp.status_code == 200:
+            tok = meta_resp.json().get("access_token")
+            if tok:
+                obj_url = f"https://storage.googleapis.com/storage/v1/b/{bkt_name}/o/ocr_cards%2F{match_id}.jpg?alt=media"
+                r = httpx.get(obj_url, headers={"Authorization": f"Bearer {tok}"}, timeout=15.0)
+                if r.status_code == 200 and len(r.content) > 500:
+                    local_jpg.write_bytes(r.content)
+                    return r.content
+    try:
+        vault = GCSVault(bucket=bucket)
+        vault.download_file(f"ocr_cards/{match_id}.jpg", local_jpg)
+        if local_jpg.is_file() and local_jpg.stat().st_size > 500:
+            return local_jpg.read_bytes()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return None
+    return None
 
 
 def resolve_annotation_video_path(

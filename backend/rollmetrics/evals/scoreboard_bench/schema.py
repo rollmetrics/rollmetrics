@@ -230,8 +230,12 @@ class ScoreboardBenchMetrics(BaseModel):
     split: Literal["calibration", "heldout", "pilot"]
     match_count: int
     winner_accuracy: float
+    winner_accuracy_ci95: list[float] = Field(default_factory=list)
+    exact_final_points_accuracy: float = 0.0
+    exact_points_ci95: list[float] = Field(default_factory=list)
     final_score_exact_match: float
     mae_points: float
+    mae_points_ci95: list[float] = Field(default_factory=list)
     mae_advantages: float
     mae_penalties: float
     score_event_precision: float

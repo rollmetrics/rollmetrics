@@ -74,7 +74,15 @@ function suggestWinnerAndMethod(
 }
 
 export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
-  const [queue, setQueue] = useState<"matside" | "heldout">("matside");
+  const [queue, setQueue] = useState<"scoreboard_ocr" | "matside" | "heldout">(() => {
+    if (typeof window !== "undefined") {
+      const p = new URLSearchParams(window.location.search).get("tab");
+      if (p === "ocr" || p === "scoreboard_ocr") return "scoreboard_ocr";
+      if (p === "heldout") return "heldout";
+    }
+    return "matside";
+  });
+  const [showCardVideo, setShowCardVideo] = useState<boolean>(false);
   const [items, setItems] = useState<AnnotationItem[]>([]);
   const [completed, setCompleted] = useState<number>(0);
   const [idx, setIdx] = useState<number>(0);
@@ -121,9 +129,10 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
   }, []);
 
   const loadQueue = useCallback(
-    async (targetQueue: "matside" | "heldout", keepIndex = false) => {
+    async (targetQueue: "scoreboard_ocr" | "matside" | "heldout", keepIndex = false) => {
       setLoading(true);
       setError("");
+      setShowCardVideo(false);
       try {
         const res = await api.getAdminAnnotationQueue(targetQueue);
         setItems(res.items);
@@ -218,10 +227,11 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const handleSaveAndNext = async () => {
+  const handleSaveAndNext = async (overrideNotes?: string) => {
     if (!active) return;
     setSaving(true);
     setError("");
+    const finalNotes = overrideNotes !== undefined ? overrideNotes : notes;
     try {
       await api.saveAdminAnnotation(active.match_id, {
         pts_a: ptsA,
@@ -237,7 +247,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
         start_sec: active.start_sec,
         end_sec: active.end_sec,
         stamped_events: stamped,
-        notes,
+        notes: finalNotes,
       });
       const updated = items.map((it, i) =>
         i === idx
@@ -253,7 +263,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               method,
               athlete_a_appearance: appA,
               athlete_b_appearance: appB,
-              notes,
+              notes: finalNotes,
               human_annotated: true,
             }
           : it,
@@ -276,6 +286,20 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (queue !== "scoreboard_ocr" || !active || saving) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
+        const tag = (ev.target as HTMLElement | null)?.tagName?.toLowerCase();
+        if (tag === "textarea" || tag === "button") return;
+        ev.preventDefault();
+        void handleSaveAndNext();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const ytId = active ? extractYoutubeId(active.youtube_url, active.match_id) : "";
 
@@ -316,6 +340,20 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="mini-btn"
+            style={{
+              background: queue === "scoreboard_ocr" ? "#059669" : "rgba(255,255,255,0.06)",
+              borderColor: queue === "scoreboard_ocr" ? "#059669" : "rgba(255,255,255,0.12)",
+              color: "#F8FAFC",
+              fontWeight: 600,
+            }}
+            onClick={() => setQueue("scoreboard_ocr")}
+            data-testid="queue-ocr-btn"
+          >
+            Scoreboard OCR Verify (Fast)
+          </button>
           <button
             type="button"
             className="mini-btn"
@@ -394,7 +432,49 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 overflow: "hidden",
               }}
             >
-              {useYoutubeEmbed && ytId ? (
+              {queue === "scoreboard_ocr" && !showCardVideo ? (
+                <div style={{ position: "relative" }}>
+                  <img
+                    key={`card-${active.match_id}`}
+                    data-testid="annotate-ocr-card-img"
+                    src={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}`)}
+                    alt={`Scoreboard OCR card for ${active.match_id}`}
+                    style={{ width: "100%", height: "auto", display: "block", background: "#05070A" }}
+                  />
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "0.45rem 0.7rem",
+                      background: "rgba(15,23,42,0.92)",
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      fontSize: "0.78rem",
+                      color: "#CBD5E1",
+                    }}
+                  >
+                    <span>Press Enter to Confirm &amp; Next, or edit digits on the right.</span>
+                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => setShowCardVideo(true)}
+                      >
+                        Open Video
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        style={{ color: "#FCA5A5", borderColor: "rgba(248,113,113,0.35)" }}
+                        onClick={() => void handleSaveAndNext("EXCLUDED_NO_SCOREBOARD")}
+                        data-testid="btn-exclude-ocr"
+                      >
+                        Exclude (No Board)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : useYoutubeEmbed && ytId ? (
                 <iframe
                   key={`${active.match_id}-${ytStartSec}`}
                   title={active.title}

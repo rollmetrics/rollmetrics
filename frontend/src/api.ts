@@ -488,7 +488,7 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
-  getAdminAnnotationQueue: (queue: "matside" | "heldout" = "matside") =>
+  getAdminAnnotationQueue: (queue: "scoreboard_ocr" | "matside" | "heldout" = "matside") =>
     apiFetch<{
       queue: string;
       total: number;
