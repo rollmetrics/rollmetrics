@@ -314,3 +314,95 @@ def test_analyze_url_errors_return_400_and_422_not_500(
     assert r422_other.status_code == 422
     assert "Could not import video from URL" in r422_other.json()["detail"]
     assert isinstance(io.BytesIO(b""), io.BytesIO)
+
+
+def test_upload_complete_metadata_overrides_and_patch_forbidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rollmetrics.auth import require_user
+    from rollmetrics.storage import RuntimeStateStore
+
+    cfg = Settings(
+        runtime_dir=tmp_path,
+        environment="local",
+        profile="local",
+        allow_local_dev_bypass=True,
+    )
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    # Seed a local-only match JSON owned by another user to cover fallback load + 403
+    matches_dir = tmp_path / "matches"
+    matches_dir.mkdir(parents=True, exist_ok=True)
+    other_match = {
+        "id": "other_user_match",
+        "title": "Other",
+        "owner_email": "someone_else@example.com",
+        "belt": "white",
+        "belt_label": "White Belt · Gi",
+        "athlete_a": {"name": "A", "belt": "white", "gi": "white"},
+        "athlete_b": {"name": "B", "belt": "white", "gi": "blue"},
+    }
+    (matches_dir / "other_user_match.json").write_text(json.dumps(other_match), encoding="utf-8")
+    app.dependency_overrides[require_user] = lambda: {
+        "email": "not_owner@example.com",
+        "name": "Not Owner",
+        "is_admin": False,
+        "is_owner": False,
+    }
+    assert client.patch("/api/matches/other_user_match", json={"title": "Hijack"}).status_code == 403
+    app.dependency_overrides.clear()
+
+    # Exercise UploadCompleteRequest metadata overrides
+    init_resp = client.post(
+        "/api/uploads/init",
+        json={
+            "filename": "roll.mp4",
+            "content_type": "video/mp4",
+            "size_bytes": 100,
+            "bucket": "my_matches",
+            "uniform": "gi",
+            "belt": "white",
+            "athlete_a_name": "A",
+            "athlete_b_name": "B",
+        },
+    )
+    assert init_resp.status_code == 200
+    upload_id = init_resp.json()["upload_id"]
+    (tmp_path / "uploads").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "uploads" / f"{upload_id}.mp4").write_bytes(b"fake-mp4")
+
+    async def _fake_analyze(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {
+            "snapshot": {"division": MatchDivisionConfig().model_dump(mode="json"), "timeline": []},
+            "source_meta": {},
+        }
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_analyze)
+    monkeypatch.setattr("rollmetrics.main._normalize_uploaded_video_720p", lambda p, *_a, **_kw: p)
+    comp = client.post(
+        "/api/uploads/complete",
+        json={
+            "upload_id": upload_id,
+            "profile": "local",
+            "title": "Edited While Uploading",
+            "bucket": "film_study",
+            "uniform": "nogi",
+            "belt": "brown",
+            "ruleset": "adcc",
+            "athlete_a_name": "Alex",
+            "athlete_b_name": "Partner",
+            "athlete_a_gi": "black",
+            "athlete_b_gi": "white",
+        },
+    )
+    assert comp.status_code == 200
+    stored = RuntimeStateStore(cfg).get_record("uploads_meta", upload_id)
+    assert stored is not None
+    assert stored["title"] == "Edited While Uploading"
+    assert stored["uniform"] == "nogi"
+    assert stored["belt"] == "brown"
+    assert stored["ruleset"] == "adcc"
+    assert stored["athlete_a_name"] == "Alex"
+    assert stored["athlete_b_name"] == "Partner"
+
