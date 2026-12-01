@@ -296,6 +296,7 @@ export interface ShowcaseMatch {
   winner: "A" | "B" | "draw";
   win_label: string;
   video_url?: string;
+  direct_video_url?: string;
   poster_url?: string;
   video_path?: string;
   coach_summary?: CoachSummary;

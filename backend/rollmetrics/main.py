@@ -2535,6 +2535,7 @@ def _resolve_matches_for_user(
             academy_id=acad_id,
             allow_private_cta=allow_cta,
         )
+    _attach_direct_video_urls(matches, app_cfg)
     return matches
 
 
@@ -3190,6 +3191,108 @@ def _try_mint_gcs_signed_put_url(
         signature_hex = sig_bytes.hex()
         return f"https://storage.googleapis.com{canonical_uri}?{canonical_query}&X-Goog-Signature={signature_hex}"
     return None
+
+
+_SIGNED_GET_URL_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
+_SIGNED_GET_CACHE_TTL_SEC = 2700.0
+
+
+def _try_mint_gcs_signed_get_url(
+    bucket_name: str,
+    object_name: str,
+    expires_sec: int = 3600,
+) -> str | None:
+    """Mint and cache a GCS V4 signed GET URL via IAM signBlob for direct edge-PoP video playback."""
+    clean_bucket = (bucket_name or "").strip()
+    clean_obj = (object_name or "").strip().lstrip("/")
+    if not clean_bucket or not clean_obj:
+        return None
+    cache_key = (clean_bucket, clean_obj)
+    now_mono = time.monotonic()
+    cached = _SIGNED_GET_URL_CACHE.get(cache_key)
+    if cached is not None and now_mono < cached[1]:
+        return cached[0]
+
+    with contextlib.suppress(Exception):
+        from datetime import UTC, datetime
+        from urllib.parse import quote, urlencode
+
+        import google.auth
+        import httpx
+        from google.auth.transport import requests as google_auth_requests
+
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        if not getattr(creds, "valid", False) or not getattr(creds, "token", None):
+            creds.refresh(google_auth_requests.Request())
+        sa_email = getattr(creds, "service_account_email", "") or os.getenv("ROLLMETRICS_SIGNING_SA", "")
+        if not sa_email or not getattr(creds, "token", None):
+            return None
+
+        now = datetime.now(UTC)
+        datestamp = now.strftime("%Y%m%d")
+        amz_date = now.strftime("%Y%m%dT%H%M%SZ")
+        credential_scope = f"{datestamp}/auto/storage/goog4_request"
+        credential = f"{sa_email}/{credential_scope}"
+        canonical_uri = f"/{clean_bucket}/{quote(clean_obj, safe='/')}"
+        signed_headers = "host"
+        canonical_headers = "host:storage.googleapis.com\n"
+        query_params = {
+            "X-Goog-Algorithm": "GOOG4-RSA-SHA256",
+            "X-Goog-Credential": credential,
+            "X-Goog-Date": amz_date,
+            "X-Goog-Expires": str(max(60, min(604800, int(expires_sec)))),
+            "X-Goog-SignedHeaders": signed_headers,
+        }
+        canonical_query = urlencode(sorted(query_params.items()), quote_via=quote)
+        canonical_request = (
+            f"GET\n{canonical_uri}\n{canonical_query}\n{canonical_headers}\n"
+            f"{signed_headers}\nUNSIGNED-PAYLOAD"
+        )
+        req_hash = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
+        string_to_sign = f"GOOG4-RSA-SHA256\n{amz_date}\n{credential_scope}\n{req_hash}"
+
+        sign_endpoint = f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:signBlob"
+        resp = httpx.post(
+            sign_endpoint,
+            headers={"Authorization": f"Bearer {creds.token}"},
+            json={"payload": base64.b64encode(string_to_sign.encode("utf-8")).decode("ascii")},
+            timeout=10.0,
+        )
+        resp.raise_for_status()
+        sig_bytes = base64.b64decode(resp.json()["signedBlob"])
+        signed_url = (
+            f"https://storage.googleapis.com{canonical_uri}"
+            f"?{canonical_query}&X-Goog-Signature={sig_bytes.hex()}"
+        )
+        _SIGNED_GET_URL_CACHE[cache_key] = (
+            signed_url,
+            now_mono + min(_SIGNED_GET_CACHE_TTL_SEC, max(30.0, float(expires_sec) * 0.75)),
+        )
+        return signed_url
+    return None
+
+
+def _attach_direct_video_urls(matches: list[dict[str, Any]], app_cfg: Settings) -> None:
+    """Attach cached GCS V4 signed GET URLs onto cloud matches for direct edge-PoP playback."""
+    bucket = (app_cfg.gcs_bucket or "").strip()
+    if app_cfg.environment != "cloud" or not bucket:
+        return
+    targets: list[tuple[dict[str, Any], str]] = []
+    for m in matches:
+        mid = str(m.get("id") or "").strip()
+        if not mid or m.get("direct_video_url") or _find_local_showcase_video(mid, app_cfg) is not None:
+            continue
+        obj_name = str(m.get("gcs_object") or f"matches/{mid}.mp4").strip().lstrip("/")
+        targets.append((m, obj_name))
+    if not targets:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=min(8, len(targets))) as pool:
+        urls = list(pool.map(lambda item: _try_mint_gcs_signed_get_url(bucket, item[1]), targets))
+    for (m, _obj), signed in zip(targets, urls, strict=False):
+        if signed:
+            m["direct_video_url"] = signed
 
 
 def _persist_analyzed_match(
@@ -4366,10 +4469,12 @@ def _prewarm_cloud_state(app_cfg: Settings) -> None:
     with contextlib.suppress(Exception):
         _get_gcs_bearer_token()
     with contextlib.suppress(Exception):
+        showcase = _showcase_matches_catalog()
+        _attach_direct_video_urls(showcase, app_cfg)
         retriever = _get_retriever(app_cfg)
         if retriever is not None and hasattr(retriever, "_ensure_loaded"):
             retriever._ensure_loaded()
-        for match in _showcase_matches_catalog():
+        for match in showcase:
             for ev in match.get("events") or []:
                 if isinstance(ev, dict):
                     if ev.get("rule"):
