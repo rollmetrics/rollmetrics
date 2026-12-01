@@ -472,6 +472,7 @@ export interface HighlightReelPlanResponse {
   athlete_b_name: string;
   clips: HighlightReelClip[];
   total_duration_sec: number;
+  saved_reels?: HighlightReelJobResponse[];
 }
 
 export interface HighlightReelJobResponse {
@@ -488,6 +489,7 @@ export interface HighlightReelJobResponse {
   clip_count: number;
   duration_sec: number;
   size_bytes?: number;
+  created_at?: number;
   error?: string;
 }
 

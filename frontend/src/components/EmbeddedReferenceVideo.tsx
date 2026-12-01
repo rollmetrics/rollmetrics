@@ -158,11 +158,6 @@ export function EmbeddedReferenceVideo({
             preload="metadata"
           />
         </div>
-        <div className="embed-video-caption" style={{ justifyContent: "flex-end" }}>
-          <a href={src} target="_blank" rel="noreferrer" className="embed-source-link">
-            Open Video -&gt;
-          </a>
-        </div>
       </div>
     );
   }

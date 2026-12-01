@@ -119,6 +119,55 @@ describe("HighlightReelModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("loads previously saved reels immediately without regenerating", async () => {
+    const savedVertical = {
+      job_id: "cached_v1",
+      match_id: "mc9_semifinal",
+      status: "completed" as const,
+      progress: 100,
+      stage: "Ready from cache",
+      cached: true,
+      filename: "reel_mc9_semifinal_v1.mp4",
+      url: "/api/media/reels/reel_mc9_semifinal_v1.mp4",
+      download_url: "/api/media/reels/reel_mc9_semifinal_v1.mp4?download=1",
+      aspect_ratio: "9:16" as const,
+      clip_count: 2,
+      duration_sec: 12.0,
+    };
+    const savedLandscape = {
+      ...savedVertical,
+      job_id: "cached_v2",
+      filename: "reel_mc9_semifinal_v2.mp4",
+      url: "/api/media/reels/reel_mc9_semifinal_v2.mp4",
+      download_url: "/api/media/reels/reel_mc9_semifinal_v2.mp4?download=1",
+      aspect_ratio: "16:9" as const,
+    };
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 12.0,
+      clips: [],
+      saved_reels: [savedVertical, savedLandscape],
+    });
+    const createSpy = vi.spyOn(api, "createHighlightReel");
+    const onReelReady = vi.fn();
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} onReelReady={onReelReady} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-preview-box")).toBeInTheDocument();
+    });
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(onReelReady).toHaveBeenCalledWith("mc9_semifinal", savedVertical);
+    expect(screen.getByTestId("reel-saved-list")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("16:9 · 12.0s"));
+    expect(screen.getByTestId("reel-preview-video")).toHaveAttribute(
+      "src",
+      "/api/media/reels/reel_mc9_semifinal_v2.mp4",
+    );
+  });
+
   it("displays an error banner if reel generation fails", async () => {
     vi.spyOn(api, "planHighlightReel").mockResolvedValue({
       match_id: "mc9_semifinal",

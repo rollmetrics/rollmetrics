@@ -11,6 +11,7 @@ import type {
 interface HighlightReelModalProps {
   match: ShowcaseMatch;
   onClose: () => void;
+  onReelReady?: (matchId: string, reel: HighlightReelJobResponse) => void;
 }
 
 function fmtSec(sec: number): string {
@@ -20,7 +21,7 @@ function fmtSec(sec: number): string {
   return `${mins}:${rem.toString().padStart(2, "0")}`;
 }
 
-export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) {
+export function HighlightReelModal({ match, onClose, onReelReady }: HighlightReelModalProps) {
   const [athleteFilter, setAthleteFilter] = useState<HighlightAthleteFilter>("both");
   const [aspectRatio, setAspectRatio] = useState<HighlightAspectRatio>("9:16");
   const [smartCrop, setSmartCrop] = useState<boolean>(true);
@@ -30,6 +31,7 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
   const [includeAll, setIncludeAll] = useState<boolean>(false);
 
   const [clips, setClips] = useState<HighlightReelClip[]>([]);
+  const [savedReels, setSavedReels] = useState<HighlightReelJobResponse[]>([]);
   const [loadingPlan, setLoadingPlan] = useState<boolean>(true);
   const [planError, setPlanError] = useState<string>("");
 
@@ -38,6 +40,8 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
   const [renderError, setRenderError] = useState<string>("");
   const pollTimerRef = useRef<number | null>(null);
   const mountedRef = useRef<boolean>(true);
+  const onReelReadyRef = useRef(onReelReady);
+  onReelReadyRef.current = onReelReady;
 
   const clearPoll = () => {
     if (pollTimerRef.current !== null) {
@@ -61,6 +65,12 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
       .then((res) => {
         if (cancelled) return;
         setClips(res.clips || []);
+        const reels = res.saved_reels || [];
+        setSavedReels(reels);
+        if (reels.length > 0) {
+          setJob({ ...reels[0], cached: true });
+          onReelReadyRef.current?.(match.id, reels[0]);
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -125,6 +135,15 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
     );
   };
 
+  const rememberCompletedReel = (completed: HighlightReelJobResponse) => {
+    if (completed.status !== "completed" || !completed.url) return;
+    setSavedReels((prev) => [
+      completed,
+      ...prev.filter((r) => r.filename !== completed.filename),
+    ]);
+    onReelReadyRef.current?.(match.id, completed);
+  };
+
   const pollJob = (jobId: string) => {
     clearPoll();
     if (!mountedRef.current) return;
@@ -136,6 +155,8 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
         setJob(next);
         if (next.status === "queued" || next.status === "rendering") {
           pollJob(jobId);
+        } else if (next.status === "completed") {
+          rememberCompletedReel(next);
         } else if (next.status === "failed") {
           setRenderError(next.error || "Highlight reel render failed.");
         }
@@ -181,6 +202,8 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
       setJob(created);
       if (created.status === "queued" || created.status === "rendering") {
         pollJob(created.job_id);
+      } else if (created.status === "completed") {
+        rememberCompletedReel(created);
       } else if (created.status === "failed") {
         setRenderError(created.error || "Highlight reel render failed.");
       }
@@ -429,6 +452,24 @@ export function HighlightReelModal({ match, onClose }: HighlightReelModalProps) 
         {renderError && (
           <div className="highlight-error-banner" role="alert" data-testid="reel-error">
             {renderError}
+          </div>
+        )}
+
+        {savedReels.length > 1 && (
+          <div className="highlight-saved-bar" data-testid="reel-saved-list">
+            <span className="highlight-control-label">Saved Reels</span>
+            <div className="highlight-pill-row">
+              {savedReels.map((reel) => (
+                <button
+                  key={reel.filename}
+                  type="button"
+                  className={`mini-btn ${job?.filename === reel.filename ? "active-pill" : ""}`}
+                  onClick={() => setJob({ ...reel, cached: true })}
+                >
+                  {reel.aspect_ratio} · {reel.duration_sec.toFixed(1)}s
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

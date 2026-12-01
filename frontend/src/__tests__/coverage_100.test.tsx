@@ -445,16 +445,11 @@ describe("Wave 3 100% Frontend Coverage", () => {
     fireEvent.click(screen.getByLabelText("Toggle fullscreen"));
     Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
 
-    // Click scrubber pin + open Rule Peek without rule_info (fallback excerpt) + cached GIF reopen
+    // Click scrubber pin + open Rule Peek without rule_info (fallback excerpt)
     const firstPin = container.querySelector(".scrubber-pin-wrap") as HTMLElement;
     fireEvent.click(firstPin);
     fireEvent.click(screen.getByTestId("rule-cite-btn"));
     expect(screen.getByTestId("rule-peek-box")).toHaveTextContent("Official IBJJF Rulebook v6.1 reference");
-    fireEvent.click(screen.getByTestId("highlight-btn"));
-    await waitFor(() => expect(screen.getByTestId("highlight-video")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("highlight-btn"));
-    fireEvent.click(screen.getByTestId("highlight-btn"));
-    expect(screen.getByTestId("highlight-video")).toBeInTheDocument();
 
     // Error catches: Share failed, Moment Feedback offline fallback
     fireEvent.click(screen.getByTestId("share-match-btn"));

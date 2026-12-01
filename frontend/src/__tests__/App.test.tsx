@@ -973,28 +973,15 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByTestId("rule-cite-btn")).toHaveTextContent("IBJJF Art. 2.2.1");
   });
 
-  it("opens inline GIF highlight, quiet + Analyze / Live drawer, /admin, and /ml-admin dashboards", async () => {
+  it("hides legacy GIF button, opens quiet + Analyze / Live drawer, visual belt selector, and /admin dashboards", async () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("highlight-btn")).toBeInTheDocument();
+      expect(screen.getByTestId("cta-peek-btn")).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("highlight-btn")).not.toBeInTheDocument();
     expect(screen.queryByText("3-Panel")).not.toBeInTheDocument();
     expect(screen.getByTestId("cta-peek-btn")).toHaveTextContent("2:02");
-
-    fireEvent.click(screen.getByTestId("highlight-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("highlight-video")).toHaveAttribute(
-        "src",
-        "/api/media/files/slowmo_real.mp4",
-      );
-    });
-    expect(screen.getByTestId("highlight-video")).toHaveAttribute("loop");
-    expect(screen.getByTestId("highlight-download-link")).toHaveAttribute(
-      "href",
-      "/api/media/files/slowmo_real.mp4",
-    );
-    fireEvent.click(screen.getByTestId("highlight-btn"));
 
     fireEvent.click(screen.getByRole("button", { name: /Analyze or Live Camera/i }));
     expect(screen.getByTestId("upload-match-modal")).toBeInTheDocument();
@@ -1012,9 +999,11 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByTestId("profile-avatar-picker")).toBeInTheDocument();
     expect(screen.queryByLabelText("Profile Picture URL")).not.toBeInTheDocument();
     const metaRow = screen.getByTestId("athlete-profile-meta-row");
-    expect(metaRow).toContainElement(screen.getByLabelText("Athlete Belt Rank"));
+    expect(metaRow).toContainElement(screen.getByTestId("belt-selector-group"));
     expect(metaRow).toContainElement(screen.getByLabelText("Athlete Academy"));
     expect(metaRow).toContainElement(screen.getByLabelText("Athlete Coach"));
+    fireEvent.click(screen.getByTestId("belt-option-blue"));
+    expect(screen.getByTestId("belt-option-blue")).toHaveAttribute("aria-checked", "true");
     fireEvent.change(screen.getByLabelText("Athlete Academy"), { target: { value: "Plateau BJJ" } });
     fireEvent.change(screen.getByLabelText("Athlete Coach"), { target: { value: "Chris B" } });
     fireEvent.click(screen.getByTestId("save-athlete-profile-btn"));
@@ -1109,7 +1098,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     });
   });
 
-  it("renders public /share/{token} breakdown without authentication and plays 0.4x highlight", async () => {
+  it("renders public /share/{token} breakdown without authentication", async () => {
     window.history.pushState({}, "", "/share/tok_share_abc");
     render(<App />);
 
@@ -1117,14 +1106,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByTestId("shared-breakdown-banner")).toHaveTextContent("Shared Breakdown");
     });
     expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Rivera");
-    fireEvent.click(screen.getByTestId("highlight-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("highlight-video")).toHaveAttribute(
-        "src",
-        "/api/share/tok_share_abc/media/slowmo_shared.mp4",
-      );
-    });
-    fireEvent.click(screen.getByTestId("highlight-btn"));
+    expect(screen.queryByTestId("highlight-btn")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("share-open-app-btn"));
     window.history.pushState({}, "", "/");
   });
