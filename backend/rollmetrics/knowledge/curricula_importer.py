@@ -110,35 +110,97 @@ def _build_ibjjf_technique_doc(belt: str, tech: dict[str, Any]) -> KnowledgeDocu
     )
 
 
-def _build_cta_video_doc(video: dict[str, Any]) -> KnowledgeDocument:
+def _load_cta_manifest_order(curricula_repo: Path) -> dict[str, dict[str, Any]]:
+    """Load section/lesson/video ordering from Caio Terra Online manifest.json when present."""
+    manifest_path = Path(curricula_repo) / "curricula" / "caio-terra-online" / "data" / "manifest.json"
+    if not manifest_path.is_file():
+        return {}
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    order_map: dict[str, dict[str, Any]] = {}
+    for sec_idx, sec in enumerate(raw.get("sections") or [], start=1):
+        sec_slug = str(sec.get("section_slug") or "").strip()
+        sec_name = sanitize_text(str(sec.get("section_name") or sec_slug))
+        sec_order = int(sec.get("order_index") or sec_idx)
+        for les_idx, les in enumerate(sec.get("lessons") or [], start=1):
+            les_id = str(les.get("lesson_id") or "").strip()
+            les_title = sanitize_text(str(les.get("lesson_title") or ""))
+            les_order = int(les.get("order_index") or les_idx)
+            for vid_idx, vid in enumerate(les.get("videos") or [], start=1):
+                vid_id = str(vid.get("video_id") or "").strip()
+                if vid_id:
+                    order_map[vid_id] = {
+                        "section_slug": sec_slug,
+                        "section_name": sec_name,
+                        "section_order": sec_order,
+                        "lesson_id": les_id,
+                        "lesson_title": les_title,
+                        "lesson_order": les_order,
+                        "video_order": vid_idx,
+                    }
+    return order_map
+
+
+def _build_cta_video_doc(
+    video: dict[str, Any],
+    order_meta: dict[str, Any] | None = None,
+) -> KnowledgeDocument:
     vid = str(video["video_id"])
-    sec_name = sanitize_text(str(video.get("section_name") or video.get("section_slug") or ""))
-    lesson_title = sanitize_text(str(video.get("lesson_title") or ""))
+    om = order_meta or {}
+    sec_name = sanitize_text(str(om.get("section_name") or video.get("section_name") or video.get("section_slug") or ""))
+    lesson_title = sanitize_text(str(om.get("lesson_title") or video.get("lesson_title") or ""))
+    lesson_id = str(om.get("lesson_id") or video.get("lesson_id") or "").strip()
     video_title = sanitize_text(str(video.get("video_title") or vid))
     summary = sanitize_text(str(video.get("summary") or ""))
 
     grips = video.get("key_grips") or []
-    grip_text = "; ".join(
-        sanitize_text(f"{g.get('hand', '')} on {g.get('target', '')}: {g.get('detail', '')}")
-        for g in grips[:4]
+    clean_grips = [
+        {
+            "hand": sanitize_text(str(g.get("hand") or "")),
+            "target": sanitize_text(str(g.get("target") or "")),
+            "detail": sanitize_text(str(g.get("detail") or "")),
+        }
+        for g in grips[:6]
         if isinstance(g, dict)
+    ]
+    grip_text = "; ".join(
+        sanitize_text(f"{g['hand']} on {g['target']}: {g['detail']}")
+        for g in clean_grips[:4]
     )
-    micro = [sanitize_text(str(m)) for m in (video.get("caio_micro_details") or [])[:4]]
+    micro = [sanitize_text(str(m)) for m in (video.get("caio_micro_details") or [])[:6]]
+    mistakes = [sanitize_text(str(m)) for m in (video.get("common_mistakes") or [])[:5]]
     hip = [sanitize_text(str(h)) for h in (video.get("hip_and_body_mechanics") or [])[:3]]
     segments = video.get("timestamped_segments") or []
+    clean_segments = [
+        {
+            "start_sec": float(s.get("start_sec") or 0.0),
+            "end_sec": float(s.get("end_sec") or 0.0),
+            "timestamp_label": sanitize_text(str(s.get("timestamp_label") or "")),
+            "title": sanitize_text(str(s.get("title") or "")),
+            "coaching_cues": [sanitize_text(str(c)) for c in (s.get("coaching_cues") or [])[:4]],
+        }
+        for s in segments[:16]
+        if isinstance(s, dict)
+    ]
     seg_preview = " | ".join(
         sanitize_text(
-            f"[{s.get('timestamp_label', '')}] {s.get('title', '')}: "
-            + " ".join(str(c) for c in (s.get("coaching_cues") or [])[:3])
+            f"[{s['timestamp_label']}] {s['title']}: " + " ".join(s["coaching_cues"][:3])
         )
-        for s in segments[:8]
-        if isinstance(s, dict)
+        for s in clean_segments[:8]
     )
     utterances = video.get("verbatim_transcript") or []
-    transcript_text = " ".join(
-        sanitize_text(f"[{u.get('timestamp_label', '')}] {u.get('text', '')}")
+    clean_transcript = [
+        {
+            "timestamp_sec": float(u.get("timestamp_sec") or 0.0),
+            "timestamp_label": sanitize_text(str(u.get("timestamp_label") or "")),
+            "speaker": sanitize_text(str(u.get("speaker") or "Caio Terra")),
+            "text": sanitize_text(str(u.get("text") or "")),
+        }
         for u in utterances
-        if isinstance(u, dict) and u.get("text")
+        if isinstance(u, dict) and str(u.get("text") or "").strip()
+    ]
+    transcript_text = " ".join(
+        sanitize_text(f"[{u['timestamp_label']}] {u['text']}")
+        for u in clean_transcript
     )
 
     body_parts = [summary]
@@ -231,7 +293,21 @@ def _build_cta_video_doc(video: dict[str, Any]) -> KnowledgeDocument:
             "coaching_cue": cue,
             "reference_type": "video",
             "source_kind": "cta_online_multimodal",
+            "section_slug": str(om.get("section_slug") or s_slug),
+            "section_name": sec_name,
+            "section_order": int(om.get("section_order") or 99),
+            "lesson_id": lesson_id,
             "lesson_title": lesson_title,
+            "lesson_order": int(om.get("lesson_order") or 999),
+            "video_order": int(om.get("video_order") or 999),
+            "video_title": video_title,
+            "summary": summary,
+            "technique_category": str(video.get("technique_category") or ""),
+            "caio_micro_details": micro,
+            "key_grips": clean_grips,
+            "common_mistakes": mistakes,
+            "timestamped_segments": clean_segments,
+            "verbatim_transcript": clean_transcript,
             "page_url": str(video.get("page_url") or ""),
             "drive_path": str(video.get("drive_path") or ""),
             "drive_file_id": str(video.get("drive_file_id") or ""),
@@ -240,7 +316,7 @@ def _build_cta_video_doc(video: dict[str, Any]) -> KnowledgeDocument:
             "gcs_uri": gcs_uri,
             "video_stream_path": video_stream_path,
             "duration_sec": video.get("duration_sec"),
-            "segment_count": len(segments),
+            "segment_count": len(clean_segments),
             "imported_at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         },
     )
@@ -325,10 +401,12 @@ def import_caio_terra_private(
         d.doc_id: d for d in existing if not d.doc_id.startswith("cta-online-")
     }
 
+    manifest_order = _load_cta_manifest_order(Path(curricula_repo))
     imported = 0
     for jf in sorted(videos_dir.rglob("*.json")):
         vdata = json.loads(jf.read_text(encoding="utf-8"))
-        doc = _build_cta_video_doc(vdata)
+        vid_id = str(vdata.get("video_id") or "")
+        doc = _build_cta_video_doc(vdata, order_meta=manifest_order.get(vid_id))
         by_id[doc.doc_id] = doc
         imported += 1
 

@@ -2160,6 +2160,218 @@ def _sign_cta_stream_url(raw_url: str, app_cfg: Settings) -> str:
     return clean
 
 
+_CTA_SECTION_ORDER_FALLBACK: dict[str, int] = {
+    "introduction": 1,
+    "50-50": 2,
+    "back": 3,
+    "closed-guard": 4,
+    "de-la-riva": 5,
+    "half-guard": 6,
+    "knee-on-belly": 7,
+    "mount": 8,
+    "one-legged-x": 9,
+    "open-guard": 10,
+    "side-control": 11,
+    "spider-guard": 12,
+    "standing": 13,
+    "x-guard": 14,
+}
+_IBJJF_BELT_ORDER: dict[str, int] = {
+    "white": 1,
+    "blue": 2,
+    "purple": 3,
+    "brown": 4,
+    "black": 5,
+}
+_TRANSCRIPT_TS_RE = re.compile(r"\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*")
+
+
+def _humanize_curriculum_slug(slug: str) -> str:
+    clean = (slug or "").strip()
+    if not clean:
+        return "General"
+    if clean == "50-50":
+        return "50/50"
+    return " ".join(w.capitalize() for w in re.split(r"[-_.\s]+", clean) if w)
+
+
+def _parse_timestamp_label_sec(label: str) -> float:
+    parts = [int(p) for p in (label or "").split(":") if p.isdigit()]
+    if len(parts) == 2:
+        return float(parts[0] * 60 + parts[1])
+    if len(parts) == 3:
+        return float(parts[0] * 3600 + parts[1] * 60 + parts[2])
+    return 0.0
+
+
+def _extract_cta_description_and_transcript(
+    raw_text: str,
+    meta: dict[str, Any],
+) -> tuple[str, list[dict[str, Any]]]:
+    cleaned_text = (raw_text or "").replace("\u2014", "-").strip()
+    description = str(meta.get("summary") or "").replace("\u2014", "-").strip()
+    if not description and cleaned_text:
+        head = re.split(r"\s+(?:Caio details:|Grips:|Mechanics:|Segments:|Transcript:)", cleaned_text, maxsplit=1)[0]
+        description = head.strip()
+
+    transcript: list[dict[str, Any]] = []
+    raw_meta_tr = meta.get("verbatim_transcript")
+    if isinstance(raw_meta_tr, list) and raw_meta_tr:
+        for item in raw_meta_tr:
+            if not isinstance(item, dict):
+                continue
+            txt = str(item.get("text") or "").replace("\u2014", "-").strip()
+            if not txt:
+                continue
+            ts_lbl = str(item.get("timestamp_label") or "").strip()
+            ts_sec = float(item.get("timestamp_sec") or _parse_timestamp_label_sec(ts_lbl))
+            transcript.append(
+                {
+                    "timestamp_sec": ts_sec,
+                    "timestamp_label": ts_lbl or f"{int(ts_sec // 60):02d}:{int(ts_sec % 60):02d}",
+                    "speaker": str(item.get("speaker") or "Caio Terra"),
+                    "text": txt,
+                }
+            )
+    elif "Transcript:" in cleaned_text:
+        tr_blob = cleaned_text.split("Transcript:", 1)[1].strip()
+        matches = list(_TRANSCRIPT_TS_RE.finditer(tr_blob))
+        for idx, m in enumerate(matches):
+            lbl = m.group(1)
+            start = m.end()
+            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(tr_blob)
+            utter = tr_blob[start:end].strip()
+            if utter:
+                transcript.append(
+                    {
+                        "timestamp_sec": _parse_timestamp_label_sec(lbl),
+                        "timestamp_label": lbl,
+                        "speaker": "Caio Terra",
+                        "text": utter,
+                    }
+                )
+    return description, transcript
+
+
+def _build_cta_curriculum_item(
+    *,
+    doc_id: str,
+    title_raw: str,
+    position: str,
+    belt: str,
+    timestamp_sec: int,
+    source_url: str,
+    raw_text: str,
+    meta: dict[str, Any],
+    app_cfg: Settings,
+    include_detail: bool,
+) -> dict[str, Any]:
+    signed_url = _sign_cta_stream_url(source_url, app_cfg)
+    sec_slug = str(meta.get("section_slug") or "").strip()
+    if not sec_slug:
+        m_sec = re.search(r"/api/academies/cta/videos/([^/]+)/", signed_url)
+        sec_slug = m_sec.group(1) if m_sec else (position or "general")
+    sec_name = str(meta.get("section_name") or "").replace("\u2014", "-").strip()
+    if not sec_name:
+        m_par = re.match(r"^CTA\s*\(([^)]+)\):\s*(.*)$", title_raw or "")
+        sec_name = m_par.group(1).strip() if m_par else _humanize_curriculum_slug(sec_slug)
+    clean_title = str(meta.get("video_title") or "").replace("\u2014", "-").strip()
+    if not clean_title:
+        clean_title = re.sub(r"^CTA\s*\([^)]+\):\s*", "", title_raw or "").replace("\u2014", "-").strip()
+    lesson_title = str(meta.get("lesson_title") or sec_name).replace("\u2014", "-").strip()
+    lesson_id = str(meta.get("lesson_id") or f"{sec_slug}.{lesson_title.lower().replace(' ', '_')}").strip()
+    sec_order = int(meta.get("section_order") or _CTA_SECTION_ORDER_FALLBACK.get(sec_slug, 99))
+    les_order = int(meta.get("lesson_order") or 999)
+    vid_order = int(meta.get("video_order") or 999)
+    description, transcript = _extract_cta_description_and_transcript(raw_text, meta)
+    segments = [s for s in (meta.get("timestamped_segments") or []) if isinstance(s, dict)]
+    item: dict[str, Any] = {
+        "doc_id": doc_id,
+        "curriculum_id": "cta",
+        "curriculum_label": "Caio Terra Online",
+        "visibility": "private",
+        "title": clean_title or title_raw,
+        "section_slug": sec_slug,
+        "section_name": sec_name,
+        "section_order": sec_order,
+        "lesson_id": lesson_id,
+        "lesson_title": lesson_title,
+        "lesson_order": les_order,
+        "video_order": vid_order,
+        "duration_sec": float(meta.get("duration_sec") or 0.0),
+        "position": position or "general",
+        "belt": belt or "all",
+        "timestamp_sec": int(timestamp_sec or 0),
+        "source_url": signed_url,
+        "description": description,
+        "transcript_count": len(transcript),
+        "segment_count": int(meta.get("segment_count") or len(segments)),
+        "text": description or str(meta.get("coaching_cue") or "").replace("\u2014", "-"),
+    }
+    if include_detail:
+        item["transcript"] = transcript
+        item["segments"] = segments
+        item["micro_details"] = [str(m).replace("\u2014", "-") for m in (meta.get("caio_micro_details") or [])]
+        item["key_grips"] = [g for g in (meta.get("key_grips") or []) if isinstance(g, dict)]
+        item["common_mistakes"] = [str(m).replace("\u2014", "-") for m in (meta.get("common_mistakes") or [])]
+        item["page_url"] = str(meta.get("page_url") or "")
+    return item
+
+
+def _build_ibjjf_curriculum_item(
+    doc: dict[str, Any],
+    *,
+    include_detail: bool,
+) -> dict[str, Any]:
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    doc_id = str(doc.get("doc_id") or "")
+    title = str(doc.get("title") or "").replace("\u2014", "-")
+    pos = str(doc.get("position") or "general")
+    belt = str(doc.get("section_or_belt") or meta.get("belt") or "white").lower()
+    domain_slug = str(meta.get("domain_id") or pos or "general").strip()
+    domain_label = _humanize_curriculum_slug(domain_slug)
+    pos_id = str(meta.get("position_id") or pos)
+    sub_slug = pos_id.split(".")[-1] if "." in pos_id else pos_id
+    lesson_title = _humanize_curriculum_slug(sub_slug)
+    body = str(doc.get("text") or "").replace("\u2014", "-")
+    cue = str(meta.get("coaching_cue") or "").replace("\u2014", "-")
+    doc_url = str(doc.get("source_url") or "local://bjj-curricula/ibjjf-adult-gi")
+    item: dict[str, Any] = {
+        "doc_id": doc_id,
+        "curriculum_id": "ibjjf-adult-gi",
+        "curriculum_label": "IBJJF Gi Curriculum",
+        "visibility": "public",
+        "title": title,
+        "section_slug": domain_slug,
+        "section_name": domain_label,
+        "section_order": _IBJJF_BELT_ORDER.get(belt, 99),
+        "lesson_id": pos_id,
+        "lesson_title": lesson_title,
+        "lesson_order": 0,
+        "video_order": 0,
+        "duration_sec": 0.0,
+        "position": pos,
+        "belt": belt,
+        "points": int(meta.get("points") or 0),
+        "legality_v61": meta.get("legality_v61") if isinstance(meta.get("legality_v61"), dict) else {},
+        "coaching_cue": cue,
+        "timestamp_sec": 0,
+        "source_url": doc_url,
+        "description": cue or body[:320],
+        "transcript_count": 0,
+        "segment_count": 0,
+        "text": body,
+    }
+    if include_detail:
+        item["transcript"] = []
+        item["segments"] = []
+        item["micro_details"] = []
+        item["key_grips"] = []
+        item["common_mistakes"] = []
+        item["page_url"] = ""
+    return item
+
+
 def _short_curriculum_excerpt(raw_text: str, max_chars: int = 340) -> str:
     cleaned = (raw_text or "").strip().replace("\u2014", "-")
     if not cleaned:
@@ -5491,8 +5703,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_cfg: SettingsDep,
         user: UserDep,
         q: Annotated[str, Query()] = "",
-        curriculum: Annotated[str, Query()] = "all",
-        limit: Annotated[int, Query(ge=1, le=600)] = 250,
+        curriculum: Annotated[str, Query()] = "cta",
+        limit: Annotated[int, Query(ge=1, le=1000)] = 600,
     ) -> dict[str, Any]:
         if not is_admin_user(user, app_cfg):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
@@ -5506,8 +5718,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def _load_admin_curricula_sync() -> dict[str, Any]:
             ver_dir = app_cfg.knowledge_dir / "versions" / app_cfg.active_index_version
             q_low = q.strip().lower()
-            curr_filter = curriculum.strip().lower() or "all"
-            all_items: list[dict[str, Any]] = []
+            curr_filter = curriculum.strip().lower() or ("cta" if allow_cta else "ibjjf-adult-gi")
+            cta_items: list[dict[str, Any]] = []
+            ibjjf_items: list[dict[str, Any]] = []
             seen_ids: set[str] = set()
             total_cta = 0
             total_ibjjf = 0
@@ -5520,28 +5733,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         continue
                     seen_ids.add(doc_id)
                     total_cta += 1
-                    signed_url = _sign_cta_stream_url(str(ref.source_url or ""), app_cfg)
-                    title = str(ref.title or "").replace("\u2014", "-")
-                    pos = str(ref.position or "general")
-                    belt = str(ref.section_or_belt or ref.metadata.get("belt") or "all")
-                    body = str(ref.metadata.get("coaching_cue") or ref.text or "").replace("\u2014", "-")
                     if curr_filter not in ("all", "cta"):
                         continue
-                    if q_low and q_low not in f"{title} {pos} {belt} {body}".lower():
+                    meta = ref.metadata if isinstance(ref.metadata, dict) else {}
+                    search_blob = (
+                        f"{ref.title} {meta.get('section_name', '')} {meta.get('lesson_title', '')} "
+                        f"{ref.position} {ref.section_or_belt} {ref.text}"
+                    ).lower()
+                    if q_low and q_low not in search_blob:
                         continue
-                    all_items.append(
-                        {
-                            "doc_id": doc_id,
-                            "curriculum_id": "cta",
-                            "curriculum_label": "Caio Terra Online",
-                            "visibility": "private",
-                            "title": title,
-                            "position": pos,
-                            "belt": belt,
-                            "timestamp_sec": int(ref.timestamp_sec or 0),
-                            "source_url": signed_url,
-                            "text": body,
-                        }
+                    cta_items.append(
+                        _build_cta_curriculum_item(
+                            doc_id=doc_id,
+                            title_raw=str(ref.title or ""),
+                            position=str(ref.position or "general"),
+                            belt=str(ref.section_or_belt or meta.get("belt") or "all"),
+                            timestamp_sec=int(ref.timestamp_sec or 0),
+                            source_url=str(ref.source_url or ""),
+                            raw_text=str(ref.text or ""),
+                            meta=meta,
+                            app_cfg=app_cfg,
+                            include_detail=False,
+                        )
                     )
 
                 cta_jsonl = ver_dir / "cta_curriculum.jsonl"
@@ -5555,28 +5768,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             continue
                         seen_ids.add(doc_id)
                         total_cta += 1
-                        title = str(doc.get("title") or "").replace("\u2014", "-")
-                        pos = str(doc.get("position") or "general")
-                        belt = str(doc.get("section_or_belt") or "all")
-                        body = str(doc.get("text") or "").replace("\u2014", "-")
-                        raw_u = _sign_cta_stream_url(str(doc.get("source_url") or ""), app_cfg)
                         if curr_filter not in ("all", "cta"):
                             continue
-                        if q_low and q_low not in f"{title} {pos} {belt} {body}".lower():
+                        meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+                        search_blob = (
+                            f"{doc.get('title', '')} {meta.get('section_name', '')} {meta.get('lesson_title', '')} "
+                            f"{doc.get('position', '')} {doc.get('section_or_belt', '')} {doc.get('text', '')}"
+                        ).lower()
+                        if q_low and q_low not in search_blob:
                             continue
-                        all_items.append(
-                            {
-                                "doc_id": doc_id,
-                                "curriculum_id": "cta",
-                                "curriculum_label": "Caio Terra Online",
-                                "visibility": "private",
-                                "title": title,
-                                "position": pos,
-                                "belt": belt,
-                                "timestamp_sec": int(doc.get("timestamp_sec") or 0),
-                                "source_url": raw_u,
-                                "text": body,
-                            }
+                        cta_items.append(
+                            _build_cta_curriculum_item(
+                                doc_id=doc_id,
+                                title_raw=str(doc.get("title") or ""),
+                                position=str(doc.get("position") or "general"),
+                                belt=str(doc.get("section_or_belt") or "all"),
+                                timestamp_sec=int(doc.get("timestamp_sec") or 0),
+                                source_url=str(doc.get("source_url") or ""),
+                                raw_text=str(doc.get("text") or ""),
+                                meta=meta,
+                                app_cfg=app_cfg,
+                                include_detail=False,
+                            )
                         )
 
             # 2) Open-Source Adult IBJJF Gi Curriculum
@@ -5591,31 +5804,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         continue
                     seen_ids.add(doc_id)
                     total_ibjjf += 1
-                    title = str(doc.get("title") or "").replace("\u2014", "-")
-                    pos = str(doc.get("position") or "general")
-                    belt = str(doc.get("section_or_belt") or (doc.get("metadata") or {}).get("belt") or "all")
-                    body = str(doc.get("text") or "").replace("\u2014", "-")
-                    doc_url = str(doc.get("source_url") or "local://bjj-curricula/ibjjf-adult-gi")
                     if curr_filter not in ("all", "ibjjf-adult-gi", "open"):
                         continue
-                    if q_low and q_low not in f"{title} {pos} {belt} {body}".lower():
+                    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+                    search_blob = (
+                        f"{doc.get('title', '')} {meta.get('domain_id', '')} {doc.get('position', '')} "
+                        f"{doc.get('section_or_belt', '')} {doc.get('text', '')}"
+                    ).lower()
+                    if q_low and q_low not in search_blob:
                         continue
-                    all_items.append(
-                        {
-                            "doc_id": doc_id,
-                            "curriculum_id": "ibjjf-adult-gi",
-                            "curriculum_label": "IBJJF Gi Curriculum",
-                            "visibility": "public",
-                            "title": title,
-                            "position": pos,
-                            "belt": belt,
-                            "timestamp_sec": 0,
-                            "source_url": doc_url,
-                            "text": body,
-                        }
-                    )
+                    ibjjf_items.append(_build_ibjjf_curriculum_item(doc, include_detail=False))
 
+            cta_items.sort(
+                key=lambda x: (
+                    int(x.get("section_order") or 99),
+                    int(x.get("lesson_order") or 999),
+                    int(x.get("video_order") or 999),
+                    str(x.get("title") or "").lower(),
+                )
+            )
+            ibjjf_items.sort(
+                key=lambda x: (
+                    int(x.get("section_order") or 99),
+                    str(x.get("section_name") or "").lower(),
+                    str(x.get("title") or "").lower(),
+                )
+            )
+            all_items = cta_items + ibjjf_items
             return {
+                "active_curriculum": curr_filter,
                 "count": len(all_items),
                 "total_cta": total_cta,
                 "total_ibjjf": total_ibjjf,
@@ -5623,6 +5840,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
 
         return await asyncio.to_thread(_load_admin_curricula_sync)
+
+    @application.get("/api/admin/curricula/{doc_id}")
+    async def get_admin_curriculum_detail(
+        doc_id: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.knowledge.academies import can_access_academy, list_academy_references
+
+        email = str(user.get("email") or "").strip().lower()
+        allow_cta = can_access_academy(email, "cta", app_cfg)
+
+        def _load_detail_sync() -> dict[str, Any] | None:
+            ver_dir = app_cfg.knowledge_dir / "versions" / app_cfg.active_index_version
+            if allow_cta:
+                for ref in list_academy_references(app_cfg, "cta"):
+                    if str(ref.doc_id or "") == doc_id:
+                        meta = ref.metadata if isinstance(ref.metadata, dict) else {}
+                        return _build_cta_curriculum_item(
+                            doc_id=doc_id,
+                            title_raw=str(ref.title or ""),
+                            position=str(ref.position or "general"),
+                            belt=str(ref.section_or_belt or meta.get("belt") or "all"),
+                            timestamp_sec=int(ref.timestamp_sec or 0),
+                            source_url=str(ref.source_url or ""),
+                            raw_text=str(ref.text or ""),
+                            meta=meta,
+                            app_cfg=app_cfg,
+                            include_detail=True,
+                        )
+                cta_jsonl = ver_dir / "cta_curriculum.jsonl"
+                if cta_jsonl.is_file():
+                    for raw_ln in cta_jsonl.read_text(encoding="utf-8").splitlines():
+                        if not raw_ln.strip():
+                            continue
+                        doc = json.loads(raw_ln)
+                        if str(doc.get("doc_id") or "") == doc_id:
+                            meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+                            return _build_cta_curriculum_item(
+                                doc_id=doc_id,
+                                title_raw=str(doc.get("title") or ""),
+                                position=str(doc.get("position") or "general"),
+                                belt=str(doc.get("section_or_belt") or "all"),
+                                timestamp_sec=int(doc.get("timestamp_sec") or 0),
+                                source_url=str(doc.get("source_url") or ""),
+                                raw_text=str(doc.get("text") or ""),
+                                meta=meta,
+                                app_cfg=app_cfg,
+                                include_detail=True,
+                            )
+
+            osjj_jsonl = ver_dir / "osjj_roadmap_curriculum.jsonl"
+            if osjj_jsonl.is_file():
+                for raw_ln in osjj_jsonl.read_text(encoding="utf-8").splitlines():
+                    if not raw_ln.strip():
+                        continue
+                    doc = json.loads(raw_ln)
+                    if str(doc.get("doc_id") or "") == doc_id:
+                        return _build_ibjjf_curriculum_item(doc, include_detail=True)
+            return None
+
+        found = await asyncio.to_thread(_load_detail_sync)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Curriculum item not found.")
+        return found
 
     @application.api_route(
         "/api/matches/{match_id}/video",
