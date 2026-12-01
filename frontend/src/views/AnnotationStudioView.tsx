@@ -304,42 +304,21 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
   const ytId = active ? extractYoutubeId(active.youtube_url, active.match_id) : "";
 
   return (
-    <main
-      data-testid="annotation-studio-view"
-      style={{
-        minHeight: "100dvh",
-        background: "#0B0E13",
-        color: "#F8FAFC",
-        padding: "0.85rem 1.25rem",
-        display: "flex",
-        flexDirection: "column",
-        gap: "0.75rem",
-      }}
-    >
-      <header
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "0.75rem",
-          borderBottom: "1px solid rgba(255,255,255,0.08)",
-          paddingBottom: "0.65rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+    <main data-testid="annotation-studio-view" className="annotate-shell">
+      <header className="annotate-header">
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", minWidth: 0 }}>
           <img src="/logo-mark.svg" alt="" width={24} height={24} />
-          <div>
-            <div style={{ fontWeight: 700, fontSize: "1rem", letterSpacing: "-0.01em" }}>
-              RollMetrics Ground-Truth Annotation Studio
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: "0.98rem", letterSpacing: "-0.01em" }}>
+              RollMetrics Annotation Studio
             </div>
-            <div style={{ fontSize: "0.75rem", color: "#94A3B8" }}>
-              Athlete A = starts LEFT at t=0s · Athlete B = starts RIGHT at t=0s
+            <div style={{ fontSize: "0.73rem", color: "#94A3B8" }}>
+              Athlete A = LEFT at t=0s · Athlete B = RIGHT at t=0s
             </div>
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div className="annotate-tabs">
           <button
             type="button"
             className="mini-btn"
@@ -414,16 +393,9 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
           {loading ? "Loading annotation queue..." : "No matches in queue."}
         </div>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1.55fr) minmax(330px, 1fr)",
-            gap: "1rem",
-            alignItems: "start",
-          }}
-        >
-          {/* LEFT: Video / Inline YouTube Player + Quick Jump Chips */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+        <div className="annotate-grid">
+          {/* LEFT / TOP: Scoreboard OCR Card or Video Player */}
+          <div className="annotate-media-col" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
             <div
               style={{
                 background: "#05070A",
@@ -434,27 +406,23 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             >
               {queue === "scoreboard_ocr" && !showCardVideo ? (
                 <div style={{ position: "relative" }}>
-                  <img
-                    key={`card-${active.match_id}`}
-                    data-testid="annotate-ocr-card-img"
-                    src={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}`)}
-                    alt={`Scoreboard OCR card for ${active.match_id}`}
-                    style={{ width: "100%", height: "auto", display: "block", background: "#05070A" }}
-                  />
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "0.45rem 0.7rem",
-                      background: "rgba(15,23,42,0.92)",
-                      borderTop: "1px solid rgba(255,255,255,0.08)",
-                      fontSize: "0.78rem",
-                      color: "#CBD5E1",
-                    }}
+                  <a
+                    href={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}`)}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Tap to open full-resolution card for pinch-zoom"
                   >
-                    <span>Press Enter to Confirm &amp; Next, or edit digits on the right.</span>
-                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                    <img
+                      key={`card-${active.match_id}`}
+                      data-testid="annotate-ocr-card-img"
+                      src={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}`)}
+                      alt={`Scoreboard OCR card for ${active.match_id}`}
+                      style={{ width: "100%", height: "auto", display: "block", background: "#05070A" }}
+                    />
+                  </a>
+                  <div className="annotate-card-bar">
+                    <span>Tap image to zoom · Enter to confirm</span>
+                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                       <button
                         type="button"
                         className="mini-btn"
@@ -508,6 +476,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               )}
             </div>
 
+            {!(queue === "scoreboard_ocr" && !showCardVideo) && (
+            <>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
                 <button type="button" className="mini-btn" onClick={() => seekTo(active.start_sec + 2, false)}>
@@ -633,10 +603,13 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
 
-          {/* RIGHT: Clean Score & Identity Card */}
+          {/* RIGHT / BOTTOM: Clean Score & Identity Card */}
           <div
+            className="annotate-form-col"
             style={{
               background: "rgba(255,255,255,0.03)",
               border: "1px solid rgba(255,255,255,0.1)",
@@ -825,25 +798,27 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               style={{ width: "100%", fontSize: "0.78rem" }}
             />
 
-            <button
-              type="button"
-              onClick={() => void handleSaveAndNext()}
-              disabled={saving}
-              data-testid="save-annotation-btn"
-              style={{
-                width: "100%",
-                padding: "0.7rem 1rem",
-                borderRadius: "8px",
-                border: "none",
-                background: "#F8FAFC",
-                color: "#0B0E13",
-                fontWeight: 700,
-                fontSize: "0.9rem",
-                cursor: saving ? "wait" : "pointer",
-              }}
-            >
-              {saving ? "Saving..." : "Save Gold Label & Next ->"}
-            </button>
+            <div className="annotate-save-wrap">
+              <button
+                type="button"
+                onClick={() => void handleSaveAndNext()}
+                disabled={saving}
+                data-testid="save-annotation-btn"
+                style={{
+                  width: "100%",
+                  padding: "0.8rem 1rem",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "#F8FAFC",
+                  color: "#0B0E13",
+                  fontWeight: 700,
+                  fontSize: "0.95rem",
+                  cursor: saving ? "wait" : "pointer",
+                }}
+              >
+                {saving ? "Saving..." : "Confirm & Next ->"}
+              </button>
+            </div>
           </div>
         </div>
       )}
