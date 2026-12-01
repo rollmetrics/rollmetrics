@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import statistics
 from typing import Any, Literal
 
@@ -14,6 +15,92 @@ from rollmetrics.evals.scoreboard_bench.schema import (
     ScoreboardBenchMetrics,
     ScoreDeltaEvent,
 )
+
+
+def wilson_ci95(successes: int, total: int, z: float = 1.959964) -> list[float]:
+    """Computes a 95% Wilson score interval [lo, hi] in [0.0, 1.0]."""
+    if total <= 0:
+        return [0.0, 0.0]
+    p = successes / total
+    denom = 1.0 + (z * z) / total
+    center = (p + (z * z) / (2.0 * total)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + (z * z) / (4.0 * total)) / total)) / denom
+    return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
+
+
+def bootstrap_mae_ci95(
+    per_match_maes: list[float],
+    *,
+    n_resamples: int = 10_000,
+    seed: int = 42,
+) -> list[float]:
+    """Computes a match-clustered 95% percentile bootstrap CI [lo, hi] for Points MAE."""
+    if not per_match_maes:
+        return [0.0, 0.0]
+    arr = np.asarray(per_match_maes, dtype=float)
+    if arr.size == 1:
+        val = round(float(arr[0]), 4)
+        return [val, val]
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, arr.size, size=(n_resamples, arr.size))
+    means = arr[idx].mean(axis=1)
+    lo, hi = np.percentile(means, [2.5, 97.5])
+    return [round(float(lo), 4), round(float(hi), 4)]
+
+
+def paired_bootstrap_mae_test(
+    baseline_evals: list[dict[str, Any]],
+    candidate_evals: list[dict[str, Any]],
+    *,
+    n_resamples: int = 10_000,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Runs a two-sided paired match-clustered bootstrap test for Delta Points MAE + dual gate."""
+    base_map = {str(m["match_id"]): m for m in baseline_evals if m.get("match_id")}
+    cand_map = {str(m["match_id"]): m for m in candidate_evals if m.get("match_id")}
+    shared = sorted(set(base_map) & set(cand_map))
+    if not shared:
+        return {
+            "n_paired": 0,
+            "baseline_mae": 0.0,
+            "candidate_mae": 0.0,
+            "delta_mae": 0.0,
+            "delta_ci95": [0.0, 0.0],
+            "p_value": 1.0,
+            "significant_improvement": False,
+            "dual_gate_pass": False,
+        }
+
+    base_maes = np.array([float(statistics.fmean(base_map[mid]["pts_abs_errors"])) for mid in shared], dtype=float)
+    cand_maes = np.array([float(statistics.fmean(cand_map[mid]["pts_abs_errors"])) for mid in shared], dtype=float)
+    diffs = cand_maes - base_maes  # Negative means candidate improved (lower MAE)
+    obs_delta = float(diffs.mean())
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, diffs.size, size=(n_resamples, diffs.size))
+    boot_deltas = diffs[idx].mean(axis=1)
+    lo, hi = np.percentile(boot_deltas, [2.5, 97.5])
+
+    # Two-sided paired sign-flip permutation p-value (exact null E[diff] = 0)
+    signs = rng.choice(np.array([-1.0, 1.0]), size=(n_resamples, diffs.size))
+    null_deltas = (signs * diffs[None, :]).mean(axis=1)
+    p_val = float((np.abs(null_deltas) >= abs(obs_delta) - 1e-12).mean())
+
+    base_win = sum(1 for mid in shared if base_map[mid].get("winner_ok")) / len(shared)
+    cand_win = sum(1 for mid in shared if cand_map[mid].get("winner_ok")) / len(shared)
+    sig_improve = obs_delta < 0.0 and p_val < 0.05
+    return {
+        "n_paired": len(shared),
+        "baseline_mae": round(float(base_maes.mean()), 4),
+        "candidate_mae": round(float(cand_maes.mean()), 4),
+        "delta_mae": round(obs_delta, 4),
+        "delta_ci95": [round(float(lo), 4), round(float(hi), 4)],
+        "p_value": round(p_val, 4),
+        "baseline_winner_acc": round(base_win, 4),
+        "candidate_winner_acc": round(cand_win, 4),
+        "significant_improvement": sig_improve,
+        "dual_gate_pass": sig_improve and (cand_win >= base_win - 1e-9),
+    }
 
 
 def _event_signature(pts: int, adv: int, pen: int) -> tuple[str, int]:
@@ -160,9 +247,13 @@ def aggregate_split_metrics(
             event_tolerance_sec=event_tolerance_sec,
         )
 
-    winner_acc = round(sum(1 for m in match_evals if m["winner_ok"]) / n, 4)
+    winner_hits = sum(1 for m in match_evals if m["winner_ok"])
+    exact_pts_hits = sum(1 for m in match_evals if sum(m["pts_abs_errors"]) == 0)
+    winner_acc = round(winner_hits / n, 4)
+    exact_pts_acc = round(exact_pts_hits / n, 4)
     exact_acc = round(sum(1 for m in match_evals if m["final_score_exact"]) / n, 4)
 
+    per_match_pts_mae = [float(statistics.fmean(m["pts_abs_errors"])) for m in match_evals if m["pts_abs_errors"]]
     all_pts_err = [err for m in match_evals for err in m["pts_abs_errors"]]
     all_adv_err = [err for m in match_evals for err in m["adv_abs_errors"]]
     all_pen_err = [err for m in match_evals for err in m["pen_abs_errors"]]
@@ -170,6 +261,9 @@ def aggregate_split_metrics(
     mae_pts = round(float(statistics.fmean(all_pts_err)), 4) if all_pts_err else 0.0
     mae_adv = round(float(statistics.fmean(all_adv_err)), 4) if all_adv_err else 0.0
     mae_pen = round(float(statistics.fmean(all_pen_err)), 4) if all_pen_err else 0.0
+    mae_pts_ci = bootstrap_mae_ci95(per_match_pts_mae)
+    winner_ci = wilson_ci95(winner_hits, n)
+    exact_pts_ci = wilson_ci95(exact_pts_hits, n)
 
     total_tp = sum(int(m["event_tp"]) for m in match_evals)
     total_fp = sum(int(m["event_fp"]) for m in match_evals)
@@ -192,8 +286,12 @@ def aggregate_split_metrics(
         split=split,
         match_count=n,
         winner_accuracy=winner_acc,
+        winner_accuracy_ci95=winner_ci,
+        exact_final_points_accuracy=exact_pts_acc,
+        exact_points_ci95=exact_pts_ci,
         final_score_exact_match=exact_acc,
         mae_points=mae_pts,
+        mae_points_ci95=mae_pts_ci,
         mae_advantages=mae_adv,
         mae_penalties=mae_pen,
         score_event_precision=prec,
