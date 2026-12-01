@@ -2215,4 +2215,49 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(v?.getAttribute("crossorigin")).toBeNull();
     });
   });
+
+  it("renders a clean empty private library for a brand-new user with zero leaked matches", async () => {
+    window.history.pushState({}, "", "/");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({
+              environment: "local",
+              google_client_id: "",
+              allow_local_dev_bypass: true,
+              auth_required: false,
+              public_url: "https://rollmetrics.ca",
+              default_profile: "cloud",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              email: "brandnew@example.com",
+              name: "Brand New Grappler",
+              role: "member",
+              is_admin: false,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/matches")) {
+          return new Response(JSON.stringify({ default_match_id: "", matches: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("empty-my-matches")).toBeInTheDocument();
+      expect(screen.getByTestId("empty-film-study")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("home-match-mc9_semifinal")).not.toBeInTheDocument();
+  });
 });

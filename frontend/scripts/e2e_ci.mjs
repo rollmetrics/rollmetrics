@@ -225,8 +225,8 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       );
       const myCount = await desk.locator('[data-testid="home-my-matches"] .match-library-card').count();
       const fsCount = await desk.locator('[data-testid="home-film-study"] .match-library-card').count();
-      assert(myCount === 2, `Expected 2 Seb matches in Demo My Matches, got ${myCount}`);
-      assert(fsCount === 1, `Expected 1 Alex match in Demo Film Study, got ${fsCount}`);
+      assert(myCount === 5, `Expected 5 Seb matches in Demo My Matches, got ${myCount}`);
+      assert(fsCount === 1, `Expected 1 Caio Terra match in Demo Film Study, got ${fsCount}`);
     }
     await assertNoHorizontalOverflow(desk, "+ Add Match modal (desktop)");
     await desk.locator('[data-testid="upload-match-modal"] button:has-text("Close")').click();
@@ -254,8 +254,8 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     await desk.goto(`${BASE_URL}/rules/ibjjf-v6-1`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await desk.waitForSelector('[data-testid="rulebook-page"]', { timeout: 15000 });
 
-    const targetMatchId = serverIsCloud ? "mc9_semifinal" : "malfacine_terra_2019";
-    const expectedAthleteA = serverIsCloud ? "Alex Rivera" : "Caio Terra";
+    const targetMatchId = "malfacine_terra_2019";
+    const expectedAthleteA = "Caio Terra";
     await desk.goto(`${BASE_URL}/m/${targetMatchId}`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await desk.waitForSelector('[data-testid="row-athlete-a"]', { timeout: 15000 });
     const rowAText = (await desk.locator('[data-testid="row-athlete-a"]').textContent()) || "";

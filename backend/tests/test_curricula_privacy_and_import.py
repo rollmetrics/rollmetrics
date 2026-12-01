@@ -739,16 +739,54 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
     app = create_app(settings=cfg)
     client = TestClient(app)
 
-    # 1. Public / Open-Source user: strictly text IBJJF Gi curriculum, zero CTA YouTube or private video links, start_sec == 0
+    # 1. Public / Open-Source user: starts empty (zero owner showcase matches), and their own private match gets strictly text IBJJF Gi curriculum
+    from rollmetrics.storage import RuntimeStateStore
+
     app.dependency_overrides[require_user] = lambda: {
         "email": "athlete@example.com",
         "academy_id": "osjj-roadmap",
         "academy_name": "Open Source Jiu-Jitsu & Roadmap",
     }
+    assert client.get("/api/matches").json()["matches"] == []
+
+    RuntimeStateStore(cfg).put_record(
+        "matches",
+        "athlete_own_1",
+        {
+            "id": "athlete_own_1",
+            "title": "Open User Private Match",
+            "belt": "white",
+            "bucket": "my_matches",
+            "owner_email": "athlete@example.com",
+            "private_to_owner": True,
+            "events": [
+                {
+                    "id": "e1",
+                    "video_sec": 30.0,
+                    "detail": "Scissor Sweep from Closed Guard",
+                    "rule": "IBJJF Art. 4.1",
+                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+                }
+            ],
+            "coach_summary": {
+                "athlete_a": {
+                    "cta_links": [
+                        {"label": "Scissor Sweep", "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s"}
+                    ]
+                },
+                "athlete_b": {
+                    "cta_links": [
+                        {"label": "Closed Guard Defense", "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s"}
+                    ]
+                },
+            },
+        },
+    )
     r_open = client.get("/api/matches")
     assert r_open.status_code == 200
     open_matches = r_open.json()["matches"]
-    sf = next(m for m in open_matches if m["id"] == "mc9_semifinal")
+    assert [m["id"] for m in open_matches] == ["athlete_own_1"]
+    sf = open_matches[0]
     for ev in sf["events"]:
         assert ev["cta_info"]["source_kind"] == "text"
         assert ev["cta_info"]["video_url"] == ""
@@ -810,13 +848,35 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
         position="closed_guard",
         reference_type="note",
     )
+    RuntimeStateStore(cfg).put_record(
+        "matches",
+        "northstar_own_1",
+        {
+            "id": "northstar_own_1",
+            "title": "Northstar Private Match",
+            "belt": "white",
+            "bucket": "my_matches",
+            "owner_email": "coach@northstar.com",
+            "private_to_owner": True,
+            "events": [
+                {
+                    "id": "n1",
+                    "video_sec": 40.0,
+                    "detail": "Northstar Armbar Clamp from Closed Guard",
+                    "rule": "IBJJF Art. 4.1",
+                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+                }
+            ],
+        },
+    )
     app.dependency_overrides[require_user] = lambda: {
         "email": "coach@northstar.com",
         "academy_id": "northstar-bjj",
         "academy_name": "Northstar BJJ",
     }
     r_school = client.get("/api/matches")
-    sf_school = next(m for m in r_school.json()["matches"] if m["id"] == "mc9_semifinal")
+    assert [m["id"] for m in r_school.json()["matches"]] == ["northstar_own_1"]
+    sf_school = r_school.json()["matches"][0]
     assert sf_school["events"][-1]["cta_info"]["source_kind"] == "text"
     assert "Northstar Armbar Clamp" in sf_school["events"][-1]["cta_info"]["title"]
 

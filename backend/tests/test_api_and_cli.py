@@ -439,7 +439,42 @@ def test_open_signup_persists_isolated_user_profile(
     assert r_me.json()["is_admin"] is False
     assert (tmp_path / "runtime" / "users.json").is_file()
 
-    # Isolated personal matches (0 my_matches for new user) + /admin gated to allowlist_emails (#170)
+    # Isolated personal & film study library: brand-new user starts completely empty (0 matches)
+    r_new_matches = client.get("/api/matches", headers=headers)
+    assert r_new_matches.status_code == 200
+    assert r_new_matches.json()["matches"] == []
+    assert r_new_matches.json()["default_match_id"] == ""
+    assert client.get("/api/matches/mc9_semifinal/video", headers=headers).status_code == 403
+    assert client.get("/api/matches/mc9_semifinal/keyframe", headers=headers).status_code == 403
+    assert client.get("/api/matches/mc9_semifinal/poster", headers=headers).status_code == 403
+    assert (
+        client.post(
+            "/api/matches/mc9_semifinal/bucket",
+            headers=headers,
+            json={"bucket": "my_matches"},
+        ).status_code
+        == 403
+    )
+
+    # User A's uploaded match (even legacy record without private_to_owner) is strictly invisible to User B
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record(
+        "matches",
+        "legacy_priv_1",
+        {
+            "id": "legacy_priv_1",
+            "title": "Private Gym Roll",
+            "bucket": "film_study",
+            "owner_email": "coach@example.com",
+            "events": [],
+        },
+    )
+    assert client.get("/api/matches", headers=headers).json()["matches"] == []
+    assert client.get("/api/matches/legacy_priv_1/video", headers=headers).status_code == 403
+    admin_ids = {m["id"] for m in client.get("/api/matches", headers=admin_headers).json()["matches"]}
+    assert "legacy_priv_1" in admin_ids
+
     r_gp = client.get("/api/me/coaching-summary", headers=headers)
     assert r_gp.status_code == 200
     assert r_gp.json()["match_count"] == 0
@@ -474,8 +509,15 @@ def test_open_signup_persists_isolated_user_profile(
     all_demo = r_demo_matches.json()["matches"]
     demo_my = [m for m in all_demo if m["bucket"] == "my_matches"]
     demo_fs = [m for m in all_demo if m["bucket"] == "film_study"]
-    assert [m["id"] for m in demo_my] == ["seb_gi_sf", "seb_nogi_final"]
-    assert [m["id"] for m in demo_fs] == ["mc9_semifinal"]
+    assert [m["id"] for m in demo_my] == [
+        "seb_gi_sf",
+        "seb_nogi_r16",
+        "seb_nogi_qf",
+        "seb_nogi_sf",
+        "seb_nogi_final",
+    ]
+    assert [m["id"] for m in demo_fs] == ["malfacine_terra_2019"]
+    assert client.get("/api/matches/mc9_semifinal/video", headers=demo_headers).status_code == 403
     assert (
         client.post(
             "/api/uploads/init",
