@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Literal
-from urllib.parse import urlparse
+from typing import Any, Literal
+from urllib.error import URLError
+from urllib.parse import parse_qs, quote, urlparse
+from urllib.request import urlopen
 
 from pydantic import BaseModel, ConfigDict
 
@@ -61,6 +65,52 @@ def is_video_url(source: str | Path) -> bool:
         return False
     parsed = urlparse(str(source).strip())
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
+
+
+def extract_youtube_video_id(source: str | Path) -> str | None:
+    """Extracts the YouTube video ID from watch, youtu.be, shorts, live, or embed URLs."""
+    if not is_video_url(source):
+        return None
+    parsed = urlparse(str(source).strip())
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    vid = ""
+    if host in ("youtu.be", "www.youtu.be"):
+        parts = [p for p in path.split("/") if p]
+        vid = parts[0] if parts else ""
+    elif host == "youtube.com" or host.endswith((".youtube.com", "youtube-nocookie.com")):
+        if path == "/watch":
+            vid = (parse_qs(parsed.query).get("v") or [""])[0]
+        else:
+            parts = [p for p in path.split("/") if p]
+            if len(parts) >= 2 and parts[0] in ("embed", "shorts", "live", "v"):
+                vid = parts[1]
+    return vid if vid and _YOUTUBE_ID_RE.match(vid) else None
+
+
+def canonical_youtube_url(source: str | Path) -> str | None:
+    """Normalizes any YouTube URL to https://www.youtube.com/watch?v=<id>."""
+    vid = extract_youtube_video_id(source)
+    return f"https://www.youtube.com/watch?v={vid}" if vid else None
+
+
+def fetch_youtube_oembed(source: str | Path, timeout_sec: float = 5.0) -> dict[str, Any]:
+    """Best-effort YouTube oEmbed lookup for title, author, and thumbnail URL."""
+    canonical = canonical_youtube_url(source)
+    if not canonical:
+        return {}
+    vid = extract_youtube_video_id(canonical)
+    oembed_url = f"https://www.youtube.com/oembed?url={quote(canonical, safe='')}&format=json"
+    with contextlib.suppress(OSError, URLError, ValueError, json.JSONDecodeError):
+        with urlopen(oembed_url, timeout=timeout_sec) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if isinstance(data, dict):
+            data.setdefault("thumbnail_url", f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg")
+            return data
+    return {"thumbnail_url": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"} if vid else {}
 
 
 def _parse_fps(rate_str: str) -> float:
