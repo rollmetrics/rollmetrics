@@ -4902,6 +4902,7 @@ _GZIP_BYPASS_PREFIXES = (
     "/api/media/reels/",
     "/api/media/files/",
     "/api/academies/cta/videos/",
+    "/api/academies/cta/library/",
 )
 
 
@@ -7990,6 +7991,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip(),
             object_name=f"curriculum/videos/{section}/{filename}",
             label=f"{section}/{filename}",
+            range_header=request.headers.get("range"),
+            head_only=head_only,
+            extra_headers={"Cross-Origin-Resource-Policy": "cross-origin"},
+        )
+
+    @application.api_route(
+        "/api/academies/cta/library/{lesson_dir}/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    async def stream_cta_library_video(
+        lesson_dir: str,
+        filename: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        sig: str = Query(default=""),
+    ) -> Response:
+        if (
+            not SAFE_FILENAME_RE.match(lesson_dir)
+            or not SAFE_FILENAME_RE.match(filename)
+            or ".." in lesson_dir
+            or ".." in filename
+            or not filename.lower().endswith(".mp4")
+        ):
+            raise HTTPException(status_code=400, detail="Invalid CTA library video path.")
+
+        from rollmetrics.knowledge.academies import can_access_academy, verify_cta_library_signature
+
+        if not verify_cta_library_signature(lesson_dir, filename, sig, app_cfg.session_secret):
+            user = await require_user(request, app_cfg)
+            if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Caio Terra Association video library is restricted to the RollMetrics owner.",
+                )
+
+        head_only = request.method.upper() == "HEAD"
+        return await _proxy_gcs_object_range(
+            bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip(),
+            object_name=f"library/videos/{lesson_dir}/{filename}",
+            label=f"library/{lesson_dir}/{filename}",
             range_header=request.headers.get("range"),
             head_only=head_only,
             extra_headers={"Cross-Origin-Resource-Policy": "cross-origin"},

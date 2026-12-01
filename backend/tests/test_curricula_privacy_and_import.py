@@ -545,6 +545,88 @@ def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) 
     assert r_owner.headers.get("cross-origin-resource-policy") == "cross-origin"
 
 
+def test_cta_library_video_stream_proxy_security_and_gcs_range(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import httpx
+    from fastapi.testclient import TestClient
+    from rollmetrics import main as main_mod
+    from rollmetrics.auth import create_session_token
+    from rollmetrics.config import Settings
+    from rollmetrics.knowledge.academies import sign_cta_library_path, verify_cta_library_signature
+    from rollmetrics.main import create_app
+
+    sig = sign_cta_library_path("aoki-lock", "aoki_lock_1c24e4ba.mp4", "top-secret-hmac")
+    assert verify_cta_library_signature("aoki-lock", "aoki_lock_1c24e4ba.mp4", sig, "top-secret-hmac")
+    assert not verify_cta_library_signature("aoki-lock", "aoki_lock_1c24e4ba.mp4", "bad", "top-secret-hmac")
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        owner_email=TEST_OWNER_EMAIL,
+        session_secret="top-secret-hmac",
+        cta_gcs_bucket="cta-sr",
+        runtime_dir=tmp_path / "rt_lib",
+        knowledge_dir=tmp_path / "kb_lib",
+    )
+    client = TestClient(create_app(cfg))
+
+    assert client.get("/api/academies/cta/library/aoki-lock/not_mp4.txt").status_code == 400
+    assert client.get("/api/academies/cta/library/aoki..lock/clip.mp4").status_code == 400
+    assert client.get("/api/academies/cta/library/aoki-lock/aoki_lock_1c24e4ba.mp4").status_code == 401
+
+    other_tok = create_session_token("other@example.com", "Other", cfg)
+    assert (
+        client.get(
+            "/api/academies/cta/library/aoki-lock/aoki_lock_1c24e4ba.mp4",
+            headers={"Authorization": f"Bearer {other_tok}"},
+        ).status_code
+        == 403
+    )
+
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "gcs-tok")
+
+    class _FakeResp:
+        def __init__(self, status_code: int, headers: dict[str, str], content: bytes = b"") -> None:
+            self.status_code = status_code
+            self.headers = headers
+            self.content = content
+
+    class _FakeAsyncClient:
+        def __init__(self, *a, **kw) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a) -> None:
+            return None
+
+        async def head(self, url: str, headers=None):
+            assert "storage.googleapis.com/cta-sr/library/videos/aoki-lock/aoki_lock_1c24e4ba.mp4" in url
+            return _FakeResp(200, {"content-length": "2048000"})
+
+        async def get(self, url: str, headers=None):
+            assert "storage.googleapis.com/cta-sr/library/videos/aoki-lock/aoki_lock_1c24e4ba.mp4" in url
+            return _FakeResp(206, {"content-range": "bytes 0-69/2048000"}, b"MP4DATA" * 10)
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+
+    r_head = client.head(f"/api/academies/cta/library/aoki-lock/aoki_lock_1c24e4ba.mp4?sig={sig}")
+    assert r_head.status_code == 200
+    assert r_head.headers.get("cross-origin-resource-policy") == "cross-origin"
+
+    owner_tok = create_session_token(TEST_OWNER_EMAIL, "Owner", cfg)
+    r_owner = client.get(
+        "/api/academies/cta/library/aoki-lock/aoki_lock_1c24e4ba.mp4",
+        headers={"Authorization": f"Bearer {owner_tok}", "Range": "bytes=0-69"},
+    )
+    assert r_owner.status_code == 206
+    assert r_owner.headers.get("content-range") == "bytes 0-69/2048000"
+
+
 def test_academy_ram_cache_invalidation_and_single_query_embedding(
     tmp_path: Path,
     monkeypatch,

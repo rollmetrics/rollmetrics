@@ -110,6 +110,30 @@ def verify_cta_video_signature(
     return hmac.compare_digest(clean_sig, expected)
 
 
+def sign_cta_library_path(lesson_dir: str, filename: str, secret: str) -> str:
+    """Generates a deterministic HMAC-SHA256 capability token for a private CTA library video."""
+    clean_secret = (secret or "").strip()
+    if not clean_secret:
+        raise ValueError("session_secret is required to sign CTA library video URLs")
+    msg = f"cta-library:{lesson_dir.strip('/')}/{filename.strip('/')}".encode()
+    return hmac.new(clean_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def verify_cta_library_signature(
+    lesson_dir: str,
+    filename: str,
+    sig: str | None,
+    secret: str | None,
+) -> bool:
+    """Verifies an HMAC-SHA256 capability token for a private CTA library video."""
+    clean_sig = (sig or "").strip().lower()
+    clean_secret = (secret or "").strip()
+    if len(clean_sig) != 64 or not clean_secret:
+        return False
+    expected = sign_cta_library_path(lesson_dir, filename, clean_secret)
+    return hmac.compare_digest(clean_sig, expected)
+
+
 def _academies_path(settings: Settings) -> Path:
     return settings.runtime_dir / "academies.json"
 
