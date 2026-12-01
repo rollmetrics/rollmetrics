@@ -600,6 +600,8 @@ export function App() {
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
+  const [uploadErrorId, setUploadErrorId] = useState<string>("");
+  const [feedbackReportState, setFeedbackReportState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const uploadMetaDirtyRef = useRef<boolean>(false);
   const uploadMetaRef = useRef({
     title: "",
@@ -1895,6 +1897,8 @@ export function App() {
     uploadMetaDirtyRef.current = false;
     setIngestBusy(true);
     setUploadError("");
+    setUploadErrorId("");
+    setFeedbackReportState("idle");
     setUploadProgress(15);
     try {
       const athA = uploadAthleteA.trim() || user?.name || "Athlete A";
@@ -1987,7 +1991,10 @@ export function App() {
       setUploadModalOpen(false);
       setUploadTitle("");
     } catch (err) {
-      setUploadError((err as Error).message || "Upload failed.");
+      const typed = err as Error & { errorId?: string };
+      setUploadError(typed.message || "Upload failed.");
+      setUploadErrorId(typed.errorId || "");
+      setFeedbackReportState("idle");
     } finally {
       setIngestBusy(false);
       setUploadProgress(0);
@@ -1999,6 +2006,8 @@ export function App() {
     uploadMetaDirtyRef.current = false;
     setIngestBusy(true);
     setUploadError("");
+    setUploadErrorId("");
+    setFeedbackReportState("idle");
     setUploadProgress(35);
     try {
       const athA = uploadAthleteA.trim() || user?.name || "Athlete A";
@@ -2026,7 +2035,10 @@ export function App() {
       setDriveUrlInput("");
       setUploadTitle("");
     } catch (err) {
-      setUploadError((err as Error).message || "Google Drive import failed.");
+      const typed = err as Error & { errorId?: string };
+      setUploadError(typed.message || "Google Drive import failed.");
+      setUploadErrorId(typed.errorId || "");
+      setFeedbackReportState("idle");
     } finally {
       setIngestBusy(false);
       setUploadProgress(0);
@@ -2038,6 +2050,8 @@ export function App() {
     uploadMetaDirtyRef.current = false;
     setIngestBusy(true);
     setUploadError("");
+    setUploadErrorId("");
+    setFeedbackReportState("idle");
     try {
       const res = await api.analyzeUrl(urlInput.trim(), profile);
       const serverMatch = res.match as ShowcaseMatch | undefined;
@@ -2058,9 +2072,32 @@ export function App() {
       setUploadTitle("");
       setUploadModalOpen(false);
     } catch (err) {
-      setUploadError((err as Error)?.message || "URL analysis failed.");
+      const typed = err as Error & { errorId?: string };
+      setUploadError(typed?.message || "URL analysis failed.");
+      setUploadErrorId(typed?.errorId || "");
+      setFeedbackReportState("idle");
     } finally {
       setIngestBusy(false);
+    }
+  };
+
+  const handleShareUploadFeedback = async () => {
+    setFeedbackReportState("sending");
+    try {
+      await api.submitBugReport({
+        error_id: uploadErrorId,
+        user_message: uploadError,
+        context: {
+          action: uploadTab,
+          source_url: (urlInput || driveUrlInput).trim(),
+          profile,
+          page_url: typeof window !== "undefined" ? window.location.href : "",
+          user_agent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+        },
+      });
+      setFeedbackReportState("sent");
+    } catch {
+      setFeedbackReportState("failed");
     }
   };
 
@@ -4774,8 +4811,41 @@ export function App() {
               </div>
             )}
             {uploadError && (
-              <div style={{ fontSize: "0.76rem", color: "#fca5a5" }} role="alert">
-                {uploadError}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.45rem",
+                  padding: "0.6rem 0.75rem",
+                  borderRadius: "8px",
+                  background: "rgba(239, 68, 68, 0.12)",
+                  border: "1px solid rgba(248, 113, 113, 0.35)",
+                  fontSize: "0.78rem",
+                  color: "#fecaca",
+                }}
+                role="alert"
+              >
+                <div>{uploadError}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  {feedbackReportState === "sent" ? (
+                    <span data-testid="share-feedback-sent" style={{ color: "#86efac", fontWeight: 600 }}>
+                      Feedback sent. Thank you!
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      data-testid="share-feedback-btn"
+                      disabled={feedbackReportState === "sending"}
+                      onClick={() => void handleShareUploadFeedback()}
+                    >
+                      {feedbackReportState === "sending" ? "Sending..." : "Share Feedback"}
+                    </button>
+                  )}
+                  {feedbackReportState === "failed" && (
+                    <span style={{ color: "#fca5a5" }}>Could not send report. Try again.</span>
+                  )}
+                </div>
               </div>
             )}
             </>

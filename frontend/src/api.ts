@@ -186,7 +186,11 @@ async function apiFetch<T>(
     } catch {
       // Fallback to status string
     }
-    throw new Error(detail);
+    const err = new Error(detail) as Error & { errorId?: string; status?: number };
+    const headerErrId = resp.headers?.get?.("X-RollMetrics-Error-Id") || "";
+    if (headerErrId) err.errorId = headerErrId;
+    err.status = resp.status;
+    throw err;
   }
   return (await resp.json()) as T;
 }
@@ -825,6 +829,16 @@ export const api = {
     apiFetch<Record<string, unknown>>("/api/analyze/url", {
       method: "POST",
       body: JSON.stringify({ url, profile, sample_fps: 0.5, ...(meta || {}) }),
+    }),
+  submitBugReport: (payload: {
+    error_id?: string;
+    user_message?: string;
+    note?: string;
+    context?: Record<string, unknown>;
+  }) =>
+    apiFetch<{ ok: boolean; report_id: string; delivery: string }>("/api/feedback/bug-report", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   generateBoard: (payload: {
     match_id?: string;

@@ -312,8 +312,123 @@ def test_analyze_url_errors_return_400_and_422_not_500(
         json={"url": "https://example.com/clip.mp4", "profile": "local"},
     )
     assert r422_other.status_code == 422
-    assert "Could not import video from URL" in r422_other.json()["detail"]
+    assert "We could not import this video right now" in r422_other.json()["detail"]
+    assert r422_other.headers.get("X-RollMetrics-Error-Id", "").startswith("err_")
     assert isinstance(io.BytesIO(b""), io.BytesIO)
+
+
+def test_friendly_upstream_errors_and_bug_report_email(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Settings(
+        runtime_dir=tmp_path,
+        environment="local",
+        profile="cloud",
+        allow_local_dev_bypass=True,
+        owner_email="owner@example.com",
+        smtp_host="smtp.example.com",
+        smtp_port=587,
+        smtp_user="owner@example.com",
+        smtp_password="secret",
+    )
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    class _PaymentErr(Exception):
+        status_code = 402
+
+    async def _raise_402(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise _PaymentErr("Error code: 402 - Your prepayment credits are depleted. payment_required")
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _raise_402)
+    r503 = client.post(
+        "/api/analyze/url",
+        json={"url": "https://youtu.be/R8atiz8c5qI", "profile": "cloud"},
+    )
+    assert r503.status_code == 503
+    assert "temporarily unavailable" in r503.json()["detail"]
+    error_id = r503.headers["X-RollMetrics-Error-Id"]
+    assert error_id.startswith("err_")
+
+    # Rate limit -> 429
+    async def _raise_429(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise RuntimeError("Error code: 429 resource_exhausted")
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _raise_429)
+    r429 = client.post("/api/analyze/url", json={"url": "https://youtu.be/R8atiz8c5qI", "profile": "cloud"})
+    assert r429.status_code == 429
+
+    # Unexpected generic error -> 502 (both url and upload)
+    async def _raise_boom(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise KeyError("unexpected_field")
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _raise_boom)
+    r502 = client.post("/api/analyze/url", json={"url": "https://youtu.be/R8atiz8c5qI", "profile": "cloud"})
+    assert r502.status_code == 502
+    assert "share feedback" in r502.json()["detail"].lower()
+
+    monkeypatch.setattr("rollmetrics.main._normalize_uploaded_video_720p", lambda p, *_a, **_kw: p)
+    r502_up = client.post(
+        "/api/analyze/upload",
+        files={"file": ("clip.mp4", b"fake-mp4-bytes", "video/mp4")},
+        data={"profile": "cloud"},
+    )
+    assert r502_up.status_code == 502
+    assert r502_up.headers.get("X-RollMetrics-Error-Id", "").startswith("err_")
+
+    # Submit bug report via SMTP
+    sent_messages: list[Any] = []
+
+    class _FakeSMTP:
+        def __init__(self, host: str, port: int, timeout: int = 15) -> None:
+            self.host = host
+            self.port = port
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def starttls(self) -> None:
+            return None
+
+        def login(self, user: str, password: str) -> None:
+            assert user == "owner@example.com"
+
+        def send_message(self, msg: Any) -> None:
+            sent_messages.append(msg)
+
+    monkeypatch.setattr("smtplib.SMTP", _FakeSMTP)
+    bug_resp = client.post(
+        "/api/feedback/bug-report",
+        json={
+            "error_id": error_id,
+            "user_message": r503.json()["detail"],
+            "note": "Tried importing my unlisted YouTube roll",
+            "context": {"action": "link", "source_url": "https://youtu.be/R8atiz8c5qI"},
+        },
+    )
+    assert bug_resp.status_code == 200
+    assert bug_resp.json()["delivery"] == "smtp"
+    assert len(sent_messages) == 1
+    body_text = sent_messages[0].get_content()
+    assert error_id in body_text
+    assert "prepayment credits are depleted" in body_text
+
+    # Also test Resend and stored_only paths in _send_bug_report_email
+    from rollmetrics.main import _send_bug_report_email
+
+    resend_cfg = Settings(
+        runtime_dir=tmp_path,
+        owner_email="owner@example.com",
+        resend_api_key="re_test_key",
+    )
+    monkeypatch.setattr("httpx.post", lambda *_a, **_kw: SimpleNamespace(status_code=200))
+    assert _send_bug_report_email(resend_cfg, subject="Test", body="Body") == "resend"
+
+    empty_cfg = Settings(runtime_dir=tmp_path)
+    assert _send_bug_report_email(empty_cfg, subject="Test", body="Body") == "stored_only"
 
 
 def test_upload_complete_metadata_overrides_and_patch_forbidden(

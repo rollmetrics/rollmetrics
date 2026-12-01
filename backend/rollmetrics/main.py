@@ -153,6 +153,13 @@ class MatchMetadataUpdateRequest(BaseModel):
     athlete_b_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
 
 
+class BugReportRequest(BaseModel):
+    error_id: str = Field(default="", max_length=80)
+    user_message: str = Field(default="", max_length=1000)
+    note: str = Field(default="", max_length=2000)
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
 class GoogleAuthExchangeRequest(BaseModel):
     credential: str = Field(..., min_length=8)
 
@@ -3382,6 +3389,115 @@ def _attach_direct_video_urls(matches: list[dict[str, Any]], app_cfg: Settings) 
     for (m, _obj), signed in zip(targets, urls, strict=False):
         if signed:
             m["direct_video_url"] = signed
+
+
+def _classify_analysis_error(exc: Exception) -> tuple[int, str]:
+    """Maps raw backend/upstream vision errors into clean user-facing HTTP status and copy."""
+    raw = f"{type(exc).__name__}: {exc}"
+    low = raw.lower()
+    if (
+        "payment_required" in low
+        or "prepayment credits are depleted" in low
+        or "error code: 402" in low
+        or getattr(exc, "status_code", None) == 402
+    ):
+        return (
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "AI video analysis is temporarily unavailable right now. Please try again shortly or share feedback so we can fix it.",
+        )
+    if (
+        "rate limit" in low
+        or "resource_exhausted" in low
+        or "error code: 429" in low
+        or getattr(exc, "status_code", None) == 429
+    ):
+        return (
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "AI analysis is busy right now. Please wait a minute and try again.",
+        )
+    if "not a bot" in low or ("sign in" in low and "youtube" in low):
+        return (
+            422,
+            "YouTube blocked direct download from this server. Switch to Cloud profile for direct YouTube analysis or upload the video file directly.",
+        )
+    if isinstance(exc, ValueError):
+        return (400, str(exc))
+    if isinstance(exc, RuntimeError):
+        return (
+            422,
+            "We could not import this video right now. Double-check the link or upload the file directly, or share feedback so we can inspect it.",
+        )
+    return (
+        status.HTTP_502_BAD_GATEWAY,
+        "We ran into a snag analyzing this video. Please try again or share feedback so we can look into it.",
+    )
+
+
+def _record_analysis_error(
+    app_cfg: Settings,
+    exc: Exception,
+    *,
+    endpoint: str,
+    user_email: str,
+    source: str,
+    profile: str,
+) -> tuple[int, str, str]:
+    """Stores a full server-side bug diagnostic record and returns (status, user_message, error_id)."""
+    import traceback
+
+    code, user_msg = _classify_analysis_error(exc)
+    error_id = f"err_{uuid.uuid4().hex[:10]}"
+    record = {
+        "error_id": error_id,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+        "build_sha": os.environ.get("ROLLMETRICS_BUILD_SHA", "dev"),
+        "environment": app_cfg.environment,
+        "endpoint": endpoint,
+        "http_status": code,
+        "user_email": user_email,
+        "profile": profile,
+        "source": source[:500],
+        "user_message": user_msg,
+        "exception_type": type(exc).__name__,
+        "exception_message": str(exc)[:2000],
+        "traceback": traceback.format_exc()[-4000:],
+    }
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(app_cfg).put_record("error_reports", error_id, record)
+    return code, user_msg, error_id
+
+
+def _send_bug_report_email(app_cfg: Settings, *, subject: str, body: str) -> str:
+    """Delivers a user-submitted bug report to the RollMetrics owner via SMTP or Resend."""
+    import smtplib
+    from email.message import EmailMessage
+
+    recipient = app_cfg.owner_email.strip() or app_cfg.smtp_user.strip()
+    if app_cfg.smtp_host.strip() and recipient:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = app_cfg.auth_email_from
+        msg["To"] = recipient
+        msg.set_content(body)
+        with smtplib.SMTP(app_cfg.smtp_host.strip(), app_cfg.smtp_port, timeout=15) as server:
+            server.starttls()
+            if app_cfg.smtp_user.strip():
+                server.login(app_cfg.smtp_user.strip(), app_cfg.smtp_password)
+            server.send_message(msg)
+        return "smtp"
+    if app_cfg.resend_api_key.strip() and recipient:
+        import httpx
+
+        resp = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {app_cfg.resend_api_key.strip()}"},
+            json={"from": app_cfg.auth_email_from, "to": [recipient], "subject": subject, "text": body},
+            timeout=15.0,
+        )
+        if resp.status_code in (200, 201, 202):
+            return "resend"
+    return "stored_only"
 
 
 def _persist_analyzed_match(
@@ -6769,10 +6885,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 profile=chosen_profile,
                 sample_fps=sample_fps,
             )
-        except Exception:
+        except Exception as exc:
             if reserved_cost_usd > 0:
                 reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
-            raise
+            err_status, user_msg, error_id = _record_analysis_error(
+                app_cfg,
+                exc,
+                endpoint="/api/analyze/upload",
+                user_email=email,
+                source=orig_name,
+                profile=str(chosen_profile),
+            )
+            raise HTTPException(
+                status_code=err_status,
+                detail=user_msg,
+                headers={"X-RollMetrics-Error-Id": error_id},
+            ) from exc
 
         measured_cost = _extract_analysis_cost_usd(res, chosen_profile)
         if reserved_cost_usd > 0 and measured_cost is not None:
@@ -6827,26 +6955,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 profile=chosen_profile,
                 sample_fps=payload.sample_fps,
             )
-        except ValueError as exc:
-            if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except RuntimeError as exc:
-            if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
-            msg = str(exc)
-            if "not a bot" in msg.lower() or "sign in" in msg.lower():
-                detail = (
-                    "YouTube blocked direct download from this server. Switch to Cloud profile "
-                    "for direct YouTube analysis or upload the video file directly."
-                )
-            else:
-                detail = f"Could not import video from URL: {msg}"
-            raise HTTPException(status_code=422, detail=detail) from exc
-        except Exception:
+        except HTTPException:
             if reserved_cost_usd > 0:
                 reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
             raise
+        except Exception as exc:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            err_status, user_msg, error_id = _record_analysis_error(
+                app_cfg,
+                exc,
+                endpoint="/api/analyze/url",
+                user_email=email,
+                source=payload.url,
+                profile=str(chosen_profile),
+            )
+            raise HTTPException(
+                status_code=err_status,
+                detail=user_msg,
+                headers={"X-RollMetrics-Error-Id": error_id},
+            ) from exc
 
         measured_cost = _extract_analysis_cost_usd(res, chosen_profile)
         if reserved_cost_usd > 0 and measured_cost is not None:
@@ -6888,6 +7016,69 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
                 res["match"] = match_entry
         return res
+
+    @application.post("/api/feedback/bug-report")
+    async def submit_bug_report(
+        payload: BugReportRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        from rollmetrics.storage import RuntimeStateStore
+
+        store = RuntimeStateStore(app_cfg)
+        server_err = store.get_record("error_reports", payload.error_id.strip()) if payload.error_id.strip() else None
+        report_id = f"bug_{uuid.uuid4().hex[:10]}"
+        reporter_email = str(user.get("email") or "").strip()
+        reporter_name = str(user.get("name") or "").strip() or reporter_email or "User"
+        timestamp = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+
+        report_record = {
+            "report_id": report_id,
+            "timestamp": timestamp,
+            "build_sha": os.environ.get("ROLLMETRICS_BUILD_SHA", "dev"),
+            "environment": app_cfg.environment,
+            "reporter_name": reporter_name,
+            "reporter_email": reporter_email,
+            "error_id": payload.error_id.strip(),
+            "user_message": payload.user_message.strip(),
+            "note": payload.note.strip(),
+            "context": payload.context,
+            "server_error": server_err or {},
+        }
+        store.put_record("bug_reports", report_id, report_record)
+
+        lines = [
+            f"RollMetrics Bug Report ({report_id})",
+            f"Time: {timestamp}",
+            f"Build SHA: {os.environ.get('ROLLMETRICS_BUILD_SHA', 'dev')} ({app_cfg.environment})",
+            f"Reporter: {reporter_name} <{reporter_email}>",
+            f"Error ID: {payload.error_id.strip() or 'none'}",
+            f"User Message: {payload.user_message.strip() or 'n/a'}",
+        ]
+        if payload.note.strip():
+            lines.append(f"User Note: {payload.note.strip()}")
+        if payload.context:
+            lines.append(f"Client Context: {json.dumps(payload.context, indent=2, default=str)}")
+        if isinstance(server_err, dict) and server_err:
+            lines.extend(
+                [
+                    "",
+                    "--- Server Diagnostics ---",
+                    f"Endpoint: {server_err.get('endpoint', '')}",
+                    f"HTTP Status: {server_err.get('http_status', '')}",
+                    f"Profile: {server_err.get('profile', '')}",
+                    f"Source: {server_err.get('source', '')}",
+                    f"Exception: {server_err.get('exception_type', '')}: {server_err.get('exception_message', '')}",
+                    "",
+                    str(server_err.get("traceback", "")),
+                ]
+            )
+        subject = f"[RollMetrics Bug] {payload.error_id.strip() or report_id} from {reporter_email or reporter_name}"
+        body = "\n".join(lines)
+        delivery = "stored_only"
+        with contextlib.suppress(Exception):
+            delivery = await asyncio.to_thread(_send_bug_report_email, app_cfg, subject=subject, body=body)
+        return {"ok": True, "report_id": report_id, "delivery": delivery}
 
     @application.post("/api/media/board")
     async def create_media_board(
