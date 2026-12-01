@@ -130,6 +130,27 @@ class AnalyzeUrlRequest(BaseModel):
     division: MatchDivisionConfig = Field(default_factory=MatchDivisionConfig)
     profile: str | None = None
     sample_fps: float = Field(default=0.5, gt=0.0, le=5.0)
+    title: str = ""
+    bucket: str = Field(default="my_matches", pattern="^(my_matches|film_study)$")
+    uniform: str | None = Field(default=None, pattern="^(gi|nogi)$")
+    belt: BeltRank | None = None
+    ruleset: str | None = Field(default=None, pattern="^(ibjjf_v6|adcc|sparring)$")
+    athlete_a_name: str | None = None
+    athlete_b_name: str | None = None
+    athlete_a_gi: str = Field(default="white", pattern="^(white|blue|black)$")
+    athlete_b_gi: str = Field(default="blue", pattern="^(white|blue|black)$")
+
+
+class MatchMetadataUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    bucket: str | None = Field(default=None, pattern="^(my_matches|film_study)$")
+    uniform: str | None = Field(default=None, pattern="^(gi|nogi)$")
+    belt: BeltRank | None = None
+    ruleset: str | None = Field(default=None, pattern="^(ibjjf_v6|adcc|sparring)$")
+    athlete_a_name: str | None = Field(default=None, max_length=120)
+    athlete_b_name: str | None = Field(default=None, max_length=120)
+    athlete_a_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
+    athlete_b_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
 
 
 class GoogleAuthExchangeRequest(BaseModel):
@@ -279,6 +300,15 @@ class UploadCompleteRequest(BaseModel):
     profile: str | None = Field(default=None, pattern="^(cloud|local)$")
     sample_fps: float = Field(default=0.5, gt=0.0, le=5.0)
     async_mode: bool = False
+    title: str | None = Field(default=None, max_length=200)
+    bucket: str | None = Field(default=None, pattern="^(my_matches|film_study)$")
+    uniform: str | None = Field(default=None, pattern="^(gi|nogi)$")
+    belt: BeltRank | None = None
+    ruleset: str | None = Field(default=None, pattern="^(ibjjf_v6|adcc|sparring)$")
+    athlete_a_name: str | None = Field(default=None, max_length=120)
+    athlete_b_name: str | None = Field(default=None, max_length=120)
+    athlete_a_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
+    athlete_b_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
 
 
 class GoogleDriveUploadRequest(BaseModel):
@@ -3370,6 +3400,7 @@ def _persist_analyzed_match(
     video_path: str,
     video_url: str,
     gcs_object: str = "",
+    poster_url: str = "",
 ) -> dict[str, Any]:
     snap = analysis_res.get("snapshot") if isinstance(analysis_res.get("snapshot"), dict) else analysis_res
     timeline = snap.get("timeline") if isinstance(snap.get("timeline"), list) else []
@@ -3465,6 +3496,7 @@ def _persist_analyzed_match(
         "win_label": win_label,
         "video_path": video_path,
         "video_url": video_url,
+        "poster_url": poster_url,
         "gcs_object": gcs_object,
         "events": events,
     }
@@ -5544,6 +5576,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not meta or str(meta.get("owner_email") or "").lower() != email:
             raise HTTPException(status_code=404, detail="Upload session not found.")
 
+        meta_overrides: dict[str, Any] = {}
+        if payload.title is not None and payload.title.strip():
+            meta_overrides["title"] = payload.title.strip()
+        if payload.bucket is not None:
+            meta_overrides["bucket"] = payload.bucket
+        if payload.uniform is not None:
+            meta_overrides["uniform"] = payload.uniform
+        if payload.belt is not None:
+            meta_overrides["belt"] = payload.belt.value
+        if payload.ruleset is not None:
+            meta_overrides["ruleset"] = payload.ruleset
+        if payload.athlete_a_name is not None and payload.athlete_a_name.strip():
+            meta_overrides["athlete_a_name"] = payload.athlete_a_name.strip()
+        if payload.athlete_b_name is not None and payload.athlete_b_name.strip():
+            meta_overrides["athlete_b_name"] = payload.athlete_b_name.strip()
+        if payload.athlete_a_gi is not None:
+            meta_overrides["athlete_a_gi"] = payload.athlete_a_gi
+        if payload.athlete_b_gi is not None:
+            meta_overrides["athlete_b_gi"] = payload.athlete_b_gi
+        if meta_overrides:
+            meta = {**meta, **meta_overrides}
+            RuntimeStateStore(app_cfg).put_record("uploads_meta", payload.upload_id, meta)
+            meta_map = _load_uploads_meta(app_cfg)
+            meta_map[payload.upload_id] = meta
+            _save_uploads_meta(app_cfg, meta_map)
+
         suffix = str(meta.get("suffix") or ".mp4")
         local_path = app_cfg.runtime_dir / "uploads" / f"{payload.upload_id}{suffix}"
         local_path.parent.mkdir(parents=True, exist_ok=True)
@@ -5942,6 +6000,70 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             local_match_json.unlink()
         store.delete_record("matches", match_id)
         return {"ok": True, "match_id": match_id}
+
+    @application.patch("/api/matches/{match_id}")
+    async def update_match_metadata(
+        match_id: str,
+        payload: MatchMetadataUpdateRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        email = str(user.get("email") or "").strip().lower()
+        from rollmetrics.storage import RuntimeStateStore
+
+        store = RuntimeStateStore(app_cfg)
+        target = store.get_record("matches", match_id)
+        local_match_json = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
+        if target is None and local_match_json.is_file():
+            with contextlib.suppress(OSError, json.JSONDecodeError):
+                loaded = json.loads(local_match_json.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    target = loaded
+        if target is None:
+            raise HTTPException(status_code=404, detail="Match not found.")
+        if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=403, detail="Only the match owner or an admin can edit this match.")
+
+        updated = dict(target)
+        ath_a = dict(updated.get("athlete_a") or {"name": "Athlete A", "belt": "white", "gi": "white"})
+        ath_b = dict(updated.get("athlete_b") or {"name": "Athlete B", "belt": "white", "gi": "blue"})
+        if payload.athlete_a_name is not None and payload.athlete_a_name.strip():
+            ath_a["name"] = payload.athlete_a_name.strip()
+        if payload.athlete_b_name is not None and payload.athlete_b_name.strip():
+            ath_b["name"] = payload.athlete_b_name.strip()
+        if payload.athlete_a_gi is not None:
+            ath_a["gi"] = payload.athlete_a_gi
+        if payload.athlete_b_gi is not None:
+            ath_b["gi"] = payload.athlete_b_gi
+        if payload.belt is not None:
+            updated["belt"] = payload.belt.value
+            ath_a["belt"] = payload.belt.value
+            ath_b["belt"] = payload.belt.value
+        updated["athlete_a"] = ath_a
+        updated["athlete_b"] = ath_b
+        if payload.bucket is not None:
+            updated["bucket"] = payload.bucket
+        if payload.ruleset is not None:
+            updated["ruleset"] = payload.ruleset
+        if payload.title is not None and payload.title.strip():
+            clean_title = payload.title.strip()
+            updated["title"] = clean_title
+            updated["pill"] = clean_title[:48]
+        if payload.uniform is not None or payload.belt is not None:
+            cur_uniform = payload.uniform or (
+                "nogi" if "no-gi" in str(updated.get("belt_label") or "").lower() else "gi"
+            )
+            cur_belt = str(updated.get("belt") or "white")
+            uniform_label = "No-Gi" if cur_uniform == "nogi" else "Gi"
+            updated["belt_label"] = f"{cur_belt.capitalize()} Belt · {uniform_label}"
+
+        local_match_json.parent.mkdir(parents=True, exist_ok=True)
+        local_match_json.write_text(json.dumps(updated, indent=2), encoding="utf-8")
+        store.put_record("matches", match_id, updated)
+        return {"ok": True, "match": updated}
 
     @application.put("/api/matches/{match_id}/moments")
     async def update_match_moments(
@@ -6682,16 +6804,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if email:
             _record_usage_event(app_cfg, email, counter_field="analyses_run")
         chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
+        div_updates: dict[str, Any] = {}
+        if payload.uniform is not None:
+            div_updates["uniform"] = UniformType(payload.uniform)
+        if payload.belt is not None:
+            div_updates["belt"] = payload.belt
+        if payload.ruleset is not None:
+            div_updates["ruleset"] = payload.ruleset
+        if payload.athlete_a_name is not None and payload.athlete_a_name.strip():
+            div_updates["athlete_a_name"] = payload.athlete_a_name.strip()
+        if payload.athlete_b_name is not None and payload.athlete_b_name.strip():
+            div_updates["athlete_b_name"] = payload.athlete_b_name.strip()
+        division = payload.division.model_copy(update=div_updates) if div_updates else payload.division
+
         from rollmetrics.video.analyzer import MatchAnalyzer
 
         analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
         try:
             res = await analyzer.analyze_video(
                 payload.url,
-                division=payload.division,
+                division=division,
                 profile=chosen_profile,
                 sample_fps=payload.sample_fps,
             )
+        except ValueError as exc:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            if reserved_cost_usd > 0:
+                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+            msg = str(exc)
+            if "not a bot" in msg.lower() or "sign in" in msg.lower():
+                detail = (
+                    "YouTube blocked direct download from this server. Switch to Cloud profile "
+                    "for direct YouTube analysis or upload the video file directly."
+                )
+            else:
+                detail = f"Could not import video from URL: {msg}"
+            raise HTTPException(status_code=422, detail=detail) from exc
         except Exception:
             if reserved_cost_usd > 0:
                 reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
@@ -6704,8 +6855,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 reserved_cost_usd=reserved_cost_usd,
                 actual_cost_usd=measured_cost,
             )
-        if isinstance(res, dict) and "snapshot" not in res:
-            res = {"snapshot": res.get("scoreboard", res), **res}
+        if isinstance(res, dict):
+            if "snapshot" not in res:
+                res = {"snapshot": res.get("scoreboard", res), **res}
+            src_meta = res.get("source_meta") if isinstance(res.get("source_meta"), dict) else {}
+            yt_url = str(src_meta.get("youtube_url") or "")
+            poster_url = str(src_meta.get("poster_url") or "")
+            video_path = str(src_meta.get("video_path") or "")
+            yt_title = str(src_meta.get("youtube_title") or "").strip()
+            video_url = yt_url or (f"/api/media/files/{Path(video_path).name}" if video_path else "")
+            if video_url:
+                res.setdefault("video_url", video_url)
+            if poster_url:
+                res.setdefault("poster_url", poster_url)
+            if email and yt_url:
+                match_title = payload.title.strip() or yt_title or f"{division.athlete_a_name} vs. {division.athlete_b_name}"
+                match_entry = _persist_analyzed_match(
+                    app_cfg,
+                    res,
+                    owner_email=email,
+                    bucket=payload.bucket,
+                    title=match_title,
+                    belt=division.belt,
+                    uniform=division.uniform.value,
+                    athlete_a_name=division.athlete_a_name,
+                    athlete_b_name=division.athlete_b_name,
+                    athlete_a_gi=payload.athlete_a_gi,
+                    athlete_b_gi=payload.athlete_b_gi,
+                    video_path=video_path,
+                    video_url=video_url,
+                    poster_url=poster_url,
+                )
+                res["match"] = match_entry
         return res
 
     @application.post("/api/media/board")

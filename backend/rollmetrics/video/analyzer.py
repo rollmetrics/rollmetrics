@@ -18,7 +18,11 @@ from rollmetrics.rules.schema import (
     RawObservedEvent,
     ScoreboardSnapshot,
 )
-from rollmetrics.video.ingest import ingest_video_source
+from rollmetrics.video.ingest import (
+    canonical_youtube_url,
+    fetch_youtube_oembed,
+    ingest_video_source,
+)
 
 FALLBACK_CTA_BY_POSITION: dict[str, list[dict[str, Any]]] = {
     "closed guard": [
@@ -445,10 +449,48 @@ class MatchAnalyzer:
             else division
         )
         active_profile = (profile or self.settings.profile or "local").strip().lower()
+        provider = get_vision_provider(profile=active_profile, settings=self.settings)
+
+        yt_canonical = canonical_youtube_url(source)
+        if yt_canonical and active_profile == "cloud" and hasattr(provider, "analyze_youtube_url"):
+            vision_res = await provider.analyze_youtube_url(
+                youtube_url=yt_canonical,
+                division=div,
+            )
+            oembed = fetch_youtube_oembed(yt_canonical)
+            max_event_ts = max((float(ev.timestamp_sec) for ev in vision_res.events), default=0.0)
+            source_meta: dict[str, Any] = {
+                "provider_profile": active_profile,
+                "model_used": vision_res.model_used,
+                "model_id": vision_res.model_id,
+                "adjudicator_model_used": vision_res.adjudicator_model_used,
+                "latency_ms": vision_res.latency_ms,
+                "input_tokens": vision_res.input_tokens,
+                "output_tokens": vision_res.output_tokens,
+                "telemetry": vision_res.telemetry,
+                "agentic_windows_inspected": vision_res.telemetry.get("agentic_windows_inspected", []),
+                "vision_summary": vision_res.summary,
+                "dispute_rulings": vision_res.dispute_rulings,
+                "vision_coaching_notes": vision_res.coaching_notes,
+                "video_path": "",
+                "youtube_url": yt_canonical,
+                "youtube_title": str(oembed.get("title") or ""),
+                "youtube_author": str(oembed.get("author_name") or ""),
+                "poster_url": str(oembed.get("thumbnail_url") or ""),
+                "video_metadata": {
+                    "duration_sec": max(float(div.duration_sec or 300.0), max_event_ts + 5.0),
+                    "source_kind": "url",
+                    "original_source": yt_canonical,
+                },
+            }
+            return self.analyze_event_stream(
+                events=vision_res.events,
+                division=div,
+                source_meta=source_meta,
+            )
+
         ingest_dir = self.settings.runtime_dir / "ingest"
         meta = ingest_video_source(source, work_dir=ingest_dir, normalize=True)
-
-        provider = get_vision_provider(profile=active_profile, settings=self.settings)
         if active_profile == "local" and hasattr(provider, "analyze_video_agentic"):
             vision_res = await provider.analyze_video(
                 video_path=meta.path,

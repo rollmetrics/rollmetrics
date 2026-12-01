@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -649,10 +650,8 @@ class GeminiCloudProvider(VisionProvider):
                 tiers_seen.add(str(adj_tel["service_tier"]))
             if adj_tel.get("flex_fallback"):
                 flex_fallbacks_count += 1
-            dispute_rulings = list(adj_res.get("rulings") or [])
+            dispute_rulings = [r for r in (adj_res.get("rulings") or []) if isinstance(r, dict)]
             for ruling in dispute_rulings:
-                if not isinstance(ruling, dict):
-                    continue
                 ev_idx = ruling.get("event_index")
                 if isinstance(ev_idx, int) and 0 <= ev_idx < len(events):
                     target = events[ev_idx]
@@ -704,6 +703,130 @@ class GeminiCloudProvider(VisionProvider):
             model_id=tracker_model,
             adjudicator_model_used=adjudicator_used,
             summary=str(parsed.get("summary", "") or f"Analyzed video with {tracker_model}."),
+            latency_ms=total_latency_ms,
+            input_tokens=total_in_tok,
+            output_tokens=total_out_tok,
+            telemetry=combined_tel,
+        )
+
+    async def analyze_youtube_url(
+        self,
+        youtube_url: str,
+        division: MatchDivisionConfig,
+    ) -> VideoVisionResult:
+        """Analyzes a public YouTube URL directly via Gemini Interactions API without yt-dlp."""
+        tracker_model = self._tracker_model_id()
+        configured_tier = self.settings.gemini_service_tier
+        prompt = (
+            f"{build_division_context_prompt(division)}\n"
+            "Inspect the full BJJ match video chronologically. Detect every IBJJF scoring transition "
+            "(takedown, sweep, knee_on_belly, guard_pass, mount, back_control), exact in-bounds "
+            "stabilization duration in seconds (3.0s threshold), advantages, minor or serious technical "
+            "fouls with canonical technique_slug, and submissions. Also generate CTA professor "
+            "coaching_notes keyed to exact timestamps."
+        )
+        interaction, tracker_tel = await self._create_interaction(
+            model=tracker_model,
+            input_items=[
+                {"type": "video", "uri": youtube_url},
+                {"type": "text", "text": prompt},
+            ],
+            thinking_level="medium",
+            schema=VIDEO_ANALYSIS_JSON_SCHEMA,
+            service_tier=configured_tier,
+        )
+        parsed = parse_json_lenient(extract_interaction_text(interaction))
+        events: list[RawObservedEvent] = []
+        for item in parsed.get("events", []) or []:
+            ev = coerce_raw_event(item)
+            if ev is not None:
+                events.append(ev)
+
+        coaching_notes = [n for n in (parsed.get("coaching_notes") or []) if isinstance(n, dict)]
+        total_latency_ms = float(tracker_tel["latency_ms"])
+        total_in_tok = int(tracker_tel["input_tokens"])
+        total_out_tok = int(tracker_tel["output_tokens"])
+        total_cost_usd = float(tracker_tel.get("estimated_cost_usd", 0.0))
+        tiers_seen: set[str] = {str(tracker_tel.get("service_tier", "standard"))}
+        flex_fallbacks_count = 1 if tracker_tel.get("flex_fallback") else 0
+
+        ambiguous_indices = [
+            idx
+            for idx, ev in enumerate(events)
+            if ev.occluded
+            or ev.confidence < 0.72
+            or ev.kind in (EventKind.SERIOUS_FOUL, EventKind.MINOR_FOUL)
+            or (2.3 <= ev.hold_duration_sec < 3.4)
+        ]
+        dispute_rulings: list[dict[str, Any]] = []
+        adjudicator_used = ""
+        if ambiguous_indices:
+            adj_res = await self.adjudicate_dispute_or_synthesize(
+                events=events,
+                division=division,
+                ambiguous_indices=ambiguous_indices,
+            )
+            adjudicator_used = str(adj_res.get("model_used", self._adjudicator_model_id()))
+            total_latency_ms = round(total_latency_ms + float(adj_res.get("latency_ms", 0.0)), 2)
+            total_in_tok += int(adj_res.get("input_tokens", 0))
+            total_out_tok += int(adj_res.get("output_tokens", 0))
+            adj_tel = adj_res.get("telemetry") if isinstance(adj_res.get("telemetry"), dict) else {}
+            total_cost_usd += float(adj_tel.get("estimated_cost_usd", 0.0))
+            if adj_tel.get("service_tier"):
+                tiers_seen.add(str(adj_tel["service_tier"]))
+            if adj_tel.get("flex_fallback"):
+                flex_fallbacks_count += 1
+            dispute_rulings = [r for r in (adj_res.get("rulings") or []) if isinstance(r, dict)]
+            for ruling in dispute_rulings:
+                ev_idx = ruling.get("event_index")
+                if isinstance(ev_idx, int) and 0 <= ev_idx < len(events):
+                    target = events[ev_idx]
+                    upd: dict[str, Any] = {}
+                    if "confirmed_kind" in ruling:
+                        with contextlib.suppress(ValueError):
+                            upd["kind"] = EventKind(str(ruling["confirmed_kind"]))
+                    if "hold_duration_sec" in ruling:
+                        upd["hold_duration_sec"] = max(0.0, float(ruling["hold_duration_sec"]))
+                    if "in_bounds" in ruling:
+                        upd["in_bounds"] = bool(ruling["in_bounds"])
+                    if ruling.get("technique_slug"):
+                        upd["technique_slug"] = str(ruling["technique_slug"])
+                    if "confidence" in ruling:
+                        upd["confidence"] = min(1.0, max(0.0, float(ruling["confidence"])))
+                    if ruling.get("ruling_note"):
+                        upd["summary"] = str(ruling["ruling_note"])
+                    if upd:
+                        events[ev_idx] = target.model_copy(update=upd)
+            for synth in adj_res.get("cta_synthesis") or []:
+                if isinstance(synth, dict) and synth.get("headline"):
+                    coaching_notes.append(synth)
+
+        effective_tier = (
+            "flex"
+            if tiers_seen == {"flex"}
+            else ("mixed" if len(tiers_seen) > 1 else (next(iter(tiers_seen), "standard")))
+        )
+        combined_tel = {
+            "model_id": tracker_model,
+            "adjudicator_model_id": adjudicator_used,
+            "latency_ms": total_latency_ms,
+            "input_tokens": total_in_tok,
+            "output_tokens": total_out_tok,
+            "service_tier": effective_tier,
+            "flex_fallbacks_count": flex_fallbacks_count,
+            "estimated_cost_usd": round(total_cost_usd, 6),
+            "sliding_windows_count": 1,
+            "sliding_window_mode": "youtube_direct",
+        }
+        self.last_telemetry = dict(combined_tel)
+        return VideoVisionResult(
+            events=events,
+            coaching_notes=coaching_notes,
+            dispute_rulings=dispute_rulings,
+            model_used=tracker_model,
+            model_id=tracker_model,
+            adjudicator_model_used=adjudicator_used,
+            summary=str(parsed.get("summary", "") or f"Analyzed YouTube match with {tracker_model}."),
             latency_ms=total_latency_ms,
             input_tokens=total_in_tok,
             output_tokens=total_out_tok,

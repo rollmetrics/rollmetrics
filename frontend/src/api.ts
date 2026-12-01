@@ -573,7 +573,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  completeUpload: (payload: { upload_id: string; profile?: ModelProfile; async_mode?: boolean }) =>
+  completeUpload: (payload: {
+    upload_id: string;
+    profile?: ModelProfile;
+    async_mode?: boolean;
+    title?: string;
+    bucket?: MatchBucket;
+    uniform?: "gi" | "nogi";
+    belt?: string;
+    ruleset?: RulesetId;
+    athlete_a_name?: string;
+    athlete_b_name?: string;
+    athlete_a_gi?: "white" | "blue" | "black";
+    athlete_b_gi?: "white" | "blue" | "black";
+  }) =>
     apiFetch<{
       match?: ShowcaseMatch | null;
       snapshot?: Record<string, unknown>;
@@ -629,6 +642,24 @@ export const api = {
   deleteMatch: (matchId: string) =>
     apiFetch<{ ok: boolean; match_id: string }>(`/api/matches/${encodeURIComponent(matchId)}`, {
       method: "DELETE",
+    }),
+  updateMatchMetadata: (
+    matchId: string,
+    payload: {
+      title?: string;
+      bucket?: MatchBucket;
+      uniform?: "gi" | "nogi";
+      belt?: string;
+      ruleset?: RulesetId;
+      athlete_a_name?: string;
+      athlete_b_name?: string;
+      athlete_a_gi?: "white" | "blue" | "black";
+      athlete_b_gi?: "white" | "blue" | "black";
+    },
+  ) =>
+    apiFetch<{ ok: boolean; match: ShowcaseMatch }>(`/api/matches/${encodeURIComponent(matchId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
   updateMatchMoments: (
     matchId: string,
@@ -776,10 +807,24 @@ export const api = {
       body: fd,
     });
   },
-  analyzeUrl: (url: string, profile: ModelProfile) =>
+  analyzeUrl: (
+    url: string,
+    profile: ModelProfile,
+    meta?: {
+      title?: string;
+      bucket?: MatchBucket;
+      uniform?: "gi" | "nogi";
+      belt?: string;
+      ruleset?: RulesetId;
+      athlete_a_name?: string;
+      athlete_b_name?: string;
+      athlete_a_gi?: "white" | "blue" | "black";
+      athlete_b_gi?: "white" | "blue" | "black";
+    },
+  ) =>
     apiFetch<Record<string, unknown>>("/api/analyze/url", {
       method: "POST",
-      body: JSON.stringify({ url, profile, sample_fps: 0.5 }),
+      body: JSON.stringify({ url, profile, sample_fps: 0.5, ...(meta || {}) }),
     }),
   generateBoard: (payload: {
     match_id?: string;

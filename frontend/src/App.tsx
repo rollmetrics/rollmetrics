@@ -10,7 +10,7 @@ import {
   withAuthUrl,
   writeCachedBootstrap,
 } from "./api";
-import { EmbeddedReferenceVideo } from "./components/EmbeddedReferenceVideo";
+import { EmbeddedReferenceVideo, parseReferenceMedia } from "./components/EmbeddedReferenceVideo";
 import { LandingPage } from "./components/LandingPage";
 import type {
   AcademyProfile,
@@ -600,6 +600,19 @@ export function App() {
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
+  const uploadMetaDirtyRef = useRef<boolean>(false);
+  const uploadMetaRef = useRef({
+    title: "",
+    bucket: "my_matches" as MatchBucket,
+    uniform: "gi" as "gi" | "nogi",
+    belt: "white" as BeltRank,
+    ruleset: "ibjjf_v6" as RulesetId,
+    athleteA: "",
+    athleteB: "",
+    giA: "white" as "white" | "blue" | "black",
+    giB: "blue" as "white" | "blue" | "black",
+  });
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const [lastShareToken, setLastShareToken] = useState<string>("");
   const [feedbackEventId, setFeedbackEventId] = useState<string | null>(null);
   const [feedbackNote, setFeedbackNote] = useState<string>("");
@@ -1434,6 +1447,11 @@ export function App() {
           setSeekPreviewUrl(kfUrl);
         }
         videoRef.current.currentTime = ev.video_sec;
+      } else if (ytIframeRef.current?.contentWindow && !liveCameraActive) {
+        ytIframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: "command", func: "seekTo", args: [ev.video_sec, true] }),
+          "*",
+        );
       }
       if (typeof window !== "undefined" && window.innerWidth <= 960) {
         videoRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
@@ -1816,8 +1834,65 @@ export function App() {
     }
   };
 
+  uploadMetaRef.current = {
+    title: uploadTitle,
+    bucket: uploadBucket,
+    uniform: uploadUniform,
+    belt: uploadBelt,
+    ruleset: uploadRuleset,
+    athleteA: uploadAthleteA,
+    athleteB: uploadAthleteB,
+    giA: uploadGiA,
+    giB: uploadGiB,
+  };
+
+  const applyPendingUploadMetadata = async (match: ShowcaseMatch): Promise<ShowcaseMatch> => {
+    if (!uploadMetaDirtyRef.current) return match;
+    const latest = uploadMetaRef.current;
+    const patch = {
+      title: latest.title.trim() || undefined,
+      bucket: latest.bucket,
+      uniform: latest.uniform,
+      belt: latest.belt,
+      ruleset: latest.ruleset,
+      athlete_a_name: latest.athleteA.trim() || undefined,
+      athlete_b_name: latest.athleteB.trim() || undefined,
+      athlete_a_gi: latest.giA,
+      athlete_b_gi: latest.giB,
+    };
+    try {
+      const updated = await api.updateMatchMetadata(match.id, patch);
+      if (updated?.match) return updated.match;
+    } catch {
+      // Fallback to local state patch if match is not persisted server-side
+    }
+    const uniformLabel = latest.uniform === "nogi" ? "No-Gi" : "Gi";
+    const nextTitle = latest.title.trim() || match.title;
+    return {
+      ...match,
+      title: nextTitle,
+      pill: nextTitle.slice(0, 48),
+      bucket: latest.bucket,
+      belt: latest.belt,
+      belt_label: `${latest.belt.charAt(0).toUpperCase()}${latest.belt.slice(1)} Belt · ${uniformLabel}`,
+      athlete_a: {
+        ...match.athlete_a,
+        name: latest.athleteA.trim() || match.athlete_a.name,
+        belt: latest.belt,
+        gi: latest.giA,
+      },
+      athlete_b: {
+        ...match.athlete_b,
+        name: latest.athleteB.trim() || match.athlete_b.name,
+        belt: latest.belt,
+        gi: latest.giB,
+      },
+    };
+  };
+
   const handleDirectUploadFile = async (file: File | null) => {
     if (!file) return;
+    uploadMetaDirtyRef.current = false;
     setIngestBusy(true);
     setUploadError("");
     setUploadProgress(15);
@@ -1848,7 +1923,24 @@ export function App() {
         });
         if (!putResp.ok) throw new Error(`Direct upload failed (${putResp.status})`);
         setUploadProgress(60);
-        const done = await api.completeUpload({ upload_id: init.upload_id, profile, async_mode: true });
+        const latest = uploadMetaRef.current;
+        const completePayload = uploadMetaDirtyRef.current
+          ? {
+              upload_id: init.upload_id,
+              profile,
+              async_mode: true,
+              title: latest.title.trim() || undefined,
+              bucket: latest.bucket,
+              uniform: latest.uniform,
+              belt: latest.belt,
+              ruleset: latest.ruleset,
+              athlete_a_name: latest.athleteA.trim() || undefined,
+              athlete_b_name: latest.athleteB.trim() || undefined,
+              athlete_a_gi: latest.giA,
+              athlete_b_gi: latest.giB,
+            }
+          : { upload_id: init.upload_id, profile, async_mode: true };
+        const done = await api.completeUpload(completePayload);
         if (done.match) {
           newMatch = done.match;
         } else if (done.job_id) {
@@ -1886,6 +1978,7 @@ export function App() {
           owner_email: uploadBucket === "my_matches" ? user?.email || "" : "",
         };
       }
+      newMatch = await applyPendingUploadMetadata(newMatch);
       setUploadProgress(100);
       clearBootstrapCache();
       setMatches((prev) => [newMatch, ...prev]);
@@ -1903,6 +1996,7 @@ export function App() {
 
   const handleGoogleDriveImport = async () => {
     if (!driveUrlInput.trim()) return;
+    uploadMetaDirtyRef.current = false;
     setIngestBusy(true);
     setUploadError("");
     setUploadProgress(35);
@@ -1922,10 +2016,11 @@ export function App() {
         profile,
         ruleset: uploadRuleset,
       });
+      const finalMatch = await applyPendingUploadMetadata(done.match);
       setUploadProgress(100);
       clearBootstrapCache();
-      setMatches((prev) => [done.match, ...prev]);
-      setActiveMatchId(done.match.id);
+      setMatches((prev) => [finalMatch, ...prev]);
+      setActiveMatchId(finalMatch.id);
       navigateViewMode("player");
       setUploadModalOpen(false);
       setDriveUrlInput("");
@@ -1940,20 +2035,27 @@ export function App() {
 
   const handleAnalyzeUrl = async () => {
     if (!urlInput.trim()) return;
+    uploadMetaDirtyRef.current = false;
     setIngestBusy(true);
     setUploadError("");
     try {
       const res = await api.analyzeUrl(urlInput.trim(), profile);
-      const customMatch: ShowcaseMatch = {
-        ...mapAdjudicatedSnapshotToMatch(res, "Analyzed Clip"),
-        bucket: uploadBucket,
-        owner_email: uploadBucket === "my_matches" ? user?.email || "" : "",
-      };
+      const serverMatch = res.match as ShowcaseMatch | undefined;
+      let customMatch: ShowcaseMatch = serverMatch && serverMatch.id
+        ? serverMatch
+        : {
+            ...mapAdjudicatedSnapshotToMatch(res, "Analyzed Clip"),
+            bucket: uploadBucket,
+            owner_email: uploadBucket === "my_matches" ? user?.email || "" : "",
+          };
+      customMatch = await applyPendingUploadMetadata(customMatch);
       clearBootstrapCache();
-      setMatches((prev) => [...prev, customMatch]);
+      setMatches((prev) => [customMatch, ...prev]);
       setActiveMatchId(customMatch.id);
       navigateViewMode("player");
       setUrlInput("");
+      setDriveUrlInput("");
+      setUploadTitle("");
       setUploadModalOpen(false);
     } catch (err) {
       setUploadError((err as Error)?.message || "URL analysis failed.");
@@ -2429,6 +2531,15 @@ export function App() {
       />
     );
   }
+
+  const activeYoutubeMedia =
+    !liveCameraActive && !liveSimBlobUrl && activeMatch.video_url
+      ? parseReferenceMedia(activeMatch.video_url)
+      : null;
+  const activeYoutubeEmbedUrl =
+    activeYoutubeMedia?.kind === "youtube" && activeYoutubeMedia.embedUrl
+      ? `${activeYoutubeMedia.embedUrl}&enablejsapi=1`
+      : "";
 
   const fallbackProxyVideoSrc = activeMatch.video_url
     ? shareToken
@@ -3147,6 +3258,18 @@ export function App() {
           </div>
 
           <div className="video-frame" ref={videoFrameRef}>
+            {activeYoutubeEmbedUrl ? (
+              <iframe
+                ref={ytIframeRef}
+                key={`yt-${activeMatch.id}`}
+                src={activeYoutubeEmbedUrl}
+                title={activeMatch.title || "Match video"}
+                data-testid="match-youtube-player"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                style={{ width: "100%", height: "100%", border: 0 }}
+              />
+            ) : (
             <video
               ref={videoRef}
               key={`${liveCameraActive ? "live-cam" : liveSimBlobUrl || activeMatch.id}-${useDirectVideo ? "gcs" : "proxy"}-${videoRetryKey}`}
@@ -3216,7 +3339,8 @@ export function App() {
                 setCurrentTime(t);
               }}
             />
-            {seekPreviewUrl && !videoError && !liveCameraActive && (
+            )}
+            {seekPreviewUrl && !videoError && !liveCameraActive && !activeYoutubeEmbedUrl && (
               <img
                 src={seekPreviewUrl}
                 alt="Moment keyframe preview"
@@ -4435,97 +4559,11 @@ export function App() {
                     }}
                   />
                 </label>
-                {ingestBusy && (
-                  <div className="upload-bg-banner" data-testid="upload-bg-banner">
-                    Uploading in background. Edit match details below while it finishes.
-                  </div>
-                )}
               </>
             )}
 
             {uploadTab !== "live" ? (
               <>
-                <div className="academy-ref-grid upload-modal-grid">
-                  <input
-                    className="input-clean"
-                    aria-label="Match Title"
-                    placeholder="Match title (optional)"
-                    value={uploadTitle}
-                    onChange={(e) => setUploadTitle(e.target.value)}
-                  />
-                  <div className="upload-select-row">
-                    <select
-                      aria-label="Uniform"
-                      className="input-clean"
-                      value={uploadUniform}
-                      onChange={(e) => setUploadUniform(e.target.value as "gi" | "nogi")}
-                    >
-                      <option value="gi">Gi</option>
-                      <option value="nogi">No-Gi</option>
-                    </select>
-                    <select
-                      aria-label="Belt Rank"
-                      className="input-clean"
-                      value={uploadBelt}
-                      onChange={(e) => setUploadBelt(e.target.value as BeltRank)}
-                    >
-                      <option value="white">White</option>
-                      <option value="blue">Blue</option>
-                      <option value="purple">Purple</option>
-                      <option value="brown">Brown</option>
-                      <option value="black">Black</option>
-                    </select>
-                    <select
-                      aria-label="Ruleset"
-                      data-testid="upload-ruleset-select"
-                      className="input-clean"
-                      value={uploadRuleset}
-                      onChange={(e) => setUploadRuleset(e.target.value as RulesetId)}
-                    >
-                      <option value="ibjjf_v6">IBJJF</option>
-                      <option value="adcc">ADCC</option>
-                    </select>
-                  </div>
-                  <div className="upload-athlete-row">
-                    <input
-                      className="input-clean"
-                      aria-label="Athlete A Name"
-                      placeholder={uploadBucket === "my_matches" ? "Athlete A (you)" : "Athlete A"}
-                      value={uploadAthleteA}
-                      onChange={(e) => setUploadAthleteA(e.target.value)}
-                    />
-                    <select
-                      aria-label="Athlete A Gi"
-                      className="input-clean upload-gi-select"
-                      value={uploadGiA}
-                      onChange={(e) => setUploadGiA(e.target.value as "white" | "blue" | "black")}
-                    >
-                      <option value="white">White</option>
-                      <option value="blue">Blue</option>
-                      <option value="black">Black</option>
-                    </select>
-                  </div>
-                  <div className="upload-athlete-row">
-                    <input
-                      className="input-clean"
-                      aria-label="Athlete B Name"
-                      placeholder={uploadBucket === "my_matches" ? "Opponent name" : "Athlete B"}
-                      value={uploadAthleteB}
-                      onChange={(e) => setUploadAthleteB(e.target.value)}
-                    />
-                    <select
-                      aria-label="Athlete B Gi"
-                      className="input-clean upload-gi-select"
-                      value={uploadGiB}
-                      onChange={(e) => setUploadGiB(e.target.value as "white" | "blue" | "black")}
-                    >
-                      <option value="blue">Blue</option>
-                      <option value="white">White</option>
-                      <option value="black">Black</option>
-                    </select>
-                  </div>
-                </div>
-
                 {uploadTab === "link" && (
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <div className="academy-row">
@@ -4557,6 +4595,120 @@ export function App() {
                       </button>
                     </div>
                   </div>
+                )}
+
+                {ingestBusy && (
+                  <>
+                    <div className="upload-bg-banner" data-testid="upload-bg-banner">
+                      {uploadTab === "file"
+                        ? "Uploading in background. Set match details below while it finishes."
+                        : "Importing roll. Set match details below while it finishes."}
+                    </div>
+                    <div className="academy-ref-grid upload-modal-grid" data-testid="upload-details-form">
+                      <input
+                        className="input-clean"
+                        aria-label="Match Title"
+                        placeholder="Match title (optional)"
+                        value={uploadTitle}
+                        onChange={(e) => {
+                          uploadMetaDirtyRef.current = true;
+                          setUploadTitle(e.target.value);
+                        }}
+                      />
+                      <div className="upload-select-row">
+                        <select
+                          aria-label="Uniform"
+                          className="input-clean"
+                          value={uploadUniform}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadUniform(e.target.value as "gi" | "nogi");
+                          }}
+                        >
+                          <option value="gi">Gi</option>
+                          <option value="nogi">No-Gi</option>
+                        </select>
+                        <select
+                          aria-label="Belt Rank"
+                          className="input-clean"
+                          value={uploadBelt}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadBelt(e.target.value as BeltRank);
+                          }}
+                        >
+                          <option value="white">White</option>
+                          <option value="blue">Blue</option>
+                          <option value="purple">Purple</option>
+                          <option value="brown">Brown</option>
+                          <option value="black">Black</option>
+                        </select>
+                        <select
+                          aria-label="Ruleset"
+                          data-testid="upload-ruleset-select"
+                          className="input-clean"
+                          value={uploadRuleset}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadRuleset(e.target.value as RulesetId);
+                          }}
+                        >
+                          <option value="ibjjf_v6">IBJJF</option>
+                          <option value="adcc">ADCC</option>
+                        </select>
+                      </div>
+                      <div className="upload-athlete-row">
+                        <input
+                          className="input-clean"
+                          aria-label="Athlete A Name"
+                          placeholder={uploadBucket === "my_matches" ? "Athlete A (you)" : "Athlete A"}
+                          value={uploadAthleteA}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadAthleteA(e.target.value);
+                          }}
+                        />
+                        <select
+                          aria-label="Athlete A Gi"
+                          className="input-clean upload-gi-select"
+                          value={uploadGiA}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadGiA(e.target.value as "white" | "blue" | "black");
+                          }}
+                        >
+                          <option value="white">White</option>
+                          <option value="blue">Blue</option>
+                          <option value="black">Black</option>
+                        </select>
+                      </div>
+                      <div className="upload-athlete-row">
+                        <input
+                          className="input-clean"
+                          aria-label="Athlete B Name"
+                          placeholder={uploadBucket === "my_matches" ? "Opponent name" : "Athlete B"}
+                          value={uploadAthleteB}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadAthleteB(e.target.value);
+                          }}
+                        />
+                        <select
+                          aria-label="Athlete B Gi"
+                          className="input-clean upload-gi-select"
+                          value={uploadGiB}
+                          onChange={(e) => {
+                            uploadMetaDirtyRef.current = true;
+                            setUploadGiB(e.target.value as "white" | "blue" | "black");
+                          }}
+                        >
+                          <option value="blue">Blue</option>
+                          <option value="white">White</option>
+                          <option value="black">Black</option>
+                        </select>
+                      </div>
+                    </div>
+                  </>
                 )}
               </>
             ) : (

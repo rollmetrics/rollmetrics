@@ -1261,13 +1261,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     // GCS Signed PUT Upload + PEN #2 EACH + DQ FOUL attribution
     fireEvent.click(screen.getByTestId("brand-home-btn"));
     fireEvent.click(screen.getByTestId("open-upload-modal-btn"));
-    fireEvent.change(screen.getByLabelText("Match Title"), { target: { value: "GCS Phone Clip" } });
-    fireEvent.change(screen.getByLabelText("Uniform"), { target: { value: "nogi" } });
-    fireEvent.change(screen.getByLabelText("Belt Rank"), { target: { value: "blue" } });
-    fireEvent.change(screen.getByLabelText("Athlete A Name"), { target: { value: "Alex" } });
-    fireEvent.change(screen.getByLabelText("Athlete A Gi"), { target: { value: "black" } });
-    fireEvent.change(screen.getByLabelText("Athlete B Name"), { target: { value: "Rival" } });
-    fireEvent.change(screen.getByLabelText("Athlete B Gi"), { target: { value: "white" } });
+    expect(screen.queryByTestId("upload-details-form")).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId("camera-roll-file-input"), {
       target: { files: [new File(["mov"], "phone.mov", { type: "video/quicktime" })] },
     });
@@ -1721,7 +1715,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     });
 
     fireEvent.click(screen.getByTestId("open-upload-modal-btn"));
-    fireEvent.change(screen.getByTestId("upload-ruleset-select"), { target: { value: "adcc" } });
+    // Match metadata fields stay hidden until an upload or link import starts
+    expect(screen.queryByTestId("upload-details-form")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("upload-ruleset-select")).not.toBeInTheDocument();
     // Switch to Live Camera tab and verify ADCC live ruleset selector
     fireEvent.click(screen.getByRole("tab", { name: "Live Camera" }));
     const liveRulesetSelect = screen.getByTestId("live-ruleset-select") as HTMLSelectElement;
@@ -2259,5 +2255,137 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByTestId("empty-film-study")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("home-match-mc9_semifinal")).not.toBeInTheDocument();
+  });
+
+  it("hides gi/metadata fields on import panel until uploading starts, applies mid-import edits, and embeds YouTube player", async () => {
+    let resolveAnalyzeUrl!: (resp: Response) => void;
+    const analyzeUrlPending = new Promise<Response>((resolve) => {
+      resolveAnalyzeUrl = resolve;
+    });
+    const patchPayloads: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method || "GET").toUpperCase();
+        if (url.includes("/api/auth/config")) {
+          return new Response(
+            JSON.stringify({ auth_required: false, environment: "local", google_client_id: "" }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              email: "Alex@example.com",
+              name: "Alex",
+              belt: "white",
+              academy_id: "cta",
+              academy_name: "Caio Terra Association",
+              is_admin: true,
+              is_owner: true,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/matches/") && method === "PATCH") {
+          const parsed = JSON.parse(String(init?.body || "{}")) as Record<string, unknown>;
+          patchPayloads.push(parsed);
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              match: {
+                ...MOCK_MATCHES[0],
+                id: "yt_roll_1",
+                title: String(parsed.title || "May 6, 2019"),
+                pill: String(parsed.title || "May 6, 2019"),
+                belt: String(parsed.belt || "purple"),
+                belt_label: "Purple Belt · No-Gi",
+                video_url: "https://www.youtube.com/watch?v=R8atiz8c5qI",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/matches")) {
+          return new Response(
+            JSON.stringify({ default_match_id: "mc9_semifinal", matches: MOCK_MATCHES }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/system/status")) {
+          return new Response(
+            JSON.stringify({
+              active_profile: "cloud",
+              cloud_available: true,
+              local_available: false,
+              environment: "cloud",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/analyze/url")) {
+          return analyzeUrlPending;
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("topbar-add-match-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("topbar-add-match-btn"));
+    expect(screen.getByTestId("upload-match-modal")).toBeInTheDocument();
+    expect(screen.queryByTestId("upload-details-form")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Uniform")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Link (Drive / URL)" }));
+    expect(screen.queryByTestId("upload-details-form")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Google Drive Video URL"), {
+      target: { value: "https://youtu.be/R8atiz8c5qI?si=adJxs2PUABDEAk8b" },
+    });
+    fireEvent.click(screen.getByTestId("import-drive-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-details-form")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText("Match Title"), { target: { value: "May 6 No-Gi Roll" } });
+    fireEvent.change(screen.getByLabelText("Uniform"), { target: { value: "nogi" } });
+    fireEvent.change(screen.getByLabelText("Belt Rank"), { target: { value: "purple" } });
+
+    resolveAnalyzeUrl(
+      new Response(
+        JSON.stringify({
+          match: {
+            ...MOCK_MATCHES[0],
+            id: "yt_roll_1",
+            title: "May 6, 2019",
+            pill: "May 6, 2019",
+            video_url: "https://www.youtube.com/watch?v=R8atiz8c5qI",
+          },
+          video_url: "https://www.youtube.com/watch?v=R8atiz8c5qI",
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("upload-match-modal")).not.toBeInTheDocument();
+      expect(screen.getByTestId("match-youtube-player")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("match-youtube-player")).toHaveAttribute(
+      "src",
+      expect.stringContaining("youtube-nocookie.com/embed/R8atiz8c5qI"),
+    );
+    expect(patchPayloads.length).toBe(1);
+    expect(patchPayloads[0]).toMatchObject({
+      title: "May 6 No-Gi Roll",
+      uniform: "nogi",
+      belt: "purple",
+    });
   });
 });
