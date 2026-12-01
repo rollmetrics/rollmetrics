@@ -248,8 +248,8 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     }
 
     await desk.goto(`${BASE_URL}/curricula`, { waitUntil: "domcontentloaded", timeout: 15000 });
-    await desk.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
-    await assertNoHorizontalOverflow(desk, "/curricula redirect (desktop)");
+    await desk.waitForSelector('[data-testid="admin-curricula-view"]', { timeout: 15000 });
+    await assertNoHorizontalOverflow(desk, "/curricula (desktop)");
 
     await desk.goto(`${BASE_URL}/rules/ibjjf-v6-1`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await desk.waitForSelector('[data-testid="rulebook-page"]', { timeout: 15000 });
@@ -312,8 +312,8 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       await assertNoHorizontalOverflow(mob, "/me (mobile)");
 
       await mob.goto(`${BASE_URL}/curricula`, { waitUntil: "domcontentloaded", timeout: 15000 });
-      await mob.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
-      await assertNoHorizontalOverflow(mob, "/curricula redirect (mobile)");
+      await mob.waitForSelector('[data-testid="admin-curricula-view"]', { timeout: 15000 });
+      await assertNoHorizontalOverflow(mob, "/curricula (mobile)");
 
       await mob.goto(`${BASE_URL}/m/${targetMatchId}`, { waitUntil: "domcontentloaded", timeout: 15000 });
       await mob.waitForSelector('[data-testid="row-athlete-a"]', { timeout: 15000 });
