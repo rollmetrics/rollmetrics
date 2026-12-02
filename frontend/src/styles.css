@@ -4434,6 +4434,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gameplan-flow-grid {
@@ -4441,6 +4443,13 @@ body {
   grid-template-columns: minmax(260px, 1fr) minmax(0, 1.35fr);
   gap: 1.15rem;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.gameplan-flow-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .positional-flow-strip {
@@ -4578,6 +4587,9 @@ body {
 .positional-flow-strip {
   flex-wrap: nowrap;
   overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -4587,6 +4599,20 @@ body {
 }
 
 @media (max-width: 768px) {
+  html,
+  body,
+  #root,
+  .app-shell,
+  .overview-home {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .overview-home > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .athlete-telemetry-bar {
     padding: 0.75rem 0.9rem;
     gap: 0.65rem;
