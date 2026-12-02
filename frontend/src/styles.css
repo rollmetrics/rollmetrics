@@ -4512,6 +4512,104 @@ body {
   white-space: nowrap;
 }
 
+/* Compact horizontal study video rows (no empty blurry 16:9 boxes) */
+.study-video-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.study-video-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(17, 22, 32, 0.72);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.study-video-row:hover {
+  border-color: var(--border-focus);
+  background: rgba(248, 250, 252, 0.05);
+}
+
+.study-row-play {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.1);
+  border: 1px solid rgba(248, 250, 252, 0.2);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.study-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.study-row-ts {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.match-poster-frame.no-poster {
+  aspect-ratio: auto;
+  height: 44px;
+}
+
+.positional-flow-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.positional-flow-strip::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .athlete-telemetry-bar {
+    padding: 0.75rem 0.9rem;
+    gap: 0.65rem;
+  }
+
+  .telemetry-avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .athlete-telemetry-name {
+    font-size: 1.08rem;
+  }
+
+  .telemetry-kpi-val {
+    font-size: 1.2rem;
+  }
+
+  .positional-flow-strip {
+    padding: 0.55rem 0.7rem;
+  }
+}
+
 .study-thumb-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

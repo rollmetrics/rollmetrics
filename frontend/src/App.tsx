@@ -2894,11 +2894,15 @@ export function App() {
         <main className="overview-home" data-testid="overview-home">
           {(() => {
             const myMatches = matches.filter((m) => m.bucket === "my_matches");
-            const flowNodes = Array.from(
+            const rawFlowNodes = Array.from(
               new Set(
                 myMatches.flatMap((m) => m.transition_graph?.nodes || []),
               ),
-            ).slice(0, 5);
+            );
+            const flowNodes = [
+              ...rawFlowNodes.filter((n) => n !== "submission"),
+              ...(rawFlowNodes.includes("submission") ? ["submission"] : []),
+            ].slice(0, 5);
             const displayFlowNodes =
               flowNodes.length > 0
                 ? flowNodes
@@ -3010,7 +3014,7 @@ export function App() {
                       </div>
 
                       {visiblePriorities.length > 0 && (
-                        <div className="study-thumb-row">
+                        <div className="study-video-list">
                           {visiblePriorities.map((item, idx) => {
                             const ts = formatVideoTimestamp(item.url);
                             const cleanTitle = formatCurriculumTitle(item.title);
@@ -3018,7 +3022,7 @@ export function App() {
                               <button
                                 key={item.url + item.title}
                                 type="button"
-                                className="study-thumb-card"
+                                className="study-video-row"
                                 data-testid={`gameplan-video-btn-${idx}`}
                                 onClick={() =>
                                   setReferenceModal({
@@ -3029,13 +3033,11 @@ export function App() {
                                   })
                                 }
                               >
-                                <div className="study-thumb-frame">
-                                  <span className="study-thumb-play" aria-hidden="true">
-                                    {item.source_kind === "text" ? "§" : "▶"}
-                                  </span>
-                                  {ts && <span className="study-thumb-ts">{ts}</span>}
-                                </div>
-                                <span className="study-thumb-title">{cleanTitle}</span>
+                                <span className="study-row-play" aria-hidden="true">
+                                  {item.source_kind === "text" ? "§" : "▶"}
+                                </span>
+                                <span className="study-row-title">{cleanTitle}</span>
+                                {ts && <span className="study-row-ts">{ts}</span>}
                               </button>
                             );
                           })}
@@ -3088,7 +3090,9 @@ export function App() {
                               className="match-poster-img"
                               loading="lazy"
                               onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = "none";
+                                const img = e.currentTarget as HTMLImageElement;
+                                img.style.display = "none";
+                                img.parentElement?.classList.add("no-poster");
                               }}
                             />
                             <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
@@ -3181,7 +3185,7 @@ export function App() {
                         </div>
                       </div>
                       {filmStudySummary.cta_links.length > 0 && (
-                        <div className="study-thumb-row">
+                        <div className="study-video-list">
                           {filmStudySummary.cta_links.slice(0, 3).map((item, idx) => {
                             const ts = formatVideoTimestamp(item.url);
                             const cleanTitle = formatCurriculumTitle(item.title);
@@ -3189,7 +3193,7 @@ export function App() {
                               <button
                                 key={item.url + item.title}
                                 type="button"
-                                className="study-thumb-card"
+                                className="study-video-row"
                                 data-testid={`scouting-video-btn-${idx}`}
                                 onClick={() =>
                                   setReferenceModal({
@@ -3200,13 +3204,11 @@ export function App() {
                                   })
                                 }
                               >
-                                <div className="study-thumb-frame">
-                                  <span className="study-thumb-play" aria-hidden="true">
-                                    {item.source_kind === "text" ? "§" : "▶"}
-                                  </span>
-                                  {ts && <span className="study-thumb-ts">{ts}</span>}
-                                </div>
-                                <span className="study-thumb-title">{cleanTitle}</span>
+                                <span className="study-row-play" aria-hidden="true">
+                                  {item.source_kind === "text" ? "§" : "▶"}
+                                </span>
+                                <span className="study-row-title">{cleanTitle}</span>
+                                {ts && <span className="study-row-ts">{ts}</span>}
                               </button>
                             );
                           })}
@@ -3238,7 +3240,9 @@ export function App() {
                               className="match-poster-img"
                               loading="lazy"
                               onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = "none";
+                                const img = e.currentTarget as HTMLImageElement;
+                                img.style.display = "none";
+                                img.parentElement?.classList.add("no-poster");
                               }}
                             />
                             <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
