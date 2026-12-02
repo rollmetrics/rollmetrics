@@ -426,7 +426,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               {queue === "scoreboard_ocr" && !showCardVideo ? (
                 <div style={{ position: "relative" }}>
                   <a
-                    href={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}`)}
+                    href={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}?v=2`)}
                     target="_blank"
                     rel="noreferrer"
                     title="Tap to open full-resolution card for pinch-zoom"
@@ -434,7 +434,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                     <img
                       key={`card-${active.match_id}`}
                       data-testid="annotate-ocr-card-img"
-                      src={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}`)}
+                      src={withAuthUrl(`/api/admin/annotations/card/${encodeURIComponent(active.match_id)}?v=2`)}
                       alt={`Scoreboard OCR card for ${active.match_id}`}
                       style={{ width: "100%", height: "auto", display: "block", background: "#05070A" }}
                     />
