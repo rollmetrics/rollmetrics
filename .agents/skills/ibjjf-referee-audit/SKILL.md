@@ -37,6 +37,6 @@ Use this workflow to adjudicate Brazilian Jiu-Jitsu exchanges deterministically 
 4. **Cite Official IBJJF Articles & Rules Videos**
    - Retrieve exact prose and official IBJJF video references via `KnowledgeRetriever.cite_ibjjf_rule(query_or_article)` or:
      ```bash
-     /Users/athlete/Documents/code/rollmetrics/.venv/bin/rollmetrics eval --version v0.1.0
+     .venv/bin/rollmetrics eval --version v0.1.0
      ```
    - Flag any exchange with vision confidence below `0.72` or mat occlusion (`needs_review: true`) for human table review before finalizing regulation tie-breakers (Points -> Advantages -> Penalties -> Referee Decision per Art. 2.2).

@@ -867,7 +867,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_enc_eval.add_argument(
         "--strategy",
-        choices=["whole_video", "motion_pause_me", "motion_pause_hybrid", "global_var"],
+        choices=["whole_video", "motion_pause_me", "motion_pause_hybrid", "global_var", "agentic_consensus"],
         default="whole_video",
     )
     p_enc_eval.add_argument("--workers", type=int, default=1)

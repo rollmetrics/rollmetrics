@@ -11,9 +11,8 @@ Use this workflow to build or update versioned IBJJF + CTA hybrid SQLite indexes
 ## Procedure
 
 1. **Build or Rebuild a Versioned Knowledge Index**
-   - Run the indexer from `/Users/athlete/Documents/code/rollmetrics`:
+   - Run the indexer from the RollMetrics repository root:
      ```bash
-     cd /Users/athlete/Documents/code/rollmetrics
      .venv/bin/rollmetrics index build --version v0.1.0
      ```
    - Add `--embed-cloud` when `GEMINI_API_KEY` is configured to compute `gemini-embedding-2` (`output_dimensionality=768`) embeddings; omit `--embed-cloud` for deterministic offline 768-d n-gram vectors.
@@ -22,7 +21,6 @@ Use this workflow to build or update versioned IBJJF + CTA hybrid SQLite indexes
 2. **Import Private Academy or Curriculum Notes**
    - Drop local Markdown, JSON, or transcript files into a source directory and create a new immutable index version without mutating `v0.1.0`:
      ```bash
-     cd /Users/athlete/Documents/code/rollmetrics
      .venv/bin/rollmetrics index import-private /path/to/notes --target-version v0.2.0
      ```
    - Update `ROLLMETRICS_ACTIVE_INDEX_VERSION=v0.2.0` only after benchmarks pass on the new version.
@@ -30,7 +28,6 @@ Use this workflow to build or update versioned IBJJF + CTA hybrid SQLite indexes
 3. **Run the 3-Part Evaluation Suite**
    - Execute the full benchmark runner via CLI or `POST /api/evals/run`:
      ```bash
-     cd /Users/athlete/Documents/code/rollmetrics
      .venv/bin/rollmetrics eval --version v0.1.0
      ```
    - Confirm all three suites pass (`overall_pass: true`):
@@ -41,7 +38,6 @@ Use this workflow to build or update versioned IBJJF + CTA hybrid SQLite indexes
 4. **Verify Lint & Automated Tests**
    - Run static checks and unit tests before committing any index or schema update:
      ```bash
-     cd /Users/athlete/Documents/code/rollmetrics
      .venv/bin/ruff check backend
      .venv/bin/pytest -v
      ```
