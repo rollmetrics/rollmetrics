@@ -568,13 +568,74 @@ def score_segmented_clip_global_var(
     return rec
 
 
+def score_segmented_clip_agentic_consensus(
+    entry: MatchManifestEntry,
+    gt: GroundTruthMatchLabel,
+    clip_path: Path,
+    *,
+    primary_model: str = "gemini-4-neon",
+    tiebreaker_model: str = "gemini-4-carbon",
+    num_passes: int = 3,
+    allow_referee_signals: bool = True,
+    settings: Settings | None = None,
+) -> MatchPredictionRecord:
+    """Scores a pre-masked segmented clip via k=3 agentic Neon consensus + targeted Carbon tie-breaker."""
+    from rollmetrics.video.agentic_consensus_scorer import score_video_agentic_consensus
+
+    cfg = settings or get_settings()
+    bout_dur = max(10.0, gt.active_bout_end_sec - gt.active_bout_start_sec)
+    div_cfg = MatchDivisionConfig(
+        uniform=UniformType(entry.uniform),
+        belt=BeltRank(entry.belt),
+        age_division=AgeDivision(entry.age_division),
+        duration_sec=round(bout_dur),
+        athlete_a_name="Athlete A",
+        athlete_a_appearance=gt.athlete_a_appearance or entry.athlete_a_appearance,
+        athlete_b_name="Athlete B",
+        athlete_b_appearance=gt.athlete_b_appearance or entry.athlete_b_appearance,
+    )
+    ac_out = score_video_agentic_consensus(
+        video_path=clip_path,
+        division=div_cfg,
+        primary_model=primary_model,
+        tiebreaker_model=tiebreaker_model,
+        num_passes=num_passes,
+        allow_referee_signals=allow_referee_signals,
+        settings=cfg,
+    )
+    rec = adjudicate_raw_events_to_prediction(
+        match_id=entry.match_id,
+        model_id=primary_model,
+        division=div_cfg,
+        raw_events=ac_out.events,
+        leakage_verified=True,
+        latency_ms=ac_out.latency_ms,
+        input_tokens=ac_out.input_tokens,
+        output_tokens=ac_out.output_tokens,
+        bout_duration_sec=bout_dur,
+        thought_tokens=ac_out.thought_tokens,
+        thinking_level="medium",
+    )
+    rec.cost_usd = ac_out.cost_usd
+    if rec.winner == "referee_decision" and ac_out.tiebreak_leader in ("A", "B"):
+        rec.winner = ac_out.tiebreak_leader  # type: ignore[assignment]
+        rec.method = "advantages"
+    return rec
+
+
 def run_scoreboard_v2_eval(
     *,
     v2_dir: Path,
     split: Literal["calibration", "heldout"] = "calibration",
     model_id: str = "gemini-4-hydrogen",
     prompt_variant: Literal["standard_ref_aware", "grappling_only", "id_locked_v2"] = "standard_ref_aware",
-    strategy: Literal["whole_video", "motion_pause_me", "motion_pause_hybrid", "global_var"] = "whole_video",
+    strategy: Literal[
+        "whole_video",
+        "motion_pause_me",
+        "motion_pause_hybrid",
+        "global_var",
+        "agentic_consensus",
+    ] = "whole_video",
     ref_masked: bool = False,
     dedupe_cooldown_sec: float = 0.0,
     zoom_verifier_model: str = "",
@@ -653,16 +714,30 @@ def run_scoreboard_v2_eval(
                 if mid_im is not None:
                     rbox = detect_standing_referee_box(mid_im)
                     if rbox is not None:
-                        if strategy == "global_var" and hasattr(rbox, "model_copy") and getattr(rbox, "y1", 0.0) > 0.48:
+                        if strategy in ("global_var", "agentic_consensus") and hasattr(rbox, "model_copy") and getattr(rbox, "y1", 0.0) > 0.48:
                             rbox = rbox.model_copy(update={"y1": max(float(rbox.y0) + 0.16, 0.48)})
                         ablated_mp4 = work_dir / "ref_ablated.mp4"
-                        ablate_mode: Literal["black", "blur"] = "blur" if strategy == "global_var" else "black"
+                        ablate_mode: Literal["black", "blur"] = (
+                            "blur" if strategy in ("global_var", "agentic_consensus") else "black"
+                        )
                         render_ref_ablated_clip(seg_mp4, ablated_mp4, rbox, mode=ablate_mode)
                         input_mp4 = ablated_mp4
                         with cache_lock:
                             ref_masked_applied += 1
 
-            if strategy == "global_var":
+            if strategy == "agentic_consensus":
+                allow_ref_sigs = (not ref_masked) and (prompt_variant != "grappling_only")
+                pred = score_segmented_clip_agentic_consensus(
+                    entry=entry,
+                    gt=gt,
+                    clip_path=input_mp4,
+                    primary_model=model_id,
+                    tiebreaker_model="gemini-4-carbon",
+                    allow_referee_signals=allow_ref_sigs,
+                    settings=cfg,
+                )
+                pred.model_id = variant_key
+            elif strategy == "global_var":
                 comp_mod = "gemini-4-hydrogen" if model_id != "gemini-4-hydrogen" else ""
                 pred = score_segmented_clip_global_var(
                     entry=entry,

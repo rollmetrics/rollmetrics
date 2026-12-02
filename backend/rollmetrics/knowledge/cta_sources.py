@@ -3,24 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 from rollmetrics.knowledge.schema import KnowledgeDocument, sanitize_text
 
-SCRATCH_SUBS_DIR = Path(
-    "/Users/athlete/.gemini/antigravity-cli/brain/178829f3-7bbf-4423-82f2-e81ac2a20887/"
-    "scratch/rollmetrics_kb/subs"
-)
-SCRATCH_STERLING_TXT = Path(
-    "/Users/athlete/.gemini/antigravity-cli/brain/178829f3-7bbf-4423-82f2-e81ac2a20887/"
-    "scratch/rollmetrics_kb/cta_sterling_videos.txt"
-)
-SCRATCH_CAIO_REEL_JSON = Path(
-    "/Users/athlete/.gemini/antigravity-cli/brain/178829f3-7bbf-4423-82f2-e81ac2a20887/"
-    "scratch/caio_reel/caio_reel_chapters.json"
-)
+_SCRATCH_BASE = Path(os.environ.get("ROLLMETRICS_SCRATCH_DIR", ".cache/rollmetrics_scratch"))
+SCRATCH_SUBS_DIR = _SCRATCH_BASE / "rollmetrics_kb" / "subs"
+SCRATCH_STERLING_TXT = _SCRATCH_BASE / "rollmetrics_kb" / "cta_sterling_videos.txt"
+SCRATCH_CAIO_REEL_JSON = _SCRATCH_BASE / "caio_reel" / "caio_reel_chapters.json"
 
 
 def yt_timestamp_url(video_id: str, timestamp_sec: int) -> str:

@@ -1490,7 +1490,7 @@ def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeyp
         == 403
     )
 
-    # Valid HMAC sig + GitHub Pages Origin -> 200 with CORS header and semantic ranking
+    # Valid HMAC sig + study.rollmetrics.ca Origin -> 200 with CORS header and semantic ranking
     res = client.get(
         f"/api/academies/cta/search?q=opponent+putting+weight+on+my+neck&scope=library&sig={sig}",
         headers={"Origin": "https://study.rollmetrics.ca"},

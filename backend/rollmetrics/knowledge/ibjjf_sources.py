@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import urllib.request
 from io import BytesIO
@@ -21,14 +22,9 @@ IBJJF_DEFAULT_PDF_URL = (
     "eyJfcmFpbHMiOnsibWVzc2FnZSI6IkJBaHBBbTRaIiwiZXhwIjpudWxsLCJwdXIiOiJibG9iX2lkIn19--"
     "c53798f1b94f5ebc202702cb44e9428a7606a19b/2024JUN_IBJJF_Rules_EN.pdf"
 )
-SCRATCH_IBJJF_VIDEOS_TXT = Path(
-    "/Users/athlete/.gemini/antigravity-cli/brain/178829f3-7bbf-4423-82f2-e81ac2a20887/"
-    "scratch/rollmetrics_kb/ibjjf_official_videos.txt"
-)
-SCRATCH_CACHED_PDF = Path(
-    "/Users/athlete/.gemini/antigravity-cli/brain/97eb0c03-24f7-4b55-b5db-9c5c97ddd981/"
-    "scratch/kb_probe/2024JUN_IBJJF_Rules_EN.pdf"
-)
+_SCRATCH_BASE = Path(os.environ.get("ROLLMETRICS_SCRATCH_DIR", ".cache/rollmetrics_scratch"))
+SCRATCH_IBJJF_VIDEOS_TXT = _SCRATCH_BASE / "rollmetrics_kb" / "ibjjf_official_videos.txt"
+SCRATCH_CACHED_PDF = _SCRATCH_BASE / "kb_probe" / "2024JUN_IBJJF_Rules_EN.pdf"
 
 # Structured, article-cited IBJJF Rulebook entries (aligned with IBJJF Rulebook v6.1)
 STRUCTURED_IBJJF_ARTICLES: list[dict[str, Any]] = [
