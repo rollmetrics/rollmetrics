@@ -1504,9 +1504,13 @@ def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeyp
     assert body["results"][0]["id"] == "lib.triangle_stack_defense"
     assert all(r["tab"] == "library" for r in body["results"])
 
-    # Scope=all returns both cta and library hits
-    res_all = client.get(f"/api/academies/cta/search?q=triangle&scope=all&sig={sig}")
+    # Scope=all returns both cta and library hits + allows study.rollmetrics.ca CORS origin
+    res_all = client.get(
+        f"/api/academies/cta/search?q=triangle&scope=all&sig={sig}",
+        headers={"Origin": "https://study.rollmetrics.ca"},
+    )
     assert res_all.status_code == 200
+    assert res_all.headers.get("access-control-allow-origin") == "https://study.rollmetrics.ca"
     tabs = {r["tab"] for r in res_all.json()["results"]}
     assert {"cta", "library"}.issubset(tabs)
 
