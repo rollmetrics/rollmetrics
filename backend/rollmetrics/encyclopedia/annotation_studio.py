@@ -355,22 +355,22 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
     return {"queue": "matside", "total": len(items_ms), "completed": done_ms, "items": items_ms}
 
 
-def resolve_annotation_card_bytes(
+def _resolve_ocr_asset_bytes(
     match_id: str,
+    suffix: str,
     settings: Settings,
     bucket: str = "gs://rollmetrics-ibjjf-vault",
 ) -> bytes | None:
-    """Returns cached JPEG bytes for a 4-panel Scoreboard OCR Verification Card, fetching from GCS if needed."""
+    """Fetches a cached Scoreboard OCR card JPEG or end-of-fight GIF from disk or GCS."""
     if not SAFE_MATCH_ID_RE.match(match_id):
         return None
     cache_dir = settings.runtime_dir / "encyclopedia" / "ocr_cards"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    local_jpg = cache_dir / f"{match_id}.jpg"
-    if local_jpg.is_file() and local_jpg.stat().st_size > 500:
-        return local_jpg.read_bytes()
+    local_file = cache_dir / f"{match_id}{suffix}"
+    if local_file.is_file() and local_file.stat().st_size > 500:
+        return local_file.read_bytes()
     if settings.environment == "test":
         return None
-    # Cloud Run / GCE fast HTTP fetch via metadata bearer token
     bkt_name = bucket.removeprefix("gs://").strip("/")
     import contextlib
 
@@ -385,19 +385,37 @@ def resolve_annotation_card_bytes(
         if meta_resp.status_code == 200:
             tok = meta_resp.json().get("access_token")
             if tok:
-                obj_url = f"https://storage.googleapis.com/storage/v1/b/{bkt_name}/o/ocr_cards%2F{match_id}.jpg?alt=media"
+                obj_url = f"https://storage.googleapis.com/storage/v1/b/{bkt_name}/o/ocr_cards%2F{match_id}{suffix}?alt=media"
                 r = httpx.get(obj_url, headers={"Authorization": f"Bearer {tok}"}, timeout=15.0)
                 if r.status_code == 200 and len(r.content) > 500:
-                    local_jpg.write_bytes(r.content)
+                    local_file.write_bytes(r.content)
                     return r.content
     try:
         vault = GCSVault(bucket=bucket)
-        vault.download_file(f"ocr_cards/{match_id}.jpg", local_jpg)
-        if local_jpg.is_file() and local_jpg.stat().st_size > 500:
-            return local_jpg.read_bytes()
+        vault.download_file(f"ocr_cards/{match_id}{suffix}", local_file)
+        if local_file.is_file() and local_file.stat().st_size > 500:
+            return local_file.read_bytes()
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return None
     return None
+
+
+def resolve_annotation_card_bytes(
+    match_id: str,
+    settings: Settings,
+    bucket: str = "gs://rollmetrics-ibjjf-vault",
+) -> bytes | None:
+    """Returns cached JPEG bytes for a 4-panel Scoreboard OCR Verification Card, fetching from GCS if needed."""
+    return _resolve_ocr_asset_bytes(match_id, ".jpg", settings, bucket=bucket)
+
+
+def resolve_annotation_end_gif_bytes(
+    match_id: str,
+    settings: Settings,
+    bucket: str = "gs://rollmetrics-ibjjf-vault",
+) -> bytes | None:
+    """Returns cached GIF bytes for the ~8s looping end-of-fight verification clip."""
+    return _resolve_ocr_asset_bytes(match_id, "_end.gif", settings, bucket=bucket)
 
 
 def resolve_annotation_video_path(

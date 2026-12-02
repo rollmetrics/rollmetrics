@@ -656,6 +656,16 @@ def test_metrics_bootstrap_wilson_and_ocr_card_studio(
     monkeypatch.setattr(studio_mod, "resolve_annotation_card_bytes", lambda *_a, **_kw: None)
     assert client.get("/api/admin/annotations/card/missing_clip_123", headers=owner_h).status_code == 404
 
+    # End-of-fight GIF endpoint 403 / 200 / 404
+    fake_gif = b"GIF89a" + (b"0" * 600)
+    (card_dir / "flograppling-AbCdEfGhIjK_end.gif").write_bytes(fake_gif)
+    assert studio_mod.resolve_annotation_end_gif_bytes("flograppling-AbCdEfGhIjK", cfg_empty) == fake_gif
+    assert client.get("/api/admin/annotations/end-gif/flograppling-AbCdEfGhIjK", headers=member_h).status_code == 403
+    r_gif = client.get("/api/admin/annotations/end-gif/flograppling-AbCdEfGhIjK", headers=owner_h)
+    assert r_gif.status_code == 200 and r_gif.headers["content-type"] == "image/gif"
+    monkeypatch.setattr(studio_mod, "resolve_annotation_end_gif_bytes", lambda *_a, **_kw: None)
+    assert client.get("/api/admin/annotations/end-gif/missing_clip_123", headers=owner_h).status_code == 404
+
 
 def test_cta_hybrid_search_gcs_embed_and_edge_branches(
     monkeypatch: pytest.MonkeyPatch,

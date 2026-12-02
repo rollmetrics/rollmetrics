@@ -439,6 +439,34 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                       style={{ width: "100%", height: "auto", display: "block", background: "#05070A" }}
                     />
                   </a>
+                  <div
+                    style={{
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      background: "#05070A",
+                      padding: "0.4rem 0.55rem",
+                    }}
+                  >
+                    <div style={{ fontSize: "0.7rem", color: "#94A3B8", marginBottom: "0.25rem", fontWeight: 600 }}>
+                      FINAL MOMENTS LOOP (Tap / Horn / Hand Raise)
+                    </div>
+                    <img
+                      key={`gif-${active.match_id}`}
+                      data-testid="annotate-ocr-end-gif"
+                      src={withAuthUrl(`/api/admin/annotations/end-gif/${encodeURIComponent(active.match_id)}`)}
+                      alt={`Final moments loop for ${active.match_id}`}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                      style={{
+                        width: "100%",
+                        maxHeight: "260px",
+                        objectFit: "contain",
+                        display: "block",
+                        borderRadius: "6px",
+                        background: "#000",
+                      }}
+                    />
+                  </div>
                   <div className="annotate-card-bar">
                     <span>Tap image to zoom · Enter to confirm</span>
                     <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
