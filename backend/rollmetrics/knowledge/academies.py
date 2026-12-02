@@ -134,6 +134,24 @@ def verify_cta_library_signature(
     return hmac.compare_digest(clean_sig, expected)
 
 
+def sign_cta_search_token(secret: str) -> str:
+    """Generates a deterministic HMAC-SHA256 capability token for private CTA hybrid search."""
+    clean_secret = (secret or "").strip()
+    if not clean_secret:
+        raise ValueError("session_secret is required to sign CTA search URLs")
+    return hmac.new(clean_secret.encode("utf-8"), b"cta-search:v1", hashlib.sha256).hexdigest()
+
+
+def verify_cta_search_signature(sig: str | None, secret: str | None) -> bool:
+    """Verifies the CTA hybrid search HMAC-SHA256 capability token in constant time."""
+    clean_sig = (sig or "").strip().lower()
+    clean_secret = (secret or "").strip()
+    if len(clean_sig) != 64 or not clean_secret:
+        return False
+    expected = sign_cta_search_token(clean_secret)
+    return hmac.compare_digest(clean_sig, expected)
+
+
 def _academies_path(settings: Settings) -> Path:
     return settings.runtime_dir / "academies.json"
 
@@ -285,8 +303,18 @@ def push_academy_to_gcs(settings: Settings, academy_id: str, timeout_sec: float 
         return results
 
     pairs = [
-        ("jsonl", _academy_refs_path(settings, slug), f"private/academy_references/{slug}.jsonl", "application/json"),
-        ("sqlite", _academy_index_db_path(settings, slug), f"private/academy_references/{slug}_index.sqlite", "application/octet-stream"),
+        (
+            "jsonl",
+            _academy_refs_path(settings, slug),
+            f"private/academy_references/{slug}.jsonl",
+            "application/json",
+        ),
+        (
+            "sqlite",
+            _academy_index_db_path(settings, slug),
+            f"private/academy_references/{slug}_index.sqlite",
+            "application/octet-stream",
+        ),
     ]
     for label, local_path, obj_name, ctype in pairs:
         if not local_path.is_file():
@@ -452,7 +480,9 @@ def default_academy_for_email(email: str, settings: Settings | None = None) -> t
         if def_acad == DEFAULT_PUBLIC_ACADEMY_ID and clean_email:
             return DEFAULT_PUBLIC_ACADEMY_ID, DEFAULT_PUBLIC_ACADEMY_NAME
     prefix = clean_email.split("@")[0] if "@" in clean_email else clean_email
-    slug = normalize_academy_slug(f"academy-{prefix}" if prefix else "academy-personal", default="academy-personal")
+    slug = normalize_academy_slug(
+        f"academy-{prefix}" if prefix else "academy-personal", default="academy-personal"
+    )
     return slug, DEFAULT_FALLBACK_ACADEMY_NAME
 
 
@@ -561,10 +591,7 @@ def build_academy_sqlite_index(
         _invalidate_academy_sql_cache(db_path, slug)
         return {"academy_id": slug, "doc_count": 0, "embedding_backend": "none"}
 
-    embed_inputs = [
-        f"{d.title} | {d.position} | {' '.join(d.tags)} | {d.text[:6000]}"
-        for d in docs
-    ]
+    embed_inputs = [f"{d.title} | {d.position} | {' '.join(d.tags)} | {d.text[:6000]}" for d in docs]
     local_vecs = [compute_local_embedding(inp, EMBEDDING_DIM) for inp in embed_inputs]
     primary_vecs = local_vecs
     embedding_backend = "local-ngram-768"
@@ -704,9 +731,7 @@ def search_academy_references(
                     lex = bm25_map.get(r["doc_id"], 0.0)
                     title_low = r["title_low"]
                     title_lex = (
-                        sum(1 for tok in q_tokens if tok in title_low) * inv_tok_len
-                        if q_tokens
-                        else 0.0
+                        sum(1 for tok in q_tokens if tok in title_low) * inv_tok_len if q_tokens else 0.0
                     )
                     base = (0.40 * lex + 0.45 * sem + 0.15 * ng) if used_cloud else (0.54 * lex + 0.46 * ng)
                     sc = base + 0.22 * title_lex + 0.12
