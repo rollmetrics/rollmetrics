@@ -553,11 +553,11 @@ def test_score_video_agentic_consensus_end_to_end_and_cleanup(tmp_path: Path) ->
         vblk = next(it for it in nc["input"] if it.get("type") == "video")
         assert vblk["processing"] == "agentic"
 
-    # Verify Carbon calls used thinking_level="high"
+    # Verify Carbon calls used thinking_level="medium"
     carbon_calls = [c for c in create_calls if c["model"] == "gemini-4-carbon"]
     assert len(carbon_calls) == 2
     for cc in carbon_calls:
-        assert cc["generation_config"] == {"thinking_level": "high"}
+        assert cc["generation_config"] == {"thinking_level": "medium"}
 
 
 def test_file_always_deleted_in_finally_on_stage1_error_and_anchor_image_path(
@@ -773,3 +773,45 @@ def test_genai_client_auto_instantiation_path(monkeypatch: pytest.MonkeyPatch, t
         settings=Settings(gemini_api_key="valid-key"),
     )
     assert auto_out.events == []
+
+
+def test_carbon_tiebreaker_timeout_falls_back_to_neon_majority(tmp_path: Path) -> None:
+    vid = tmp_path / "timeout_fallback.mp4"
+    vid.write_bytes(b"mp4")
+    stage1_payloads = [
+        {"events": [
+            {"timestamp_sec": 30.0, "actor": "A", "kind": "takedown", "hold_duration_sec": 3.5, "in_bounds": True, "confidence": 0.9},
+            {"timestamp_sec": 80.0, "actor": "B", "kind": "sweep", "hold_duration_sec": 3.0, "in_bounds": True, "confidence": 0.7},
+        ], "positional_dominance_leader": "A"},
+        {"events": [
+            {"timestamp_sec": 31.0, "actor": "A", "kind": "takedown", "hold_duration_sec": 3.4, "in_bounds": True, "confidence": 0.9},
+        ], "positional_dominance_leader": "A"},
+        {"events": [], "positional_dominance_leader": "even"},
+    ]
+    s1_idx = 0
+
+    def _fake_create(**kw: Any) -> Any:
+        nonlocal s1_idx
+        if kw["model"] == "gemini-4-neon":
+            payload = stage1_payloads[s1_idx]
+            s1_idx += 1
+            return types.SimpleNamespace(id=f"p{s1_idx}", status="completed", output_text=json.dumps(payload))
+        raise TimeoutError("Carbon tie-breaker timed out")
+
+    fake_client = types.SimpleNamespace(
+        files=types.SimpleNamespace(
+            upload=lambda file: types.SimpleNamespace(name="files/tf", uri="https://f/tf", state="ACTIVE"),
+            delete=lambda name: None,
+        ),
+        interactions=types.SimpleNamespace(create=_fake_create),
+    )
+    out = acs.score_video_agentic_consensus(
+        vid,
+        _div(),
+        total_dur_override=120.0,
+        genai_client=fake_client,
+        poll_interval_sec=0.0,
+    )
+    # 2/3 takedown kept via Neon majority fallback; 1/3 sweep dropped; zero bout crash
+    assert [(e.actor.value, e.kind.value) for e in out.events] == [("A", "takedown")]
+    assert out.carbon_calls == 0

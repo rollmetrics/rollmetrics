@@ -1,0 +1,447 @@
+{
+  "generated_at": "2026-12-02T12:06:19.969567+00:00",
+  "split": "calibration",
+  "target_match_count": 2,
+  "gold_only": false,
+  "sync_report": null,
+  "pareto_png": "benchmarks/scoreboard_v2/tufte_calibration_pareto.png",
+  "rows": [
+    {
+      "label": "Local Gemma ($0)",
+      "variant_key": "ollama/gemma3:4b:standard_ref_aware",
+      "mode": "Ref-Visible",
+      "split": "calibration",
+      "is_baseline": false,
+      "baseline_variant_key": "gemini-4-neon:id_locked_v2:global_var",
+      "metrics": {
+        "model_id": "ollama/gemma3:4b:standard_ref_aware",
+        "split": "calibration",
+        "match_count": 2,
+        "winner_accuracy": 0.0,
+        "winner_accuracy_ci95": [
+          0.0,
+          0.6576
+        ],
+        "exact_final_points_accuracy": 0.0,
+        "exact_points_ci95": [
+          0.0,
+          0.6576
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 4.0,
+        "mae_points_ci95": [
+          3.5,
+          4.5
+        ],
+        "mae_advantages": 2.0,
+        "mae_penalties": 1.25,
+        "score_event_precision": 0.0,
+        "score_event_recall": 0.0,
+        "score_event_f1": 0.0,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 31630.1,
+        "p95_latency_ms": 34731.9,
+        "mean_latency_ms": 31630.1,
+        "mean_cost_per_match_usd": 0.0,
+        "total_cost_usd": 0.0,
+        "leakage_checks_passed": 2
+      },
+      "paired_test": {
+        "n_paired": 2,
+        "baseline_mae": 1.25,
+        "candidate_mae": 4.0,
+        "delta_mae": 2.75,
+        "delta_ci95": [
+          2.0,
+          3.5
+        ],
+        "p_value": 0.4921,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 0.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "Hydrogen Whole-Video",
+      "variant_key": "gemini-4-hydrogen:id_locked_v2:dedupe_8s",
+      "mode": "Ref-Visible",
+      "split": "calibration",
+      "is_baseline": false,
+      "baseline_variant_key": "gemini-4-neon:id_locked_v2:global_var",
+      "metrics": {
+        "model_id": "gemini-4-hydrogen:id_locked_v2:dedupe_8s",
+        "split": "calibration",
+        "match_count": 2,
+        "winner_accuracy": 1.0,
+        "winner_accuracy_ci95": [
+          0.3424,
+          1.0
+        ],
+        "exact_final_points_accuracy": 0.0,
+        "exact_points_ci95": [
+          0.0,
+          0.6576
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 3.0,
+        "mae_points_ci95": [
+          2.0,
+          4.0
+        ],
+        "mae_advantages": 0.75,
+        "mae_penalties": 0.25,
+        "score_event_precision": 0.4444,
+        "score_event_recall": 0.2667,
+        "score_event_f1": 0.3333,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 57269.4,
+        "p95_latency_ms": 69041.7,
+        "mean_latency_ms": 57269.4,
+        "mean_cost_per_match_usd": 0.01048,
+        "total_cost_usd": 0.02096,
+        "leakage_checks_passed": 2
+      },
+      "paired_test": {
+        "n_paired": 2,
+        "baseline_mae": 1.25,
+        "candidate_mae": 3.0,
+        "delta_mae": 1.75,
+        "delta_ci95": [
+          1.5,
+          2.0
+        ],
+        "p_value": 0.4921,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "Hydrogen Ref-Masked",
+      "variant_key": "gemini-4-hydrogen:standard_ref_aware:ref_masked",
+      "mode": "Ref-Masked",
+      "split": "calibration",
+      "is_baseline": false,
+      "baseline_variant_key": "gemini-4-neon:grappling_only:global_var:ref_masked",
+      "metrics": {
+        "model_id": "gemini-4-hydrogen:standard_ref_aware:ref_masked",
+        "split": "calibration",
+        "match_count": 0,
+        "winner_accuracy": 0.0,
+        "winner_accuracy_ci95": [],
+        "exact_final_points_accuracy": 0.0,
+        "exact_points_ci95": [],
+        "final_score_exact_match": 0.0,
+        "mae_points": 0.0,
+        "mae_points_ci95": [],
+        "mae_advantages": 0.0,
+        "mae_penalties": 0.0,
+        "score_event_precision": 0.0,
+        "score_event_recall": 0.0,
+        "score_event_f1": 0.0,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 0.0,
+        "p95_latency_ms": 0.0,
+        "mean_latency_ms": 0.0,
+        "mean_cost_per_match_usd": 0.0,
+        "total_cost_usd": 0.0,
+        "leakage_checks_passed": 0
+      },
+      "paired_test": {
+        "n_paired": 0,
+        "baseline_mae": 0.0,
+        "candidate_mae": 0.0,
+        "delta_mae": 0.0,
+        "delta_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_value": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "Neon Whole-Video",
+      "variant_key": "gemini-4-neon:id_locked_v2",
+      "mode": "Ref-Visible",
+      "split": "calibration",
+      "is_baseline": false,
+      "baseline_variant_key": "gemini-4-neon:id_locked_v2:global_var",
+      "metrics": {
+        "model_id": "gemini-4-neon:id_locked_v2",
+        "split": "calibration",
+        "match_count": 2,
+        "winner_accuracy": 1.0,
+        "winner_accuracy_ci95": [
+          0.3424,
+          1.0
+        ],
+        "exact_final_points_accuracy": 0.5,
+        "exact_points_ci95": [
+          0.0945,
+          0.9055
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 0.5,
+        "mae_points_ci95": [
+          0.0,
+          1.0
+        ],
+        "mae_advantages": 0.25,
+        "mae_penalties": 0.25,
+        "score_event_precision": 0.4167,
+        "score_event_recall": 0.3333,
+        "score_event_f1": 0.3704,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 93017.9,
+        "p95_latency_ms": 99178.8,
+        "mean_latency_ms": 93017.9,
+        "mean_cost_per_match_usd": 0.08997,
+        "total_cost_usd": 0.17995,
+        "leakage_checks_passed": 2
+      },
+      "paired_test": {
+        "n_paired": 2,
+        "baseline_mae": 1.25,
+        "candidate_mae": 0.5,
+        "delta_mae": -0.75,
+        "delta_ci95": [
+          -1.5,
+          0.0
+        ],
+        "p_value": 1.0,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "Consensus Global-VAR",
+      "variant_key": "gemini-4-neon:id_locked_v2:global_var",
+      "mode": "Ref-Visible",
+      "split": "calibration",
+      "is_baseline": true,
+      "baseline_variant_key": "gemini-4-neon:id_locked_v2:global_var",
+      "metrics": {
+        "model_id": "gemini-4-neon:id_locked_v2:global_var",
+        "split": "calibration",
+        "match_count": 2,
+        "winner_accuracy": 1.0,
+        "winner_accuracy_ci95": [
+          0.3424,
+          1.0
+        ],
+        "exact_final_points_accuracy": 0.5,
+        "exact_points_ci95": [
+          0.0945,
+          0.9055
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 1.25,
+        "mae_points_ci95": [
+          0.0,
+          2.5
+        ],
+        "mae_advantages": 0.75,
+        "mae_penalties": 1.25,
+        "score_event_precision": 0.1818,
+        "score_event_recall": 0.1333,
+        "score_event_f1": 0.1538,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 212453.9,
+        "p95_latency_ms": 264380.4,
+        "mean_latency_ms": 212453.9,
+        "mean_cost_per_match_usd": 0.2308,
+        "total_cost_usd": 0.4616,
+        "leakage_checks_passed": 2
+      },
+      "paired_test": {
+        "n_paired": 2,
+        "baseline_mae": 1.25,
+        "candidate_mae": 1.25,
+        "delta_mae": 0.0,
+        "delta_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_value": 1.0,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "Global-VAR Ref-Masked",
+      "variant_key": "gemini-4-neon:grappling_only:global_var:ref_masked",
+      "mode": "Ref-Masked",
+      "split": "calibration",
+      "is_baseline": true,
+      "baseline_variant_key": "gemini-4-neon:grappling_only:global_var:ref_masked",
+      "metrics": {
+        "model_id": "gemini-4-neon:grappling_only:global_var:ref_masked",
+        "split": "calibration",
+        "match_count": 2,
+        "winner_accuracy": 1.0,
+        "winner_accuracy_ci95": [
+          0.3424,
+          1.0
+        ],
+        "exact_final_points_accuracy": 0.0,
+        "exact_points_ci95": [
+          0.0,
+          0.6576
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 2.75,
+        "mae_points_ci95": [
+          1.0,
+          4.5
+        ],
+        "mae_advantages": 0.75,
+        "mae_penalties": 0.25,
+        "score_event_precision": 0.4444,
+        "score_event_recall": 0.2667,
+        "score_event_f1": 0.3333,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 250842.6,
+        "p95_latency_ms": 266710.9,
+        "mean_latency_ms": 250842.6,
+        "mean_cost_per_match_usd": 0.24828,
+        "total_cost_usd": 0.49656,
+        "leakage_checks_passed": 2
+      },
+      "paired_test": {
+        "n_paired": 2,
+        "baseline_mae": 2.75,
+        "candidate_mae": 2.75,
+        "delta_mae": 0.0,
+        "delta_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_value": 1.0,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "agentic_consensus (gemini-4-neon)",
+      "variant_key": "gemini-4-neon:id_locked_v2:agentic_consensus",
+      "mode": "Ref-Visible",
+      "split": "calibration",
+      "is_baseline": false,
+      "baseline_variant_key": "gemini-4-neon:id_locked_v2:global_var",
+      "metrics": {
+        "model_id": "gemini-4-neon:id_locked_v2:agentic_consensus",
+        "split": "calibration",
+        "match_count": 2,
+        "winner_accuracy": 1.0,
+        "winner_accuracy_ci95": [
+          0.3424,
+          1.0
+        ],
+        "exact_final_points_accuracy": 0.5,
+        "exact_points_ci95": [
+          0.0945,
+          0.9055
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 0.5,
+        "mae_points_ci95": [
+          0.0,
+          1.0
+        ],
+        "mae_advantages": 0.5,
+        "mae_penalties": 0.25,
+        "score_event_precision": 0.4545,
+        "score_event_recall": 0.3333,
+        "score_event_f1": 0.3846,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 373807.7,
+        "p95_latency_ms": 572296.5,
+        "mean_latency_ms": 373807.7,
+        "mean_cost_per_match_usd": 0.69796,
+        "total_cost_usd": 1.39593,
+        "leakage_checks_passed": 2
+      },
+      "paired_test": {
+        "n_paired": 2,
+        "baseline_mae": 1.25,
+        "candidate_mae": 0.5,
+        "delta_mae": -0.75,
+        "delta_ci95": [
+          -1.5,
+          0.0
+        ],
+        "p_value": 1.0,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    },
+    {
+      "label": "agentic_consensus (gemini-4-neon)",
+      "variant_key": "gemini-4-neon:grappling_only:agentic_consensus:ref_masked",
+      "mode": "Ref-Masked",
+      "split": "calibration",
+      "is_baseline": false,
+      "baseline_variant_key": "gemini-4-neon:grappling_only:global_var:ref_masked",
+      "metrics": {
+        "model_id": "gemini-4-neon:grappling_only:agentic_consensus:ref_masked",
+        "split": "calibration",
+        "match_count": 1,
+        "winner_accuracy": 1.0,
+        "winner_accuracy_ci95": [
+          0.2065,
+          1.0
+        ],
+        "exact_final_points_accuracy": 0.0,
+        "exact_points_ci95": [
+          0.0,
+          0.7935
+        ],
+        "final_score_exact_match": 0.0,
+        "mae_points": 1.0,
+        "mae_points_ci95": [
+          1.0,
+          1.0
+        ],
+        "mae_advantages": 1.0,
+        "mae_penalties": 0.0,
+        "score_event_precision": 0.5,
+        "score_event_recall": 0.4286,
+        "score_event_f1": 0.4616,
+        "event_tolerance_sec": 5.0,
+        "p50_latency_ms": 348697.9,
+        "p95_latency_ms": 348697.9,
+        "mean_latency_ms": 348697.9,
+        "mean_cost_per_match_usd": 0.43482,
+        "total_cost_usd": 0.43482,
+        "leakage_checks_passed": 1
+      },
+      "paired_test": {
+        "n_paired": 1,
+        "baseline_mae": 1.0,
+        "candidate_mae": 1.0,
+        "delta_mae": 0.0,
+        "delta_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_value": 1.0,
+        "baseline_winner_acc": 1.0,
+        "candidate_winner_acc": 1.0,
+        "significant_improvement": false,
+        "dual_gate_pass": false
+      }
+    }
+  ]
+}

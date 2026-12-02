@@ -640,6 +640,7 @@ def run_scoreboard_v2_eval(
     dedupe_cooldown_sec: float = 0.0,
     zoom_verifier_model: str = "",
     max_matches: int | None = None,
+    match_ids: list[str] | None = None,
     parallel_matches: int = 1,
     tuning_mode: bool = True,
     bucket: str = "gs://rollmetrics-ibjjf-vault",
@@ -661,6 +662,8 @@ def run_scoreboard_v2_eval(
     )
 
     target_ids = set(splits.calibration_match_ids if split == "calibration" else splits.heldout_match_ids)
+    if match_ids:
+        target_ids &= set(match_ids)
     # Filter to OCR-labeled matches in the requested split
     eval_entries = [e for e in entries if e.match_id in target_ids and e.match_id in labels]
     if max_matches is not None and max_matches > 0:
