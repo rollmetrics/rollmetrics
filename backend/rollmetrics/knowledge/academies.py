@@ -152,6 +152,31 @@ def verify_cta_search_signature(sig: str | None, secret: str | None) -> bool:
     return hmac.compare_digest(clean_sig, expected)
 
 
+def sign_cta_thumb_path(kind: str, folder: str, filename: str, secret: str) -> str:
+    """Generates a deterministic HMAC-SHA256 capability token for a CTA WebP thumbnail."""
+    clean_secret = (secret or "").strip()
+    if not clean_secret:
+        raise ValueError("session_secret is required to sign CTA thumbnail URLs")
+    msg = f"cta-thumb:{kind.strip('/')}/{folder.strip('/')}/{filename.strip('/')}".encode()
+    return hmac.new(clean_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def verify_cta_thumb_signature(
+    kind: str,
+    folder: str,
+    filename: str,
+    sig: str | None,
+    secret: str | None,
+) -> bool:
+    """Verifies a CTA WebP thumbnail HMAC-SHA256 capability token in constant time."""
+    clean_sig = (sig or "").strip().lower()
+    clean_secret = (secret or "").strip()
+    if len(clean_sig) != 64 or not clean_secret:
+        return False
+    expected = sign_cta_thumb_path(kind, folder, filename, clean_secret)
+    return hmac.compare_digest(clean_sig, expected)
+
+
 def _academies_path(settings: Settings) -> Path:
     return settings.runtime_dir / "academies.json"
 

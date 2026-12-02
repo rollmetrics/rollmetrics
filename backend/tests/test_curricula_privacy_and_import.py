@@ -1509,3 +1509,117 @@ def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeyp
     assert res_all.status_code == 200
     tabs = {r["tab"] for r in res_all.json()["results"]}
     assert {"cta", "library"}.issubset(tabs)
+
+
+def test_cta_thumbnail_proxy_security_and_webp(tmp_path: Path, monkeypatch) -> None:
+    import httpx
+    import pytest as _pytest
+    from rollmetrics import main as main_mod
+    from rollmetrics.auth import create_session_token
+    from rollmetrics.knowledge.academies import sign_cta_thumb_path, verify_cta_thumb_signature
+
+    with _pytest.raises(ValueError):
+        sign_cta_thumb_path("library", "dir", "clip.webp", "")
+
+    sig = sign_cta_thumb_path("library", "arm-drag", "clip_1234.webp", "thumb-secret-xyz")
+    assert len(sig) == 64
+    assert (
+        verify_cta_thumb_signature("library", "arm-drag", "clip_1234.webp", sig, "thumb-secret-xyz") is True
+    )
+    assert (
+        verify_cta_thumb_signature("library", "arm-drag", "clip_1234.webp", "bad", "thumb-secret-xyz")
+        is False
+    )
+    assert verify_cta_thumb_signature("library", "arm-drag", "clip_1234.webp", sig, "") is False
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        owner_email=TEST_OWNER_EMAIL,
+        session_secret="thumb-secret-xyz",
+        cta_gcs_bucket="cta-sr",
+        runtime_dir=tmp_path / "rt_thumbs",
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # 400 on invalid kind or non-webp filename
+    assert client.get("/api/academies/cta/thumbs/other/arm-drag/clip.webp").status_code == 400
+    assert client.get("/api/academies/cta/thumbs/library/arm-drag/clip.png").status_code == 400
+
+    # 401 unauthenticated
+    assert client.get("/api/academies/cta/thumbs/library/arm-drag/clip_1234.webp").status_code == 401
+
+    # 403 non-owner session
+    non_owner_tok = create_session_token("student@example.com", "Student", cfg)
+    assert (
+        client.get(
+            "/api/academies/cta/thumbs/library/arm-drag/clip_1234.webp",
+            headers={"Authorization": f"Bearer {non_owner_tok}"},
+        ).status_code
+        == 403
+    )
+
+    # 404 when GCS token unavailable
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "")
+    assert (
+        client.get(f"/api/academies/cta/thumbs/library/arm-drag/clip_1234.webp?sig={sig}").status_code
+        == 404
+    )
+
+    # Mock httpx.AsyncClient for GCS 404, HEAD 200, GET 200
+    fake_webp = b"RIFF\x10\x00\x00\x00WEBPfakebytes"
+    status_box = {"code": 200}
+
+    class _FakeResp:
+        def __init__(self, code: int, content: bytes = b"") -> None:
+            self.status_code = code
+            self.content = content
+            self.headers = {"content-length": str(len(content))} if content else {}
+
+    class _FakeAsyncClient:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def head(self, url: str, headers: dict[str, str] | None = None):
+            assert "/thumbnails/library/arm-drag/clip_1234.webp" in url
+            return _FakeResp(status_box["code"], fake_webp if status_box["code"] == 200 else b"")
+
+        async def get(self, url: str, headers: dict[str, str] | None = None):
+            assert "/thumbnails/library/arm-drag/clip_1234.webp" in url
+            return _FakeResp(status_box["code"], fake_webp if status_box["code"] == 200 else b"")
+
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "fake-gcs-tok")
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+
+    # GCS 404
+    status_box["code"] = 404
+    assert (
+        client.get(f"/api/academies/cta/thumbs/library/arm-drag/clip_1234.webp?sig={sig}").status_code
+        == 404
+    )
+
+    # GCS HEAD 200
+    status_box["code"] = 200
+    r_head = client.head(f"/api/academies/cta/thumbs/library/arm-drag/clip_1234.webp?sig={sig}")
+    assert r_head.status_code == 200
+    assert r_head.headers.get("cross-origin-resource-policy") == "cross-origin"
+    assert r_head.headers.get("content-length") == str(len(fake_webp))
+
+    # GCS GET 200 with owner session (no sig)
+    owner_tok = create_session_token(TEST_OWNER_EMAIL, "Owner", cfg)
+    r_get = client.get(
+        "/api/academies/cta/thumbs/library/arm-drag/clip_1234.webp",
+        headers={"Authorization": f"Bearer {owner_tok}"},
+    )
+    assert r_get.status_code == 200
+    assert r_get.content == fake_webp
+    assert r_get.headers.get("content-type") == "image/webp"
+    assert "immutable" in (r_get.headers.get("cache-control") or "")

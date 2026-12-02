@@ -4954,6 +4954,7 @@ _GZIP_BYPASS_PREFIXES = (
     "/api/media/files/",
     "/api/academies/cta/videos/",
     "/api/academies/cta/library/",
+    "/api/academies/cta/thumbs/",
 )
 
 
@@ -8140,6 +8141,65 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             head_only=head_only,
             extra_headers={"Cross-Origin-Resource-Policy": "cross-origin"},
         )
+
+    @application.api_route(
+        "/api/academies/cta/thumbs/{kind}/{folder}/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    async def get_cta_video_thumbnail(
+        kind: str,
+        folder: str,
+        filename: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        sig: str = Query(default=""),
+    ) -> Response:
+        if (
+            kind not in ("curriculum", "library")
+            or not SAFE_FILENAME_RE.match(folder)
+            or not SAFE_FILENAME_RE.match(filename)
+            or ".." in folder
+            or ".." in filename
+            or not filename.lower().endswith(".webp")
+        ):
+            raise HTTPException(status_code=400, detail="Invalid CTA thumbnail path.")
+
+        from rollmetrics.knowledge.academies import can_access_academy, verify_cta_thumb_signature
+
+        if not verify_cta_thumb_signature(kind, folder, filename, sig, app_cfg.session_secret):
+            user = await require_user(request, app_cfg)
+            if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Caio Terra Association thumbnails are restricted to the RollMetrics owner.",
+                )
+
+        bucket = (app_cfg.cta_gcs_bucket or "cta-sr").strip()
+        token = _get_gcs_bearer_token()
+        if not bucket or not token:
+            raise HTTPException(status_code=404, detail="CTA thumbnail storage unavailable.")
+
+        url = f"https://storage.googleapis.com/{bucket}/thumbnails/{kind}/{folder}/{filename}"
+        headers = {"Authorization": f"Bearer {token}"}
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+            if request.method.upper() == "HEAD":
+                r = await client.head(url, headers=headers)
+            else:
+                r = await client.get(url, headers=headers)
+
+        if r.status_code != 200:
+            raise HTTPException(status_code=404, detail="CTA thumbnail not found.")
+
+        resp_headers = {
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cross-Origin-Resource-Policy": "cross-origin",
+        }
+        if request.method.upper() == "HEAD":
+            if r.headers.get("content-length"):
+                resp_headers["Content-Length"] = r.headers["content-length"]
+            return Response(status_code=200, media_type="image/webp", headers=resp_headers)
+        return Response(content=r.content, status_code=200, media_type="image/webp", headers=resp_headers)
 
     @application.get("/api/academies/cta/search", response_model=None)
     async def search_cta_compendium(
