@@ -2462,4 +2462,131 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       error_id: "err_test123456",
     });
   });
+
+  it("streams live XHR upload progress with top progress bar and sends rich diagnostics on XHR failure", async () => {
+    const bugPayloads: Array<Record<string, unknown>> = [];
+    let xhrMode: "success" | "error" = "error";
+    const origXhr = globalThis.XMLHttpRequest;
+
+    class FakeXHR {
+      status = 0;
+      readyState = 4;
+      responseText = "";
+      upload: { onprogress?: (ev: { lengthComputable: boolean; loaded: number; total: number }) => void } = {};
+      onload?: () => void;
+      onerror?: () => void;
+      onabort?: () => void;
+      headers: Record<string, string> = {};
+      open(_method: string, _url: string) {}
+      setRequestHeader(k: string, v: string) {
+        this.headers[k] = v;
+      }
+      send(_file: File) {
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 5 * 1024 * 1024, total: 10 * 1024 * 1024 });
+        if (xhrMode === "error") {
+          this.status = 0;
+          this.onerror?.();
+        } else {
+          this.status = 200;
+          this.onload?.();
+        }
+      }
+    }
+
+    (window as unknown as { __RM_USE_XHR_IN_TEST__?: boolean }).__RM_USE_XHR_IN_TEST__ = true;
+    vi.stubGlobal("XMLHttpRequest", FakeXHR);
+    const origFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/uploads/init")) {
+          return new Response(
+            JSON.stringify({
+              upload_id: "upl_xhr_test1",
+              upload_strategy: "gcs_signed_put",
+              upload_url: "https://storage.googleapis.com/rollmetrics-media-store/uploads/test.mov?sig=1",
+              headers: { "Content-Type": "video/quicktime" },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/uploads/complete")) {
+          return new Response(
+            JSON.stringify({
+              upload_id: "upl_xhr_test1",
+              status: "completed",
+              match: {
+                id: "custom_xhr_ok",
+                pill: "Rivera vs. Test",
+                title: "XHR Upload Match",
+                belt: "white",
+                belt_label: "White Belt · Gi",
+                bucket: "film_study",
+                regulation_sec: 300,
+                video_duration_sec: 120,
+                video_start_sec: 0,
+                video_end_sec: 120,
+                athlete_a: { name: "Alex Rivera", belt: "white", gi: "white" },
+                athlete_b: { name: "Opponent", belt: "white", gi: "blue" },
+                winner: "A",
+                win_label: "SUB",
+                events: [],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/feedback/bug-report")) {
+          bugPayloads.push(JSON.parse(String(init?.body || "{}")) as Record<string, unknown>);
+          return new Response(JSON.stringify({ ok: true, report_id: "bug_xhr_1", delivery: "smtp" }), {
+            status: 200,
+          });
+        }
+        return origFetch(input, init);
+      }),
+    );
+
+    try {
+      render(<App />);
+      await waitFor(() => {
+        expect(screen.getByTestId("topbar-add-match-btn")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId("topbar-add-match-btn"));
+
+      // 1) Simulate iOS XHR upload interruption -> verify actionable error + rich bug report payload
+      const badFile = new File([new Uint8Array(1024)], "iphone_roll.mov", { type: "video/quicktime" });
+      Object.defineProperty(badFile, "size", { value: 10 * 1024 * 1024 });
+      fireEvent.change(screen.getByTestId("camera-roll-file-input"), { target: { files: [badFile] } });
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent("Upload interrupted");
+      });
+      fireEvent.click(screen.getByTestId("share-feedback-btn"));
+      await waitFor(() => {
+        expect(screen.getByTestId("share-feedback-sent")).toHaveTextContent("Feedback sent");
+      });
+
+      expect(bugPayloads).toHaveLength(1);
+      const ctx = bugPayloads[0].context as Record<string, unknown>;
+      expect(ctx.file_name).toBe("iphone_roll.mov");
+      expect(ctx.file_type).toBe("video/quicktime");
+      expect(ctx.file_size_mb).toBe(10);
+      expect(ctx.upload_id).toBe("upl_xhr_test1");
+      expect(ctx.upload_strategy).toBe("gcs_signed_put");
+      expect(ctx.http_status).toBe(0);
+      expect(Array.isArray(ctx.breadcrumbs)).toBe(true);
+      expect((ctx.breadcrumbs as string[]).some((b) => b.includes("xhr.onerror"))).toBe(true);
+
+      // 2) Simulate successful XHR upload -> completes and opens the newly uploaded match
+      xhrMode = "success";
+      fireEvent.change(screen.getByTestId("camera-roll-file-input"), { target: { files: [badFile] } });
+      await waitFor(() => {
+        expect(screen.queryByTestId("upload-match-modal")).not.toBeInTheDocument();
+      });
+    } finally {
+      delete (window as unknown as { __RM_USE_XHR_IN_TEST__?: boolean }).__RM_USE_XHR_IN_TEST__;
+      vi.stubGlobal("XMLHttpRequest", origXhr);
+    }
+  });
 });

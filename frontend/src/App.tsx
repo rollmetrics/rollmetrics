@@ -1925,7 +1925,11 @@ export function App() {
     file: File,
   ): Promise<void> => {
     const isTestEnv = (import.meta as unknown as { env?: { MODE?: string } }).env?.MODE === "test";
-    if (isTestEnv || typeof XMLHttpRequest === "undefined") {
+    const forceXhrInTest = Boolean(
+      typeof window !== "undefined" &&
+        (window as unknown as { __RM_USE_XHR_IN_TEST__?: boolean }).__RM_USE_XHR_IN_TEST__,
+    );
+    if ((isTestEnv && !forceXhrInTest) || typeof XMLHttpRequest === "undefined") {
       return fetch(url, { method: "PUT", headers, body: file }).then((resp) => {
         if (!resp.ok) throw new Error(`Direct upload failed (${resp.status})`);
       });
