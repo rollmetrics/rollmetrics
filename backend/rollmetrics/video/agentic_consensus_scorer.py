@@ -590,7 +590,7 @@ def score_video_agentic_consensus(
     num_passes: int = 3,
     thinking_level: str = "medium",
     temperature: float = 0.25,
-    tiebreaker_thinking_level: str = "high",
+    tiebreaker_thinking_level: str = "medium",
     tiebreaker_fps: float = 4.0,
     tiebreaker_window_half_sec: float = 10.0,
     cluster_window_sec: float = 16.0,
@@ -813,13 +813,19 @@ def score_video_agentic_consensus(
 
                 workers = max(1, min(int(max_tiebreaker_workers), len(disputed_clusters)))
                 with ThreadPoolExecutor(max_workers=workers) as tb_ex:
-                    tb_futs = [tb_ex.submit(_run_carbon_tiebreaker, cl) for cl in disputed_clusters]
+                    tb_futs = {tb_ex.submit(_run_carbon_tiebreaker, cl): cl for cl in disputed_clusters}
                     for tfut in as_completed(tb_futs):
-                        resolved_ev, it, ot, th = tfut.result()
-                        carbon_calls += 1
-                        _add_cost(tiebreaker_model, it, ot, th)
-                        if resolved_ev is not None:
-                            locked_events.append(resolved_ev)
+                        cl = tb_futs[tfut]
+                        try:
+                            resolved_ev, it, ot, th = tfut.result()
+                            carbon_calls += 1
+                            _add_cost(tiebreaker_model, it, ot, th)
+                            if resolved_ev is not None:
+                                locked_events.append(resolved_ev)
+                        except (TimeoutError, RuntimeError, ValueError, OSError):
+                            # Graceful fallback on tie-breaker timeout/API error: keep Neon majority (>=2/3)
+                            if cl.vote_count * 2 >= k_passes:
+                                locked_events.append(cl.representative_event)
         finally:
             with contextlib.suppress(Exception):
                 client.files.delete(name=uploaded_main.name)
