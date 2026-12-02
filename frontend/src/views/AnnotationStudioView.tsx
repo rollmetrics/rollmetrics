@@ -39,6 +39,16 @@ interface AnnotationItem {
   moments: AnnotationMoment[];
   human_annotated: boolean;
   source_badge: string;
+  athlete_a_name?: string;
+  athlete_b_name?: string;
+  clock_at_end?: string;
+  web_hint?: string;
+  triangulation_status?: string;
+}
+
+function isZeroClock(clockStr?: string): boolean {
+  const s = (clockStr || "").trim();
+  return s.length > 0 && /^0*:0*0?$/.test(s);
 }
 
 function fmtTime(sec: number): string {
@@ -83,6 +93,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
     return "matside";
   });
   const [showCardVideo, setShowCardVideo] = useState<boolean>(false);
+  const [showAppearanceChips, setShowAppearanceChips] = useState<boolean>(false);
   const [items, setItems] = useState<AnnotationItem[]>([]);
   const [completed, setCompleted] = useState<number>(0);
   const [idx, setIdx] = useState<number>(0);
@@ -694,9 +705,65 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </button>
             </div>
 
-            <div style={{ fontSize: "0.73rem", color: "#94A3B8" }}>
-              {active.source_badge} · {active.match_id}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+              <span
+                style={{
+                  fontSize: "0.74rem",
+                  fontWeight: 700,
+                  padding: "0.2rem 0.55rem",
+                  borderRadius: "999px",
+                  background: "rgba(148,163,184,0.14)",
+                  color: "#CBD5E1",
+                }}
+              >
+                {active.source_badge}
+              </span>
+              {active.clock_at_end && (
+                <span
+                  data-testid="annotate-end-clock-badge"
+                  style={{
+                    fontSize: "0.76rem",
+                    fontWeight: 700,
+                    padding: "0.2rem 0.6rem",
+                    borderRadius: "999px",
+                    background: isZeroClock(active.clock_at_end)
+                      ? "rgba(148,163,184,0.16)"
+                      : "rgba(245,158,11,0.22)",
+                    color: isZeroClock(active.clock_at_end) ? "#E2E8F0" : "#FCD34D",
+                    border: isZeroClock(active.clock_at_end)
+                      ? "1px solid rgba(148,163,184,0.3)"
+                      : "1px solid rgba(245,158,11,0.45)",
+                  }}
+                >
+                  End Clock {active.clock_at_end} · {isZeroClock(active.clock_at_end) ? "Time Expired" : "Stopped Early"}
+                </span>
+              )}
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setShowAppearanceChips((v) => !v)}
+                style={{ marginLeft: "auto", fontSize: "0.7rem", padding: "0.15rem 0.45rem", minHeight: "26px" }}
+              >
+                {showAppearanceChips ? "Hide Colors" : "Edit Colors"}
+              </button>
             </div>
+
+            {active.web_hint && (
+              <div
+                data-testid="annotate-web-hint"
+                style={{
+                  fontSize: "0.78rem",
+                  lineHeight: 1.4,
+                  padding: "0.5rem 0.65rem",
+                  borderRadius: "8px",
+                  background: "rgba(14,165,233,0.12)",
+                  border: "1px solid rgba(56,189,248,0.3)",
+                  color: "#BAE6FD",
+                }}
+              >
+                <strong>Web Catalog:</strong> {active.web_hint}
+              </div>
+            )}
 
             <div
               style={{
@@ -706,9 +773,14 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 padding: "0.65rem",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.3rem" }}>
-                <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>
-                  Athlete A (Top / Left on Scoreboard)
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                  A · {active.athlete_a_name || "Athlete A (Left)"}
+                  {!showAppearanceChips && appA ? (
+                    <span style={{ fontWeight: 400, color: "#94A3B8", marginLeft: "0.4rem", fontSize: "0.75rem" }}>
+                      ({appA})
+                    </span>
+                  ) : null}
                 </span>
                 <button
                   type="button"
@@ -717,30 +789,34 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                   data-testid="btn-swap-appearance"
                   style={{ fontSize: "0.7rem", padding: "0.15rem 0.45rem", minHeight: "26px" }}
                 >
-                  Swap A/B Colors
+                  Swap Colors
                 </button>
               </div>
-              <input
-                type="text"
-                className="input-clean"
-                value={appA}
-                onChange={(e) => setAppA(e.target.value)}
-                placeholder="e.g. White Gi (Green/Yellow Belt), Black No-Gi (Ankle Band)"
-                style={{ width: "100%", fontSize: "0.78rem", marginBottom: "0.35rem" }}
-              />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem", marginBottom: "0.5rem" }}>
-                {["White Gi", "Blue Gi", "Black Gi", "Black No-Gi", "White No-Gi", "+ Green/Yellow Belt", "+ Green/Yellow Ankle"].map((chip) => (
-                  <button
-                    key={`a-${chip}`}
-                    type="button"
-                    className="mini-btn"
-                    style={{ fontSize: "0.68rem", padding: "0.18rem 0.42rem", minHeight: "28px" }}
-                    onClick={() => applyAppearanceChip("A", chip)}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
+              {showAppearanceChips && (
+                <>
+                  <input
+                    type="text"
+                    className="input-clean"
+                    value={appA}
+                    onChange={(e) => setAppA(e.target.value)}
+                    placeholder="e.g. White Gi (Green/Yellow Belt), Black No-Gi (Ankle Band)"
+                    style={{ width: "100%", fontSize: "0.78rem", marginBottom: "0.35rem" }}
+                  />
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem", marginBottom: "0.5rem" }}>
+                    {["White Gi", "Blue Gi", "Black Gi", "Black No-Gi", "White No-Gi", "+ Green/Yellow Belt", "+ Green/Yellow Ankle"].map((chip) => (
+                      <button
+                        key={`a-${chip}`}
+                        type="button"
+                        className="mini-btn"
+                        style={{ fontSize: "0.68rem", padding: "0.18rem 0.42rem", minHeight: "28px" }}
+                        onClick={() => applyAppearanceChip("A", chip)}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
                 <div>
                   <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>PTS </span>
@@ -777,30 +853,39 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 padding: "0.65rem",
               }}
             >
-              <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.3rem" }}>
-                Athlete B (Bottom / Right on Scoreboard)
+              <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.35rem" }}>
+                B · {active.athlete_b_name || "Athlete B (Right)"}
+                {!showAppearanceChips && appB ? (
+                  <span style={{ fontWeight: 400, color: "#94A3B8", marginLeft: "0.4rem", fontSize: "0.75rem" }}>
+                    ({appB})
+                  </span>
+                ) : null}
               </div>
-              <input
-                type="text"
-                className="input-clean"
-                value={appB}
-                onChange={(e) => setAppB(e.target.value)}
-                placeholder="e.g. White Gi, Blue Gi, Black No-Gi (Ankle Band)"
-                style={{ width: "100%", fontSize: "0.78rem", marginBottom: "0.35rem" }}
-              />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem", marginBottom: "0.5rem" }}>
-                {["White Gi", "Blue Gi", "Black Gi", "Black No-Gi", "White No-Gi", "+ Green/Yellow Belt", "+ Green/Yellow Ankle"].map((chip) => (
-                  <button
-                    key={`b-${chip}`}
-                    type="button"
-                    className="mini-btn"
-                    style={{ fontSize: "0.68rem", padding: "0.18rem 0.42rem", minHeight: "28px" }}
-                    onClick={() => applyAppearanceChip("B", chip)}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
+              {showAppearanceChips && (
+                <>
+                  <input
+                    type="text"
+                    className="input-clean"
+                    value={appB}
+                    onChange={(e) => setAppB(e.target.value)}
+                    placeholder="e.g. White Gi, Blue Gi, Black No-Gi (Ankle Band)"
+                    style={{ width: "100%", fontSize: "0.78rem", marginBottom: "0.35rem" }}
+                  />
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem", marginBottom: "0.5rem" }}>
+                    {["White Gi", "Blue Gi", "Black Gi", "Black No-Gi", "White No-Gi", "+ Green/Yellow Belt", "+ Green/Yellow Ankle"].map((chip) => (
+                      <button
+                        key={`b-${chip}`}
+                        type="button"
+                        className="mini-btn"
+                        style={{ fontSize: "0.68rem", padding: "0.18rem 0.42rem", minHeight: "28px" }}
+                        onClick={() => applyAppearanceChip("B", chip)}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
                 <div>
                   <span style={{ fontSize: "0.7rem", color: "#94A3B8" }}>PTS </span>

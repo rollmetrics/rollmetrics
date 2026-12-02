@@ -202,8 +202,7 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
             name_a = str(row.get("athlete_a_name") or "").strip()
             name_b = str(row.get("athlete_b_name") or "").strip()
             clock_end = str(row.get("clock_at_end") or "").strip()
-            title_txt = f"{name_a} vs {name_b} ({split_tag})" if (name_a and name_b) else f"{mid} ({split_tag})"
-            clock_suffix = f" · End Clock {clock_end}" if clock_end else ""
+            title_txt = f"{name_a} vs {name_b}" if (name_a and name_b) else mid
             items_ocr.append(
                 {
                     "match_id": mid,
@@ -215,6 +214,11 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
                     "youtube_url": f"https://www.youtube.com/watch?v={stripped}" if len(stripped) == 11 else "",
                     "start_sec": float(row.get("active_bout_start_sec") or 0.0),
                     "end_sec": float(row.get("active_bout_end_sec") or 300.0),
+                    "athlete_a_name": name_a,
+                    "athlete_b_name": name_b,
+                    "clock_at_end": clock_end,
+                    "web_hint": str(row.get("web_hint") or "").strip(),
+                    "triangulation_status": str(row.get("triangulation_status") or "").strip(),
                     "athlete_a_appearance": str((hum or {}).get("athlete_a_appearance") or row.get("athlete_a_appearance") or "Athlete A"),
                     "athlete_b_appearance": str((hum or {}).get("athlete_b_appearance") or row.get("athlete_b_appearance") or "Athlete B"),
                     "pts_a": int((hum or {}).get("pts_a", row.get("draft_points_a", 0))),
@@ -228,7 +232,7 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
                     "notes": str((hum or {}).get("notes", "")),
                     "moments": [],
                     "human_annotated": mid in human_map,
-                    "source_badge": f"{split_tag}{clock_suffix} · Pre-Filled (Enter to Confirm)",
+                    "source_badge": split_tag,
                 }
             )
         done_ocr = sum(1 for x in items_ocr if x["human_annotated"])
