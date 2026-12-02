@@ -5774,6 +5774,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "private, max-age=3600"},
         )
 
+    @application.get("/api/admin/annotations/end-gif/{match_id}", response_model=None)
+    async def get_admin_annotation_end_gif(
+        match_id: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> Response:
+        if not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+        import asyncio
+
+        from rollmetrics.encyclopedia.annotation_studio import resolve_annotation_end_gif_bytes
+
+        gif_bytes = await asyncio.to_thread(resolve_annotation_end_gif_bytes, match_id, app_cfg)
+        if not gif_bytes:
+            raise HTTPException(status_code=404, detail="End-of-fight GIF not found.")
+        return Response(
+            content=gif_bytes,
+            media_type="image/gif",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+
     @application.api_route(
         "/api/admin/annotations/video/{match_id}",
         methods=["GET", "HEAD"],
