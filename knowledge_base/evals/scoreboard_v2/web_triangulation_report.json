@@ -1,0 +1,1209 @@
+{
+  "generated_at": "2026-12-02T17:02:43.940063+00:00",
+  "model": "gemini-4-hydrogen",
+  "total_checked": 40,
+  "auto_promoted_gold": 14,
+  "remaining_for_human_review": 26,
+  "results": [
+    {
+      "match_id": "flograppling-NPt8fU3eH6A",
+      "split": "calibration",
+      "athlete_a": "SARAH GALVAO",
+      "athlete_b": "BRIANNA STE-MARIE",
+      "clock_at_end": ":19",
+      "draft": {
+        "pts_a": 7,
+        "pts_b": 0,
+        "adv_a": 2,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Sarah Galvao",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "collar choke",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Sarah Galvao def. Brianna Ste-Marie via collar choke (IBJJF)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-P5UycnUKDZM",
+      "split": "calibration",
+      "athlete_a": "JANSEN GOMES RAMOS",
+      "athlete_b": "LEONARDO TEIXEIRA LARA",
+      "clock_at_end": "1:03",
+      "draft": {
+        "pts_a": 4,
+        "pts_b": 0,
+        "adv_a": 3,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Jansen Gomes",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "choke from back",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Jansen Gomes def. Leonardo Lara via choke from back at 2025 Brasileiro 88kg (BJJ Heroes)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-QZaU7NmdqhQ",
+      "split": "calibration",
+      "athlete_a": "E. LYNN LEYVA",
+      "athlete_b": "A. DE SOUZA NIGRO",
+      "clock_at_end": "0:00",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 1,
+        "pen_b": 1,
+        "winner": "B",
+        "method": "referee_decision"
+      },
+      "web": {
+        "found_official_result": false,
+        "official_winner_name": "",
+        "official_winner_side": "unknown",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "No 2024 Pan black belt match; both competed at blue belt (IBJJF results)."
+      },
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "referee_decision"
+    },
+    {
+      "match_id": "flograppling-QeRM7SwYPzo",
+      "split": "calibration",
+      "athlete_a": "ANDRESSA GUIRAU",
+      "athlete_b": "MIA FUNEGRA",
+      "clock_at_end": "1:04",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 1,
+        "adv_b": 3,
+        "pen_a": 2,
+        "pen_b": 1,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mia Funegra",
+        "official_winner_side": "B",
+        "official_method": "advantages",
+        "submission_type": "",
+        "official_points_a": 0,
+        "official_points_b": 0,
+        "source_summary": "Mia Funegra def. Andressa Guirau via advantages (0-0, 3-2 adv) - BJJ Heroes"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-Qqa1MfhikuM",
+      "split": "calibration",
+      "athlete_a": "ELISABETH CLAY",
+      "athlete_b": "GABI PESSANHA",
+      "clock_at_end": "5:52",
+      "draft": {
+        "pts_a": 6,
+        "pts_b": 2,
+        "adv_a": 2,
+        "adv_b": 3,
+        "pen_a": 3,
+        "pen_b": 3,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Elisabeth Clay",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "heel hook",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Elisabeth Clay def. Gabi Pessanha via heel hook (2025 IBJJF No-Gi Worlds, VF Comunica)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-Rk1wm0AdDzU",
+      "split": "calibration",
+      "athlete_a": "P. HENRIQUE MAIA C",
+      "athlete_b": "M. FERREIRA GALV\u00c3",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mica Galv\u00e3o",
+        "official_winner_side": "B",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 0,
+        "official_points_b": 4,
+        "source_summary": "Mica Galvao def. Pedro Maia via 4-0 points (BJJ Heroes)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-TMbYq9048Nw",
+      "split": "calibration",
+      "athlete_a": "ANDY MURASAKI",
+      "athlete_b": "RAFAEL GAMBA",
+      "clock_at_end": "4:20",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 3,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Andy Murasaki",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "rear-naked choke",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Andy Murasaki def. Rafael Gamba by rear-naked choke (Elite Sports)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-V4c_pfpjUZQ",
+      "split": "calibration",
+      "athlete_a": "MAYSSA BASTOS",
+      "athlete_b": "JESSICA CAROLINE",
+      "clock_at_end": "7:46",
+      "draft": {
+        "pts_a": 4,
+        "pts_b": 0,
+        "adv_a": 1,
+        "adv_b": 1,
+        "pen_a": 1,
+        "pen_b": 1,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mayssa Bastos",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "choke from the back",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Mayssa Bastos def. Jessica Caroline via choke from the back in 2026 Worlds final (IBJJF/Digitsu/FloGrappling)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-VoVPguc6aVQ",
+      "split": "calibration",
+      "athlete_a": "TAINAN DALPRA COSTA",
+      "athlete_b": "JOS\u00c9 STEVE NDUAZULU NDILU",
+      "clock_at_end": "6:50",
+      "draft": {
+        "pts_a": 2,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "TAINAN DALPRA COSTA",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "toe hold",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Tainan Dalpra def. Jose Steve via Toe hold, 2026 Brasileiros Final (BJJ Heroes)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-VpaJ1C7NCJ8",
+      "split": "calibration",
+      "athlete_a": "D. M. JOHNSON",
+      "athlete_b": "A. DA SILVA MARIAN",
+      "clock_at_end": "0:00",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Devhonte Johnson",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "rear-naked choke",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Devhonte Johnson def. Alehander Mariano via RNC in 2024 IBJJF No-Gi Pans Open Weight Final (BJJ Heroes)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-XaJtZBxO4I4",
+      "split": "calibration",
+      "athlete_a": "KEVEN CARRASCO",
+      "athlete_b": "WILL WILSON",
+      "clock_at_end": "1:04",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 2,
+        "adv_a": 3,
+        "adv_b": 1,
+        "pen_a": 1,
+        "pen_b": 2,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Will Wilson",
+        "official_winner_side": "B",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 0,
+        "official_points_b": 2,
+        "source_summary": "Will Wilson def. Keven Carrasco by points (2-0) in 2026 IBJJF Crown semifinals (VF Comunica / Elite Sports)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-Y5gPLS0gfJ4",
+      "split": "calibration",
+      "athlete_a": "GABRIELI PESSANHA DE SOUZA MARIN",
+      "athlete_b": "SARAH C. FIRME GALVAO",
+      "clock_at_end": "1:04",
+      "draft": {
+        "pts_a": 12,
+        "pts_b": 0,
+        "adv_a": 1,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Gabrieli Pessanha de Souza Marinho",
+        "official_winner_side": "A",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 12,
+        "official_points_b": 0,
+        "source_summary": "Gabrieli Pessanha def. Sarah Galvao via 12-0 points in 2026 Brasileiro Open Class final (BJJ Heroes, IBJJF)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-b8ZqtapFtcc",
+      "split": "calibration",
+      "athlete_a": "DIEGO OLIVEIRA BATISTA",
+      "athlete_b": "ANDERSON DELFINO DUARTE J\u00daNIOR",
+      "clock_at_end": "1:44",
+      "draft": {
+        "pts_a": 12,
+        "pts_b": 4,
+        "adv_a": 0,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 1,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "DIEGO OLIVEIRA BATISTA",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "rear naked choke",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Diego Oliveira Batista def. Anderson Duarte via RNC in 2025 Brasileiro 64kg final (BJJ Heroes, IBJJF)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-b9IvD33EsSQ",
+      "split": "calibration",
+      "athlete_a": "DAVI VETORACI",
+      "athlete_b": "OMAR NADA",
+      "clock_at_end": "4:09",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 4,
+        "adv_a": 0,
+        "adv_b": 5,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Omar Nada",
+        "official_winner_side": "B",
+        "official_method": "submission",
+        "submission_type": "head-and-arm choke (katagatame)",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Omar Nada def. Davi Vetoraci via head-and-arm choke (katagatame) - IBJJF / BJJ Heroes"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-bpVGyrhLen4",
+      "split": "calibration",
+      "athlete_a": "M. VIT\u00d3RIA GON\u00c7ALV",
+      "athlete_b": "E. ANN CLAY",
+      "clock_at_end": "0:00",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": false,
+        "official_winner_name": "",
+        "official_winner_side": "unknown",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "No verified official result found for M. Vit\u00f3ria Gon\u00e7alv vs E. Ann Clay at 2024 IBJJF No-Gi Pan."
+      },
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-c7qVfE5bKSQ",
+      "split": "calibration",
+      "athlete_a": "JESSICA CAROLINE COELHO DANTAS",
+      "athlete_b": "MAYSSA CALDAS PEREIRA BASTOS",
+      "clock_at_end": "7:30",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 4,
+        "adv_a": 0,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mayssa Caldas Pereira Bastos",
+        "official_winner_side": "B",
+        "official_method": "submission",
+        "submission_type": "choke from the back",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Mayssa Bastos def. Jessica Caroline via choke from the back (BJJ Heroes / IBJJF)."
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-d1g1Yb6J9aQ",
+      "split": "calibration",
+      "athlete_a": "ANDY TOMAS MURASAKI PEREIRA",
+      "athlete_b": "LUIS FELIPE DA SILVA RIBAS",
+      "clock_at_end": "3:40",
+      "draft": {
+        "pts_a": 8,
+        "pts_b": 0,
+        "adv_a": 1,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "ANDY TOMAS MURASAKI PEREIRA",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "armbar",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Andy Murasaki def. Luis Ribas via armbar at 2026 IBJJF Brasileiros (IBJJF / BJJ Heroes)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-imG7R5oURTY",
+      "split": "calibration",
+      "athlete_a": "MATHEUS LUNA",
+      "athlete_b": "LUCAS BERNERT",
+      "clock_at_end": "5:59",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 2,
+        "adv_a": 3,
+        "adv_b": 3,
+        "pen_a": 1,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Matheus Luna",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "Armbar",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Matheus Luna def. Lucas Bernert via Armbar at 2026 European Champ (82KG R1) per BJJ Heroes."
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-jROIXF3YmUg",
+      "split": "calibration",
+      "athlete_a": "COLE ANTHONY ABATE",
+      "athlete_b": "KENNEDY LEONARDO N MACIEL",
+      "clock_at_end": "0:00",
+      "draft": {
+        "pts_a": 2,
+        "pts_b": 2,
+        "adv_a": 2,
+        "adv_b": 3,
+        "pen_a": 2,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "advantages"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Kennedy Maciel",
+        "official_winner_side": "B",
+        "official_method": "advantages",
+        "submission_type": "",
+        "official_points_a": 2,
+        "official_points_b": 2,
+        "source_summary": "Kennedy Maciel def. Cole Abate via advantages (2-2 pts) at 2025 IBJJF Euros QF (BJJ Heroes)."
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_advantages",
+      "resolved_method": "advantages"
+    },
+    {
+      "match_id": "flograppling-nu0KNGW1v7g",
+      "split": "calibration",
+      "athlete_a": "RERISSON DOS SANTOS GABRIEL",
+      "athlete_b": "DIEGO OLIVEIRA BATISTA",
+      "clock_at_end": "1:03",
+      "draft": {
+        "pts_a": 6,
+        "pts_b": 6,
+        "adv_a": 1,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Rerisson dos Santos Gabriel",
+        "official_winner_side": "A",
+        "official_method": "advantages",
+        "submission_type": "",
+        "official_points_a": 6,
+        "official_points_b": 6,
+        "source_summary": "Rerisson Gabriel def. Diego Oliveira via advantages (6-6 pts), BJJ Heroes & IBJJF"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-oWVUjZm-ZUc",
+      "split": "calibration",
+      "athlete_a": "ROBERTO FRANCISCO JIMENEZ",
+      "athlete_b": "ADAM PIOTR WARDZINSKI",
+      "clock_at_end": "1:03",
+      "draft": {
+        "pts_a": 4,
+        "pts_b": 9,
+        "adv_a": 5,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Adam Wardzinski",
+        "official_winner_side": "B",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 4,
+        "official_points_b": 16,
+        "source_summary": "Adam Wardzinski def. Roberto Jimenez via points (16-4), 2025 IBJJF Pan Heavyweight Final (BJJ Heroes)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "flograppling-pqOooCZaNu8",
+      "split": "calibration",
+      "athlete_a": "MICA GALVAO",
+      "athlete_b": "MATHEUS LUNA",
+      "clock_at_end": "6:06",
+      "draft": {
+        "pts_a": 9,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mica Galvao",
+        "official_winner_side": "A",
+        "official_method": "dq",
+        "submission_type": "",
+        "official_points_a": 9,
+        "official_points_b": 0,
+        "source_summary": "Mica Galvao def. Matheus Luna via DQ (escaping out of bounds) at 9-0, Kingz/FloGrappling"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-qoCb68kL_ks",
+      "split": "calibration",
+      "athlete_a": "COLE ABATE",
+      "athlete_b": "WILL WILSON",
+      "clock_at_end": "1:04",
+      "draft": {
+        "pts_a": 2,
+        "pts_b": 2,
+        "adv_a": 2,
+        "adv_b": 1,
+        "pen_a": 3,
+        "pen_b": 3,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Cole Abate",
+        "official_winner_side": "A",
+        "official_method": "advantages",
+        "submission_type": "",
+        "official_points_a": 2,
+        "official_points_b": 2,
+        "source_summary": "Cole Abate def. Will Wilson via advantages (2-2 pts, 2-1 adv) per BJJ Heroes & IBJJF."
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-s18pfxJimpo",
+      "split": "calibration",
+      "athlete_a": "TOMMY LILLESKOG LANGAKER",
+      "athlete_b": "DANYLO FERREIRA WRUCK",
+      "clock_at_end": "7:08",
+      "draft": {
+        "pts_a": 13,
+        "pts_b": 0,
+        "adv_a": 2,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Tommy Lilleskog Langaker",
+        "official_winner_side": "A",
+        "official_method": "submission",
+        "submission_type": "choke from back",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Tommy Langaker def. Danylo Wruck via choke from back (BJJ Heroes)"
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-ua9NzBhXjSw",
+      "split": "calibration",
+      "athlete_a": "JANAINA LEBRE",
+      "athlete_b": "SARAH GALVAO",
+      "clock_at_end": "1:03",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Janaina Lebre",
+        "official_winner_side": "A",
+        "official_method": "referee_decision",
+        "submission_type": "",
+        "official_points_a": 0,
+        "official_points_b": 0,
+        "source_summary": "Janaina Lebre def. Sarah Galvao via 0x0 referee decision in 2026 Worlds final (BJJ Heroes / IBJJF)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "youtube-colo-2j3INq1Kin0",
+      "split": "calibration",
+      "athlete_a": "HELENA CREVAR",
+      "athlete_b": "SARAH C. FIRME GALVAO",
+      "clock_at_end": "1:04",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 6,
+        "adv_a": 0,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Sarah C. Firme Galvao",
+        "official_winner_side": "B",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 0,
+        "official_points_b": 6,
+        "source_summary": "Sarah Galvao def. Helena Crevar via points (6-0) at 2025 IBJJF Pans (BJJEE)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "youtube-colo-60iMlZq9O5s",
+      "split": "calibration",
+      "athlete_a": "F. EIRA DAVIES",
+      "athlete_b": "J. MAIA DE MENEZE",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Ffion Davies",
+        "official_winner_side": "A",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 2,
+        "official_points_b": 0,
+        "source_summary": "Ffion Davies def. Janaina Lebre by points (2-0) at 2022 Worlds (BJJ Heroes)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "youtube-colo-9VhHuMtdV38",
+      "split": "calibration",
+      "athlete_a": "",
+      "athlete_b": "",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mica Galvao",
+        "official_winner_side": "unknown",
+        "official_method": "submission",
+        "submission_type": "choke",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Mica Galvao def. Tarik Hopstock via choke (QF, Euros 2024) - BJJ Heroes"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "youtube-colo-I22mn3v9Fps",
+      "split": "calibration",
+      "athlete_a": "MEYRAM ALVES",
+      "athlete_b": "COLE ABATE",
+      "clock_at_end": "1:03",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 2,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Meyram Maquine",
+        "official_winner_side": "A",
+        "official_method": "advantages",
+        "submission_type": "",
+        "official_points_a": 0,
+        "official_points_b": 0,
+        "source_summary": "Meyram Maquine def. Cole Abate via advantages (0-0 pts, 2-1 adv) at 2025 Worlds SF (BJJ Heroes)."
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "youtube-colo-NANX_awPXtE",
+      "split": "calibration",
+      "athlete_a": "MICHAEL KEITH PIXLEY",
+      "athlete_b": "DAVID LEWIS WRIGHT JR",
+      "clock_at_end": "5:09",
+      "draft": {
+        "pts_a": 6,
+        "pts_b": 0,
+        "adv_a": 3,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Michael Keith Pixley",
+        "official_winner_side": "A",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Michael Keith Pixley def. David Lewis Wright Jr. (2024 World No-Gi Purple Super Heavy final, IBJJF/BJJMetrics)"
+      },
+      "promote_to_gold": false,
+      "status": "web_incomplete",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "youtube-colo-NVw-WiuDiqA",
+      "split": "calibration",
+      "athlete_a": "M. SAAD DIAB",
+      "athlete_b": "S. MAXIMUS SCHW",
+      "clock_at_end": "4:55",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "referee_decision"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "S. Maximus Schwartz",
+        "official_winner_side": "B",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "S. Maximus Schwartz def. Marouane Saad Diab (1st vs 2nd, Juv 2 Blue Feather), IBJJF Euros 2024"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "referee_decision"
+    },
+    {
+      "match_id": "youtube-colo-Zc3fdyzke0E",
+      "split": "calibration",
+      "athlete_a": "",
+      "athlete_b": "",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Pawel Jaworski",
+        "official_winner_side": "unknown",
+        "official_method": "submission",
+        "submission_type": "leg-lock",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Pawel Jaworski def. Jean Maltese via leg-lock (BJJ Heroes, IBJJF Euro No-Gi 2025)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "youtube-colo-cFnugII6CIc",
+      "split": "calibration",
+      "athlete_a": "TAINAN DALPRA",
+      "athlete_b": "RONALDO JUNIOR",
+      "clock_at_end": "1:04",
+      "draft": {
+        "pts_a": 2,
+        "pts_b": 0,
+        "adv_a": 1,
+        "adv_b": 1,
+        "pen_a": 1,
+        "pen_b": 1,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Tainan Dalpra",
+        "official_winner_side": "A",
+        "official_method": "dq",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Tainan Dalpra def. Ronaldo Junior via DQ (knee-reaping) at IBJJF Worlds 2025 (BJJ Heroes)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "youtube-colo-nW94UQHU7as",
+      "split": "calibration",
+      "athlete_a": "",
+      "athlete_b": "",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Mica Galvao",
+        "official_winner_side": "unknown",
+        "official_method": "advantages",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Mica Galvao def. Andy Murasaki via advantages (2-2 pts, 2-0 adv), BJJ Heroes"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "youtube-colo-sWG32V4Mg0o",
+      "split": "calibration",
+      "athlete_a": "R. FRANCISCO JIM",
+      "athlete_b": "N. DE BARCELLOS ME",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "B",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Nicholas Meregali",
+        "official_winner_side": "B",
+        "official_method": "submission",
+        "submission_type": "choke from back",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Nicholas Meregali def. Roberto Jimenez via choke from back at 2023 Pan Championship (BJJ Heroes / IBJJF)."
+      },
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission"
+    },
+    {
+      "match_id": "flograppling-8C2QwqzY0zg",
+      "split": "heldout",
+      "athlete_a": "Kaynan Duarte",
+      "athlete_b": "Unknown",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Kaynan Duarte",
+        "official_winner_side": "A",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 2,
+        "official_points_b": 0,
+        "source_summary": "Kaynan Duarte def. Giancarlo Bodoni by points (2-0) (Nogipedia / Digitsu)"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "flograppling-Rl_HF2ndUZc",
+      "split": "heldout",
+      "athlete_a": "KADE ROUTOLO",
+      "athlete_b": "Unknown",
+      "clock_at_end": "0:00",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "referee_decision"
+      },
+      "web": {
+        "found_official_result": true,
+        "official_winner_name": "Kade Ruotolo",
+        "official_winner_side": "A",
+        "official_method": "points",
+        "submission_type": "",
+        "official_points_a": 4,
+        "official_points_b": 0,
+        "source_summary": "Kade Ruotolo def. Natan Chueng via points (4-0), Digitsu / Sportskeeda"
+      },
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "referee_decision"
+    },
+    {
+      "match_id": "youtube-colo-GoFxAZITwJU",
+      "split": "heldout",
+      "athlete_a": "",
+      "athlete_b": "",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "referee_decision"
+      },
+      "web": {
+        "found_official_result": false,
+        "official_winner_name": "",
+        "official_winner_side": "unknown",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Athletes A and B not specified; cannot verify official IBJJF match result."
+      },
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "referee_decision"
+    },
+    {
+      "match_id": "youtube-colo-jJnswwzJQ5I",
+      "split": "heldout",
+      "athlete_a": "L. DA SILVA DE OLIVE",
+      "athlete_b": "J. PAULO DA SILVA E",
+      "clock_at_end": ":00",
+      "draft": {
+        "pts_a": 29,
+        "pts_b": 2,
+        "adv_a": 6,
+        "adv_b": 1,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "points"
+      },
+      "web": {
+        "found_official_result": false,
+        "official_winner_name": "",
+        "official_winner_side": "unknown",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "Match not found in public IBJJF, FloGrappling, or BJJ database results"
+      },
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "points"
+    },
+    {
+      "match_id": "youtube-colo-v-1nad4odDA",
+      "split": "heldout",
+      "athlete_a": "",
+      "athlete_b": "",
+      "clock_at_end": "",
+      "draft": {
+        "pts_a": 0,
+        "pts_b": 0,
+        "adv_a": 0,
+        "adv_b": 0,
+        "pen_a": 0,
+        "pen_b": 0,
+        "winner": "A",
+        "method": "submission"
+      },
+      "web": {
+        "found_official_result": false,
+        "official_winner_name": "",
+        "official_winner_side": "unknown",
+        "official_method": "unknown",
+        "submission_type": "",
+        "official_points_a": null,
+        "official_points_b": null,
+        "source_summary": "No official match result found on IBJJF, FloGrappling, BJJ Heroes, BJJEE, or Tapology."
+      },
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "submission"
+    }
+  ]
+}
