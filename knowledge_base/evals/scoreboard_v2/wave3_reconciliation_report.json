@@ -1,0 +1,417 @@
+{
+  "generated_at": "2026-12-02T18:24:47.187417+00:00",
+  "new_matches_added": 40,
+  "new_calibration_added": 12,
+  "new_heldout_added": 28,
+  "ocr_drafts_processed": 45,
+  "auto_promoted_gold": 30,
+  "appended_to_review_queue": 15,
+  "skipped_already_gold": 0,
+  "details": [
+    {
+      "match_id": "flograppling--C5fHqo5LX0",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_penalties",
+      "resolved_method": "penalties",
+      "source_summary": "Lucas Lepri def. Kaynan Duarte by penalty in 2019 IBJJF Europeans Absolute Semifinal (Jiu-Jitsu Reference / BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-1-EUElWDNI8",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Fellipe Andrew def. Francisco Lo via katagatame, 2023 IBJJF Crown 94kg SF (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-3rI5NZrELEI",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Sarah Galvao def. Helena Crevar via points (6-0) at 2025 IBJJF Pans Brown Belt Absolute (BJJEE)."
+    },
+    {
+      "match_id": "flograppling-5R0qMTmYo2k",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_advantages",
+      "resolved_method": "advantages",
+      "source_summary": "Diego Pato def. Meyram Maquine by 1 advantage in 2023 IBJJF Worlds Light-Feather final (IBJJF / BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-5jDuZjKAmE4",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "points",
+      "source_summary": "Samuel Nagai def. Diego Sodre by points (2-0) in the 2023 IBJJF World Championship Featherweight final (IBJJF)."
+    },
+    {
+      "match_id": "flograppling-6mT7PPT2nU0",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "submission",
+      "source_summary": "Roberto Jimenez def. Roosevelt Sousa via rear-naked choke, 2023 IBJJF No-Gi Worlds Absolute Final (IBJJF/Grappling Insider)"
+    },
+    {
+      "match_id": "flograppling-7vxlVY-VZlk",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Isaac Doederlein def. Matheus Onda via straight foot lock in 2023 Brazilian Nationals semifinal (Graciemag)"
+    },
+    {
+      "match_id": "flograppling-9Qmijm6uLPY",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Tainan Dalpra def. Yuri Rodrigues via choke from the back (SF, 2023 Brasileiro, BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-D-WhkBdCGZs",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Amy Campo def. Maria Malyjasiak via RNC in 2023 IBJJF Worlds 74kg Final (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-PTdrbz-EbgE",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "web_incomplete",
+      "resolved_method": "submission",
+      "source_summary": "Luke Griffith def. Damon Ramos (Brown Ultra Heavy final, 2023 IBJJF No-Gi Worlds, IBJJF/BJJ Metrics)"
+    },
+    {
+      "match_id": "flograppling-QiOoEpKKMUg",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_advantages",
+      "resolved_method": "advantages",
+      "source_summary": "Diego 'Pato' Oliveira def. Fabricio Andrey via advantages (1-0) at 2023 IBJJF The Crown (third-place playoff)."
+    },
+    {
+      "match_id": "flograppling-RIQiFDaHzAU",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": false,
+      "status": "conflict_method",
+      "resolved_method": "penalties",
+      "source_summary": "Marcus 'Buchecha' Almeida def. Leandro Lo (2-2 pts, 1-1 adv, 0-1 pen), 2017 IBJJF Worlds Abs Final (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-U7LNl60uSpM",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Ffion Davies def. Gabi McComb via rear naked choke, 2023 IBJJF World No-Gi Absolute Final (IBJJF.com)"
+    },
+    {
+      "match_id": "flograppling-VMb8hbsRjX0",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Tainan Dalpra def. Andy Murasaki via triangle submission at 2023 IBJJF Crown (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-W7AsE2SdXPc",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "web_incomplete",
+      "resolved_method": "points",
+      "source_summary": "Sebastian Patyk def. Sid Tavolaro (method/score unstated), 2026 IBJJF No-Gi Pans Brown Middle, BJJ Metrics"
+    },
+    {
+      "match_id": "flograppling-YgFeaRfE9fs",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Roberto Jimenez def. Heikki Jussila via armbar (2023 IBJJF No-Gi Worlds Open Class R2, BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-baAa8247YU8",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "referee_decision",
+      "source_summary": "Levi Jones-Leary def. Lucas Lepri by referee decision at 2019 IBJJF Euros Light Final (BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-c7GStPv14uI",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Diego Pato def. Francisco Andrade via submission (choke from back) at 2024 IBJJF Worlds (FloGrappling)."
+    },
+    {
+      "match_id": "flograppling-e3_ajW5gAug",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "points",
+      "source_summary": "Kennedy Maciel def. Fabricio Andrey via advantages (2-2 pts) at 2024 IBJJF Pan Championship (BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-eIas3G-GGzg",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Gabi Pessanha def. Mayara Custodio via RNC in 2023 IBJJF Worlds super-heavyweight final (BJJ Heroes, BJJEE)."
+    },
+    {
+      "match_id": "flograppling-fFvvPZo8ObM",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Andy Murasaki def. Guilherme Silva via triangle at 2024 IBJJF European Championship (BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-fc91As8M5lE",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Tommy Langaker def. Michael Perez 4-0 pts, 2023 IBJJF No-Gi Worlds Middleweight Final (IBJJF/FloGrappling)"
+    },
+    {
+      "match_id": "flograppling-gjT95tl7roA",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Jansen Gomes def. Gutemberg Pereira via 9-2 points at 2024 IBJJF World Championship (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-hfrZ_QODvEI",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Leandro Lo def. Claudio Calasans by points (4-0), 2017 IBJJF European Open Absolute Final (BJJ Heroes, Graciemag)"
+    },
+    {
+      "match_id": "flograppling-iHaC--EDFaU",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Adam Wardzinski def. Vinicius Liberati by katagatame, 2024 IBJJF Worlds Final (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-jSuMTNSDijQ",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Mica Galv\u00e3o def. Gyula Szabo via armbar at 2024 IBJJF European Open (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-kDAv7J-49Gs",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Mica Galvao def. Tarik Hopstock via choke at 2024 IBJJF European Open (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-pHtIGdmUrQk",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Elder Cruz def. Roberto Jimenez via points (2-0) in Heavyweight SF at 2023 IBJJF No-Gi Worlds (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-pS3lckR5U3s",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Fellipe Andrew def. Adam Wardzinski by points (7-0) in the 94kg final, 2023 IBJJF European Championship (BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-q_UwpIkZbp8",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "points",
+      "source_summary": "No official result found for Damon Ramos vs Mateusz Lim at 2023 IBJJF No-Gi Worlds."
+    },
+    {
+      "match_id": "flograppling-sZMTRMvArKU",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "submission",
+      "source_summary": "Devhonte Johnson def. Alehander Mariano via RNC at 2024 IBJJF Pan No-Gi (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-vf4BCTNLijY",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Fabricio Andrey def. Alex Sodre via points (2-0) in 2023 IBJJF European Championship final (IBJJF/BJJ Heroes)."
+    },
+    {
+      "match_id": "flograppling-vu2kh_3EMqc",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Leandro Lo def. Jansen Gomes via points (5-0) at 2022 IBJJF Pan Championship (BJJ Heroes)"
+    },
+    {
+      "match_id": "flograppling-x9PuYEbtfLE",
+      "split": "heldout",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Adele Fornarino def. Ana Mayordomo via straight ankle lock in 2025 IBJJF No-Gi Worlds Final (BJJ Heroes / IBJJF)."
+    },
+    {
+      "match_id": "flograppling-zBZUgBjDI5c",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_advantages",
+      "resolved_method": "advantages",
+      "source_summary": "Mica Galv\u00e3o def. Andy Murasaki via advantages (2-0 adv, 2-2 pts), 2024 IBJJF Worlds Final (BJJEE)"
+    },
+    {
+      "match_id": "youtube-colo-2e4rTCogAII",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": false,
+      "status": "conflict_points",
+      "resolved_method": "points",
+      "source_summary": "Tainan Dalpra def. Andy Murasaki via 6-0 points in 2025 IBJJF Pan Championship final (BJJ Heroes, IBJJF)"
+    },
+    {
+      "match_id": "youtube-colo-3joChbfb584",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_points",
+      "resolved_method": "points",
+      "source_summary": "Jansen Gomes def. Tye Ruotolo by points (4-0) at 2023 IBJJF Worlds (Grappling Insider)."
+    },
+    {
+      "match_id": "youtube-colo-E2QRuM8ldjM",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "points",
+      "source_summary": "No public official result found; YouTube video unavailable"
+    },
+    {
+      "match_id": "youtube-colo-F7d5s0eqfQ4",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_penalties",
+      "resolved_method": "penalties",
+      "source_summary": "Buchecha def. Leandro Lo by penalties (2-2 pts, 1-1 adv, 0-1 pen) at 2017 IBJJF Worlds (Graciemag/Reddit)"
+    },
+    {
+      "match_id": "youtube-colo-HW8NYczCCT8",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "points",
+      "source_summary": "Mica Galvao def. Pedro Maia 4x0 (points), 2024 IBJJF World Championship SF (BJJ Heroes)"
+    },
+    {
+      "match_id": "youtube-colo-HZ6QtEr_SaA",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "referee_decision",
+      "source_summary": "Mia Funegra def. Andressa Guirau by advantages (0-0 pts, 3-2 adv), 2025 IBJJF Worlds (BJJ Heroes/VF Comunica)"
+    },
+    {
+      "match_id": "youtube-colo-UJYCQ8Ck7fI",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Lucas Lepri def. Rodrigo Freitas via bow and arrow choke in the 2019 IBJJF Worlds SF (BJJ Heroes)."
+    },
+    {
+      "match_id": "youtube-colo-W3-0G0elfqQ",
+      "split": "heldout",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": true,
+      "status": "triangulated_gold_submission",
+      "resolved_method": "submission",
+      "source_summary": "Michael Musumeci Jr def. Alexandre Sodr\u00e9 via arm-in Ezekiel choke, 2018 Worlds QF (YouTube/IBJJF)"
+    },
+    {
+      "match_id": "youtube-colo-ZHko80KHJXc",
+      "split": "calibration",
+      "sides_swapped_for_alignment": true,
+      "promote_to_gold": false,
+      "status": "web_not_found",
+      "resolved_method": "submission",
+      "source_summary": "No official match result found in public records."
+    },
+    {
+      "match_id": "youtube-colo-te4EQ3oiGLw",
+      "split": "calibration",
+      "sides_swapped_for_alignment": false,
+      "promote_to_gold": false,
+      "status": "conflict_winner",
+      "resolved_method": "referee_decision",
+      "source_summary": "Caleb Alim Khan def. Mathaus Christian Myga at IBJJF World Master 2026 (bjjmetrics.com)"
+    }
+  ]
+}

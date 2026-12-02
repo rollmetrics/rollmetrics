@@ -100,6 +100,7 @@ def assert_frame_leakage_free(
     masked_img: Image.Image,
     preset_name: str = "flograppling_lower_bar",
     allow_codec_luma_floor: float = 20.0,
+    frame_sec: float | None = None,
 ) -> dict[str, Any]:
     """Verifies a masked frame contains zero scoreboard luminance, glyph edges, or OCR characters."""
     preset = resolve_preset(preset_name)
@@ -123,6 +124,8 @@ def assert_frame_leakage_free(
     # 2. Check all mask boxes (inset by 8px to clear H.264 8x8 yuv420p DCT boundary ringing)
     inset = 8 if allow_codec_luma_floor > 0.0 else 0
     for idx, box in enumerate(preset.mask_boxes):
+        if frame_sec is not None and box.active_until_sec is not None and frame_sec > box.active_until_sec:
+            continue
         px0, py0, px1, py1 = box.to_pixel_rect(w, h)
         ix0, iy0 = min(px1 - 1, px0 + inset), min(py1 - 1, py0 + inset)
         ix1, iy1 = max(ix0 + 1, px1 - inset), max(iy0 + 1, py1 - inset)
@@ -259,7 +262,9 @@ def create_masked_video_clip(
             with Image.open(tmp_jpg) as frame_im:
                 abs_ts = max(0.0, start_sec) + off
                 if crop_box is None:
-                    audit_checks.append(assert_frame_leakage_free(frame_im, preset_name=preset_name))
+                    audit_checks.append(
+                        assert_frame_leakage_free(frame_im, preset_name=preset_name, frame_sec=abs_ts)
+                    )
                 else:
                     rgb = frame_im.convert("RGB")
                     fw, fh = rgb.size

@@ -1,24 +1,64 @@
 {
   "schema_version": "scoreboard_v2_manifest_1.0",
-  "updated_at": "2026-12-02T17:42:25.461037+00:00",
+  "updated_at": "2026-12-02T18:24:47.187417+00:00",
   "canonical_dataset": "knowledge_base/evals/scoreboard_v2",
   "legacy_archived_dataset": "knowledge_base/evals/scoreboard_v1",
-  "total_vault_videos": 239,
-  "remaining_ocr_review_queue": 22,
+  "total_vault_videos": 279,
+  "remaining_ocr_review_queue": 37,
   "splits": {
     "calibration": {
-      "total_videos": 73,
-      "labeled_total": 53,
-      "gold_total": 32,
+      "total_videos": 85,
+      "labeled_total": 61,
+      "gold_total": 40,
       "gold_human_verified": 14,
-      "gold_web_ocr_triangulated": 18
+      "gold_web_ocr_triangulated": 26
     },
     "heldout": {
-      "total_videos": 166,
-      "labeled_total": 25,
-      "gold_total": 25,
+      "total_videos": 194,
+      "labeled_total": 47,
+      "gold_total": 47,
       "gold_human_verified": 25,
-      "gold_web_ocr_triangulated": 0
+      "gold_web_ocr_triangulated": 22
     }
+  },
+  "web_catalog": {
+    "total_matches_queried": 279,
+    "official_results_found": 236,
+    "by_source": {
+      "flograppling": {
+        "total": 98,
+        "found": 94,
+        "submissions": 46,
+        "exact_points": 39
+      },
+      "ibjjf": {
+        "total": 142,
+        "found": 112,
+        "submissions": 13,
+        "exact_points": 5
+      },
+      "youtube": {
+        "total": 39,
+        "found": 30,
+        "exact_points": 12,
+        "submissions": 8
+      }
+    },
+    "by_split": {
+      "calibration": {
+        "total": 85,
+        "found": 73,
+        "submissions": 27,
+        "exact_points": 28
+      },
+      "heldout": {
+        "total": 194,
+        "found": 163,
+        "exact_points": 28,
+        "submissions": 40
+      }
+    },
+    "ocr_queue_web_prefilled": 26,
+    "labeled_matches": 108
   }
 }
