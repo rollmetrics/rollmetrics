@@ -40,6 +40,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
+    JSONResponse,
     PlainTextResponse,
     RedirectResponse,
     StreamingResponse,
@@ -594,14 +595,18 @@ def _load_presets(settings: Settings) -> list[dict[str, Any]]:
             for idx, item in enumerate(items):
                 if not isinstance(item, dict):
                     continue
-                pid = str(item.get("id") or item.get("case_id") or item.get("match_id") or f"preset_{idx+1}")
+                pid = str(
+                    item.get("id") or item.get("case_id") or item.get("match_id") or f"preset_{idx + 1}"
+                )
                 title = str(item.get("title") or item.get("name") or item.get("description") or pid)
                 events = item.get("events") or item.get("raw_events") or []
                 division = item.get("division") or {}
                 entry = {
                     "id": pid,
                     "title": title,
-                    "subtitle": str(item.get("subtitle") or item.get("notes") or item.get("description") or ""),
+                    "subtitle": str(
+                        item.get("subtitle") or item.get("notes") or item.get("description") or ""
+                    ),
                     "youtube_url": str(item.get("youtube_url") or ""),
                     "division": division,
                     "events": events,
@@ -614,7 +619,11 @@ def _load_presets(settings: Settings) -> list[dict[str, Any]]:
                     already_covered = any(
                         builtin["id"] == dp["id"]
                         or ("semifinal" in builtin["id"] and "semi" in dp["id"].lower())
-                        or ("final" in builtin["id"] and "semi" not in builtin["id"] and "final" in dp["id"].lower())
+                        or (
+                            "final" in builtin["id"]
+                            and "semi" not in builtin["id"]
+                            and "final" in dp["id"].lower()
+                        )
                         for dp in disk_presets
                     )
                     if not already_covered and (
@@ -699,7 +708,11 @@ def _resolve_ffmpeg_bin() -> str:
         return "ffmpeg"
 
 
-LOCAL_DRIVE_BJJ_DIR = Path(os.getenv("ROLLMETRICS_LOCAL_VIDEO_DIR", "")) if os.getenv("ROLLMETRICS_LOCAL_VIDEO_DIR") else Path("/nonexistent_local_video_dir")
+LOCAL_DRIVE_BJJ_DIR = (
+    Path(os.getenv("ROLLMETRICS_LOCAL_VIDEO_DIR", ""))
+    if os.getenv("ROLLMETRICS_LOCAL_VIDEO_DIR")
+    else Path("/nonexistent_local_video_dir")
+)
 
 
 def _showcase_coach_summaries() -> dict[str, dict[str, Any]]:
@@ -2111,7 +2124,9 @@ def _resolve_rule_info(rule_str: str, detail: str, app_cfg: Settings) -> dict[st
                 if cand_text:
                     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cand_text) if s.strip()]
                     two_sent = " ".join(sentences[:2]).strip()
-                    excerpt = two_sent if len(two_sent) <= 280 else (sentences[0] if sentences else cand_text)
+                    excerpt = (
+                        two_sent if len(two_sent) <= 280 else (sentences[0] if sentences else cand_text)
+                    )
                 src = str(primary.get("source_url") or "").strip()
                 if src and "youtube.com" not in src and "youtu.be" not in src:
                     rulebook_url = src
@@ -2211,7 +2226,9 @@ def _extract_cta_description_and_transcript(
     cleaned_text = (raw_text or "").replace("\u2014", "-").strip()
     description = str(meta.get("summary") or "").replace("\u2014", "-").strip()
     if not description and cleaned_text:
-        head = re.split(r"\s+(?:Caio details:|Grips:|Mechanics:|Segments:|Transcript:)", cleaned_text, maxsplit=1)[0]
+        head = re.split(
+            r"\s+(?:Caio details:|Grips:|Mechanics:|Segments:|Transcript:)", cleaned_text, maxsplit=1
+        )[0]
         description = head.strip()
 
     transcript: list[dict[str, Any]] = []
@@ -2311,9 +2328,13 @@ def _build_cta_curriculum_item(
     if include_detail:
         item["transcript"] = transcript
         item["segments"] = segments
-        item["micro_details"] = [str(m).replace("\u2014", "-") for m in (meta.get("caio_micro_details") or [])]
+        item["micro_details"] = [
+            str(m).replace("\u2014", "-") for m in (meta.get("caio_micro_details") or [])
+        ]
         item["key_grips"] = [g for g in (meta.get("key_grips") or []) if isinstance(g, dict)]
-        item["common_mistakes"] = [str(m).replace("\u2014", "-") for m in (meta.get("common_mistakes") or [])]
+        item["common_mistakes"] = [
+            str(m).replace("\u2014", "-") for m in (meta.get("common_mistakes") or [])
+        ]
         item["page_url"] = str(meta.get("page_url") or "")
     return item
 
@@ -2459,7 +2480,8 @@ def _resolve_cta_info(
                     for hit in priv_hits:
                         lesson_t = (
                             hit.metadata.get("transition")
-                            if isinstance(hit.metadata, dict) and isinstance(hit.metadata.get("transition"), dict)
+                            if isinstance(hit.metadata, dict)
+                            and isinstance(hit.metadata.get("transition"), dict)
                             else extract_curriculum_transition(
                                 str(hit.title or ""),
                                 str(hit.text or ""),
@@ -2467,7 +2489,9 @@ def _resolve_cta_info(
                                 list(hit.tags or []) if hasattr(hit, "tags") else None,
                             )
                         )
-                        t_score = score_transition_match(t_obj, lesson_t, lexical_score=float(hit.score or 0.0))
+                        t_score = score_transition_match(
+                            t_obj, lesson_t, lexical_score=float(hit.score or 0.0)
+                        )
                         ranked.append((t_score, float(hit.score or 0.0), hit, lesson_t))
                     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
                     best_score, _, top_p, best_lesson_t = ranked[0]
@@ -2481,10 +2505,14 @@ def _resolve_cta_info(
                 priv_kind = (
                     "hosted_mp4"
                     if (priv_url.lower().split("?", 1)[0].endswith(".mp4") or "/api/academies/" in priv_url)
-                    else ("youtube" if ("youtube.com" in priv_url or "youtu.be" in priv_url) else "reference")
+                    else (
+                        "youtube" if ("youtube.com" in priv_url or "youtu.be" in priv_url) else "reference"
+                    )
                 )
                 info_priv: dict[str, Any] = {
-                    "title": str(top_p.title or clean_detail or "Caio Terra Curriculum").replace("\u2014", "-"),
+                    "title": str(top_p.title or clean_detail or "Caio Terra Curriculum").replace(
+                        "\u2014", "-"
+                    ),
                     "excerpt": _short_curriculum_excerpt(priv_cue)
                     or f"Caio Terra curriculum detail for {clean_detail or 'this exchange'}.",
                     "video_url": priv_url,
@@ -2523,12 +2551,16 @@ def _resolve_cta_info(
                     top = cta_hits[0]
                     if getattr(top, "title", ""):
                         title = str(top.title).replace("\u2014", "-")
-                    cand_text = _short_curriculum_excerpt(str(getattr(top, "text", "") or ""), max_chars=280)
+                    cand_text = _short_curriculum_excerpt(
+                        str(getattr(top, "text", "") or ""), max_chars=280
+                    )
                     if cand_text:
                         excerpt = cand_text
                     if not clean_url and getattr(top, "source_url", ""):
                         clean_url = str(top.source_url)
-                        start_sec = int(getattr(top, "timestamp_sec", 0) or _extract_url_start_sec(clean_url))
+                        start_sec = int(
+                            getattr(top, "timestamp_sec", 0) or _extract_url_start_sec(clean_url)
+                        )
                         source_kind = (
                             "youtube"
                             if ("youtube.com" in clean_url or "youtu.be" in clean_url)
@@ -2574,7 +2606,9 @@ def _resolve_cta_info(
                     "excerpt": _short_curriculum_excerpt(str(top_s.text or ""))
                     or f"Academy coaching note for {clean_detail or 'this exchange'}.",
                     "video_url": "" if is_local_note else s_url,
-                    "start_sec": 0 if is_local_note else (int(top_s.timestamp_sec or 0) or _extract_url_start_sec(s_url)),
+                    "start_sec": 0
+                    if is_local_note
+                    else (int(top_s.timestamp_sec or 0) or _extract_url_start_sec(s_url)),
                     "source_kind": s_kind,
                     "doc_url": s_url or f"local://academy/{acad_slug}",
                 }
@@ -2624,7 +2658,9 @@ def _resolve_cta_info(
                 best = ranked[0]
                 if getattr(best, "title", ""):
                     ibjjf_title = str(best.title).replace("\u2014", "-")
-                cand_excerpt = _short_curriculum_excerpt(str(getattr(best, "text", "") or ""), max_chars=360)
+                cand_excerpt = _short_curriculum_excerpt(
+                    str(getattr(best, "text", "") or ""), max_chars=360
+                )
                 if cand_excerpt:
                     ibjjf_excerpt = cand_excerpt
                 if getattr(best, "source_url", ""):
@@ -2715,7 +2751,9 @@ def _apply_curriculum_to_match(
                         {
                             "label": (
                                 l_info["title"]
-                                if str(l_info.get("video_url") or "").startswith("/api/academies/cta/videos/")
+                                if str(l_info.get("video_url") or "").startswith(
+                                    "/api/academies/cta/videos/"
+                                )
                                 else (raw_lbl or l_info["title"])
                             ),
                             "url": str(l_info.get("video_url") or raw_url),
@@ -2958,7 +2996,10 @@ def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: 
                 cta_priorities.append(
                     {
                         "title": str(link.get("label") or "Curriculum Reference"),
-                        "cue": str(link.get("excerpt") or (cues[idx] if idx < len(cues) else (cues[0] if cues else ""))),
+                        "cue": str(
+                            link.get("excerpt")
+                            or (cues[idx] if idx < len(cues) else (cues[0] if cues else ""))
+                        ),
                         "url": url,
                         "source_kind": str(link.get("source_kind") or "reference"),
                     }
@@ -3229,11 +3270,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             arena_data = json.loads(arena_path.read_text(encoding="utf-8"))
 
     counts = manifest_data.get("counts") if isinstance(manifest_data.get("counts"), dict) else {}
-    total_docs = int(
-        manifest_data.get("total_documents")
-        or counts.get("total")
-        or 231
-    )
+    total_docs = int(manifest_data.get("total_documents") or counts.get("total") or 231)
     ibjjf_docs = int(counts.get("ibjjf_rules") or counts.get("ibjjf") or 46)
     cta_docs = int(counts.get("cta_curriculum") or counts.get("cta") or max(0, total_docs - ibjjf_docs))
 
@@ -3271,12 +3308,20 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             else ("admin" if email in allowlist_set or p_row.get("role") == "admin" else "member")
         )
         default_teams = ["Plateau BJJ", "Caio Terra Association"] if role in ("admin", "demo") else []
-        teams = p_row.get("teams") if isinstance(p_row.get("teams"), list) and p_row.get("teams") else default_teams
+        teams = (
+            p_row.get("teams")
+            if isinstance(p_row.get("teams"), list) and p_row.get("teams")
+            else default_teams
+        )
         for tm in teams:
             team_counts[tm] = team_counts.get(tm, 0) + 1
         display_name = str(
             p_row.get("name")
-            or ("Sebastian Bussieres" if email == DEMO_SEBASTIAN_EMAIL else email.split("@")[0].replace(".", " ").title())
+            or (
+                "Sebastian Bussieres"
+                if email == DEMO_SEBASTIAN_EMAIL
+                else email.split("@")[0].replace(".", " ").title()
+            )
         )
         users_rows.append(
             {
@@ -3286,7 +3331,11 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
                 "teams": teams,
                 "academy_name": str(
                     p_row.get("academy_name")
-                    or ("Caio Terra Association" if role in ("admin", "demo") else "Open Source Jiu-Jitsu & Roadmap")
+                    or (
+                        "Caio Terra Association"
+                        if role in ("admin", "demo")
+                        else "Open Source Jiu-Jitsu & Roadmap"
+                    )
                 ),
                 "my_matches": my_cnt,
                 "film_study": fs_cnt,
@@ -3324,7 +3373,9 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             "name": tm,
             "member_count": cnt,
             "default_coach": "Caio Terra" if "caio" in tm.lower() else "Head Coach",
-            "default_curriculum": "Caio Terra Association" if "plateau" in tm.lower() or "caio" in tm.lower() else "Open Source Jiu-Jitsu & Roadmap",
+            "default_curriculum": "Caio Terra Association"
+            if "plateau" in tm.lower() or "caio" in tm.lower()
+            else "Open Source Jiu-Jitsu & Roadmap",
             "default_ruleset": "IBJJF v6.1",
         }
         for tm, cnt in sorted(team_counts.items())
@@ -3551,7 +3602,9 @@ def _try_mint_gcs_signed_put_url(
         req_hash = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
         string_to_sign = f"GOOG4-RSA-SHA256\n{amz_date}\n{credential_scope}\n{req_hash}"
 
-        sign_endpoint = f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:signBlob"
+        sign_endpoint = (
+            f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:signBlob"
+        )
         resp = httpx.post(
             sign_endpoint,
             headers={"Authorization": f"Bearer {creds.token}"},
@@ -3623,7 +3676,9 @@ def _try_mint_gcs_signed_get_url(
         req_hash = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
         string_to_sign = f"GOOG4-RSA-SHA256\n{amz_date}\n{credential_scope}\n{req_hash}"
 
-        sign_endpoint = f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:signBlob"
+        sign_endpoint = (
+            f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:signBlob"
+        )
         resp = httpx.post(
             sign_endpoint,
             headers={"Authorization": f"Bearer {creds.token}"},
@@ -3986,11 +4041,7 @@ def _is_httpx_async_client_unpatched() -> bool:
 def _get_shared_gcs_client() -> httpx.AsyncClient:
     global _SHARED_GCS_CLIENT, _SHARED_GCS_CLIENT_LOOP_ID
     loop_id = id(asyncio.get_running_loop())
-    if (
-        _SHARED_GCS_CLIENT is None
-        or _SHARED_GCS_CLIENT.is_closed
-        or _SHARED_GCS_CLIENT_LOOP_ID != loop_id
-    ):
+    if _SHARED_GCS_CLIENT is None or _SHARED_GCS_CLIENT.is_closed or _SHARED_GCS_CLIENT_LOOP_ID != loop_id:
         _SHARED_GCS_CLIENT = _ORIG_HTTPX_ASYNC_CLIENT(
             timeout=60.0,
             limits=httpx.Limits(max_keepalive_connections=20, max_connections=40),
@@ -4251,9 +4302,7 @@ async def _proxy_gcs_object_range(
             return StreamingResponse(
                 _iter_gcs_stream(),
                 status_code=(
-                    status.HTTP_206_PARTIAL_CONTENT
-                    if gcs_resp.status_code == 206
-                    else status.HTTP_200_OK
+                    status.HTTP_206_PARTIAL_CONTENT if gcs_resp.status_code == 206 else status.HTTP_200_OK
                 ),
                 media_type="video/mp4",
                 headers=resp_headers,
@@ -4281,7 +4330,9 @@ async def _proxy_gcs_object_range(
             resp_headers["Content-Range"] = content_range
         return Response(
             content=body,
-            status_code=status.HTTP_206_PARTIAL_CONTENT if gcs_resp.status_code == 206 else status.HTTP_200_OK,
+            status_code=status.HTTP_206_PARTIAL_CONTENT
+            if gcs_resp.status_code == 206
+            else status.HTTP_200_OK,
             media_type="video/mp4",
             headers=resp_headers,
         )
@@ -4649,7 +4700,9 @@ async def _proxy_gcs_reel_range(
             resp_headers["Content-Range"] = gcs_resp.headers["content-range"]
         return Response(
             content=body,
-            status_code=status.HTTP_206_PARTIAL_CONTENT if gcs_resp.status_code == 206 else status.HTTP_200_OK,
+            status_code=status.HTTP_206_PARTIAL_CONTENT
+            if gcs_resp.status_code == 206
+            else status.HTTP_200_OK,
             media_type="video/mp4",
             headers=resp_headers,
         )
@@ -4787,9 +4840,7 @@ def _normalize_hud_payload(raw_state: dict[str, Any], division: MatchDivisionCon
         else scoreboard.get("active_stabilization")
     )
     stalling = (
-        raw_state.get("stalling_watch_sec")
-        or scoreboard.get("stalling_watch_sec")
-        or {"A": 0.0, "B": 0.0}
+        raw_state.get("stalling_watch_sec") or scoreboard.get("stalling_watch_sec") or {"A": 0.0, "B": 0.0}
     )
     needs_review_events = [e for e in timeline if isinstance(e, dict) and e.get("needs_review")]
     return {
@@ -4951,10 +5002,7 @@ class _HttpPolicyAndCacheMiddleware:
                         headers.setdefault("Cache-Control", "no-cache")
                 elif path.startswith("/assets/") and status_code in (200, 304):
                     headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
-                elif (
-                    status_code in (200, 206, 304)
-                    and not path.startswith(("/api/", "/ws/", "/healthz"))
-                ):
+                elif status_code in (200, 206, 304) and not path.startswith(("/api/", "/ws/", "/healthz")):
                     headers.setdefault("Cache-Control", "public, max-age=86400")
             await send(message)
 
@@ -5385,7 +5433,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         *,
         cache_control: str = "private, no-cache",
     ) -> Response:
-        body_bytes = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8")
+        body_bytes = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str).encode(
+            "utf-8"
+        )
         etag_digest = hashlib.sha256(body_bytes).hexdigest()[:16]
         etag = f'W/"{etag_digest}"'
         raw_inm = (request.headers.get("if-none-match") or "").strip()
@@ -6052,7 +6102,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         video_file = await asyncio.to_thread(_resolve_showcase_video_path, match_id, app_cfg)
         await asyncio.to_thread(_extract_keyframe_jpeg, video_file, t_ms / 1000.0, kf_path)
         if app_cfg.gcs_bucket.strip() and kf_path.is_file():
-            await asyncio.to_thread(_gcs_put_cached_bytes, gcs_obj, kf_path.read_bytes(), "image/jpeg", app_cfg)
+            await asyncio.to_thread(
+                _gcs_put_cached_bytes, gcs_obj, kf_path.read_bytes(), "image/jpeg", app_cfg
+            )
         return FileResponse(kf_path, media_type="image/jpeg", headers=headers)
 
     @application.get("/api/matches/{match_id}/poster", response_model=None)
@@ -6267,7 +6319,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         written = 0
                         async with (
                             httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client,
-                            client.stream("GET", gcs_dl_url, headers={"Authorization": f"Bearer {token}"}) as dl_resp,
+                            client.stream(
+                                "GET", gcs_dl_url, headers={"Authorization": f"Bearer {token}"}
+                            ) as dl_resp,
                         ):
                             if dl_resp.status_code == 200:
                                 with tmp_dl.open("wb") as fh:
@@ -6446,7 +6500,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         file_id = _extract_google_drive_file_id(payload.drive_url)
         if not file_id:
-            raise HTTPException(status_code=400, detail="Provide a valid shared Google Drive video URL or file ID.")
+            raise HTTPException(
+                status_code=400, detail="Provide a valid shared Google Drive video URL or file ID."
+            )
 
         email = str(user.get("email") or "").strip().lower()
         quota_info = check_and_record_daily_quota(app_cfg, user)
@@ -6464,12 +6520,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 saved_path.write_bytes(resp.content)
         except HTTPException:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             raise
         except httpx.HTTPError as exc:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
-            raise HTTPException(status_code=502, detail=f"Failed to download Google Drive video: {exc}") from exc
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
+            raise HTTPException(
+                status_code=502, detail=f"Failed to download Google Drive video: {exc}"
+            ) from exc
 
         division = MatchDivisionConfig(
             uniform=UniformType(payload.uniform),
@@ -6491,7 +6553,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         except Exception:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             raise
 
         measured_cost = _extract_analysis_cost_usd(analysis_res, chosen_profile)
@@ -6583,7 +6647,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not record:
             raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
         if str(record.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
-            raise HTTPException(status_code=403, detail="Only the link owner or an admin can revoke this share link.")
+            raise HTTPException(
+                status_code=403, detail="Only the link owner or an admin can revoke this share link."
+            )
         shares.pop(token, None)
         _save_shares(app_cfg, shares)
         from rollmetrics.storage import RuntimeStateStore
@@ -6617,7 +6683,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if target is None:
             raise HTTPException(status_code=404, detail="Custom match not found.")
         if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
-            raise HTTPException(status_code=403, detail="Only the match owner or an admin can delete this match.")
+            raise HTTPException(
+                status_code=403, detail="Only the match owner or an admin can delete this match."
+            )
         remaining = [m for m in existing if str(m.get("id") or "") != match_id]
         custom_path.parent.mkdir(parents=True, exist_ok=True)
         custom_path.write_text(json.dumps(remaining, indent=2), encoding="utf-8")
@@ -6651,7 +6719,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if target is None:
             raise HTTPException(status_code=404, detail="Match not found.")
         if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
-            raise HTTPException(status_code=403, detail="Only the match owner or an admin can edit this match.")
+            raise HTTPException(
+                status_code=403, detail="Only the match owner or an admin can edit this match."
+            )
 
         updated = dict(target)
         ath_a = dict(updated.get("athlete_a") or {"name": "Athlete A", "belt": "white", "gi": "white"})
@@ -6838,10 +6908,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from rollmetrics.storage import RuntimeStateStore
 
         store = RuntimeStateStore(app_cfg)
-        reviews = {
-            str(r.get("match_id") or ""): r
-            for r in store.list_records("match_reviews")
-        }
+        reviews = {str(r.get("match_id") or ""): r for r in store.list_records("match_reviews")}
         matches = _resolve_matches_for_user(app_cfg, email)
         roster: list[dict[str, Any]] = []
         for m in matches:
@@ -6876,7 +6943,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Invalid match identifier.")
         role = str(user.get("role") or "").lower()
         if role not in ("coach", "admin") and not is_admin_user(user, app_cfg):
-            raise HTTPException(status_code=403, detail="Coach or admin role required to review team matches.")
+            raise HTTPException(
+                status_code=403, detail="Coach or admin role required to review team matches."
+            )
         from rollmetrics.storage import RuntimeStateStore
 
         store = RuntimeStateStore(app_cfg)
@@ -6928,11 +6997,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detected_pos = pos
                 tags.append(pos)
                 break
-        belt = "blue" if detected_pos in ("half_guard", "guard_passing") else ("brown" if detected_pos == "leg_locks" else "white")
-        clean_title = payload.title.strip() or (
-            f"{detected_pos.replace('_', ' ').title()} Reference"
+        belt = (
+            "blue"
+            if detected_pos in ("half_guard", "guard_passing")
+            else ("brown" if detected_pos == "leg_locks" else "white")
         )
-        summary = payload.notes.strip() or f"Auto-tagged {detected_pos.replace('_', ' ')} study reference ({belt} belt)."
+        clean_title = payload.title.strip() or (f"{detected_pos.replace('_', ' ').title()} Reference")
+        summary = (
+            payload.notes.strip()
+            or f"Auto-tagged {detected_pos.replace('_', ' ')} study reference ({belt} belt)."
+        )
         return {
             "title": clean_title,
             "position": detected_pos,
@@ -7197,7 +7271,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not video_file.is_file():
             raise HTTPException(status_code=404, detail=f"Video file not found: {payload.video_path}")
         if video_file.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm", ".m4v"}:
-            raise HTTPException(status_code=400, detail=f"Unsupported video extension '{video_file.suffix}'.")
+            raise HTTPException(
+                status_code=400, detail=f"Unsupported video extension '{video_file.suffix}'."
+            )
 
         email = str(user.get("email") or "").strip().lower()
         division = MatchDivisionConfig(
@@ -7364,7 +7440,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         suffix = Path(orig_name).suffix.lower() or ".mp4"
         if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             raise HTTPException(status_code=400, detail=f"Unsupported video extension '{suffix}'.")
 
         saved_name = f"match_{uuid.uuid4().hex[:10]}{suffix}"
@@ -7373,7 +7451,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         content = await file.read()
         if not content:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
         saved_path.write_bytes(content)
 
@@ -7397,7 +7477,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         except Exception as exc:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             err_status, user_msg, error_id = _record_analysis_error(
                 app_cfg,
                 exc,
@@ -7467,11 +7549,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         except HTTPException:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             raise
         except Exception as exc:
             if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0)
+                reconcile_daily_cloud_spend(
+                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                )
             err_status, user_msg, error_id = _record_analysis_error(
                 app_cfg,
                 exc,
@@ -7507,7 +7593,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if poster_url:
                 res.setdefault("poster_url", poster_url)
             if email and yt_url:
-                match_title = payload.title.strip() or yt_title or f"{division.athlete_a_name} vs. {division.athlete_b_name}"
+                match_title = (
+                    payload.title.strip()
+                    or yt_title
+                    or f"{division.athlete_a_name} vs. {division.athlete_b_name}"
+                )
                 match_entry = _persist_analyzed_match(
                     app_cfg,
                     res,
@@ -7536,7 +7626,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from rollmetrics.storage import RuntimeStateStore
 
         store = RuntimeStateStore(app_cfg)
-        server_err = store.get_record("error_reports", payload.error_id.strip()) if payload.error_id.strip() else None
+        server_err = (
+            store.get_record("error_reports", payload.error_id.strip())
+            if payload.error_id.strip()
+            else None
+        )
         report_id = f"bug_{uuid.uuid4().hex[:10]}"
         reporter_email = str(user.get("email") or "").strip()
         reporter_name = str(user.get("name") or "").strip() or reporter_email or "User"
@@ -7770,7 +7864,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             chosen_clips = [c.to_dict() for c in auto]
 
         if not chosen_clips:
-            raise HTTPException(status_code=400, detail="Select at least one clip to generate a highlight reel.")
+            raise HTTPException(
+                status_code=400, detail="Select at least one clip to generate a highlight reel."
+            )
 
         cache_key = build_reel_cache_key(
             payload.match_id,
@@ -7786,10 +7882,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         reel_url = f"/api/media/reels/{filename}"
         download_url = f"{reel_url}?download=1"
-        est_duration = round(sum(max(0.5, float(c["end_sec"]) - float(c["start_sec"])) for c in chosen_clips), 2)
+        est_duration = round(
+            sum(max(0.5, float(c["end_sec"]) - float(c["start_sec"])) for c in chosen_clips), 2
+        )
 
         store = RuntimeStateStore(app_cfg)
-        is_cached = (out_path.is_file() and out_path.stat().st_size > 1024) or _gcs_reel_exists(filename, app_cfg)
+        is_cached = (out_path.is_file() and out_path.stat().st_size > 1024) or _gcs_reel_exists(
+            filename, app_cfg
+        )
         if is_cached:
             cached_job_id = f"cached_{cache_key}"
             cached_payload = {
@@ -7981,9 +8081,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         head_only = request.method.upper() == "HEAD"
         if (app_cfg.local_video_dir or "").strip():
-            local_candidate = (Path(app_cfg.local_video_dir).expanduser() / "videos" / section / filename).resolve()
+            local_candidate = (
+                Path(app_cfg.local_video_dir).expanduser() / "videos" / section / filename
+            ).resolve()
             if local_candidate.is_file():
-                resp = _stream_file_with_range(local_candidate, request.headers.get("range"), head_only=head_only)
+                resp = _stream_file_with_range(
+                    local_candidate, request.headers.get("range"), head_only=head_only
+                )
                 resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
                 return resp
 
@@ -8036,6 +8140,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             head_only=head_only,
             extra_headers={"Cross-Origin-Resource-Policy": "cross-origin"},
         )
+
+    @application.get("/api/academies/cta/search", response_model=None)
+    async def search_cta_compendium(
+        request: Request,
+        app_cfg: SettingsDep,
+        q: str = Query(default="", max_length=300),
+        scope: str = Query(default="all"),
+        limit: int = Query(default=40, ge=1, le=100),
+        sig: str = Query(default=""),
+    ) -> JSONResponse:
+        from rollmetrics.knowledge.academies import can_access_academy, verify_cta_search_signature
+        from rollmetrics.knowledge.cta_search import get_cta_search_engine
+
+        if not verify_cta_search_signature(sig, app_cfg.session_secret):
+            user = await require_user(request, app_cfg)
+            if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Caio Terra Association search is restricted to the RollMetrics owner.",
+                )
+
+        engine = get_cta_search_engine(gcs_bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip())
+        payload = await asyncio.to_thread(
+            engine.search,
+            q,
+            scope=scope,
+            limit=limit,
+            api_key=(app_cfg.gemini_api_key or "").strip(),
+            token_provider=_get_gcs_bearer_token,
+        )
+
+        headers: dict[str, str] = {"Cache-Control": "private, max-age=120"}
+        origin = (request.headers.get("origin") or "").strip().rstrip("/")
+        allowed_origins = {"https://study.rollmetrics.ca"}
+        if (app_cfg.public_url or "").strip():
+            allowed_origins.add(app_cfg.public_url.strip().rstrip("/"))
+        if origin in allowed_origins or origin.startswith(("http://localhost:", "http://127.0.0.1:")):
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Vary"] = "Origin"
+
+        return JSONResponse(content=payload, headers=headers)
 
     @application.get("/api/academies/me")
     async def get_my_academy(
@@ -8183,7 +8328,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def knowledge_search(
         app_cfg: SettingsDep,
         user: UserDep,
-        q: Annotated[str, Query(description="Search query across global IBJJF rules and academy library.")] = "",
+        q: Annotated[
+            str, Query(description="Search query across global IBJJF rules and academy library.")
+        ] = "",
         corpus: Annotated[str, Query(pattern="^(all|ibjjf|cta)$")] = "all",
         top_k: Annotated[int, Query(ge=1, le=30)] = 8,
         position: Annotated[str | None, Query()] = None,
@@ -8257,10 +8404,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             doc_id = str(doc.get("doc_id") or "")
             if not doc_id or doc_id in seen_ids:
                 return
-            doc_acad = str(
-                doc.get("academy_id")
-                or ("global" if doc.get("corpus") == "ibjjf" else "cta")
-            )
+            doc_acad = str(doc.get("academy_id") or ("global" if doc.get("corpus") == "ibjjf" else "cta"))
             if doc_acad not in allowed_academies:
                 return
             title = str(doc.get("title") or "")
@@ -8294,7 +8438,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if not raw_line.strip():
                     continue
                 doc = json.loads(raw_line)
-                if doc.get("corpus") != "cta" and doc.get("metadata", {}).get("source_kind") != "ibjjf_adult_gi_curriculum":
+                if (
+                    doc.get("corpus") != "cta"
+                    and doc.get("metadata", {}).get("source_kind") != "ibjjf_adult_gi_curriculum"
+                ):
                     continue
                 _append_entry(doc)
 
@@ -8564,9 +8711,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             report = _fallback_model_scorecard(req.version)
             if req.models:
                 allowed = {m.strip() for m in req.models if m.strip()}
-                report["models"] = [
-                    m for m in report["models"] if m.get("model_id") in allowed
-                ]
+                report["models"] = [m for m in report["models"] if m.get("model_id") in allowed]
         runtime_cache = app_cfg.runtime_dir / f"latest_model_arena_{req.version}.json"
         runtime_cache.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
         return report
@@ -8731,7 +8876,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     telemetry = state.get("telemetry") if isinstance(state, dict) else {}
                     telemetry_dict = telemetry if isinstance(telemetry, dict) else {}
                     hud_out["latency_ms"] = round(
-                        float(telemetry_dict.get("latency_ms") or ((time.perf_counter() - frame_t0) * 1000.0)),
+                        float(
+                            telemetry_dict.get("latency_ms") or ((time.perf_counter() - frame_t0) * 1000.0)
+                        ),
                         1,
                     )
                     hud_out["model_id"] = str(
@@ -8821,10 +8968,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Route not found.")
         if dist_dir.is_dir():
             static_candidate = (dist_dir / full_path).resolve()
-            if (
-                str(static_candidate).startswith(str(dist_dir.resolve()))
-                and static_candidate.is_file()
-            ):
+            if str(static_candidate).startswith(str(dist_dir.resolve())) and static_candidate.is_file():
                 is_html = static_candidate.suffix.lower() in (".html", ".htm")
                 cache_hdr = "no-cache" if is_html else "public, max-age=86400"
                 return FileResponse(static_candidate, headers={"Cache-Control": cache_hdr})

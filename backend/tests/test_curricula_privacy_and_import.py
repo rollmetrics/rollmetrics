@@ -70,7 +70,9 @@ def _make_fake_curricula_repo(tmp_path: Path) -> Path:
         "summary": "Private CTA 50/50 guard overview for sweeping heavier opponents.",
         "technique_category": "sweep",
         "position_tags": ["fifty_fifty", "sweep"],
-        "key_grips": [{"hand": "left_hand", "target": "heel", "grip_type": "c_grip", "detail": "Cup heel."}],
+        "key_grips": [
+            {"hand": "left_hand", "target": "heel", "grip_type": "c_grip", "detail": "Cup heel."}
+        ],
         "hip_and_body_mechanics": ["Rotate hips underneath to lock symmetrical leg entanglement."],
         "caio_micro_details": ["Exclusive CTA detail: bottom player controls the sweep tempo in 50/50."],
         "timestamped_segments": [{"start_sec": 12, "timestamp_label": "00:12-00:45", "title": "Entry"}],
@@ -93,7 +95,10 @@ def test_cta_access_strictly_limited_to_owner(tmp_path: Path) -> None:
     assert can_access_academy("other@example.com", "osjj-roadmap", cfg) is True
 
     # Even if a spoofed user dict claims academy_id='cta', non-owners are downgraded
-    assert resolve_authorized_academy_id({"email": "other@example.com", "academy_id": "cta"}, cfg) == DEFAULT_PUBLIC_ACADEMY_ID
+    assert (
+        resolve_authorized_academy_id({"email": "other@example.com", "academy_id": "cta"}, cfg)
+        == DEFAULT_PUBLIC_ACADEMY_ID
+    )
     assert resolve_authorized_academy_id({"email": TEST_OWNER_EMAIL, "academy_id": "cta"}, cfg) == "cta"
 
 
@@ -117,13 +122,19 @@ def test_curricula_import_and_api_isolation(tmp_path: Path) -> None:
     retriever = KnowledgeRetriever(knowledge_dir=cfg.knowledge_dir, version="v-test", settings=cfg)
 
     # Non-owner gets global IBJJF curriculum, NEVER private CTA
-    pub_recs = retriever.recommend_cta_for_position("closed_guard", "scissor sweep", belt="white", academy_id="osjj-roadmap")
+    pub_recs = retriever.recommend_cta_for_position(
+        "closed_guard", "scissor sweep", belt="white", academy_id="osjj-roadmap"
+    )
     assert any("Scissor Sweep" in r["title"] for r in pub_recs)
-    pub_50 = retriever.recommend_cta_for_position("fifty_fifty", "SECRET CTA", belt="white", academy_id="osjj-roadmap")
+    pub_50 = retriever.recommend_cta_for_position(
+        "fifty_fifty", "SECRET CTA", belt="white", academy_id="osjj-roadmap"
+    )
     assert not any("cta-online-" in r["doc_id"] for r in pub_50)
 
     # Owner (cta) gets private CTA video recommendation
-    cta_recs = retriever.recommend_cta_for_position("fifty_fifty", "SECRET CTA 50/50", belt="white", academy_id="cta")
+    cta_recs = retriever.recommend_cta_for_position(
+        "fifty_fifty", "SECRET CTA 50/50", belt="white", academy_id="cta"
+    )
     assert any(r["doc_id"] == "cta-online-50-50.intro_to_50_50_test" for r in cta_recs)
 
     # API-level enforcement: non-owner cannot switch to 'cta' or read CTA curricula
@@ -262,7 +273,9 @@ def test_gcs_helpers_cloud_embeddings_and_belt_floors(tmp_path: Path, monkeypatc
     )
     unit_vec = np.zeros(768, dtype=np.float32)
     unit_vec[0] = 1.0
-    monkeypatch.setattr(academies, "compute_cloud_embeddings", lambda texts, **kw: [unit_vec for _ in texts])
+    monkeypatch.setattr(
+        academies, "compute_cloud_embeddings", lambda texts, **kw: [unit_vec for _ in texts]
+    )
     idx_res = academies.build_academy_sqlite_index(cfg, "cta", embed_cloud=True)
     assert idx_res["embedding_backend"] == "gemini-embedding-2"
     push_res = academies.push_academy_to_gcs(cfg, "cta")
@@ -291,11 +304,26 @@ def test_gcs_helpers_cloud_embeddings_and_belt_floors(tmp_path: Path, monkeypatc
     repo2 = _make_fake_curricula_repo(tmp_path / "r2")
     vid_dir = repo2 / "curricula" / "caio-terra-online" / "data" / "videos" / "50-50"
     (vid_dir / "wrist.json").write_text(
-        json.dumps({"video_id": "50-50.wristlock_trap", "section_name": "CustomPos", "video_title": "Wristlock", "summary": "Wrist compression"}),
+        json.dumps(
+            {
+                "video_id": "50-50.wristlock_trap",
+                "section_name": "CustomPos",
+                "video_title": "Wristlock",
+                "summary": "Wrist compression",
+            }
+        ),
         encoding="utf-8",
     )
     (vid_dir / "knee.json").write_text(
-        json.dumps({"video_id": "50-50.kneebar_entry", "section_name": "50/50", "video_title": "Kneebar", "summary": "Straight kneebar", "verbatim_transcript": [{"timestamp_label": "00:05", "text": "Pin the hip."}]}),
+        json.dumps(
+            {
+                "video_id": "50-50.kneebar_entry",
+                "section_name": "50/50",
+                "video_title": "Kneebar",
+                "summary": "Straight kneebar",
+                "verbatim_transcript": [{"timestamp_label": "00:05", "text": "Pin the hip."}],
+            }
+        ),
         encoding="utf-8",
     )
     imp2 = import_caio_terra_private(repo2, settings=cfg, embed_cloud=False, push_gcs=True)
@@ -328,7 +356,9 @@ def test_stabilization_verifier_coverage(tmp_path: Path, monkeypatch) -> None:
     # 1. Missing ffmpeg returns None -> verify_event_6s_zoom fallback
     monkeypatch.setattr(sv, "_find_binary", lambda name: None)
     assert sv.extract_6s_zoom_sheet(fake_mp4, center_sec=5.0) is None
-    ev_mount = RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5)
+    ev_mount = RawObservedEvent(
+        timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5
+    )
     fb = sv.verify_event_6s_zoom(ev_mount, video_path=fake_mp4, division=div)
     assert fb.reason == "sheet_unavailable_fallback"
 
@@ -380,11 +410,24 @@ def test_stabilization_verifier_coverage(tmp_path: Path, monkeypatch) -> None:
     cfg = Settings(gemini_api_key="test-key", runtime_dir=tmp_path / "rt_sv")
     events = [
         RawObservedEvent(timestamp_sec=2.0, actor=AthleteId.ATHLETE_A, kind=EventKind.ADVANTAGE),
-        RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5),
-        RawObservedEvent(timestamp_sec=12.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5),  # deduped
-        RawObservedEvent(timestamp_sec=25.0, actor=AthleteId.ATHLETE_B, kind=EventKind.SWEEP, hold_duration_sec=3.5),
-        RawObservedEvent(timestamp_sec=40.0, actor=AthleteId.ATHLETE_A, kind=EventKind.BACK_CONTROL, hold_duration_sec=3.5),
-        RawObservedEvent(timestamp_sec=55.0, actor=AthleteId.ATHLETE_A, kind=EventKind.GUARD_PASS, hold_duration_sec=3.5),
+        RawObservedEvent(
+            timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5
+        ),
+        RawObservedEvent(
+            timestamp_sec=12.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5
+        ),  # deduped
+        RawObservedEvent(
+            timestamp_sec=25.0, actor=AthleteId.ATHLETE_B, kind=EventKind.SWEEP, hold_duration_sec=3.5
+        ),
+        RawObservedEvent(
+            timestamp_sec=40.0,
+            actor=AthleteId.ATHLETE_A,
+            kind=EventKind.BACK_CONTROL,
+            hold_duration_sec=3.5,
+        ),
+        RawObservedEvent(
+            timestamp_sec=55.0, actor=AthleteId.ATHLETE_A, kind=EventKind.GUARD_PASS, hold_duration_sec=3.5
+        ),
     ]
     responses = iter(
         [
@@ -416,7 +459,9 @@ def test_stabilization_verifier_coverage(tmp_path: Path, monkeypatch) -> None:
         ]
     )
     res_3q_mount = sv.verify_event_6s_zoom(
-        RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=4.0),
+        RawObservedEvent(
+            timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=4.0
+        ),
         video_path=fake_mp4,
         division=div,
         settings=cfg,
@@ -454,8 +499,13 @@ def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) 
 
     sig = sign_cta_video_path("50-50", "intro_to_50_50_f5baccf8.mp4", "top-secret-hmac")
     assert len(sig) == 64
-    assert verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", sig, "top-secret-hmac") is True
-    assert verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", "bad", "top-secret-hmac") is False
+    assert (
+        verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", sig, "top-secret-hmac") is True
+    )
+    assert (
+        verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", "bad", "top-secret-hmac")
+        is False
+    )
     assert verify_cta_video_signature("50-50", "intro_to_50_50_f5baccf8.mp4", sig, "") is False
 
     local_dir = tmp_path / "local_cta"
@@ -521,11 +571,15 @@ def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) 
             return None
 
         async def head(self, url: str, headers=None):
-            assert "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+            assert (
+                "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+            )
             return _FakeResp(200, {"content-length": "1048576"})
 
         async def get(self, url: str, headers=None):
-            assert "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+            assert (
+                "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+            )
             return _FakeResp(206, {"content-range": "bytes 0-69/1048576"}, b"MP4DATA" * 10)
 
     monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
@@ -722,7 +776,9 @@ def test_academy_ram_cache_invalidation_and_single_query_embedding(
     monkeypatch.setattr(
         academies.json,
         "loads",
-        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("json.loads must not run on RAM cache hit")),
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            AssertionError("json.loads must not run on RAM cache hit")
+        ),
     )
     hits_warm = retriever.search("SECRET CTA 50/50", corpus="all", top_k=5, academy_id="cta")
     assert [h.doc_id for h in hits_warm] == [h.doc_id for h in hits_first]
@@ -853,12 +909,18 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
             "coach_summary": {
                 "athlete_a": {
                     "cta_links": [
-                        {"label": "Scissor Sweep", "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s"}
+                        {
+                            "label": "Scissor Sweep",
+                            "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+                        }
                     ]
                 },
                 "athlete_b": {
                     "cta_links": [
-                        {"label": "Closed Guard Defense", "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s"}
+                        {
+                            "label": "Closed Guard Defense",
+                            "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+                        }
                     ]
                 },
             },
@@ -1094,7 +1156,9 @@ def test_genai_client_singleton_cache_and_background_cta_prewarm(
         active_index_version="v-warm",
         owner_email=TEST_OWNER_EMAIL,
     )
-    r_cloud_1 = KnowledgeRetriever(knowledge_dir=src_cfg.knowledge_dir, version="v-warm", settings=bg_cloud_cfg)
+    r_cloud_1 = KnowledgeRetriever(
+        knowledge_dir=src_cfg.knowledge_dir, version="v-warm", settings=bg_cloud_cfg
+    )
     r_cloud_1._ensure_loaded()
     assert warmed_event.wait(timeout=5.0) is True
     assert len(warm_calls) == 1 and warm_calls[0].endswith(":cta:True")
@@ -1103,7 +1167,9 @@ def test_genai_client_singleton_cache_and_background_cta_prewarm(
     assert any(k.startswith(f"{bg_db}:cta:") for k in academies._ACADEMY_SQL_CACHE)
 
     # Second retriever on same runtime_dir does not spawn a duplicate background prewarm thread
-    r_cloud_2 = KnowledgeRetriever(knowledge_dir=src_cfg.knowledge_dir, version="v-warm", settings=bg_cloud_cfg)
+    r_cloud_2 = KnowledgeRetriever(
+        knowledge_dir=src_cfg.knowledge_dir, version="v-warm", settings=bg_cloud_cfg
+    )
     r_cloud_2._ensure_loaded()
     assert len(warm_calls) == 1
 
@@ -1281,7 +1347,12 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
     loaded_ref["metadata"]["verbatim_transcript"] = [
         "skip-non-dict",
         {"text": ""},
-        {"timestamp_sec": 12.0, "timestamp_label": "00:12", "speaker": "Caio Terra", "text": "Pummel underhook."},
+        {
+            "timestamp_sec": 12.0,
+            "timestamp_label": "00:12",
+            "speaker": "Caio Terra",
+            "text": "Pummel underhook.",
+        },
     ]
     refs_file.write_text(json.dumps(loaded_ref) + "\n", encoding="utf-8")
 
@@ -1295,7 +1366,9 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
     assert det_ref.json()["description"] == "Structured summary for half guard underhook."
     assert len(det_ref.json()["transcript"]) == 1
 
-    res_refs_filter_ibjjf = client.get("/api/admin/curricula?curriculum=ibjjf-adult-gi&q=nomatch", headers=owner_h)
+    res_refs_filter_ibjjf = client.get(
+        "/api/admin/curricula?curriculum=ibjjf-adult-gi&q=nomatch", headers=owner_h
+    )
     assert res_refs_filter_ibjjf.status_code == 200
     assert res_refs_filter_ibjjf.json()["items"] == []
 
@@ -1304,4 +1377,135 @@ def test_admin_curricula_endpoint_covers_private_cta_fallback_and_ibjjf_filters(
     assert res_refs_q_miss.json()["items"] == []
 
 
+def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeypatch) -> None:
+    import sqlite3
 
+    import numpy as np
+    from rollmetrics.auth import create_session_token
+    from rollmetrics.knowledge import cta_search
+    from rollmetrics.knowledge.academies import sign_cta_search_token, verify_cta_search_signature
+
+    sig = sign_cta_search_token("search-secret-123")
+    assert len(sig) == 64
+    assert verify_cta_search_signature(sig, "search-secret-123") is True
+    assert verify_cta_search_signature("bad", "search-secret-123") is False
+
+    # Build tiny synthetic hybrid_search.sqlite with 3 docs + 768-dim vectors + authority_score
+    db_path = tmp_path / "hybrid_search.sqlite"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "CREATE TABLE docs ("
+        "doc_id TEXT PRIMARY KEY, curriculum TEXT, group_label TEXT, title TEXT, "
+        "url TEXT, tags TEXT, summary TEXT, body TEXT, gem_vec BLOB, ng_vec BLOB, authority_score REAL);"
+    )
+    conn.execute(
+        "CREATE VIRTUAL TABLE docs_fts USING fts5("
+        "doc_id UNINDEXED, curriculum, title, group_label, tags, body, tokenize='porter unicode61');"
+    )
+
+    def _unit(seed_idx: int) -> np.ndarray:
+        v = np.zeros(cta_search.EMBED_DIM, dtype=np.float32)
+        v[seed_idx] = 1.0
+        return v
+
+    docs = [
+        (
+            "cta-lib:lib.triangle_stack_defense",
+            "caio-terra-library",
+            "Caio Terra · technique · defense",
+            "Stopping the Stack from Triangle",
+            "",
+            "triangle guard defense",
+            "Shoulder walk back and cut the angle when opponent drives hips up.",
+            "Shoulder walk back and underhook the far leg to kill the stack pressure.",
+            _unit(0),
+            0.90,
+        ),
+        (
+            "cta-lib:lib.random_qa_mention",
+            "caio-terra-library",
+            "Caio Terra · qa · other",
+            "Random Q&A Session",
+            "",
+            "qa",
+            "General competition mindset discussion.",
+            "Someone asked about triangle stacking briefly at the end.",
+            _unit(1),
+            0.40,
+        ),
+        (
+            "cta:cta.closed_guard_triangle",
+            "caio-terra-online",
+            "Closed Guard · Triangle",
+            "Closed Guard Triangle Mechanics",
+            "",
+            "closed_guard triangle",
+            "Hip angle and shin lock control.",
+            "Lock the ankle and cut 90 degrees for the triangle choke.",
+            _unit(0),
+            0.95,
+        ),
+    ]
+    for did, cur, grp, title, url, tags, summ, body, gv, auth in docs:
+        nv = cta_search.compute_ngram_vec(f"{title} {tags} {body}")
+        conn.execute(
+            "INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+            (did, cur, grp, title, url, tags, summ, body, gv.tobytes(), nv.tobytes(), auth),
+        )
+        conn.execute(
+            "INSERT INTO docs_fts VALUES (?, ?, ?, ?, ?, ?);",
+            (did, cur, title, grp, tags, body),
+        )
+    conn.commit()
+    conn.close()
+
+    test_engine = cta_search.CtaHybridSearchEngine(
+        local_db_path=db_path,
+        embed_fn=lambda q, _k: _unit(0),
+    )
+    monkeypatch.setattr(cta_search, "get_cta_search_engine", lambda gcs_bucket="cta-sr": test_engine)
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        owner_email=TEST_OWNER_EMAIL,
+        session_secret="search-secret-123",
+        gemini_api_key="fake-gemini-key",
+        runtime_dir=tmp_path / "rt_search",
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # Unauthenticated -> 401
+    assert client.get("/api/academies/cta/search?q=triangle").status_code == 401
+
+    # Signed-in non-owner -> 403
+    non_owner_tok = create_session_token("u-student", "student@example.com", cfg)
+    assert (
+        client.get(
+            "/api/academies/cta/search?q=triangle",
+            headers={"Authorization": f"Bearer {non_owner_tok}"},
+        ).status_code
+        == 403
+    )
+
+    # Valid HMAC sig + GitHub Pages Origin -> 200 with CORS header and semantic ranking
+    res = client.get(
+        f"/api/academies/cta/search?q=opponent+putting+weight+on+my+neck&scope=library&sig={sig}",
+        headers={"Origin": "https://study.rollmetrics.ca"},
+    )
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-origin") == "https://study.rollmetrics.ca"
+    body = res.json()
+    assert body["mode"] == "hybrid_embedding"
+    assert len(body["results"]) >= 1
+    # Semantic match + higher authority ranks lib.triangle_stack_defense #1 despite zero exact keyword overlap
+    assert body["results"][0]["id"] == "lib.triangle_stack_defense"
+    assert all(r["tab"] == "library" for r in body["results"])
+
+    # Scope=all returns both cta and library hits
+    res_all = client.get(f"/api/academies/cta/search?q=triangle&scope=all&sig={sig}")
+    assert res_all.status_code == 200
+    tabs = {r["tab"] for r in res_all.json()["results"]}
+    assert {"cta", "library"}.issubset(tabs)
