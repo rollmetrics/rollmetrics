@@ -509,228 +509,328 @@ def _draw_dashed_line(
         pos += dash_len + gap_len
 
 
+def _short_plot_label(raw_label: str) -> str:
+    """Normalizes verbose strategy labels into short, scannable chart names."""
+    low = raw_label.strip().lower()
+    if "agentic_consensus" in low or "agentic consensus" in low:
+        return "Agentic Consensus"
+    if "global-var" in low or "global_var" in low:
+        return "Global-VAR"
+    if "local gemma" in low or "gemma" in low:
+        return "Local Gemma"
+    if "hydrogen" in low:
+        return "Hydrogen"
+    if "neon" in low:
+        return "Neon"
+    return raw_label.split("(")[0].strip()
+
+
 def render_tufte_error_bar_pareto(
     rows: list[dict[str, Any]],
     output_path: Path,
     *,
-    title: str = "RollMetrics Calibration Benchmark: Points MAE (95% CI) vs. Cost",
-    subtitle: str = "Filled = Ref-Visible | Hollow Triangles = Ref-Masked | Whiskers = 95% match-clustered Bootstrap CI",
+    title: str = "RollMetrics Calibration: Points MAE vs. Cost",
+    subtitle: str = "Lower is better | Whiskers show 95% bootstrap CI",
     target_mae: float = 0.35,
 ) -> Path:
-    """Renders an Edward Tufte style Points-MAE vs. Cost Pareto PNG with vertical 95% CI whiskers."""
+    """Renders a clean, high-legibility Tufte Points-MAE vs. Cost Pareto PNG."""
     valid_rows = [r for r in rows if int(r.get("metrics", {}).get("match_count", 0)) > 0]
-    width, height = 1400, 840
+    vis_rows = [r for r in valid_rows if r.get("mode") != "Ref-Masked"]
+    masked_rows = [r for r in valid_rows if r.get("mode") == "Ref-Masked"]
+    has_both_modes = bool(vis_rows and masked_rows)
+
+    width = 1640 if has_both_modes else 1280
+    height = 880
     bg = "#FAFBF8"
     ink = "#0F172A"
     muted = "#475569"
     grid = "#E2E8F0"
     frontier_green = "#0F766E"
-    target_band = "#EBFBF2"
+    target_band = "#E6F9EE"
     target_text = "#065F46"
 
     img = Image.new("RGB", (width, height), bg)
     draw = ImageDraw.Draw(img)
 
-    font_title = _load_font(28, bold=True)
-    font_sub = _load_font(16, bold=False)
-    font_axis = _load_font(17, bold=True)
-    font_tick = _load_font(14, bold=False)
-    font_label = _load_font(14, bold=True)
-    font_label_sub = _load_font(13, bold=False)
-    font_foot = _load_font(13, bold=False)
-
-    left, top, right, bottom = 120, 130, width - 90, height - 115
-    plot_w = right - left
-    plot_h = bottom - top
+    # Large, legible typography (min 20px everywhere)
+    font_title = _load_font(34, bold=True)
+    font_sub = _load_font(22, bold=False)
+    font_panel = _load_font(24, bold=True)
+    font_axis = _load_font(22, bold=True)
+    font_tick = _load_font(20, bold=False)
+    font_label = _load_font(22, bold=True)
+    font_label_sub = _load_font(20, bold=False)
 
     # Title and subtitle
-    draw.text((64, 34), title, fill=ink, font=font_title)
-    draw.text((64, 74), subtitle, fill=muted, font=font_sub)
+    draw.text((56, 28), title, fill=ink, font=font_title)
+    draw.text((56, 74), subtitle, fill=muted, font=font_sub)
 
-    # Determine Y axis upper bound from upper CI whiskers
+    # Shared Y axis upper bound across panels
     max_y = 2.0
     for r in valid_rows:
         m = r["metrics"]
         ci = m.get("mae_points_ci95") or []
         hi = float(ci[1]) if len(ci) == 2 else float(m.get("mae_points", 0.0))
         max_y = max(max_y, hi + 0.35)
-    y_max = math.ceil(max_y * 2.0) / 2.0
+    y_max = math.ceil(max_y)
+    y_step = 1.0 if y_max >= 3.0 else 0.5
 
-    # Log-scale X axis mapping ($0 placed at virtual floor $0.002)
     x_min_log = math.log10(0.0018)
-    x_max_log = math.log10(1.0)
+    x_max_log = math.log10(1.15)
 
-    def _x_px(cost_usd: float) -> float:
-        eff = max(0.0022, cost_usd)
-        frac = (math.log10(eff) - x_min_log) / (x_max_log - x_min_log)
-        frac = max(0.0, min(1.0, frac))
-        return left + frac * plot_w
+    def _measure_text(txt: str, font: Any) -> tuple[int, int]:
+        bb = draw.textbbox((0, 0), txt, font=font)
+        return int(bb[2] - bb[0]), int(bb[3] - bb[1])
 
-    def _y_px(mae: float) -> float:
-        frac = max(0.0, min(1.0, mae / y_max))
-        return bottom - frac * plot_h
+    def _draw_panel(
+        panel_rows: list[dict[str, Any]],
+        *,
+        panel_title: str,
+        left: int,
+        right: int,
+        top: int,
+        bottom: int,
+        accent_color: str,
+        whisker_color: str,
+        show_y_label: bool,
+    ) -> None:
+        plot_w = right - left
+        plot_h = bottom - top
 
-    # Target frontier shaded band (< target_mae)
-    y_target = _y_px(target_mae)
-    draw.rectangle([(left + 1, y_target), (right, bottom - 1)], fill=target_band)
-    draw.text(
-        (left + 18, bottom - 32),
-        f"Target Frontier: < {target_mae:.2f} Points MAE",
-        fill=target_text,
-        font=font_label,
-    )
+        def _x_px(cost_usd: float) -> float:
+            eff = max(0.0022, cost_usd)
+            frac = (math.log10(eff) - x_min_log) / (x_max_log - x_min_log)
+            return left + max(0.0, min(1.0, frac)) * plot_w
 
-    # Horizontal gridlines and Y ticks
-    y_step = 0.5
-    cur_y = 0.0
-    while cur_y <= y_max + 1e-9:
-        py = _y_px(cur_y)
-        if cur_y > 0.0:
-            draw.line([(left, py), (right, py)], fill=grid, width=1)
-        draw.line([(left - 6, py), (left, py)], fill=ink, width=2)
-        draw.text((left - 48, py - 8), f"{cur_y:.1f}", fill=muted, font=font_tick)
-        cur_y += y_step
+        def _y_px(mae: float) -> float:
+            frac = max(0.0, min(1.0, mae / y_max))
+            return bottom - frac * plot_h
 
-    # X ticks
-    x_ticks = [
-        (0.0022, "$0"),
-        (0.01, "$0.01"),
-        (0.03, "$0.03"),
-        (0.10, "$0.10"),
-        (0.25, "$0.25"),
-        (0.50, "$0.50"),
-        (1.00, "$1.00"),
-    ]
-    for tick_val, tick_lbl in x_ticks:
-        px = _x_px(tick_val)
-        draw.line([(px, bottom), (px, bottom + 6)], fill=ink, width=2)
-        draw.text((px - 18, bottom + 14), tick_lbl, fill=muted, font=font_tick)
+        # Panel heading
+        draw.text((left, top - 44), panel_title, fill=ink, font=font_panel)
 
-    # Clean Tufte L-frame spines (left + bottom only)
-    draw.line([(left, top), (left, bottom)], fill=ink, width=2)
-    draw.line([(left, bottom), (right, bottom)], fill=ink, width=2)
-
-    # Axis captions
-    draw.text((left + plot_w // 2 - 145, bottom + 48), "Mean API Cost per Match (USD, log scale)", fill=ink, font=font_axis)
-    draw.text((22, top - 28), "Points MAE (Lower = Better)", fill=ink, font=font_axis)
-
-    # Compute Pareto frontier among Ref-Visible entries
-    vis_rows = [r for r in valid_rows if r.get("mode") == "Ref-Visible"]
-    vis_coords = [
-        (
-            float(r["metrics"].get("mean_cost_per_match_usd", 0.0)),
-            float(r["metrics"].get("mae_points", 0.0)),
+        # Target band (< target_mae)
+        y_target = _y_px(target_mae)
+        draw.rectangle([(left + 2, y_target), (right, bottom - 2)], fill=target_band)
+        draw.text(
+            (left + 16, bottom - 34),
+            f"Target < {target_mae:.2f} MAE",
+            fill=target_text,
+            font=font_tick,
         )
-        for r in vis_rows
-    ]
-    frontier_idxs = _compute_pareto_frontier_indices(vis_coords)
-    frontier_keys = {vis_rows[i]["variant_key"] for i in frontier_idxs}
-    for a, b in itertools.pairwise(frontier_idxs):
-        p0 = (_x_px(vis_coords[a][0]), _y_px(vis_coords[a][1]))
-        p1 = (_x_px(vis_coords[b][0]), _y_px(vis_coords[b][1]))
-        _draw_dashed_line(draw, p0, p1, fill=frontier_green, width=3)
 
-    # Plot points + vertical 95% CI whiskers + non-overlapping direct labels
-    placed_boxes: list[tuple[float, float, float, float]] = []
-    palette_vis = "#1D4ED8"
-    palette_masked = "#B45309"
-    palette_pass = "#059669"
+        # Horizontal gridlines & Y ticks
+        cur_y = 0.0
+        while cur_y <= y_max + 1e-9:
+            py = _y_px(cur_y)
+            if cur_y > 0.0:
+                draw.line([(left, py), (right, py)], fill=grid, width=2)
+            draw.line([(left - 8, py), (left, py)], fill=ink, width=2)
+            lbl = f"{cur_y:.0f}" if y_step >= 1.0 else f"{cur_y:.1f}"
+            tw, th = _measure_text(lbl, font_tick)
+            draw.text((left - tw - 16, py - th // 2 - 2), lbl, fill=muted, font=font_tick)
+            cur_y += y_step
 
-    for r in valid_rows:
-        m = r["metrics"]
-        p = r.get("paired_test") or {}
-        cost = float(m.get("mean_cost_per_match_usd", 0.0))
-        mae = float(m.get("mae_points", 0.0))
-        win_pct = float(m.get("winner_accuracy", 0.0)) * 100.0
-        ci = m.get("mae_points_ci95") or [mae, mae]
-        lo = float(ci[0]) if len(ci) == 2 else mae
-        hi = float(ci[1]) if len(ci) == 2 else mae
+        if show_y_label:
+            draw.text((left - 80, top - 82), "Points MAE", fill=muted, font=font_axis)
 
-        px = _x_px(cost)
-        py = _y_px(mae)
-        py_lo = _y_px(lo)
-        py_hi = _y_px(hi)
+        # X ticks (clean, sparse log ticks)
+        x_ticks = [(0.0022, "$0"), (0.01, "$0.01"), (0.10, "$0.10"), (0.30, "$0.30"), (1.00, "$1.00")]
+        for tick_val, tick_lbl in x_ticks:
+            px = _x_px(tick_val)
+            draw.line([(px, bottom), (px, bottom + 8)], fill=ink, width=2)
+            tw, _ = _measure_text(tick_lbl, font_tick)
+            draw.text((px - tw // 2, bottom + 14), tick_lbl, fill=muted, font=font_tick)
 
-        is_masked = r.get("mode") == "Ref-Masked"
-        gate_pass = bool(p.get("dual_gate_pass"))
-        if gate_pass:
-            color = palette_pass
-        elif r["variant_key"] in frontier_keys and not is_masked:
-            color = frontier_green
-        elif is_masked:
-            color = palette_masked
-        else:
-            color = palette_vis
+        # Clean L-frame axes
+        draw.line([(left, top), (left, bottom)], fill=ink, width=3)
+        draw.line([(left, bottom), (right, bottom)], fill=ink, width=3)
 
-        # Vertical 95% CI whisker + end caps
-        draw.line([(px, py_hi), (px, py_lo)], fill=color, width=2)
-        draw.line([(px - 7, py_hi), (px + 7, py_hi)], fill=color, width=2)
-        draw.line([(px - 7, py_lo), (px + 7, py_lo)], fill=color, width=2)
-
-        # Marker
-        rad = 8
-        if is_masked:
-            tri = [(px, py - rad - 2), (px - rad - 1, py + rad), (px + rad + 1, py + rad)]
-            draw.polygon(tri, fill=bg, outline=color, width=3)
-        elif gate_pass:
-            diamond = [(px, py - rad - 2), (px + rad + 2, py), (px, py + rad + 2), (px - rad - 2, py)]
-            draw.polygon(diamond, fill=color, outline=bg)
-        else:
-            draw.ellipse([(px - rad, py - rad), (px + rad, py + rad)], fill=color, outline=bg, width=2)
-
-        # Direct label placement with whisker-aware collision avoidance
-        line1 = f"{r['label']}"
-        line2 = f"{_fmt_cost(cost)}, {mae:.2f} MAE [{lo:.2f}, {hi:.2f}], {win_pct:.0f}% Win"
-        box_w = max(len(line1), len(line2)) * 7.6 + 14
-        box_h = 36.0
-
-        candidate_offsets = (
-            [
-                (-box_w - 16, -24),
-                (16, -24),
-                (-box_w - 16, 12),
-                (16, 12),
-                (-box_w - 16, -58),
-                (16, 40),
-            ]
-            if is_masked
-            else [
-                (16, -24),
-                (16, 12),
-                (-box_w - 16, -24),
-                (-box_w - 16, 12),
-                (16, -58),
-                (16, 40),
-            ]
-        )
-        chosen_x, chosen_y = px + 16, py - 24
-        for ox, oy in candidate_offsets:
-            tx = max(left + 8, min(right - box_w - 4, px + ox))
-            ty = max(top + 4, min(bottom - box_h - 4, py + oy))
-            cand_box = (tx, ty, tx + box_w, ty + box_h)
-            overlaps = any(
-                not (cand_box[2] < b[0] or cand_box[0] > b[2] or cand_box[3] < b[1] or cand_box[1] > b[3])
-                for b in placed_boxes
+        # Pareto frontier line
+        coords = [
+            (
+                float(r["metrics"].get("mean_cost_per_match_usd", 0.0)),
+                float(r["metrics"].get("mae_points", 0.0)),
             )
-            if not overlaps:
-                chosen_x, chosen_y = tx, ty
-                break
-        placed_boxes.append((chosen_x, chosen_y, chosen_x + box_w, chosen_y + box_h))
-        # Subtle canvas halo so text stays crisp if near a gridline or dashed frontier
-        draw.rectangle(
-            [(chosen_x - 3, chosen_y - 2), (chosen_x + box_w - 2, chosen_y + box_h - 2)],
-            fill=bg,
-        )
-        draw.text((chosen_x, chosen_y), line1, fill=ink, font=font_label)
-        draw.text((chosen_x, chosen_y + 17), line2, fill=muted, font=font_label_sub)
+            for r in panel_rows
+        ]
+        frontier_idxs = _compute_pareto_frontier_indices(coords)
+        frontier_keys = {panel_rows[i]["variant_key"] for i in frontier_idxs}
+        for a, b in itertools.pairwise(frontier_idxs):
+            p0 = (_x_px(coords[a][0]), _y_px(coords[a][1]))
+            p1 = (_x_px(coords[b][0]), _y_px(coords[b][1]))
+            _draw_dashed_line(draw, p0, p1, fill=frontier_green, width=4, dash_len=12, gap_len=8)
 
-    # Footnote
-    draw.text(
-        (64, height - 34),
-        "All clips pass 100% zero-pixel scoreboard masking. Dual-Gate PASS markers shown as filled green diamonds.",
-        fill=muted,
-        font=font_foot,
-    )
+        # Pass 1: Draw all whiskers first so they sit behind markers & text
+        for r in panel_rows:
+            m = r["metrics"]
+            cost = float(m.get("mean_cost_per_match_usd", 0.0))
+            mae = float(m.get("mae_points", 0.0))
+            ci = m.get("mae_points_ci95") or [mae, mae]
+            lo = float(ci[0]) if len(ci) == 2 else mae
+            hi = float(ci[1]) if len(ci) == 2 else mae
+            px = _x_px(cost)
+            py_lo = _y_px(lo)
+            py_hi = _y_px(hi)
+            draw.line([(px, py_hi), (px, py_lo)], fill=whisker_color, width=3)
+            draw.line([(px - 9, py_hi), (px + 9, py_hi)], fill=whisker_color, width=3)
+            draw.line([(px - 9, py_lo), (px + 9, py_lo)], fill=whisker_color, width=3)
+
+        # Pass 2: Draw markers + non-overlapping direct labels (measured with textbbox)
+        placed_boxes: list[tuple[float, float, float, float]] = []
+        # Reserve target band label area in bottom-left AND all data point markers
+        placed_boxes.append((left + 8, bottom - 44, left + 230, bottom - 4))
+        for r in panel_rows:
+            m = r["metrics"]
+            dpx = _x_px(float(m.get("mean_cost_per_match_usd", 0.0)))
+            dpy = _y_px(float(m.get("mae_points", 0.0)))
+            placed_boxes.append((dpx - 18, dpy - 18, dpx + 18, dpy + 18))
+
+        for r in panel_rows:
+            m = r["metrics"]
+            p = r.get("paired_test") or {}
+            cost = float(m.get("mean_cost_per_match_usd", 0.0))
+            mae = float(m.get("mae_points", 0.0))
+            px = _x_px(cost)
+            py = _y_px(mae)
+
+            gate_pass = bool(p.get("dual_gate_pass"))
+            if gate_pass:
+                dot_color = "#059669"
+            elif r["variant_key"] in frontier_keys:
+                dot_color = frontier_green
+            else:
+                dot_color = accent_color
+
+            rad = 11
+            if gate_pass:
+                diamond = [(px, py - rad - 3), (px + rad + 3, py), (px, py + rad + 3), (px - rad - 3, py)]
+                draw.polygon(diamond, fill=dot_color, outline=bg)
+            else:
+                draw.ellipse([(px - rad, py - rad), (px + rad, py + rad)], fill=dot_color, outline=bg, width=3)
+
+            line1 = _short_plot_label(str(r.get("label") or r["variant_key"]))
+            cost_str = "$0" if cost <= 0.0005 else f"${cost:.2f}"
+            line2 = f"{mae:.2f} MAE | {cost_str}"
+
+            w1, h1 = _measure_text(line1, font_label)
+            w2, h2 = _measure_text(line2, font_label_sub)
+            box_w = max(w1, w2) + 16
+            box_h = h1 + h2 + 16
+
+            # Prefer left side for points on the right half so labels never clip
+            prefer_left = px > (left + plot_w * 0.55)
+            right_cands = [
+                (18, -box_h / 2),
+                (18, -box_h - 8),
+                (18, 16),
+                (-box_w - 18, -box_h / 2),
+                (-box_w - 18, -box_h - 8),
+                (-box_w - 18, 16),
+            ]
+            left_cands = [
+                (-box_w - 18, -box_h / 2),
+                (-box_w - 18, -box_h - 14),
+                (-box_w + 40, -box_h - 80),
+                (-box_w + 40, -box_h - 150),
+                (-box_w + 40, -box_h - 230),
+                (-box_w + 40, -box_h - 310),
+                (-box_w / 2, -box_h - 28),
+                (-box_w - 18, 16),
+                (18, -box_h / 2),
+                (18, -box_h - 14),
+                (18, 16),
+            ]
+            candidates = left_cands if prefer_left else right_cands
+
+            chosen_x = max(left + 8, min(right - box_w - 6, px + candidates[0][0]))
+            chosen_y = max(top + 6, min(bottom - box_h - 6, py + candidates[0][1]))
+            for ox, oy in candidates:
+                tx = max(left + 8, min(right - box_w - 6, px + ox))
+                ty = max(top + 6, min(bottom - box_h - 6, py + oy))
+                cand = (tx, ty, tx + box_w, ty + box_h)
+                overlaps = any(
+                    not (cand[2] < b[0] or cand[0] > b[2] or cand[3] < b[1] or cand[1] > b[3])
+                    for b in placed_boxes
+                )
+                if not overlaps:
+                    chosen_x, chosen_y = tx, ty
+                    break
+            placed_boxes.append((chosen_x, chosen_y, chosen_x + box_w, chosen_y + box_h))
+            draw.rounded_rectangle(
+                [(chosen_x - 4, chosen_y - 2), (chosen_x + box_w - 2, chosen_y + box_h - 2)],
+                radius=6,
+                fill=bg,
+            )
+            draw.text((chosen_x + 4, chosen_y + 2), line1, fill=ink, font=font_label)
+            draw.text((chosen_x + 4, chosen_y + h1 + 8), line2, fill=muted, font=font_label_sub)
+
+        # Pass 3: Redraw markers on top so no label halo can ever obscure a data point
+        for r in panel_rows:
+            m = r["metrics"]
+            p = r.get("paired_test") or {}
+            cost = float(m.get("mean_cost_per_match_usd", 0.0))
+            mae = float(m.get("mae_points", 0.0))
+            px = _x_px(cost)
+            py = _y_px(mae)
+            gate_pass = bool(p.get("dual_gate_pass"))
+            if gate_pass:
+                dot_color = "#059669"
+            elif r["variant_key"] in frontier_keys:
+                dot_color = frontier_green
+            else:
+                dot_color = accent_color
+            rad = 11
+            if gate_pass:
+                diamond = [(px, py - rad - 3), (px + rad + 3, py), (px, py + rad + 3), (px - rad - 3, py)]
+                draw.polygon(diamond, fill=dot_color, outline=bg)
+            else:
+                draw.ellipse([(px - rad, py - rad), (px + rad, py + rad)], fill=dot_color, outline=bg, width=3)
+
+    top, bottom = 185, height - 115
+    if has_both_modes:
+        mid = width // 2
+        _draw_panel(
+            vis_rows,
+            panel_title="Ref-Visible (Tournament)",
+            left=110,
+            right=mid - 45,
+            top=top,
+            bottom=bottom,
+            accent_color="#2563EB",
+            whisker_color="#94A3B8",
+            show_y_label=False,
+        )
+        _draw_panel(
+            masked_rows,
+            panel_title="Ref-Masked (Gym Sparring)",
+            left=mid + 85,
+            right=width - 55,
+            top=top,
+            bottom=bottom,
+            accent_color="#D97706",
+            whisker_color="#CBD5E1",
+            show_y_label=False,
+        )
+    else:
+        single_rows = vis_rows or masked_rows
+        single_title = "Ref-Masked (Gym Sparring)" if (masked_rows and not vis_rows) else "Ref-Visible (Tournament)"
+        _draw_panel(
+            single_rows,
+            panel_title=single_title,
+            left=115,
+            right=width - 65,
+            top=top,
+            bottom=bottom,
+            accent_color="#D97706" if (masked_rows and not vis_rows) else "#2563EB",
+            whisker_color="#94A3B8",
+            show_y_label=False,
+        )
+
+    # Shared bottom X-axis title
+    x_caption = "Mean API Cost per Match (USD, log scale)"
+    xw, _ = _measure_text(x_caption, font_axis)
+    draw.text(((width - xw) // 2, height - 54), x_caption, fill=ink, font=font_axis)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(output_path, format="PNG")

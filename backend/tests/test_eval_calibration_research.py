@@ -353,7 +353,7 @@ def test_render_tufte_error_bar_pareto_creates_valid_png(tmp_path: Path) -> None
     assert out_png.is_file()
     assert out_png.stat().st_size > 5_000
     with Image.open(out_png) as im:
-        assert im.size == (1400, 840)
+        assert im.size == (1640, 880)
 
 
 def test_cli_end_to_end_cached_calibration_and_sync(tmp_path: Path) -> None:
