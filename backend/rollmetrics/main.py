@@ -86,7 +86,7 @@ from rollmetrics.rules.schema import (
 )
 from rollmetrics.rules.state_machine import IBJJFRefereeEngine
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 
 def _resolve_build_sha() -> str:
