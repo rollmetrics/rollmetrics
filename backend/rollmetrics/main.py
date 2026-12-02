@@ -7684,7 +7684,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if payload.note.strip():
             lines.append(f"User Note: {payload.note.strip()}")
         if payload.context:
-            lines.append(f"Client Context: {json.dumps(payload.context, indent=2, default=str)}")
+            ctx = payload.context
+            summary_fields = [
+                ("File", f"{ctx.get('file_name')} ({ctx.get('file_size_mb')} MB, {ctx.get('file_type')})" if ctx.get("file_name") else ""),
+                ("Upload", f"id={ctx.get('upload_id')} strategy={ctx.get('upload_strategy')} progress={ctx.get('upload_progress_pct')}% stage={ctx.get('upload_stage')}" if ctx.get("upload_id") or ctx.get("upload_stage") else ""),
+                ("HTTP", f"status={ctx.get('http_status')} {ctx.get('response_snippet') or ''}".strip() if ctx.get("http_status") is not None else ""),
+                ("Device", f"viewport={ctx.get('viewport')} online={ctx.get('online')} visibility={ctx.get('visibility')} conn={ctx.get('connection')}" if ctx.get("viewport") else ""),
+            ]
+            for lbl, val in summary_fields:
+                if val:
+                    lines.append(f"{lbl}: {val}")
+            crumbs = ctx.get("breadcrumbs")
+            if isinstance(crumbs, list) and crumbs:
+                lines.append("")
+                lines.append("--- Client Breadcrumbs ---")
+                lines.extend(str(c) for c in crumbs)
+            if ctx.get("error_stack"):
+                lines.append("")
+                lines.append("--- Client Error Stack ---")
+                lines.append(str(ctx.get("error_stack")))
+            lines.append("")
+            lines.append(f"Client Context (JSON): {json.dumps(ctx, indent=2, default=str)}")
         if isinstance(server_err, dict) and server_err:
             lines.extend(
                 [

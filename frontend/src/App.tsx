@@ -627,6 +627,26 @@ export function App() {
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStageLabel, setUploadStageLabel] = useState<string>("");
+  const uploadDiagRef = useRef<{
+    startedAt: number;
+    fileName?: string;
+    fileSizeBytes?: number;
+    fileType?: string;
+    uploadId?: string;
+    uploadStrategy?: string;
+    httpStatus?: number;
+    responseSnippet?: string;
+    errorName?: string;
+    errorMessage?: string;
+    errorStack?: string;
+    breadcrumbs: string[];
+  }>({ startedAt: 0, breadcrumbs: [] });
+
+  const recordUploadBreadcrumb = (msg: string) => {
+    const diag = uploadDiagRef.current;
+    const elapsed = diag.startedAt ? ((Date.now() - diag.startedAt) / 1000).toFixed(1) : "0.0";
+    diag.breadcrumbs = [...diag.breadcrumbs.slice(-11), `+${elapsed}s ${msg}`];
+  };
   const [uploadError, setUploadError] = useState<string>("");
   const [uploadErrorId, setUploadErrorId] = useState<string>("");
   const [feedbackReportState, setFeedbackReportState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -1926,18 +1946,28 @@ export function App() {
         setUploadStageLabel(`Uploading ${mbLoaded} / ${mbTotal} MB (${pct}%)`);
       };
       xhr.onload = () => {
+        uploadDiagRef.current.httpStatus = xhr.status;
+        uploadDiagRef.current.responseSnippet = (xhr.responseText || "").slice(0, 300);
         if (xhr.status >= 200 && xhr.status < 300) {
+          recordUploadBreadcrumb(`xhr.onload status=${xhr.status}`);
           resolve();
         } else {
+          recordUploadBreadcrumb(`xhr.onload failed status=${xhr.status}`);
           reject(new Error(`Direct upload failed (${xhr.status})`));
         }
       };
       xhr.onerror = () => {
+        uploadDiagRef.current.httpStatus = xhr.status;
+        recordUploadBreadcrumb(
+          `xhr.onerror status=${xhr.status} readyState=${xhr.readyState} online=${navigator.onLine} vis=${document.visibilityState}`,
+        );
         reject(new Error("Upload interrupted (network or screen lock). Keep the screen open while uploading."));
       };
       xhr.onabort = () => {
+        recordUploadBreadcrumb("xhr.onabort");
         reject(new Error("Upload aborted."));
       };
+      recordUploadBreadcrumb(`xhr.send start (${(file.size / (1024 * 1024)).toFixed(1)} MB)`);
       xhr.send(file);
     });
   };
@@ -1945,6 +1975,14 @@ export function App() {
   const handleDirectUploadFile = async (file: File | null) => {
     if (!file) return;
     uploadMetaDirtyRef.current = false;
+    uploadDiagRef.current = {
+      startedAt: Date.now(),
+      fileName: file.name,
+      fileSizeBytes: file.size,
+      fileType: file.type || "unknown",
+      breadcrumbs: [],
+    };
+    recordUploadBreadcrumb(`file selected: ${file.name} (${file.type || "unknown"}, ${file.size}B)`);
     setIngestBusy(true);
     setUploadError("");
     setUploadErrorId("");
@@ -1968,6 +2006,9 @@ export function App() {
         title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
         ruleset: uploadRuleset,
       });
+      uploadDiagRef.current.uploadId = init.upload_id;
+      uploadDiagRef.current.uploadStrategy = init.upload_strategy;
+      recordUploadBreadcrumb(`initUpload ok id=${init.upload_id} strategy=${init.upload_strategy}`);
       setUploadProgress(10);
       setUploadStageLabel(`Uploading 0.0 / ${(file.size / (1024 * 1024)).toFixed(1)} MB...`);
       let newMatch: ShowcaseMatch;
@@ -2040,6 +2081,10 @@ export function App() {
       setUploadTitle("");
     } catch (err) {
       const typed = err as Error & { errorId?: string };
+      uploadDiagRef.current.errorName = typed?.name || "Error";
+      uploadDiagRef.current.errorMessage = typed?.message || String(err);
+      uploadDiagRef.current.errorStack = (typed?.stack || "").slice(0, 800);
+      recordUploadBreadcrumb(`catch: ${typed?.name || "Error"}: ${typed?.message || String(err)}`);
       setUploadError(typed.message || "Upload failed.");
       setUploadErrorId(typed.errorId || "");
       setFeedbackReportState("idle");
@@ -2132,15 +2177,39 @@ export function App() {
   const handleShareUploadFeedback = async () => {
     setFeedbackReportState("sending");
     try {
+      const diag = uploadDiagRef.current;
+      const navConn = (typeof navigator !== "undefined"
+        ? (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; rtt?: number } }).connection
+        : undefined);
       await api.submitBugReport({
         error_id: uploadErrorId,
         user_message: uploadError,
         context: {
           action: uploadTab,
+          bucket: uploadBucket,
+          ruleset: uploadRuleset,
           source_url: (urlInput || driveUrlInput).trim(),
           profile,
           page_url: typeof window !== "undefined" ? window.location.href : "",
           user_agent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+          viewport: typeof window !== "undefined" ? `${window.innerWidth}x${window.innerHeight}` : "",
+          online: typeof navigator !== "undefined" ? navigator.onLine : true,
+          visibility: typeof document !== "undefined" ? document.visibilityState : "",
+          connection: navConn
+            ? { effectiveType: navConn.effectiveType, downlink: navConn.downlink, rtt: navConn.rtt }
+            : undefined,
+          file_name: diag.fileName || "",
+          file_size_mb: diag.fileSizeBytes ? Number((diag.fileSizeBytes / (1024 * 1024)).toFixed(2)) : undefined,
+          file_type: diag.fileType || "",
+          upload_id: diag.uploadId || "",
+          upload_strategy: diag.uploadStrategy || "",
+          upload_progress_pct: uploadProgress,
+          upload_stage: uploadStageLabel,
+          http_status: diag.httpStatus,
+          response_snippet: diag.responseSnippet || "",
+          error_name: diag.errorName || "",
+          error_stack: diag.errorStack || "",
+          breadcrumbs: diag.breadcrumbs,
         },
       });
       setFeedbackReportState("sent");
