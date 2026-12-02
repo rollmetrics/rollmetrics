@@ -656,3 +656,100 @@ def test_metrics_bootstrap_wilson_and_ocr_card_studio(
     monkeypatch.setattr(studio_mod, "resolve_annotation_card_bytes", lambda *_a, **_kw: None)
     assert client.get("/api/admin/annotations/card/missing_clip_123", headers=owner_h).status_code == 404
 
+
+def test_cta_hybrid_search_gcs_embed_and_edge_branches(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    import httpx
+    import numpy as np
+    from google import genai
+    from rollmetrics.knowledge import cta_search as cs_mod
+
+    # 1. _download_from_gcs: missing token, non-200, 200 stream, and HTTPError cleanup
+    cache_p = tmp_path / "cache" / "hybrid.sqlite"
+    eng = cs_mod.CtaHybridSearchEngine(gcs_bucket="bkt-cta", cache_path=cache_p)
+    assert eng._download_from_gcs(lambda: None) is None
+
+    class _StreamResp:
+        def __init__(self, code: int, chunks: list[bytes] | None = None, fail: bool = False) -> None:
+            self.status_code = code
+            self._chunks = chunks or []
+            self._fail = fail
+
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def iter_bytes(self, chunk_size: int = 1024) -> Any:
+            del chunk_size
+            if self._fail:
+                raise httpx.ConnectError("network down")
+            yield from self._chunks
+
+    monkeypatch.setattr(httpx, "stream", lambda *_a, **_kw: _StreamResp(404))
+    assert eng._download_from_gcs(lambda: "tok") is None
+
+    monkeypatch.setattr(httpx, "stream", lambda *_a, **_kw: _StreamResp(200, chunks=[b"abc", b"", b"def"]))
+    assert eng._download_from_gcs(lambda: "tok") == cache_p
+    assert cache_p.read_bytes() == b"abcdef"
+
+    # Trigger HTTPError while part file exists
+    part_p = cache_p.with_suffix(".sqlite.part")
+    part_p.write_bytes(b"partial")
+    monkeypatch.setattr(httpx, "stream", lambda *_a, **_kw: _StreamResp(200, fail=True))
+    assert eng._download_from_gcs(lambda: "tok") is None
+    assert not part_p.exists()
+
+    # 2. _resolve_db_path via CTA_HYBRID_DB_PATH env var & >100KB cache & empty docs table
+    empty_db = tmp_path / "empty_docs.sqlite"
+    conn = sqlite3.connect(str(empty_db))
+    conn.execute("CREATE TABLE docs (doc_id TEXT, curriculum TEXT, gem_vec BLOB, ng_vec BLOB)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("CTA_HYBRID_DB_PATH", str(empty_db))
+    eng2 = cs_mod.CtaHybridSearchEngine(gcs_bucket="", cache_path=tmp_path / "c2.sqlite")
+    assert eng2._resolve_db_path(lambda: None) == empty_db
+    assert eng2.ensure_loaded(lambda: None) is False
+    monkeypatch.delenv("CTA_HYBRID_DB_PATH", raising=False)
+
+    big_cache = tmp_path / "big_cache.sqlite"
+    big_cache.write_bytes(b"0" * 100_050)
+    eng3 = cs_mod.CtaHybridSearchEngine(gcs_bucket="", cache_path=big_cache)
+    assert eng3._resolve_db_path(lambda: None) == big_cache
+
+    # 3. search empty query & unavailable DB
+    eng_unavail = cs_mod.CtaHybridSearchEngine(gcs_bucket="", cache_path=tmp_path / "none.sqlite")
+    assert eng_unavail.search("a", token_provider=lambda: None)["mode"] == "empty"
+    assert eng_unavail.search("armbar", token_provider=lambda: None)["mode"] == "unavailable"
+
+    # 4. _embed_query with genai.Client success, cache hit, eviction > 256, and failure fallback
+    fake_vec = [1.0] + [0.0] * (cs_mod.EMBED_DIM - 1)
+
+    class _FakeModels:
+        def embed_content(self, **_kw: Any) -> Any:
+            return types.SimpleNamespace(embeddings=[types.SimpleNamespace(values=fake_vec)])
+
+    monkeypatch.setattr(genai, "Client", lambda api_key="": types.SimpleNamespace(models=_FakeModels()))
+    v1 = eng_unavail._embed_query("berimbolo", api_key="k1")
+    assert v1 is not None and abs(float(np.linalg.norm(v1)) - 1.0) < 1e-4
+    # Cache hit
+    v2 = eng_unavail._embed_query("berimbolo", api_key="k1")
+    assert v2 is not None
+    # Eviction branch (> 256 entries)
+    for idx in range(258):
+        eng_unavail._qcache[f"q{idx}"] = v1
+    assert eng_unavail._embed_query("fresh_query", api_key="k1") is not None
+    # Failure fallback
+    monkeypatch.setattr(genai, "Client", lambda **_kw: (_ for _ in ()).throw(RuntimeError("api down")))
+    assert eng_unavail._embed_query("another_q", api_key="k1") is None
+
+    # 5. Singleton factory get_cta_search_engine
+    s1 = cs_mod.get_cta_search_engine(gcs_bucket="bkt-cta")
+    assert s1 is cs_mod.get_cta_search_engine(gcs_bucket="bkt-cta")
+
+
