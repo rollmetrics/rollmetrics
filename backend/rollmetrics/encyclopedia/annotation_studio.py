@@ -199,12 +199,17 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
             hum = human_map.get(mid)
             split_tag = str(row.get("split") or "calibration").upper()
             stripped = re.sub(r"^(ibjjf|flograppling|youtube-colo)-", "", mid)
+            name_a = str(row.get("athlete_a_name") or "").strip()
+            name_b = str(row.get("athlete_b_name") or "").strip()
+            clock_end = str(row.get("clock_at_end") or "").strip()
+            title_txt = f"{name_a} vs {name_b} ({split_tag})" if (name_a and name_b) else f"{mid} ({split_tag})"
+            clock_suffix = f" · End Clock {clock_end}" if clock_end else ""
             items_ocr.append(
                 {
                     "match_id": mid,
                     "queue": "scoreboard_ocr",
-                    "title": f"{mid} ({split_tag})",
-                    "event_name": f"{split_tag} Gold-50 Verification",
+                    "title": title_txt,
+                    "event_name": f"{split_tag} Gold Verification",
                     "belt": str(row.get("belt") or "black"),
                     "uniform": str(row.get("uniform") or "gi"),
                     "youtube_url": f"https://www.youtube.com/watch?v={stripped}" if len(stripped) == 11 else "",
@@ -223,7 +228,7 @@ def list_annotation_queue(queue: str, settings: Settings) -> dict[str, Any]:
                     "notes": str((hum or {}).get("notes", "")),
                     "moments": [],
                     "human_annotated": mid in human_map,
-                    "source_badge": f"{split_tag} · OCR Pre-Filled (Enter to Confirm)",
+                    "source_badge": f"{split_tag}{clock_suffix} · Pre-Filled (Enter to Confirm)",
                 }
             )
         done_ocr = sum(1 for x in items_ocr if x["human_annotated"])
