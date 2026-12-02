@@ -47,10 +47,11 @@
       "draft_adv_b": 3,
       "draft_pen_b": 1,
       "draft_winner": "B",
-      "draft_method": "submission",
+      "draft_method": "advantages",
       "gcs_card_object": "ocr_cards/flograppling-QeRM7SwYPzo.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Mia Funegra def. Andressa Guirau via advantages (0-0, 3-2 adv) - BJJ Heroes"
+      "web_hint": "Mia Funegra def. Andressa Guirau via advantages (0-0, 3-2 adv) - BJJ Heroes",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-Rk1wm0AdDzU",
@@ -68,14 +69,15 @@
       "draft_points_a": 0,
       "draft_adv_a": 0,
       "draft_pen_a": 0,
-      "draft_points_b": 0,
+      "draft_points_b": 4,
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "B",
-      "draft_method": "submission",
+      "draft_method": "points",
       "gcs_card_object": "ocr_cards/flograppling-Rk1wm0AdDzU.jpg",
       "triangulation_status": "conflict_points",
-      "web_hint": "Mica Galvao def. Pedro Maia via 4-0 points (BJJ Heroes)"
+      "web_hint": "Mica Galvao def. Pedro Maia via 4-0 points (BJJ Heroes)",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-VpaJ1C7NCJ8",
@@ -96,11 +98,12 @@
       "draft_points_b": 0,
       "draft_adv_b": 0,
       "draft_pen_b": 0,
-      "draft_winner": "B",
+      "draft_winner": "A",
       "draft_method": "submission",
       "gcs_card_object": "ocr_cards/flograppling-VpaJ1C7NCJ8.jpg",
       "triangulation_status": "conflict_winner",
-      "web_hint": "Devhonte Johnson def. Alehander Mariano via RNC in 2024 IBJJF No-Gi Pans Open Weight Final (BJJ Heroes)"
+      "web_hint": "Devhonte Johnson def. Alehander Mariano via RNC in 2024 IBJJF No-Gi Pans Open Weight Final (BJJ Heroes)",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-XaJtZBxO4I4",
@@ -122,10 +125,11 @@
       "draft_adv_b": 1,
       "draft_pen_b": 2,
       "draft_winner": "B",
-      "draft_method": "submission",
+      "draft_method": "points",
       "gcs_card_object": "ocr_cards/flograppling-XaJtZBxO4I4.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Will Wilson def. Keven Carrasco by points (2-0) in 2026 IBJJF Crown semifinals (VF Comunica / Elite Sports)"
+      "web_hint": "Will Wilson def. Keven Carrasco by points (2-0) in 2026 IBJJF Crown semifinals (VF Comunica / Elite Sports)",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-Y5gPLS0gfJ4",
@@ -147,10 +151,11 @@
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "points",
       "gcs_card_object": "ocr_cards/flograppling-Y5gPLS0gfJ4.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Gabrieli Pessanha def. Sarah Galvao via 12-0 points in 2026 Brasileiro Open Class final (BJJ Heroes, IBJJF)"
+      "web_hint": "Gabrieli Pessanha def. Sarah Galvao via 12-0 points in 2026 Brasileiro Open Class final (BJJ Heroes, IBJJF)",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-bpVGyrhLen4",
@@ -197,10 +202,11 @@
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "advantages",
       "gcs_card_object": "ocr_cards/flograppling-nu0KNGW1v7g.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Rerisson Gabriel def. Diego Oliveira via advantages (6-6 pts), BJJ Heroes & IBJJF"
+      "web_hint": "Rerisson Gabriel def. Diego Oliveira via advantages (6-6 pts), BJJ Heroes & IBJJF",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-oWVUjZm-ZUc",
@@ -218,14 +224,15 @@
       "draft_points_a": 4,
       "draft_adv_a": 5,
       "draft_pen_a": 0,
-      "draft_points_b": 9,
+      "draft_points_b": 16,
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "B",
       "draft_method": "points",
       "gcs_card_object": "ocr_cards/flograppling-oWVUjZm-ZUc.jpg",
       "triangulation_status": "conflict_points",
-      "web_hint": "Adam Wardzinski def. Roberto Jimenez via points (16-4), 2025 IBJJF Pan Heavyweight Final (BJJ Heroes)"
+      "web_hint": "Adam Wardzinski def. Roberto Jimenez via points (16-4), 2025 IBJJF Pan Heavyweight Final (BJJ Heroes)",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-pqOooCZaNu8",
@@ -247,10 +254,11 @@
       "draft_adv_b": 1,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "dq",
       "gcs_card_object": "ocr_cards/flograppling-pqOooCZaNu8.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Mica Galvao def. Matheus Luna via DQ (escaping out of bounds) at 9-0, Kingz/FloGrappling"
+      "web_hint": "Mica Galvao def. Matheus Luna via DQ (escaping out of bounds) at 9-0, Kingz/FloGrappling",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-qoCb68kL_ks",
@@ -272,10 +280,11 @@
       "draft_adv_b": 1,
       "draft_pen_b": 3,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "advantages",
       "gcs_card_object": "ocr_cards/flograppling-qoCb68kL_ks.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Cole Abate def. Will Wilson via advantages (2-2 pts, 2-1 adv) per BJJ Heroes & IBJJF."
+      "web_hint": "Cole Abate def. Will Wilson via advantages (2-2 pts, 2-1 adv) per BJJ Heroes & IBJJF.",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-ua9NzBhXjSw",
@@ -297,10 +306,11 @@
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "referee_decision",
       "gcs_card_object": "ocr_cards/flograppling-ua9NzBhXjSw.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Janaina Lebre def. Sarah Galvao via 0x0 referee decision in 2026 Worlds final (BJJ Heroes / IBJJF)"
+      "web_hint": "Janaina Lebre def. Sarah Galvao via 0x0 referee decision in 2026 Worlds final (BJJ Heroes / IBJJF)",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-2j3INq1Kin0",
@@ -322,10 +332,11 @@
       "draft_adv_b": 1,
       "draft_pen_b": 0,
       "draft_winner": "B",
-      "draft_method": "submission",
+      "draft_method": "points",
       "gcs_card_object": "ocr_cards/youtube-colo-2j3INq1Kin0.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Sarah Galvao def. Helena Crevar via points (6-0) at 2025 IBJJF Pans (BJJEE)"
+      "web_hint": "Sarah Galvao def. Helena Crevar via points (6-0) at 2025 IBJJF Pans (BJJEE)",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-60iMlZq9O5s",
@@ -340,7 +351,7 @@
       "clock_at_end": "",
       "athlete_a_appearance": "White gi, blonde braided hair",
       "athlete_b_appearance": "Blue gi, dark hair in ponytail",
-      "draft_points_a": 0,
+      "draft_points_a": 2,
       "draft_adv_a": 0,
       "draft_pen_a": 0,
       "draft_points_b": 0,
@@ -350,7 +361,8 @@
       "draft_method": "points",
       "gcs_card_object": "ocr_cards/youtube-colo-60iMlZq9O5s.jpg",
       "triangulation_status": "conflict_points",
-      "web_hint": "Ffion Davies def. Janaina Lebre by points (2-0) at 2022 Worlds (BJJ Heroes)"
+      "web_hint": "Ffion Davies def. Janaina Lebre by points (2-0) at 2022 Worlds (BJJ Heroes)",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-9VhHuMtdV38",
@@ -372,10 +384,11 @@
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "points",
+      "draft_method": "submission",
       "gcs_card_object": "ocr_cards/youtube-colo-9VhHuMtdV38.jpg",
       "triangulation_status": "conflict_winner",
-      "web_hint": "Mica Galvao def. Tarik Hopstock via choke (QF, Euros 2024) - BJJ Heroes"
+      "web_hint": "Mica Galvao def. Tarik Hopstock via choke (QF, Euros 2024) - BJJ Heroes",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-I22mn3v9Fps",
@@ -397,10 +410,11 @@
       "draft_adv_b": 1,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "advantages",
       "gcs_card_object": "ocr_cards/youtube-colo-I22mn3v9Fps.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Meyram Maquine def. Cole Abate via advantages (0-0 pts, 2-1 adv) at 2025 Worlds SF (BJJ Heroes)."
+      "web_hint": "Meyram Maquine def. Cole Abate via advantages (0-0 pts, 2-1 adv) at 2025 Worlds SF (BJJ Heroes).",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-NANX_awPXtE",
@@ -446,11 +460,12 @@
       "draft_points_b": 0,
       "draft_adv_b": 0,
       "draft_pen_b": 0,
-      "draft_winner": "A",
+      "draft_winner": "B",
       "draft_method": "referee_decision",
       "gcs_card_object": "ocr_cards/youtube-colo-NVw-WiuDiqA.jpg",
       "triangulation_status": "conflict_winner",
-      "web_hint": "S. Maximus Schwartz def. Marouane Saad Diab (1st vs 2nd, Juv 2 Blue Feather), IBJJF Euros 2024"
+      "web_hint": "S. Maximus Schwartz def. Marouane Saad Diab (1st vs 2nd, Juv 2 Blue Feather), IBJJF Euros 2024",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-Zc3fdyzke0E",
@@ -472,10 +487,11 @@
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "points",
+      "draft_method": "submission",
       "gcs_card_object": "ocr_cards/youtube-colo-Zc3fdyzke0E.jpg",
       "triangulation_status": "conflict_winner",
-      "web_hint": "Pawel Jaworski def. Jean Maltese via leg-lock (BJJ Heroes, IBJJF Euro No-Gi 2025)"
+      "web_hint": "Pawel Jaworski def. Jean Maltese via leg-lock (BJJ Heroes, IBJJF Euro No-Gi 2025)",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-cFnugII6CIc",
@@ -497,10 +513,11 @@
       "draft_adv_b": 1,
       "draft_pen_b": 1,
       "draft_winner": "A",
-      "draft_method": "submission",
+      "draft_method": "dq",
       "gcs_card_object": "ocr_cards/youtube-colo-cFnugII6CIc.jpg",
       "triangulation_status": "conflict_method",
-      "web_hint": "Tainan Dalpra def. Ronaldo Junior via DQ (knee-reaping) at IBJJF Worlds 2025 (BJJ Heroes)"
+      "web_hint": "Tainan Dalpra def. Ronaldo Junior via DQ (knee-reaping) at IBJJF Worlds 2025 (BJJ Heroes)",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-nW94UQHU7as",
@@ -522,10 +539,11 @@
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "points",
+      "draft_method": "advantages",
       "gcs_card_object": "ocr_cards/youtube-colo-nW94UQHU7as.jpg",
       "triangulation_status": "conflict_winner",
-      "web_hint": "Mica Galvao def. Andy Murasaki via advantages (2-2 pts, 2-0 adv), BJJ Heroes"
+      "web_hint": "Mica Galvao def. Andy Murasaki via advantages (2-2 pts, 2-0 adv), BJJ Heroes",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-8C2QwqzY0zg",
@@ -540,7 +558,7 @@
       "clock_at_end": "",
       "athlete_a_appearance": "Black rashguard and black shorts",
       "athlete_b_appearance": "Black and white rashguard",
-      "draft_points_a": 0,
+      "draft_points_a": 2,
       "draft_adv_a": 0,
       "draft_pen_a": 0,
       "draft_points_b": 0,
@@ -550,7 +568,8 @@
       "draft_method": "points",
       "gcs_card_object": "ocr_cards/flograppling-8C2QwqzY0zg.jpg",
       "triangulation_status": "conflict_points",
-      "web_hint": "Kaynan Duarte def. Giancarlo Bodoni by points (2-0) (Nogipedia / Digitsu)"
+      "web_hint": "Kaynan Duarte def. Giancarlo Bodoni by points (2-0) (Nogipedia / Digitsu)",
+      "web_prefilled": true
     },
     {
       "match_id": "flograppling-Rl_HF2ndUZc",
@@ -565,17 +584,18 @@
       "clock_at_end": "0:00",
       "athlete_a_appearance": "Blue gi",
       "athlete_b_appearance": "White gi",
-      "draft_points_a": 0,
+      "draft_points_a": 4,
       "draft_adv_a": 0,
       "draft_pen_a": 0,
       "draft_points_b": 0,
       "draft_adv_b": 0,
       "draft_pen_b": 0,
       "draft_winner": "A",
-      "draft_method": "referee_decision",
+      "draft_method": "points",
       "gcs_card_object": "ocr_cards/flograppling-Rl_HF2ndUZc.jpg",
       "triangulation_status": "conflict_points",
-      "web_hint": "Kade Ruotolo def. Natan Chueng via points (4-0), Digitsu / Sportskeeda"
+      "web_hint": "Kade Ruotolo def. Natan Chueng via points (4-0), Digitsu / Sportskeeda",
+      "web_prefilled": true
     },
     {
       "match_id": "youtube-colo-GoFxAZITwJU",
@@ -653,5 +673,6 @@
       "web_hint": "No official match result found on IBJJF, FloGrappling, BJJ Heroes, BJJEE, or Tapology."
     }
   ],
-  "triangulated_at": "2026-12-02T17:02:43.946986+00:00"
+  "triangulated_at": "2026-12-02T17:02:43.946986+00:00",
+  "web_prefilled_at": "2026-12-02T17:11:15.654967+00:00"
 }

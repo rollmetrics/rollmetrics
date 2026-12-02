@@ -1,6 +1,6 @@
 {
   "schema_version": "scoreboard_v2_manifest_1.0",
-  "updated_at": "2026-12-02T17:02:43.958672+00:00",
+  "updated_at": "2026-12-02T17:11:15.658268+00:00",
   "canonical_dataset": "knowledge_base/evals/scoreboard_v2",
   "legacy_archived_dataset": "knowledge_base/evals/scoreboard_v1",
   "total_vault_videos": 239,
@@ -20,5 +20,45 @@
       "gold_human_verified": 25,
       "gold_web_ocr_triangulated": 0
     }
+  },
+  "web_catalog": {
+    "total_matches_queried": 239,
+    "official_results_found": 199,
+    "by_source": {
+      "flograppling": {
+        "total": 63,
+        "found": 60,
+        "submissions": 30,
+        "exact_points": 27
+      },
+      "ibjjf": {
+        "total": 142,
+        "found": 112,
+        "submissions": 13,
+        "exact_points": 5
+      },
+      "youtube": {
+        "total": 34,
+        "found": 27,
+        "exact_points": 11,
+        "submissions": 6
+      }
+    },
+    "by_split": {
+      "calibration": {
+        "total": 73,
+        "found": 64,
+        "submissions": 24,
+        "exact_points": 25
+      },
+      "heldout": {
+        "total": 166,
+        "found": 135,
+        "exact_points": 18,
+        "submissions": 25
+      }
+    },
+    "ocr_queue_web_prefilled": 20,
+    "labeled_matches": 78
   }
 }
