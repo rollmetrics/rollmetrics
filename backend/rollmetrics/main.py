@@ -8254,7 +8254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         headers: dict[str, str] = {"Cache-Control": "private, max-age=120"}
         origin = (request.headers.get("origin") or "").strip().rstrip("/")
-        allowed_origins = {"https://study.rollmetrics.ca"}
+        allowed_origins = {"https://study.rollmetrics.ca", "https://study.rollmetrics.ca"}
         if (app_cfg.public_url or "").strip():
             allowed_origins.add(app_cfg.public_url.strip().rstrip("/"))
         if origin in allowed_origins or origin.startswith(("http://localhost:", "http://127.0.0.1:")):
