@@ -406,7 +406,24 @@ def test_friendly_upstream_errors_and_bug_report_email(
             "error_id": error_id,
             "user_message": r503.json()["detail"],
             "note": "Tried importing my unlisted YouTube roll",
-            "context": {"action": "link", "source_url": "https://youtu.be/R8atiz8c5qI"},
+            "context": {
+                "action": "file",
+                "source_url": "https://youtu.be/R8atiz8c5qI",
+                "file_name": "roll.mov",
+                "file_size_mb": 42.5,
+                "file_type": "video/quicktime",
+                "upload_id": "upl_123",
+                "upload_strategy": "gcs_signed_put",
+                "upload_progress_pct": 45,
+                "upload_stage": "Uploading 18.0 / 42.5 MB",
+                "http_status": 0,
+                "response_snippet": "",
+                "viewport": "390x844",
+                "online": True,
+                "visibility": "visible",
+                "breadcrumbs": ["+0.0s file selected", "+1.2s xhr.onerror status=0"],
+                "error_stack": "TypeError: Load failed\n    at upload",
+            },
         },
     )
     assert bug_resp.status_code == 200
@@ -415,6 +432,9 @@ def test_friendly_upstream_errors_and_bug_report_email(
     body_text = sent_messages[0].get_content()
     assert error_id in body_text
     assert "prepayment credits are depleted" in body_text
+    assert "roll.mov (42.5 MB, video/quicktime)" in body_text
+    assert "--- Client Breadcrumbs ---" in body_text
+    assert "--- Client Error Stack ---" in body_text
 
     # Also test Resend and stored_only paths in _send_bug_report_email
     from rollmetrics.main import _send_bug_report_email
