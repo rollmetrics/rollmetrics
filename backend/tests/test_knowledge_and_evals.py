@@ -38,7 +38,7 @@ YOUTUBE_TIMESTAMP_RE = re.compile(r"^https://www\.youtube\.com/watch\?v=[A-Za-z0
 
 
 def test_package_version_and_text_hygiene() -> None:
-    assert rollmetrics.__version__ == "0.1.0"
+    assert rollmetrics.__version__ == "0.2.0"
     dirty = "Guard pull \u2014 not a takedown, it's a guard entry \u2013 frame hip."
     cleaned = sanitize_text(dirty)
     assert "\u2014" not in cleaned

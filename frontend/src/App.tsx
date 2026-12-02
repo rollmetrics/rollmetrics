@@ -3264,7 +3264,7 @@ export function App() {
             className="overview-footer-row"
           >
             <span>
-              RollMetrics v{authConfig?.app_version || "0.1.0"} · {authConfig?.build_sha || "local"}
+              RollMetrics v{authConfig?.app_version || "0.2.0"} · {authConfig?.build_sha || "local"}
             </span>
             <span className="legal-links-row" data-testid="home-legal-links">
               <a
@@ -4527,7 +4527,7 @@ export function App() {
                     color: "var(--text-muted)",
                   }}
                 >
-                  RollMetrics v{authConfig?.app_version || "0.1.0"} · {authConfig?.build_sha || "local"}
+                  RollMetrics v{authConfig?.app_version || "0.2.0"} · {authConfig?.build_sha || "local"}
                 </span>
               </div>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
