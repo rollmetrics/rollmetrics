@@ -626,6 +626,7 @@ export function App() {
   const [liveRuleset, setLiveRuleset] = useState<RulesetId>("ibjjf_v6");
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadStageLabel, setUploadStageLabel] = useState<string>("");
   const [uploadError, setUploadError] = useState<string>("");
   const [uploadErrorId, setUploadErrorId] = useState<string>("");
   const [feedbackReportState, setFeedbackReportState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -1898,6 +1899,49 @@ export function App() {
     };
   };
 
+  const putFileWithProgress = (
+    url: string,
+    headers: Record<string, string>,
+    file: File,
+  ): Promise<void> => {
+    const isTestEnv = (import.meta as unknown as { env?: { MODE?: string } }).env?.MODE === "test";
+    if (isTestEnv || typeof XMLHttpRequest === "undefined") {
+      return fetch(url, { method: "PUT", headers, body: file }).then((resp) => {
+        if (!resp.ok) throw new Error(`Direct upload failed (${resp.status})`);
+      });
+    }
+    return new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", url, true);
+      Object.entries(headers || {}).forEach(([k, v]) => {
+        if (k && v) xhr.setRequestHeader(k, v);
+      });
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable || ev.total <= 0) return;
+        const frac = Math.max(0, Math.min(1, ev.loaded / ev.total));
+        const pct = Math.round(10 + frac * 62);
+        setUploadProgress(pct);
+        const mbLoaded = (ev.loaded / (1024 * 1024)).toFixed(1);
+        const mbTotal = (ev.total / (1024 * 1024)).toFixed(1);
+        setUploadStageLabel(`Uploading ${mbLoaded} / ${mbTotal} MB (${pct}%)`);
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Direct upload failed (${xhr.status})`));
+        }
+      };
+      xhr.onerror = () => {
+        reject(new Error("Upload interrupted (network or screen lock). Keep the screen open while uploading."));
+      };
+      xhr.onabort = () => {
+        reject(new Error("Upload aborted."));
+      };
+      xhr.send(file);
+    });
+  };
+
   const handleDirectUploadFile = async (file: File | null) => {
     if (!file) return;
     uploadMetaDirtyRef.current = false;
@@ -1905,7 +1949,8 @@ export function App() {
     setUploadError("");
     setUploadErrorId("");
     setFeedbackReportState("idle");
-    setUploadProgress(15);
+    setUploadProgress(8);
+    setUploadStageLabel("Preparing upload...");
     try {
       const athA = uploadAthleteA.trim() || user?.name || "Athlete A";
       const athB = uploadAthleteB.trim() || "Opponent";
@@ -1923,16 +1968,13 @@ export function App() {
         title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
         ruleset: uploadRuleset,
       });
-      setUploadProgress(45);
+      setUploadProgress(10);
+      setUploadStageLabel(`Uploading 0.0 / ${(file.size / (1024 * 1024)).toFixed(1)} MB...`);
       let newMatch: ShowcaseMatch;
       if (init.upload_strategy === "gcs_signed_put") {
-        const putResp = await fetch(init.upload_url, {
-          method: "PUT",
-          headers: init.headers,
-          body: file,
-        });
-        if (!putResp.ok) throw new Error(`Direct upload failed (${putResp.status})`);
-        setUploadProgress(60);
+        await putFileWithProgress(init.upload_url, init.headers, file);
+        setUploadProgress(75);
+        setUploadStageLabel("Analyzing match...");
         const latest = uploadMetaRef.current;
         const completePayload = uploadMetaDirtyRef.current
           ? {
@@ -4748,9 +4790,21 @@ export function App() {
                 {ingestBusy && (
                   <>
                     <div className="upload-bg-banner" data-testid="upload-bg-banner">
-                      {uploadTab === "file"
-                        ? "Uploading in background. Set match details below while it finishes."
-                        : "Importing roll. Set match details below while it finishes."}
+                      <div>
+                        {uploadStageLabel ||
+                          (uploadTab === "file"
+                            ? "Uploading in background. Set match details below while it finishes."
+                            : "Importing roll. Set match details below while it finishes.")}
+                      </div>
+                      {uploadProgress > 0 && (
+                        <div
+                          className="upload-progress-track"
+                          data-testid="upload-progress-bar"
+                          style={{ marginTop: "0.45rem" }}
+                        >
+                          <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
+                        </div>
+                      )}
                     </div>
                     <div className="academy-ref-grid upload-modal-grid" data-testid="upload-details-form">
                       <input
@@ -4916,7 +4970,7 @@ export function App() {
               </div>
             )}
 
-            {uploadProgress > 0 && (
+            {uploadProgress > 0 && !ingestBusy && (
               <div className="upload-progress-track" data-testid="upload-progress-bar">
                 <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
               </div>
