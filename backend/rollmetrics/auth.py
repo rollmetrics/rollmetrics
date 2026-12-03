@@ -202,10 +202,7 @@ def send_otp_email(settings: Settings, email: str, code: str, *, magic_link: str
             f"<p style='color:#64748b;font-size:12px'>Expires in {ttl_min} minutes.</p></div>"
         )
     else:
-        body = (
-            f"Your RollMetrics sign-in code is {code}.\n\n"
-            f"This code expires in {ttl_min} minutes."
-        )
+        body = f"Your RollMetrics sign-in code is {code}.\n\nThis code expires in {ttl_min} minutes."
         html_body = ""
 
     resend_key = settings.resend_api_key.strip()
@@ -266,6 +263,147 @@ def send_otp_email(settings: Settings, email: str, code: str, *, magic_link: str
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Email delivery is not configured on this server.",
     )
+
+
+def sign_resend_inbound_token(secret: str) -> str:
+    """Generates a deterministic HMAC-SHA256 capability token for the Resend inbound webhook URL."""
+    clean = (secret or "").strip()
+    if not clean:
+        raise ValueError("session_secret is required to sign Resend inbound webhook URLs")
+    return hmac.new(clean.encode("utf-8"), b"resend-inbound:v1", hashlib.sha256).hexdigest()
+
+
+def verify_resend_inbound_signature(sig: str | None, secret: str | None) -> bool:
+    """Verifies a Resend inbound webhook URL capability token in constant time."""
+    clean_sig = (sig or "").strip().lower()
+    clean_secret = (secret or "").strip()
+    if len(clean_sig) != 64 or not clean_secret:
+        return False
+    return hmac.compare_digest(clean_sig, sign_resend_inbound_token(clean_secret))
+
+
+def verify_svix_webhook_signature(
+    raw_body: bytes,
+    *,
+    svix_id: str,
+    svix_timestamp: str,
+    svix_signature: str,
+    webhook_secret: str,
+) -> bool:
+    """Verifies Resend/Svix webhook HMAC-SHA256 signature headers in constant time."""
+    clean_secret = (webhook_secret or "").strip()
+    if not clean_secret or not svix_id.strip() or not svix_timestamp.strip() or not svix_signature.strip():
+        return False
+    b64_key = clean_secret.removeprefix("whsec_")
+    try:
+        key_bytes = base64.b64decode(b64_key, validate=True)
+    except ValueError:
+        return False
+    signed_content = f"{svix_id.strip()}.{svix_timestamp.strip()}.".encode() + raw_body
+    expected_b64 = base64.b64encode(hmac.new(key_bytes, signed_content, hashlib.sha256).digest()).decode(
+        "ascii"
+    )
+    for part in svix_signature.strip().split():
+        if "," not in part:
+            continue
+        version, sig_b64 = part.split(",", 1)
+        if version == "v1" and hmac.compare_digest(sig_b64, expected_b64):
+            return True
+    return False
+
+
+def forward_resend_inbound_email(settings: Settings, payload: dict[str, Any]) -> dict[str, Any]:
+    """Fetches a Resend inbound email body (when readable) and forwards it to the owner inbox."""
+    if str(payload.get("type") or "").strip() != "email.received":
+        return {"ok": True, "action": "ignored_event"}
+
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    email_id = str(data.get("email_id") or "").strip()
+    sender = str(data.get("from") or "").strip()
+    raw_to = data.get("to")
+    to_list = (
+        [str(x).strip() for x in raw_to]
+        if isinstance(raw_to, list)
+        else ([str(raw_to).strip()] if raw_to else [])
+    )
+    subject = str(data.get("subject") or "").strip()
+
+    recipient = settings.owner_email.strip()
+    resend_key = settings.resend_api_key.strip()
+    if not recipient or not resend_key:
+        return {"ok": True, "action": "unconfigured"}
+
+    sender_low = sender.lower()
+    if "noreply@rollmetrics.ca" in sender_low or "[rollmetrics inbox]" in subject.lower():
+        return {"ok": True, "action": "ignored_loop"}
+
+    text_body = ""
+    html_body = ""
+    body_fetched = False
+    if email_id:
+        with contextlib.suppress(httpx.HTTPError, ValueError):
+            get_resp = httpx.get(
+                f"https://api.resend.com/emails/receiving/{email_id}",
+                headers={"Authorization": f"Bearer {resend_key}"},
+                timeout=15.0,
+            )
+            if get_resp.status_code == 200:
+                full = get_resp.json()
+                if isinstance(full, dict):
+                    text_body = str(full.get("text") or "").strip()
+                    html_body = str(full.get("html") or "").strip()
+                    body_fetched = True
+
+    to_str = ", ".join(to_list) or "rollmetrics.ca"
+    header_lines = [
+        f"Original From: {sender or 'unknown'}",
+        f"Original To: {to_str}",
+        f"Subject: {subject or '(no subject)'}",
+    ]
+    if email_id:
+        header_lines.append(f"Resend Email ID: {email_id}")
+    if not body_fetched:
+        header_lines.append(
+            "(Full body unavailable via API; view in Resend -> Emails -> Receiving or enable Receiving read permission on API key.)"
+        )
+    forwarded_text = "\n".join(header_lines) + "\n\n" + (text_body or "(no plain-text body)")
+
+    fwd_payload: dict[str, Any] = {
+        "from": settings.auth_email_from,
+        "to": [recipient],
+        "subject": f"[RollMetrics Inbox] {subject or '(no subject)'}",
+        "text": forwarded_text,
+    }
+    if sender:
+        fwd_payload["reply_to"] = sender
+    if html_body:
+        import html as html_mod
+
+        meta_html = "<br/>".join(html_mod.escape(line) for line in header_lines)
+        fwd_payload["html"] = (
+            f"<div style='font-family:sans-serif;font-size:12px;color:#475569;"
+            f"border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:14px;'>"
+            f"{meta_html}</div>{html_body}"
+        )
+
+    try:
+        send_resp = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {resend_key}"},
+            json=fwd_payload,
+            timeout=15.0,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to forward inbound email via Resend.",
+        ) from exc
+    if send_resp.status_code not in (200, 201, 202):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to forward inbound email via Resend.",
+        )
+    return {"ok": True, "action": "forwarded", "email_id": email_id, "body_fetched": body_fetched}
 
 
 def create_email_otp_challenge(settings: Settings, email: str) -> dict[str, Any]:
@@ -638,7 +776,11 @@ def upsert_user_profile(
             "name": str(user.get("name") or existing.get("name") or email.split("@")[0]),
             "picture": str(user.get("picture") or existing.get("picture") or ""),
             "belt": str(user.get("belt") or existing.get("belt") or "white"),
-            "academy": str(user.get("academy") or existing.get("academy") or (default_teams[0] if default_teams else "")),
+            "academy": str(
+                user.get("academy")
+                or existing.get("academy")
+                or (default_teams[0] if default_teams else "")
+            ),
             "coach": str(user.get("coach") or existing.get("coach") or ""),
             "role": role,
             "teams": resolved_teams,
@@ -689,13 +831,29 @@ def update_user_profile(
     updated = {
         **existing,
         "email": clean_email,
-        "name": (name.strip() if isinstance(name, str) and name.strip() else str(existing.get("name") or clean_email.split("@")[0])),
+        "name": (
+            name.strip()
+            if isinstance(name, str) and name.strip()
+            else str(existing.get("name") or clean_email.split("@")[0])
+        ),
         "picture": (picture.strip() if isinstance(picture, str) else str(existing.get("picture") or "")),
-        "belt": (belt.strip().lower() if isinstance(belt, str) and belt.strip() else str(existing.get("belt") or "white")),
+        "belt": (
+            belt.strip().lower()
+            if isinstance(belt, str) and belt.strip()
+            else str(existing.get("belt") or "white")
+        ),
         "academy": (academy.strip() if isinstance(academy, str) else str(existing.get("academy") or "")),
         "coach": (coach.strip() if isinstance(coach, str) else str(existing.get("coach") or "")),
-        "academy_id": (academy_id.strip() if isinstance(academy_id, str) and academy_id.strip() else str(existing.get("academy_id") or "osjj-roadmap")),
-        "academy_name": (academy_name.strip() if isinstance(academy_name, str) and academy_name.strip() else str(existing.get("academy_name") or "Open Source Curriculum")),
+        "academy_id": (
+            academy_id.strip()
+            if isinstance(academy_id, str) and academy_id.strip()
+            else str(existing.get("academy_id") or "osjj-roadmap")
+        ),
+        "academy_name": (
+            academy_name.strip()
+            if isinstance(academy_name, str) and academy_name.strip()
+            else str(existing.get("academy_name") or "Open Source Curriculum")
+        ),
         "created_at": str(existing.get("created_at") or now_str),
         "last_seen": now_str,
     }

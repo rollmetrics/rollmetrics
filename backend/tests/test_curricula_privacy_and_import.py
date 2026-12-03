@@ -1627,3 +1627,249 @@ def test_cta_thumbnail_proxy_security_and_webp(tmp_path: Path, monkeypatch) -> N
     assert r_get.content == fake_webp
     assert r_get.headers.get("content-type") == "image/webp"
     assert "immutable" in (r_get.headers.get("cache-control") or "")
+
+
+def test_resend_inbound_email_webhook_and_forwarding(tmp_path: Path, monkeypatch) -> None:
+    import base64
+    import hashlib
+    import hmac
+
+    import httpx
+    import pytest as _pytest
+    from rollmetrics.auth import (
+        forward_resend_inbound_email,
+        sign_resend_inbound_token,
+        verify_resend_inbound_signature,
+        verify_svix_webhook_signature,
+    )
+
+    with _pytest.raises(ValueError):
+        sign_resend_inbound_token("")
+
+    sig = sign_resend_inbound_token("webhook-session-secret")
+    assert len(sig) == 64
+    assert verify_resend_inbound_signature(sig, "webhook-session-secret") is True
+    assert verify_resend_inbound_signature("bad", "webhook-session-secret") is False
+    assert verify_resend_inbound_signature(sig, "") is False
+
+    raw_key = b"svix-raw-secret-key-32-bytes-ok!"
+    whsec = "whsec_" + base64.b64encode(raw_key).decode("ascii")
+    body = b'{"type":"email.sent","data":{}}'
+    svix_id = "msg_123"
+    svix_ts = "1700000000"
+    svix_sig_b64 = base64.b64encode(
+        hmac.new(raw_key, f"{svix_id}.{svix_ts}.".encode() + body, hashlib.sha256).digest()
+    ).decode("ascii")
+
+    assert (
+        verify_svix_webhook_signature(
+            body,
+            svix_id=svix_id,
+            svix_timestamp=svix_ts,
+            svix_signature=f"malformed v1,{svix_sig_b64}",
+            webhook_secret=whsec,
+        )
+        is True
+    )
+    assert (
+        verify_svix_webhook_signature(
+            body,
+            svix_id="",
+            svix_timestamp=svix_ts,
+            svix_signature=f"v1,{svix_sig_b64}",
+            webhook_secret=whsec,
+        )
+        is False
+    )
+    assert (
+        verify_svix_webhook_signature(
+            body,
+            svix_id=svix_id,
+            svix_timestamp=svix_ts,
+            svix_signature=f"v1,{svix_sig_b64}",
+            webhook_secret="whsec_!!!not-base64!!!",
+        )
+        is False
+    )
+    assert (
+        verify_svix_webhook_signature(
+            body,
+            svix_id=svix_id,
+            svix_timestamp=svix_ts,
+            svix_signature="v1,wrongsig",
+            webhook_secret=whsec,
+        )
+        is False
+    )
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        allow_open_signup=True,
+        owner_email=TEST_OWNER_EMAIL,
+        session_secret="webhook-session-secret",
+        resend_api_key="re_test_key",
+        resend_webhook_secret=whsec,
+        runtime_dir=tmp_path / "rt_resend_wh",
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # 401 unauthorized (no sig, bad svix)
+    assert client.post("/api/webhooks/resend-inbound", content=body).status_code == 401
+
+    # 200 via valid Svix headers (ignored non-received event)
+    r_svix = client.post(
+        "/api/webhooks/resend-inbound",
+        content=body,
+        headers={
+            "svix-id": svix_id,
+            "svix-timestamp": svix_ts,
+            "svix-signature": f"v1,{svix_sig_b64}",
+        },
+    )
+    assert r_svix.status_code == 200
+    assert r_svix.json() == {"ok": True, "action": "ignored_event"}
+
+    # 400 on invalid JSON and non-object JSON
+    assert client.post(f"/api/webhooks/resend-inbound?sig={sig}", content=b"{not-json").status_code == 400
+    assert client.post(f"/api/webhooks/resend-inbound?sig={sig}", content=b"[1,2,3]").status_code == 400
+
+    # Unconfigured owner_email or resend_api_key
+    unconf_cfg = cfg.model_copy(update={"resend_api_key": ""})
+    assert (
+        forward_resend_inbound_email(
+            unconf_cfg,
+            {"type": "email.received", "data": {"from": "a@example.com", "to": ["hi@rollmetrics.ca"]}},
+        )["action"]
+        == "unconfigured"
+    )
+
+    # Loop prevention
+    r_loop = client.post(
+        f"/api/webhooks/resend-inbound?sig={sig}",
+        json={
+            "type": "email.received",
+            "data": {
+                "from": "RollMetrics <noreply@rollmetrics.ca>",
+                "to": ["hi@rollmetrics.ca"],
+                "subject": "Hi",
+            },
+        },
+    )
+    assert r_loop.status_code == 200
+    assert r_loop.json()["action"] == "ignored_loop"
+
+    sent_payloads: list[dict[str, object]] = []
+    get_mode = {"mode": "ok"}
+    post_mode = {"mode": "ok"}
+
+    class _FakeResp:
+        def __init__(self, status_code: int, data: object = None) -> None:
+            self.status_code = status_code
+            self._data = data
+
+        def json(self) -> object:
+            return self._data
+
+    def _fake_get(url: str, **kwargs):
+        assert "/emails/receiving/" in url
+        if get_mode["mode"] == "ok":
+            return _FakeResp(200, {"text": "Hello coach!", "html": "<p>Hello <b>coach</b>!</p>"})
+        if get_mode["mode"] == "non_dict":
+            return _FakeResp(200, ["not", "a", "dict"])
+        return _FakeResp(403, {"message": "restricted"})
+
+    def _fake_post(url: str, **kwargs):
+        assert url == "https://api.resend.com/emails"
+        sent_payloads.append(dict(kwargs.get("json") or {}))
+        if post_mode["mode"] == "err":
+            raise httpx.ConnectError("network down")
+        if post_mode["mode"] == "500":
+            return _FakeResp(500, {"error": "boom"})
+        return _FakeResp(200, {"id": "fwd_1"})
+
+    monkeypatch.setattr(httpx, "get", _fake_get)
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    # 1. Full body fetched (HTML + text + reply_to)
+    r_fwd = client.post(
+        f"/api/webhooks/resend-inbound?sig={sig}",
+        json={
+            "type": "email.received",
+            "data": {
+                "email_id": "em_123",
+                "from": "coach@academy.com",
+                "to": ["support@rollmetrics.ca"],
+                "subject": "Question about IBJJF rules",
+            },
+        },
+    )
+    assert r_fwd.status_code == 200
+    assert r_fwd.json() == {"ok": True, "action": "forwarded", "email_id": "em_123", "body_fetched": True}
+    assert sent_payloads[-1]["to"] == [TEST_OWNER_EMAIL]
+    assert sent_payloads[-1]["reply_to"] == "coach@academy.com"
+    assert sent_payloads[-1]["subject"] == "[RollMetrics Inbox] Question about IBJJF rules"
+    assert "Hello coach!" in str(sent_payloads[-1]["text"])
+    assert "<p>Hello <b>coach</b>!</p>" in str(sent_payloads[-1]["html"])
+
+    # 2. 403 on Receiving API -> metadata-only fallback + string `to` + no sender/email_id branch
+    get_mode["mode"] = "403"
+    r_fb = client.post(
+        f"/api/webhooks/resend-inbound?sig={sig}",
+        json={
+            "type": "email.received",
+            "data": {"email_id": "em_403", "from": "fan@example.com", "to": "hi@rollmetrics.ca"},
+        },
+    )
+    assert r_fb.status_code == 200
+    assert r_fb.json()["body_fetched"] is False
+    assert "Full body unavailable via API" in str(sent_payloads[-1]["text"])
+    assert "html" not in sent_payloads[-1]
+
+    # 3. Non-dict Receiving API response + missing email_id/sender branches
+    get_mode["mode"] = "non_dict"
+    r_nd = client.post(
+        f"/api/webhooks/resend-inbound?sig={sig}",
+        json={"type": "email.received", "data": {"email_id": "em_nd"}},
+    )
+    assert r_nd.status_code == 200
+    assert r_nd.json()["body_fetched"] is False
+    assert "reply_to" not in sent_payloads[-1]
+
+    r_noid = client.post(
+        f"/api/webhooks/resend-inbound?sig={sig}",
+        json={"type": "email.received", "data": {}},
+    )
+    assert r_noid.status_code == 200
+    assert r_noid.json()["body_fetched"] is False
+
+    # 4. 502 on Resend send HTTP error and 500 response
+    post_mode["mode"] = "err"
+    assert (
+        client.post(
+            f"/api/webhooks/resend-inbound?sig={sig}",
+            json={"type": "email.received", "data": {"from": "a@example.com"}},
+        ).status_code
+        == 502
+    )
+    post_mode["mode"] = "500"
+    assert (
+        client.post(
+            f"/api/webhooks/resend-inbound?sig={sig}",
+            json={"type": "email.received", "data": {"from": "a@example.com"}},
+        ).status_code
+        == 502
+    )
+
+    # Also cover webhook route when resend_webhook_secret is empty (falls straight to ?sig=)
+    cfg_no_whsec = cfg.model_copy(update={"resend_webhook_secret": ""})
+    post_mode["mode"] = "ok"
+    client2 = TestClient(create_app(cfg_no_whsec))
+    assert (
+        client2.post(
+            f"/api/webhooks/resend-inbound?sig={sig}",
+            json={"type": "email.sent", "data": {}},
+        ).status_code
+        == 200
+    )
