@@ -1,12 +1,12 @@
 {
   "schema_version": "rollmetrics_canonical_splits_2.0",
-  "updated_at": "2026-12-03T14:25:17.086499+00:00",
+  "updated_at": "2026-12-03T16:50:22.704861+00:00",
   "split_mapping": {
     "calibration": "All data used to calibrate, tune prompts, analyze errors, and run ablations",
     "heldout": "Strictly locked data never used to calibrate; tests generalization only"
   },
   "zero_video_id_overlap_verified": true,
-  "canonical_dataset_sha256": "5a67f08de89cd83ed073ff7a6f77d949cd102959ac259e4334d761ea98d5d040",
+  "canonical_dataset_sha256": "68562ae5a61c5f33f20a94f34a62cda70202b3407c931e0fb90562b9a177e318",
   "counts": {
     "calibration": {
       "total_matches": 1051,
