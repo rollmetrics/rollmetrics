@@ -1,64 +1,31 @@
 {
   "schema_version": "scoreboard_v2_manifest_1.0",
-  "updated_at": "2026-12-02T18:24:47.187417+00:00",
+  "updated_at": "2026-12-03T05:26:33.673452+00:00",
   "canonical_dataset": "knowledge_base/evals/scoreboard_v2",
   "legacy_archived_dataset": "knowledge_base/evals/scoreboard_v1",
-  "total_vault_videos": 279,
-  "remaining_ocr_review_queue": 37,
+  "total_vault_videos": 343,
+  "remaining_ocr_review_queue": 72,
   "splits": {
     "calibration": {
-      "total_videos": 85,
-      "labeled_total": 61,
-      "gold_total": 40,
+      "total_videos": 117,
+      "labeled_total": 72,
+      "gold_total": 51,
       "gold_human_verified": 14,
-      "gold_web_ocr_triangulated": 26
+      "gold_web_ocr_triangulated": 37
     },
     "heldout": {
-      "total_videos": 194,
-      "labeled_total": 47,
-      "gold_total": 47,
+      "total_videos": 226,
+      "labeled_total": 65,
+      "gold_total": 65,
       "gold_human_verified": 25,
-      "gold_web_ocr_triangulated": 22
+      "gold_web_ocr_triangulated": 40
     }
   },
-  "web_catalog": {
-    "total_matches_queried": 279,
-    "official_results_found": 236,
-    "by_source": {
-      "flograppling": {
-        "total": 98,
-        "found": 94,
-        "submissions": 46,
-        "exact_points": 39
-      },
-      "ibjjf": {
-        "total": 142,
-        "found": 112,
-        "submissions": 13,
-        "exact_points": 5
-      },
-      "youtube": {
-        "total": 39,
-        "found": 30,
-        "exact_points": 12,
-        "submissions": 8
-      }
-    },
-    "by_split": {
-      "calibration": {
-        "total": 85,
-        "found": 73,
-        "submissions": 27,
-        "exact_points": 28
-      },
-      "heldout": {
-        "total": 194,
-        "found": 163,
-        "exact_points": 28,
-        "submissions": 40
-      }
-    },
-    "ocr_queue_web_prefilled": 26,
-    "labeled_matches": 108
+  "wave4_ibjjf_matside_vault": {
+    "web_catalog_queried": 944,
+    "web_catalog_official_found": 821,
+    "uploaded_to_gcs_clips": 202,
+    "candidates_file": "knowledge_base/evals/scoreboard_v2/wave4_ibjjf_candidates.jsonl",
+    "web_catalog_file": "knowledge_base/evals/scoreboard_v2/wave4_ibjjf_web_catalog.jsonl"
   }
 }

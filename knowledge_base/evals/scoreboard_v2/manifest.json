@@ -3,9 +3,9 @@
   "calibration_count": 85,
   "files": {
     "annotations.jsonl": "725184723a0d30e8b84dee534e8a79469478378e8d4f2a4882950b7ed69b2850",
-    "labels.jsonl": "6f0e757a14e651761eb24d9339d27c2999e248763c4ce5cbc4bd947194dd61c4",
-    "matches.jsonl": "5037b2546d1e65b66ec5daa043887bc12d6afecfd1dd4e4bf82ee7cd62b407a4",
-    "splits.json": "d6d4bffc7b863b3de25f009169abeb75e5aeee8f234e67c91caef9cd31813107"
+    "labels.jsonl": "1eb65d253bca3d76a1971615d3f150a7e663f343038530b1c44ef14597605fe7",
+    "matches.jsonl": "75cac33cf744a1474abe59ed9f08dd0662e844a032eae3e080398d976f2f814f",
+    "splits.json": "a4fb3383b9fd8af333882cf90b668a8342f461ae147551f40cbb6177eec2e164"
   },
   "four_layer_annotations": 239,
   "gcs_vault_bucket": "gs://rollmetrics-ibjjf-vault",
@@ -16,5 +16,6 @@
   "matches_sha256": "5037b2546d1e65b66ec5daa043887bc12d6afecfd1dd4e4bf82ee7cd62b407a4",
   "ocr_ground_truth_labels": 79,
   "splits_content_hash": "1ee3b5683ff5a3ae465204c06ab3c44630446159472992a1cc7e2eb7476d3114",
-  "total_matches": 279
+  "total_matches": 279,
+  "updated_at": "2026-12-03T05:26:33.677407+00:00"
 }
