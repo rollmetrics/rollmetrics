@@ -130,7 +130,7 @@ def test_annotation_studio_queue_and_save_updates_ledger_and_v2_labels(
     assert len(r_vid.content) == 1024
 
     with pytest.raises(ValueError, match="Invalid match_id"):
-        astudio.save_human_annotation("bad/id", {}, "Alex@example.com", cfg)
+        astudio.save_human_annotation("bad/id", {}, "owner@example.com", cfg)
     assert astudio.resolve_annotation_video_path("bad/id", cfg) is None
     assert json.loads((v2_dir / "human_annotations.jsonl").read_text().splitlines()[0])["pts_a"] == 6
 

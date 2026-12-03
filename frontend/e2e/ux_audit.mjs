@@ -116,7 +116,7 @@ async function main() {
     await desk.locator('[data-testid="moments-coach-toggle"]').click();
     const coachText = await desk.locator('[data-testid="coach-summary-panel"]').textContent();
     assert((coachText || "").includes("Overview"), "Coach tab missing Overview");
-    assert((coachText || "").includes("Alex Rivera"), "Coach tab missing Athlete A");
+    assert((coachText || "").includes("Alex Mercer"), "Coach tab missing Athlete A");
     assert((coachText || "").includes("Michael Dube"), "Coach tab missing Athlete B");
     assert((coachText || "").includes("CTA Curriculum ·"), "Coach tab missing CTA Curriculum link");
     if (SHOT_DIR) {

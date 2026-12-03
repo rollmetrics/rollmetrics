@@ -28,7 +28,7 @@ def test_build_match_transition_graph_tracks_roles_and_fouls() -> None:
     graph = build_match_transition_graph(
         events,  # type: ignore[arg-type]
         match_id="mc9_semifinal",
-        athlete_a_name="Alex Rivera",
+        athlete_a_name="Alex Mercer",
         athlete_b_name="Michael Dube",
     )
 

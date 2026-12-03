@@ -453,7 +453,7 @@ def save_human_annotation(
     annotator_email: str,
     settings: Settings,
 ) -> dict[str, Any]:
-    """Saves Alex's human Gold annotation to human_annotations.jsonl, labels.jsonl (if in v2), and catalog.sqlite."""
+    """Saves Owner's human Gold annotation to human_annotations.jsonl, labels.jsonl (if in v2), and catalog.sqlite."""
     if not SAFE_MATCH_ID_RE.match(match_id):
         raise ValueError("Invalid match_id")
 
@@ -482,7 +482,7 @@ def save_human_annotation(
         "end_sec": float(payload.get("end_sec") or 300.0),
         "stamped_events": list(payload.get("stamped_events") or []),
         "notes": str(payload.get("notes") or "").strip(),
-        "labeler_id": "Alex_human_gold_v2",
+        "labeler_id": "human_gold_v2",
         "annotated_by": annotator_email or "local-admin",
         "annotated_at": dt.datetime.now(dt.UTC).isoformat(),
     }
@@ -536,7 +536,7 @@ def save_human_annotation(
                 ),
                 winner=record["winner"],  # type: ignore[arg-type]
                 method=record["method"],
-                labeler_id="Alex_human_gold_v2",
+                labeler_id="human_gold_v2",
                 human_spot_checked=True,
             )
             write_labels_jsonl(v2_labels_path, [labels_map[k] for k in sorted(labels_map)])
@@ -549,7 +549,7 @@ def save_human_annotation(
         with EncyclopediaStore(db_path) as store:
             store.upsert_ocr_label(
                 match_id,
-                labeler_id="Alex_human_gold_v2",
+                labeler_id="human_gold_v2",
                 winner=record["winner"],
                 method=record["method"],
                 event_count=len(record["stamped_events"]),

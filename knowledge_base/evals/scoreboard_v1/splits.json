@@ -38,8 +38,8 @@
     "flo-2026-grandprix-4PrsETS-3oc",
     "flo-2026-grandprix-HJaHI9pUZX4",
     "flo-2026-grandprix-qoCb68kL_ks",
-    "mc9-2026-Alex-final",
-    "mc9-2026-Alex-semi",
+    "mc9-2026-m2-final",
+    "mc9-2026-m2-semi",
     "mc9-2026-seb-nogi-final",
     "mc9-2026-seb-nogi-qf",
     "mc9-2026-seb-nogi-sf"
@@ -62,8 +62,8 @@
     "b8ZqtapFtcc",
     "d1g1Yb6J9aQ",
     "h51K0WJmLHw",
-    "mc9-2026-Alex-final",
-    "mc9-2026-Alex-semi",
+    "mc9-2026-m2-final",
+    "mc9-2026-m2-semi",
     "mc9-2026-seb-nogi-final",
     "mc9-2026-seb-nogi-qf",
     "mc9-2026-seb-nogi-sf",
@@ -210,6 +210,6 @@
   ],
   "matches_sha256": "642b28188a80642f2f0601b658236838ea3ece9c64cd0f240c00243de445cda2",
   "split_unit": "event_video_source",
-  "splits_content_sha256": "07c4febe68caa6af5a42d41b6c6450be99f7f2844041782c7dcbd67504f34036",
+  "splits_content_sha256": "ffa50b24ad98c68d73d7f4c20efcf7fd40d9eb606d92d3c965df6c0a8e30c490",
   "total_matches": 122
 }

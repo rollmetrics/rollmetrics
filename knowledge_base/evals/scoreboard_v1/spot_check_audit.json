@@ -8,7 +8,7 @@
   "labeler_score_event_f1": 0.7059,
   "per_match": [
     {
-      "match_id": "mc9-2026-Alex-semi",
+      "match_id": "mc9-2026-m2-semi",
       "model_id": "scoreboard_crop_vision_ocr_v1",
       "winner_ok": true,
       "gt_winner": "B",
@@ -60,7 +60,7 @@
       "cost_usd": 0.0
     },
     {
-      "match_id": "mc9-2026-Alex-final",
+      "match_id": "mc9-2026-m2-final",
       "model_id": "scoreboard_crop_vision_ocr_v1",
       "winner_ok": false,
       "gt_winner": "referee_decision",

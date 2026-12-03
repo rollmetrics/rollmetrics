@@ -189,7 +189,7 @@ def test_multi_academy_tenant_isolation_store_and_retriever(tmp_path: Path) -> N
     b_own = retriever.search("High-Elbow Guillotine", corpus="cta", top_k=5, academy_id="marcelo-academy")
     assert any(h.doc_id == doc_b.doc_id and h.academy_id == "marcelo-academy" for h in b_own)
 
-    # Alex's seeded CTA academy still receives CTA corpus seamlessly
+    # Owner's seeded CTA academy still receives CTA corpus seamlessly
     cta_recs = retriever.recommend_cta_for_position("closed_guard", "overhook sweep", belt="white", top_k=3, academy_id="cta")
     assert len(cta_recs) >= 1
 
@@ -201,7 +201,7 @@ def test_multi_academy_rest_endpoints_and_user_isolation(tmp_path: Path) -> None
 
     def _fake_verify(token: str, _req: Any, audience: str | None = None) -> dict[str, Any]:
         del audience
-        if token == "tok-Alex":
+        if token == "tok-owner":
             return {"email": "coach@example.com", "name": "Head Coach", "email_verified": True}
         if token == "tok-alice":
             return {"email": "alice@northstarbjj.com", "name": "Alice Coach", "email_verified": True}
@@ -211,15 +211,15 @@ def test_multi_academy_rest_endpoints_and_user_isolation(tmp_path: Path) -> None
 
     with patch("rollmetrics.auth.google_id_token.verify_oauth2_token", side_effect=_fake_verify):
         # 1. Alex defaults to seeded CTA academy
-        r_Alex_me = client.get("/api/auth/me", headers={"Authorization": "Bearer tok-Alex"})
-        assert r_Alex_me.status_code == 200
-        assert r_Alex_me.json()["academy_id"] == "cta"
-        assert r_Alex_me.json()["academy_name"] == "Caio Terra Association"
+        r_owner_me = client.get("/api/auth/me", headers={"Authorization": "Bearer tok-owner"})
+        assert r_owner_me.status_code == 200
+        assert r_owner_me.json()["academy_id"] == "cta"
+        assert r_owner_me.json()["academy_name"] == "Caio Terra Association"
 
-        r_Alex_acad = client.get("/api/academies/me", headers={"Authorization": "Bearer tok-Alex"})
-        assert r_Alex_acad.status_code == 200
-        assert r_Alex_acad.json()["academy_id"] == "cta"
-        assert r_Alex_acad.json()["seeded_corpus_count"] > 0
+        r_owner_acad = client.get("/api/academies/me", headers={"Authorization": "Bearer tok-owner"})
+        assert r_owner_acad.status_code == 200
+        assert r_owner_acad.json()["academy_id"] == "cta"
+        assert r_owner_acad.json()["seeded_corpus_count"] > 0
 
         # 2. Alice sets her own academy and adds a private reference video
         r_alice_put = client.put(
