@@ -1,0 +1,5631 @@
+{
+  "generated_at": "2026-12-03T16:46:28.122940+00:00",
+  "split": "calibration",
+  "heldout_inspected": false,
+  "calibration_40_label_audit_flagged_count": 8,
+  "calibration_40_label_audit_flags": {
+    "flograppling-Y5gPLS0gfJ4": {
+      "issue": "notes_score_mismatch",
+      "detail": "Notes state 12-0 pts (1-0 adv); stored final_score is 2-0. ac_vis predicted 12-0 exact."
+    },
+    "flograppling-pqOooCZaNu8": {
+      "issue": "notes_score_mismatch",
+      "detail": "Notes state 9-0-0 at 6:06 severe-foul DQ; stored final_score is 2-0. All 4 variants predicted 9-0 exact."
+    },
+    "flograppling-imG7R5oURTY": {
+      "issue": "impossible_winner_and_truncated_sub",
+      "detail": "Notes state Matheus Luna def. Lucas Bernert via Armbar; stored final_score is 0-2 with winner=A and method=points."
+    },
+    "flograppling-s18pfxJimpo": {
+      "issue": "truncated_sub_ocr",
+      "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=advantages."
+    },
+    "flograppling-d1g1Yb6J9aQ": {
+      "issue": "truncated_sub_ocr",
+      "detail": "Notes state armbar submission; stored final_score is 2-0 with method=points (last OCR event at 94s of 460s)."
+    },
+    "flograppling-TMbYq9048Nw": {
+      "issue": "truncated_sub_ocr",
+      "detail": "Notes state rear-naked choke submission; stored final_score is 0-0 with method=advantages."
+    },
+    "youtube-colo-sWG32V4Mg0o": {
+      "issue": "truncated_sub_ocr",
+      "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=referee_decision."
+    },
+    "flograppling-b9IvD33EsSQ": {
+      "issue": "method_mismatch_possible_truncated_sub",
+      "detail": "Notes state head-and-arm choke (katagatame) submission; stored final_score is 0-4 with method=points."
+    }
+  },
+  "calibration_51_wave4_zero_stubs": [
+    {
+      "match_id": "flo-2025-brasileir-0HxovlPc7eA-m04",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "points",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_points_winner): Tainan Dalpra def. Elijah Dorsey via points in the 2025 IBJJF Brasileiros Middleweight final (IBJJF)."
+    },
+    {
+      "match_id": "flo-2026-brasileir-E7GUQdvREno-m03",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "points",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_points): Natalee Funegra def. Fernanda Pontes 10-0 (points) at 2026 IBJJF Brasileiros SF (IBJJF/BJJMetrics)"
+    },
+    {
+      "match_id": "flo-2026-euros-clbjP1h0TmI-m04",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "points",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_points_winner): Jonathan Anderson def. Ivan Valencia by points (4-pt margin) in Adult Blue Light-Feather SF at 2026 Europeans (IBJJF)"
+    },
+    {
+      "match_id": "flo-2026-thecrown-zdxtFxqv3Hs-m01",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "points",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_points): Fellipe Andrew def. Windson Torres via points (14-0) at 2026 IBJJF The Crown QF (BJJ Heroes)"
+    },
+    {
+      "match_id": "flo-2026-thecrown-zdxtFxqv3Hs-m03",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "submission",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_submission): Fellipe Andrew def. Leo Ferreira via arm-triangle (9-2 pts, 1-1 adv) at 2026 IBJJF The Crown (Fabric Jiu-Jitsu)"
+    },
+    {
+      "match_id": "flo-crown26-3mf7jDcht_8-m01",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "points",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_points): Mica Galvao def. Leonardo Souza by points (4-2) at 2026 IBJJF The Crown (BJJ Heroes / FloGrappling)."
+    },
+    {
+      "match_id": "flo-crown26-3mf7jDcht_8-m03",
+      "stored_pts": [
+        0,
+        0
+      ],
+      "stored_method": "points",
+      "notes": "Wave4 Web+OCR triangulated (triangulated_gold_points): Mica Galvao def. Andy Murasaki 4-2 on points at 2026 IBJJF The Crown (IBJJF.com)"
+    }
+  ],
+  "variants": {
+    "ac_vis": {
+      "key": "ac_vis",
+      "model_id": "gemini-4-neon:id_locked_v2:agentic_consensus",
+      "label": "agentic_consensus (Ref-Visible)",
+      "n": 39,
+      "mae_points": 0.9872,
+      "total_abs_error": 38.5,
+      "exact_pts_count": 21,
+      "exact_pts_pct": 53.8,
+      "winner_acc_count": 35,
+      "winner_acc_pct": 89.7,
+      "clean_label_subset": {
+        "n": 32,
+        "mae_points": 0.5625,
+        "total_abs_error": 18.0,
+        "exact_pts_count": 21,
+        "exact_pts_pct": 65.6,
+        "winner_acc_count": 30,
+        "winner_acc_pct": 93.8
+      },
+      "ranked_failure_buckets": [
+        {
+          "bucket": "stale_or_truncated_gt_label",
+          "count": 7,
+          "total_abs_error": 20.5,
+          "mae_contribution": 0.5256,
+          "pct_of_total_mae": 53.2,
+          "match_ids": [
+            "flograppling-Y5gPLS0gfJ4",
+            "flograppling-pqOooCZaNu8",
+            "flograppling-d1g1Yb6J9aQ",
+            "flograppling-imG7R5oURTY",
+            "flograppling-TMbYq9048Nw",
+            "flograppling-b9IvD33EsSQ",
+            "youtube-colo-sWG32V4Mg0o"
+          ]
+        },
+        {
+          "bucket": "missed_scoring_underscoring",
+          "count": 4,
+          "total_abs_error": 7.5,
+          "mae_contribution": 0.1923,
+          "pct_of_total_mae": 19.5,
+          "match_ids": [
+            "flograppling-729k4AvpAL0",
+            "flograppling-D8FeAWzXUxU",
+            "flograppling-HFs52T0vuGI",
+            "flograppling-NPt8fU3eH6A"
+          ]
+        },
+        {
+          "bucket": "mixed_under_and_overscoring",
+          "count": 2,
+          "total_abs_error": 5.0,
+          "mae_contribution": 0.1282,
+          "pct_of_total_mae": 13.0,
+          "match_ids": [
+            "flograppling-AHOj2wu36dc",
+            "flograppling-b8ZqtapFtcc"
+          ]
+        },
+        {
+          "bucket": "phantom_overscoring",
+          "count": 4,
+          "total_abs_error": 4.5,
+          "mae_contribution": 0.1154,
+          "pct_of_total_mae": 11.7,
+          "match_ids": [
+            "flograppling-K4iPawj2Faw",
+            "flograppling-MLICwdfjiPk",
+            "flograppling-M_llujPlCoY",
+            "youtube-colo-NANX_awPXtE"
+          ]
+        },
+        {
+          "bucket": "duplicate_or_cross_kind_rescore",
+          "count": 1,
+          "total_abs_error": 1.0,
+          "mae_contribution": 0.0256,
+          "pct_of_total_mae": 2.6,
+          "match_ids": [
+            "flograppling-vf4BCTNLijY"
+          ]
+        },
+        {
+          "bucket": "exact",
+          "count": 14,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-2nWwLtJQ8YQ",
+            "flograppling-9Qmijm6uLPY",
+            "flograppling-BplNp1W3P2w",
+            "flograppling-C8FkUkZHlFc",
+            "flograppling-Fe8q4cin1UM",
+            "flograppling-GkBDn4VPeS0",
+            "flograppling-HJaHI9pUZX4",
+            "flograppling-P5UycnUKDZM",
+            "flograppling-QiOoEpKKMUg",
+            "flograppling-VMb8hbsRjX0",
+            "flograppling-jROIXF3YmUg",
+            "flograppling-pS3lckR5U3s",
+            "youtube-colo-3joChbfb584",
+            "youtube-colo-UJYCQ8Ck7fI"
+          ]
+        },
+        {
+          "bucket": "method_only_mismatch_exact_pts",
+          "count": 6,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-Qqa1MfhikuM",
+            "flograppling-V4c_pfpjUZQ",
+            "flograppling-VoVPguc6aVQ",
+            "flograppling-c7qVfE5bKSQ",
+            "flograppling-qoCb68kL_ks",
+            "youtube-colo-F7d5s0eqfQ4"
+          ]
+        },
+        {
+          "bucket": "tiebreak_winner_error_exact_pts",
+          "count": 1,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-7hNCkgmSdbE"
+          ]
+        }
+      ],
+      "uniform_split": {
+        "gi": {
+          "n": 33,
+          "mae": 0.9697,
+          "exact_pts": 19,
+          "exact_pts_pct": 57.6,
+          "winner_acc": 30,
+          "winner_acc_pct": 90.9,
+          "clean_n": 26,
+          "clean_mae": 0.4423
+        },
+        "nogi": {
+          "n": 6,
+          "mae": 1.0833,
+          "exact_pts": 2,
+          "exact_pts_pct": 33.3,
+          "winner_acc": 5,
+          "winner_acc_pct": 83.3,
+          "clean_n": 6,
+          "clean_mae": 1.0833
+        }
+      },
+      "ab_identity_swaps": [],
+      "submission_vs_horn": {
+        "total_sub_fp": 12,
+        "true_horn_or_dq_sub_fp": 2,
+        "true_horn_or_dq_sub_fp_ids": [
+          "flograppling-pqOooCZaNu8",
+          "youtube-colo-NANX_awPXtE"
+        ],
+        "label_method_mismatch_sub_fp": 10,
+        "sub_fn_count": 1,
+        "sub_fn_ids": [
+          "flograppling-qoCb68kL_ks"
+        ]
+      },
+      "non_exact_bouts": [
+        {
+          "match_id": "flograppling-Y5gPLS0gfJ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 12,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 5.0,
+          "swap_error": 7.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [
+            "duplicate_guard_pass_rescore(204.0s->306.5s)"
+          ],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 12-0 pts (1-0 adv); stored final_score is 2-0. ac_vis predicted 12-0 exact."
+          },
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 98.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 204.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 306.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 432.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-729k4AvpAL0",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 11,
+            "winner": "B",
+            "method": "submission"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 82.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 528.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-pqOooCZaNu8",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 9-0-0 at 6:06 severe-foul DQ; stored final_score is 2-0. All 4 variants predicted 9-0 exact."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 13.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 114.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 121.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-AHOj2wu36dc",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.0,
+          "swap_error": 5.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "mixed_under_and_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 384.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 420.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 491.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-d1g1Yb6J9aQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.0,
+          "swap_error": 5.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [
+            "duplicate_guard_pass_rescore(282.0s->322.5s)"
+          ],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state armbar submission; stored final_score is 2-0 with method=points (last OCR event at 94s of 460s)."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 104.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 282.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 322.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-imG7R5oURTY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "impossible_winner_and_truncated_sub",
+            "detail": "Notes state Matheus Luna def. Lucas Bernert via Armbar; stored final_score is 0-2 with winner=A and method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 234.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 258.8,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-D8FeAWzXUxU",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 2.0,
+          "swap_error": 4.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 122.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-TMbYq9048Nw",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state rear-naked choke submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 331.2,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b8ZqtapFtcc",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 10,
+            "pts_b": 6,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 12,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "mixed_under_and_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 10.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 165.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 215.8,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 333.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 440.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 463.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 467.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b9IvD33EsSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 8,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "method_mismatch_possible_truncated_sub",
+            "detail": "Notes state head-and-arm choke (katagatame) submission; stored final_score is 0-4 with method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 157.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            },
+            {
+              "t_sec": 351.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-sWG32V4Mg0o",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "referee_decision"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=referee_decision."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 24.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 145.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-K4iPawj2Faw",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 7,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 1.5,
+          "swap_error": 3.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 39.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 95.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 285.8,
+              "athlete": "B",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 502.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-HFs52T0vuGI",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 8.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 512.2,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            },
+            {
+              "t_sec": 512.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-MLICwdfjiPk",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "referee_decision"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 25.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-M_llujPlCoY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 16.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 304.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-NPt8fU3eH6A",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 45.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 330.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-vf4BCTNLijY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 3.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "duplicate_or_cross_kind_rescore",
+          "duplicate_flags": [
+            "cross_kind_double_count(takedown+sweep@278.0s/278.2s)"
+          ],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 278.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 278.2,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-NANX_awPXtE",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 7.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 92.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 142.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 147.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-7hNCkgmSdbE",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "penalties"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": false,
+          "primary_bucket": "tiebreak_winner_error_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": []
+        },
+        {
+          "match_id": "flograppling-Qqa1MfhikuM",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 73.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 102.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "double_stalling"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "penalty_bonus"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-V4c_pfpjUZQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 47.5,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-VoVPguc6aVQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 2.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 172.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-c7qVfE5bKSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 122.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-qoCb68kL_ks",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": [
+            {
+              "t_sec": 214.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "double_stalling"
+            },
+            {
+              "t_sec": 214.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "penalty_bonus"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-F7d5s0eqfQ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "penalties"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 556.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 613.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        }
+      ]
+    },
+    "ac_mask": {
+      "key": "ac_mask",
+      "model_id": "gemini-4-neon:grappling_only:agentic_consensus:ref_masked",
+      "label": "agentic_consensus (Ref-Masked)",
+      "n": 40,
+      "mae_points": 0.9625,
+      "total_abs_error": 38.5,
+      "exact_pts_count": 24,
+      "exact_pts_pct": 60.0,
+      "winner_acc_count": 36,
+      "winner_acc_pct": 90.0,
+      "clean_label_subset": {
+        "n": 32,
+        "mae_points": 0.3594,
+        "total_abs_error": 11.5,
+        "exact_pts_count": 23,
+        "exact_pts_pct": 71.9,
+        "winner_acc_count": 30,
+        "winner_acc_pct": 93.8
+      },
+      "ranked_failure_buckets": [
+        {
+          "bucket": "stale_or_truncated_gt_label",
+          "count": 7,
+          "total_abs_error": 27.0,
+          "mae_contribution": 0.675,
+          "pct_of_total_mae": 70.1,
+          "match_ids": [
+            "flograppling-s18pfxJimpo",
+            "flograppling-TMbYq9048Nw",
+            "flograppling-imG7R5oURTY",
+            "flograppling-Y5gPLS0gfJ4",
+            "flograppling-pqOooCZaNu8",
+            "youtube-colo-sWG32V4Mg0o",
+            "flograppling-d1g1Yb6J9aQ"
+          ]
+        },
+        {
+          "bucket": "phantom_overscoring",
+          "count": 4,
+          "total_abs_error": 5.0,
+          "mae_contribution": 0.125,
+          "pct_of_total_mae": 13.0,
+          "match_ids": [
+            "flograppling-VoVPguc6aVQ",
+            "flograppling-HJaHI9pUZX4",
+            "flograppling-MLICwdfjiPk",
+            "flograppling-M_llujPlCoY"
+          ]
+        },
+        {
+          "bucket": "missed_scoring_underscoring",
+          "count": 3,
+          "total_abs_error": 3.5,
+          "mae_contribution": 0.0875,
+          "pct_of_total_mae": 9.1,
+          "match_ids": [
+            "flograppling-pS3lckR5U3s",
+            "flograppling-HFs52T0vuGI",
+            "flograppling-NPt8fU3eH6A"
+          ]
+        },
+        {
+          "bucket": "mixed_under_and_overscoring",
+          "count": 1,
+          "total_abs_error": 2.0,
+          "mae_contribution": 0.05,
+          "pct_of_total_mae": 5.2,
+          "match_ids": [
+            "flograppling-AHOj2wu36dc"
+          ]
+        },
+        {
+          "bucket": "duplicate_or_cross_kind_rescore",
+          "count": 1,
+          "total_abs_error": 1.0,
+          "mae_contribution": 0.025,
+          "pct_of_total_mae": 2.6,
+          "match_ids": [
+            "flograppling-b8ZqtapFtcc"
+          ]
+        },
+        {
+          "bucket": "exact",
+          "count": 17,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-2nWwLtJQ8YQ",
+            "flograppling-729k4AvpAL0",
+            "flograppling-7hNCkgmSdbE",
+            "flograppling-9Qmijm6uLPY",
+            "flograppling-BplNp1W3P2w",
+            "flograppling-C8FkUkZHlFc",
+            "flograppling-D8FeAWzXUxU",
+            "flograppling-Fe8q4cin1UM",
+            "flograppling-GkBDn4VPeS0",
+            "flograppling-K4iPawj2Faw",
+            "flograppling-P5UycnUKDZM",
+            "flograppling-QiOoEpKKMUg",
+            "flograppling-VMb8hbsRjX0",
+            "flograppling-jROIXF3YmUg",
+            "flograppling-vf4BCTNLijY",
+            "youtube-colo-3joChbfb584",
+            "youtube-colo-UJYCQ8Ck7fI"
+          ]
+        },
+        {
+          "bucket": "method_only_mismatch_exact_pts",
+          "count": 7,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-Qqa1MfhikuM",
+            "flograppling-V4c_pfpjUZQ",
+            "flograppling-b9IvD33EsSQ",
+            "flograppling-c7qVfE5bKSQ",
+            "flograppling-qoCb68kL_ks",
+            "youtube-colo-F7d5s0eqfQ4",
+            "youtube-colo-NANX_awPXtE"
+          ]
+        }
+      ],
+      "uniform_split": {
+        "gi": {
+          "n": 34,
+          "mae": 1.0147,
+          "exact_pts": 21,
+          "exact_pts_pct": 61.8,
+          "winner_acc": 31,
+          "winner_acc_pct": 91.2,
+          "clean_n": 26,
+          "clean_mae": 0.2885
+        },
+        "nogi": {
+          "n": 6,
+          "mae": 0.6667,
+          "exact_pts": 3,
+          "exact_pts_pct": 50.0,
+          "winner_acc": 5,
+          "winner_acc_pct": 83.3,
+          "clean_n": 6,
+          "clean_mae": 0.6667
+        }
+      },
+      "ab_identity_swaps": [],
+      "submission_vs_horn": {
+        "total_sub_fp": 13,
+        "true_horn_or_dq_sub_fp": 2,
+        "true_horn_or_dq_sub_fp_ids": [
+          "flograppling-pqOooCZaNu8",
+          "youtube-colo-NANX_awPXtE"
+        ],
+        "label_method_mismatch_sub_fp": 11,
+        "sub_fn_count": 1,
+        "sub_fn_ids": [
+          "flograppling-qoCb68kL_ks"
+        ]
+      },
+      "non_exact_bouts": [
+        {
+          "match_id": "flograppling-s18pfxJimpo",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 11,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 5.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [
+            "cross_kind_double_count(sweep+takedown@94.5s/94.5s)"
+          ],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 94.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 94.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 140.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 185.5,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-TMbYq9048Nw",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 6,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 4.0,
+          "swap_error": 4.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state rear-naked choke submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 55.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 68.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 334.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-imG7R5oURTY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 4.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "impossible_winner_and_truncated_sub",
+            "detail": "Notes state Matheus Luna def. Lucas Bernert via Armbar; stored final_score is 0-2 with winner=A and method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 36.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 235.8,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 258.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-Y5gPLS0gfJ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 12-0 pts (1-0 adv); stored final_score is 2-0. ac_vis predicted 12-0 exact."
+          },
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 99.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 263.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 431.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-pqOooCZaNu8",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 9-0-0 at 6:06 severe-foul DQ; stored final_score is 2-0. All 4 variants predicted 9-0 exact."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 13.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 114.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 121.5,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-sWG32V4Mg0o",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "referee_decision"
+          },
+          "abs_error": 3.5,
+          "swap_error": 3.5,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=referee_decision."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 25.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 137.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 194.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-d1g1Yb6J9aQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.0,
+          "swap_error": 5.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [
+            "duplicate_guard_pass_rescore(304.8s->367.0s)"
+          ],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state armbar submission; stored final_score is 2-0 with method=points (last OCR event at 94s of 460s)."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 91.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 304.8,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 367.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-AHOj2wu36dc",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "mixed_under_and_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 330.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 384.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 420.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 491.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-VoVPguc6aVQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 95.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 160.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 171.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-pS3lckR5U3s",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 7,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 1.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 257.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-HFs52T0vuGI",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 8.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 471.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            },
+            {
+              "t_sec": 473.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-HJaHI9pUZX4",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 8.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 97.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 201.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 259.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-MLICwdfjiPk",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "referee_decision"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 25.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-M_llujPlCoY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 16.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 304.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-NPt8fU3eH6A",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 45.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 326.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b8ZqtapFtcc",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 14,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 12,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 9.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "duplicate_or_cross_kind_rescore",
+          "duplicate_flags": [
+            "cross_kind_double_count(back_control+mount@467.0s/467.0s)"
+          ],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 165.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 216.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 333.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 440.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 463.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 467.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            },
+            {
+              "t_sec": 467.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-Qqa1MfhikuM",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 72.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 98.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "double_stalling"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "penalty_bonus"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-V4c_pfpjUZQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 45.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b9IvD33EsSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "method_mismatch_possible_truncated_sub",
+            "detail": "Notes state head-and-arm choke (katagatame) submission; stored final_score is 0-4 with method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 347.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-c7qVfE5bKSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 122.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-qoCb68kL_ks",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": [
+            {
+              "t_sec": 212.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "double_stalling"
+            },
+            {
+              "t_sec": 212.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "penalty_bonus"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-F7d5s0eqfQ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "penalties"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 555.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 613.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-NANX_awPXtE",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 6.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 142.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 148.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        }
+      ]
+    },
+    "gvar_vis": {
+      "key": "gvar_vis",
+      "model_id": "gemini-4-neon:id_locked_v2:global_var",
+      "label": "Consensus Global-VAR (Ref-Visible)",
+      "n": 40,
+      "mae_points": 1.125,
+      "total_abs_error": 45.0,
+      "exact_pts_count": 20,
+      "exact_pts_pct": 50.0,
+      "winner_acc_count": 35,
+      "winner_acc_pct": 87.5,
+      "clean_label_subset": {
+        "n": 32,
+        "mae_points": 0.7031,
+        "total_abs_error": 22.5,
+        "exact_pts_count": 19,
+        "exact_pts_pct": 59.4,
+        "winner_acc_count": 29,
+        "winner_acc_pct": 90.6
+      },
+      "ranked_failure_buckets": [
+        {
+          "bucket": "stale_or_truncated_gt_label",
+          "count": 7,
+          "total_abs_error": 22.5,
+          "mae_contribution": 0.5625,
+          "pct_of_total_mae": 50.0,
+          "match_ids": [
+            "flograppling-s18pfxJimpo",
+            "flograppling-Y5gPLS0gfJ4",
+            "flograppling-pqOooCZaNu8",
+            "flograppling-imG7R5oURTY",
+            "flograppling-TMbYq9048Nw",
+            "flograppling-d1g1Yb6J9aQ",
+            "youtube-colo-sWG32V4Mg0o"
+          ]
+        },
+        {
+          "bucket": "phantom_overscoring",
+          "count": 6,
+          "total_abs_error": 9.5,
+          "mae_contribution": 0.2375,
+          "pct_of_total_mae": 21.1,
+          "match_ids": [
+            "flograppling-AHOj2wu36dc",
+            "flograppling-M_llujPlCoY",
+            "flograppling-K4iPawj2Faw",
+            "flograppling-jROIXF3YmUg",
+            "flograppling-MLICwdfjiPk",
+            "youtube-colo-NANX_awPXtE"
+          ]
+        },
+        {
+          "bucket": "duplicate_or_cross_kind_rescore",
+          "count": 2,
+          "total_abs_error": 6.0,
+          "mae_contribution": 0.15,
+          "pct_of_total_mae": 13.3,
+          "match_ids": [
+            "flograppling-pS3lckR5U3s",
+            "flograppling-HFs52T0vuGI"
+          ]
+        },
+        {
+          "bucket": "missed_scoring_underscoring",
+          "count": 4,
+          "total_abs_error": 5.0,
+          "mae_contribution": 0.125,
+          "pct_of_total_mae": 11.1,
+          "match_ids": [
+            "flograppling-qoCb68kL_ks",
+            "flograppling-NPt8fU3eH6A",
+            "flograppling-QiOoEpKKMUg",
+            "flograppling-b8ZqtapFtcc"
+          ]
+        },
+        {
+          "bucket": "ab_identity_swap",
+          "count": 1,
+          "total_abs_error": 2.0,
+          "mae_contribution": 0.05,
+          "pct_of_total_mae": 4.4,
+          "match_ids": [
+            "flograppling-P5UycnUKDZM"
+          ]
+        },
+        {
+          "bucket": "exact",
+          "count": 12,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-2nWwLtJQ8YQ",
+            "flograppling-729k4AvpAL0",
+            "flograppling-7hNCkgmSdbE",
+            "flograppling-BplNp1W3P2w",
+            "flograppling-C8FkUkZHlFc",
+            "flograppling-D8FeAWzXUxU",
+            "flograppling-Fe8q4cin1UM",
+            "flograppling-GkBDn4VPeS0",
+            "flograppling-HJaHI9pUZX4",
+            "flograppling-VMb8hbsRjX0",
+            "flograppling-vf4BCTNLijY",
+            "youtube-colo-3joChbfb584"
+          ]
+        },
+        {
+          "bucket": "method_only_mismatch_exact_pts",
+          "count": 8,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-9Qmijm6uLPY",
+            "flograppling-Qqa1MfhikuM",
+            "flograppling-V4c_pfpjUZQ",
+            "flograppling-VoVPguc6aVQ",
+            "flograppling-b9IvD33EsSQ",
+            "flograppling-c7qVfE5bKSQ",
+            "youtube-colo-F7d5s0eqfQ4",
+            "youtube-colo-UJYCQ8Ck7fI"
+          ]
+        }
+      ],
+      "uniform_split": {
+        "gi": {
+          "n": 34,
+          "mae": 1.1471,
+          "exact_pts": 18,
+          "exact_pts_pct": 52.9,
+          "winner_acc": 30,
+          "winner_acc_pct": 88.2,
+          "clean_n": 26,
+          "clean_mae": 0.6346
+        },
+        "nogi": {
+          "n": 6,
+          "mae": 1.0,
+          "exact_pts": 2,
+          "exact_pts_pct": 33.3,
+          "winner_acc": 5,
+          "winner_acc_pct": 83.3,
+          "clean_n": 6,
+          "clean_mae": 1.0
+        }
+      },
+      "ab_identity_swaps": [
+        "flograppling-P5UycnUKDZM"
+      ],
+      "submission_vs_horn": {
+        "total_sub_fp": 13,
+        "true_horn_or_dq_sub_fp": 3,
+        "true_horn_or_dq_sub_fp_ids": [
+          "flograppling-M_llujPlCoY",
+          "flograppling-pqOooCZaNu8",
+          "youtube-colo-NANX_awPXtE"
+        ],
+        "label_method_mismatch_sub_fp": 10,
+        "sub_fn_count": 3,
+        "sub_fn_ids": [
+          "flograppling-9Qmijm6uLPY",
+          "flograppling-qoCb68kL_ks",
+          "youtube-colo-UJYCQ8Ck7fI"
+        ]
+      },
+      "non_exact_bouts": [
+        {
+          "match_id": "flograppling-s18pfxJimpo",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 13,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 6.5,
+          "swap_error": 6.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 97.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 143.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 149.5,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            },
+            {
+              "t_sec": 189.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-Y5gPLS0gfJ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 12-0 pts (1-0 adv); stored final_score is 2-0. ac_vis predicted 12-0 exact."
+          },
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 103.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 207.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 456.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-pS3lckR5U3s",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 14,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 7,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 10.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "duplicate_or_cross_kind_rescore",
+          "duplicate_flags": [
+            "duplicate_guard_pass_rescore(260.0s->353.0s)",
+            "duplicate_mount_rescore(260.0s->353.0s)"
+          ],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 260.0,
+              "athlete": "B",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 260.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "mount"
+            },
+            {
+              "t_sec": 353.0,
+              "athlete": "B",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 353.0,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-pqOooCZaNu8",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 9-0-0 at 6:06 severe-foul DQ; stored final_score is 2-0. All 4 variants predicted 9-0 exact."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 16.7,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 115.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 122.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-imG7R5oURTY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "impossible_winner_and_truncated_sub",
+            "detail": "Notes state Matheus Luna def. Lucas Bernert via Armbar; stored final_score is 0-2 with winner=A and method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 235.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 259.9,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-AHOj2wu36dc",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 11,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.5,
+          "swap_error": 8.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 385.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 421.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 430.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 430.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            },
+            {
+              "t_sec": 492.2,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-HFs52T0vuGI",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 14,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.5,
+          "swap_error": 11.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "duplicate_or_cross_kind_rescore",
+          "duplicate_flags": [
+            "duplicate_guard_pass_rescore(475.0s->513.0s)",
+            "duplicate_mount_rescore(475.0s->513.0s)"
+          ],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 475.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 475.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            },
+            {
+              "t_sec": 513.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 513.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-M_llujPlCoY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 50.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 53.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 305.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-P5UycnUKDZM",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 0.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "ab_identity_swap",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 42.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 255.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 518.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-TMbYq9048Nw",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state rear-naked choke submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 332.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-d1g1Yb6J9aQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 4.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [
+            "duplicate_guard_pass_rescore(283.0s->323.0s)"
+          ],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state armbar submission; stored final_score is 2-0 with method=points (last OCR event at 94s of 460s)."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 283.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 323.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-qoCb68kL_ks",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": []
+        },
+        {
+          "match_id": "youtube-colo-sWG32V4Mg0o",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "referee_decision"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=referee_decision."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 25.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 146.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-K4iPawj2Faw",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 7,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 1.5,
+          "swap_error": 3.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 40.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 96.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 287.0,
+              "athlete": "B",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 503.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-jROIXF3YmUg",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "abs_error": 1.5,
+          "swap_error": 1.5,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 190.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 550.8,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 638.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-MLICwdfjiPk",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "referee_decision"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 26.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-NPt8fU3eH6A",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 46.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 331.5,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-QiOoEpKKMUg",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 6,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 6,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 407.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 428.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 513.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 535.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 565.3,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b8ZqtapFtcc",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 10,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 12,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 7.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 11.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 166.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 334.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 441.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 464.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 468.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-NANX_awPXtE",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 7.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 93.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 143.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 148.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-9Qmijm6uLPY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": [
+            {
+              "t_sec": 207.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-Qqa1MfhikuM",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 73.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 103.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "double_stalling"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "penalty_bonus"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-V4c_pfpjUZQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 45.5,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-VoVPguc6aVQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 2.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 173.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b9IvD33EsSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "method_mismatch_possible_truncated_sub",
+            "detail": "Notes state head-and-arm choke (katagatame) submission; stored final_score is 0-4 with method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 158.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-c7qVfE5bKSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 123.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-F7d5s0eqfQ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "penalties"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 557.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 614.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-UJYCQ8Ck7fI",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "submission"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": []
+        }
+      ]
+    },
+    "gvar_mask": {
+      "key": "gvar_mask",
+      "model_id": "gemini-4-neon:grappling_only:global_var:ref_masked",
+      "label": "Global-VAR (Ref-Masked)",
+      "n": 39,
+      "mae_points": 1.3462,
+      "total_abs_error": 52.5,
+      "exact_pts_count": 14,
+      "exact_pts_pct": 35.9,
+      "winner_acc_count": 35,
+      "winner_acc_pct": 89.7,
+      "clean_label_subset": {
+        "n": 31,
+        "mae_points": 1.0645,
+        "total_abs_error": 33.0,
+        "exact_pts_count": 13,
+        "exact_pts_pct": 41.9,
+        "winner_acc_count": 29,
+        "winner_acc_pct": 93.5
+      },
+      "ranked_failure_buckets": [
+        {
+          "bucket": "stale_or_truncated_gt_label",
+          "count": 7,
+          "total_abs_error": 19.5,
+          "mae_contribution": 0.5,
+          "pct_of_total_mae": 37.1,
+          "match_ids": [
+            "flograppling-Y5gPLS0gfJ4",
+            "flograppling-pqOooCZaNu8",
+            "flograppling-imG7R5oURTY",
+            "flograppling-s18pfxJimpo",
+            "flograppling-b9IvD33EsSQ",
+            "youtube-colo-sWG32V4Mg0o",
+            "flograppling-TMbYq9048Nw"
+          ]
+        },
+        {
+          "bucket": "missed_scoring_underscoring",
+          "count": 8,
+          "total_abs_error": 18.0,
+          "mae_contribution": 0.4615,
+          "pct_of_total_mae": 34.3,
+          "match_ids": [
+            "flograppling-HFs52T0vuGI",
+            "flograppling-pS3lckR5U3s",
+            "flograppling-9Qmijm6uLPY",
+            "flograppling-D8FeAWzXUxU",
+            "flograppling-b8ZqtapFtcc",
+            "flograppling-qoCb68kL_ks",
+            "flograppling-NPt8fU3eH6A",
+            "flograppling-P5UycnUKDZM"
+          ]
+        },
+        {
+          "bucket": "phantom_overscoring",
+          "count": 9,
+          "total_abs_error": 13.0,
+          "mae_contribution": 0.3333,
+          "pct_of_total_mae": 24.8,
+          "match_ids": [
+            "flograppling-VoVPguc6aVQ",
+            "flograppling-7hNCkgmSdbE",
+            "flograppling-jROIXF3YmUg",
+            "flograppling-2nWwLtJQ8YQ",
+            "flograppling-HJaHI9pUZX4",
+            "flograppling-K4iPawj2Faw",
+            "flograppling-MLICwdfjiPk",
+            "flograppling-M_llujPlCoY",
+            "youtube-colo-NANX_awPXtE"
+          ]
+        },
+        {
+          "bucket": "mixed_under_and_overscoring",
+          "count": 1,
+          "total_abs_error": 2.0,
+          "mae_contribution": 0.0513,
+          "pct_of_total_mae": 3.8,
+          "match_ids": [
+            "flograppling-AHOj2wu36dc"
+          ]
+        },
+        {
+          "bucket": "exact",
+          "count": 8,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-729k4AvpAL0",
+            "flograppling-BplNp1W3P2w",
+            "flograppling-C8FkUkZHlFc",
+            "flograppling-Fe8q4cin1UM",
+            "flograppling-GkBDn4VPeS0",
+            "flograppling-QiOoEpKKMUg",
+            "flograppling-vf4BCTNLijY",
+            "youtube-colo-3joChbfb584"
+          ]
+        },
+        {
+          "bucket": "method_only_mismatch_exact_pts",
+          "count": 6,
+          "total_abs_error": 0.0,
+          "mae_contribution": 0.0,
+          "pct_of_total_mae": 0.0,
+          "match_ids": [
+            "flograppling-Qqa1MfhikuM",
+            "flograppling-V4c_pfpjUZQ",
+            "flograppling-c7qVfE5bKSQ",
+            "flograppling-d1g1Yb6J9aQ",
+            "youtube-colo-F7d5s0eqfQ4",
+            "youtube-colo-UJYCQ8Ck7fI"
+          ]
+        }
+      ],
+      "uniform_split": {
+        "gi": {
+          "n": 33,
+          "mae": 1.4091,
+          "exact_pts": 13,
+          "exact_pts_pct": 39.4,
+          "winner_acc": 30,
+          "winner_acc_pct": 90.9,
+          "clean_n": 25,
+          "clean_mae": 1.08
+        },
+        "nogi": {
+          "n": 6,
+          "mae": 1.0,
+          "exact_pts": 1,
+          "exact_pts_pct": 16.7,
+          "winner_acc": 5,
+          "winner_acc_pct": 83.3,
+          "clean_n": 6,
+          "clean_mae": 1.0
+        }
+      },
+      "ab_identity_swaps": [],
+      "submission_vs_horn": {
+        "total_sub_fp": 13,
+        "true_horn_or_dq_sub_fp": 3,
+        "true_horn_or_dq_sub_fp_ids": [
+          "flograppling-AHOj2wu36dc",
+          "flograppling-pqOooCZaNu8",
+          "youtube-colo-NANX_awPXtE"
+        ],
+        "label_method_mismatch_sub_fp": 10,
+        "sub_fn_count": 2,
+        "sub_fn_ids": [
+          "flograppling-qoCb68kL_ks",
+          "youtube-colo-UJYCQ8Ck7fI"
+        ]
+      },
+      "non_exact_bouts": [
+        {
+          "match_id": "flograppling-HFs52T0vuGI",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 4.5,
+          "swap_error": 4.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": []
+        },
+        {
+          "match_id": "flograppling-Y5gPLS0gfJ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 4.5,
+          "swap_error": 4.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 12-0 pts (1-0 adv); stored final_score is 2-0. ac_vis predicted 12-0 exact."
+          },
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 58.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 102.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 207.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 432.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-VoVPguc6aVQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 4.0,
+          "swap_error": 4.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 95.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 111.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 133.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 160.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 171.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-pS3lckR5U3s",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 7,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 3.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": []
+        },
+        {
+          "match_id": "flograppling-pqOooCZaNu8",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.5,
+          "swap_error": 5.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "notes_score_mismatch",
+            "detail": "Notes state 9-0-0 at 6:06 severe-foul DQ; stored final_score is 2-0. All 4 variants predicted 9-0 exact."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 13.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 114.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 121.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-imG7R5oURTY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 3.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "impossible_winner_and_truncated_sub",
+            "detail": "Notes state Matheus Luna def. Lucas Bernert via Armbar; stored final_score is 0-2 with winner=A and method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 35.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-s18pfxJimpo",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 3.0,
+          "swap_error": 3.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 94.8,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 188.5,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-9Qmijm6uLPY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": []
+        },
+        {
+          "match_id": "flograppling-AHOj2wu36dc",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "mixed_under_and_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 330.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 384.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 420.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 491.3,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-D8FeAWzXUxU",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 2.0,
+          "swap_error": 4.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 122.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b8ZqtapFtcc",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 10,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 12,
+            "pts_b": 4,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 8.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 165.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 333.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 440.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 462.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 467.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-b9IvD33EsSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 8,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 2.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [
+            "duplicate_back_control_rescore(159.5s->224.5s)"
+          ],
+          "label_audit": {
+            "issue": "method_mismatch_possible_truncated_sub",
+            "detail": "Notes state head-and-arm choke (katagatame) submission; stored final_score is 0-4 with method=points."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 159.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            },
+            {
+              "t_sec": 224.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-qoCb68kL_ks",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": []
+        },
+        {
+          "match_id": "youtube-colo-sWG32V4Mg0o",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "referee_decision"
+          },
+          "abs_error": 2.0,
+          "swap_error": 2.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state choke from back submission; stored final_score is 0-0 with method=referee_decision."
+          },
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 25.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 144.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-7hNCkgmSdbE",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 3,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 1.5,
+          "swap_error": 1.5,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 724.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-TMbYq9048Nw",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 3,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "abs_error": 1.5,
+          "swap_error": 1.5,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "stale_or_truncated_gt_label",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state rear-naked choke submission; stored final_score is 0-0 with method=advantages."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 331.5,
+              "athlete": "B",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-jROIXF3YmUg",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "abs_error": 1.5,
+          "swap_error": 1.5,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 190.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 395.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 636.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-2nWwLtJQ8YQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 7.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 468.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 491.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 505.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-HJaHI9pUZX4",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 9,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 8.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 95.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 200.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            },
+            {
+              "t_sec": 273.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "mount"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-K4iPawj2Faw",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 6,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 3.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 39.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 94.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 502.5,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 632.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "takedown"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-MLICwdfjiPk",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "referee_decision"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": false,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 25.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-M_llujPlCoY",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_calibration_verified_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 1.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 16.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 304.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-NPt8fU3eH6A",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 5,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 7,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "abs_error": 1.0,
+          "swap_error": 6.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 45.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 323.0,
+              "athlete": "A",
+              "pts": 3,
+              "kind": "guard_pass"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-P5UycnUKDZM",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 3.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "missed_scoring_underscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 41.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 254.5,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-NANX_awPXtE",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 8,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 1.0,
+          "swap_error": 7.0,
+          "exact_pts": false,
+          "winner_correct": true,
+          "primary_bucket": "phantom_overscoring",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": true,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 90.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 142.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "takedown"
+            },
+            {
+              "t_sec": 147.0,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-Qqa1MfhikuM",
+          "uniform": "nogi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 6,
+            "pts_b": 2,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 73.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 102.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "double_stalling"
+            },
+            {
+              "t_sec": 236.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "penalty_bonus"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-V4c_pfpjUZQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 4,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 51.7,
+              "athlete": "A",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-c7qVfE5bKSQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 4,
+            "winner": "B",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 4.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 122.5,
+              "athlete": "B",
+              "pts": 4,
+              "kind": "back_control"
+            }
+          ]
+        },
+        {
+          "match_id": "flograppling-d1g1Yb6J9aQ",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "submission"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 0,
+            "winner": "A",
+            "method": "points"
+          },
+          "abs_error": 0.0,
+          "swap_error": 2.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": {
+            "issue": "truncated_sub_ocr",
+            "detail": "Notes state armbar submission; stored final_score is 2-0 with method=points (last OCR event at 94s of 460s)."
+          },
+          "sub_horn_fp": true,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 91.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-F7d5s0eqfQ4",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 2,
+            "pts_b": 2,
+            "winner": "B",
+            "method": "penalties"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": false,
+          "pred_point_events": [
+            {
+              "t_sec": 556.0,
+              "athlete": "A",
+              "pts": 2,
+              "kind": "sweep"
+            },
+            {
+              "t_sec": 613.0,
+              "athlete": "B",
+              "pts": 2,
+              "kind": "sweep"
+            }
+          ]
+        },
+        {
+          "match_id": "youtube-colo-UJYCQ8Ck7fI",
+          "uniform": "gi",
+          "belt": "black",
+          "labeler_id": "gold_web_ocr_triangulated_v2",
+          "pred": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "advantages"
+          },
+          "gt": {
+            "pts_a": 0,
+            "pts_b": 0,
+            "winner": "B",
+            "method": "submission"
+          },
+          "abs_error": 0.0,
+          "swap_error": 0.0,
+          "exact_pts": true,
+          "winner_correct": true,
+          "primary_bucket": "method_only_mismatch_exact_pts",
+          "duplicate_flags": [],
+          "label_audit": null,
+          "sub_horn_fp": false,
+          "sub_horn_true_fp": false,
+          "sub_horn_fn": true,
+          "pred_point_events": []
+        }
+      ]
+    }
+  },
+  "top_3_engineering_fixes": [
+    {
+      "rank": 1,
+      "title": "Hybrid Biomechanical-First Prompt + 1-of-3 Pure-Grappling Pass in Ref-Visible Mode",
+      "target_files": [
+        "backend/rollmetrics/video/agentic_consensus_scorer.py"
+      ],
+      "estimated_clean_mae_reduction": "0.18 to 0.25 MAE on Ref-Visible (closes the gap from 0.5625 toward 0.3594 Ref-Masked clean MAE)",
+      "evidence": "On the 32 clean-label calibration bouts, agentic_consensus Ref-Masked achieves 0.3594 MAE (71.9% exact) vs Ref-Visible 0.5625 MAE (65.6% exact). Ref-Visible missed +7 guard_pass+mount on 729k4AvpAL0 and +4 back_control on D8FeAWzXUxU when the referee was off-camera/occluded, both scored exact by Ref-Masked.",
+      "implementation": "In build_clean_ibjjf_consensus_prompt(allow_referee_signals=True), instruct passes to score clear >=3.0s biomechanical control even when the referee is occluded or facing away, treating referee fingers as corroboration rather than a hard gate. Run 1 of the k=3 Stage-1 passes with allow_referee_signals=False so off-camera transitions surface as 1/3 disputed clusters for Carbon 4fps verification."
+    },
+    {
+      "rank": 2,
+      "title": "Cross-Kind Mutual Exclusion + Strict 3.0s Stabilization / Takedown-vs-Guard-Pull Carbon Guards",
+      "target_files": [
+        "backend/rollmetrics/video/agentic_consensus_scorer.py",
+        "backend/rollmetrics/video/global_var_scorer.py"
+      ],
+      "estimated_clean_mae_reduction": "0.12 to 0.18 MAE across both Ref-Visible and Ref-Masked",
+      "evidence": "Phantom overscoring + cross-kind double counting account for 0.141 MAE (Ref-Vis) and 0.150 MAE (Ref-Mask) on clean bouts: takedown+sweep emitted at identical timestamps on vf4BCTNLijY (278.0s/278.2s) and s18pfxJimpo (94.5s/94.5s); back_control+mount emitted simultaneously on b8ZqtapFtcc (467.0s/467.0s); phantom early sweeps/takedowns on MLICwdfjiPk (25s), M_llujPlCoY (16s), VoVPguc6aVQ (95s/160s), HJaHI9pUZX4 (97s), and NANX_awPXtE (92s).",
+      "implementation": "1) In cluster_consensus_point_events and enforce_ibjjf_rescore_rules, enforce same-actor mutual exclusion between {takedown, sweep} within 8.0s and {mount, back_control} within 4.0s (keep higher-vote/higher-confidence event). 2) Add `takedown_initiated_before_guard_pull` and `stabilized_3s_in_bounds` booleans to CARBON_TIEBREAKER_SCHEMA, and in resolve_carbon_tiebreaker_verdict downgrade to advantage if hold_duration_sec < 3.0 or !stabilized_3s_in_bounds, and reject takedown if !takedown_initiated_before_guard_pull."
+    },
+    {
+      "rank": 3,
+      "title": "Wire mat_tracker.py + som_overlay.py for No-Gi / Similar-Uniform Bouts (Plus Urgent Calibration-51 Label Hygiene)",
+      "target_files": [
+        "backend/rollmetrics/video/agentic_consensus_scorer.py",
+        "backend/rollmetrics/evals/scoreboard_bench/v2_runner.py"
+      ],
+      "estimated_clean_mae_reduction": "0.10 to 0.15 MAE on No-Gi (currently 1.0833 Vis / 0.6667 Mask vs Gi 0.4423 Vis / 0.2885 Mask)",
+      "evidence": "No-Gi clean MAE is 2.4x worse than Gi in Ref-Visible (1.0833 vs 0.4423) and 2.3x worse in Ref-Masked (0.6667 vs 0.2885), driven by identical black rashguards and wide-angle scrambles on AHOj2wu36dc, K4iPawj2Faw, MLICwdfjiPk, HJaHI9pUZX4, and NANX_awPXtE. Separately, 8 stale/truncated Calibration-40 labels cause 53.2% (Vis) to 70.1% (Mask) of raw MAE, and 7 Wave-4 Calibration-51 bouts have 0-0 stub scores.",
+      "implementation": "Enable mat_tracker.py zoom crop + som_overlay.py [A] Cyan / [B] Amber overlays on No-Gi and same-color Gi bouts (gated via _have_distinct_uniform_colors == False or uniform == nogi) so Carbon 4fps tie-breaker and Stage-1 passes keep crisp athlete identity. Before evaluating Calibration-51, exclude or repair the 8 stale Calibration-40 labels and 7 Wave-4 0-0 stub labels so MAE reflects true model performance."
+    }
+  ]
+}
