@@ -413,7 +413,7 @@ def _builtin_mastermind_presets() -> list[dict[str, Any]]:
     return [
         {
             "id": "mastermind_cup9_semifinal",
-            "title": "Mastermind Cup 9 Semifinal: Alex Rivera vs. Michael Dube",
+            "title": "Mastermind Cup 9 Semifinal: Alex Mercer vs. Michael Dube",
             "subtitle": "Mat 2 #25 · Men Gi White Belt Master 2 (-82.3 kg) · Sub at 2:51 (Inside-Triangle Armbar)",
             "youtube_url": "https://youtu.be/sH8gkS1eti4?t=51",
             "division": {
@@ -422,7 +422,7 @@ def _builtin_mastermind_presets() -> list[dict[str, Any]]:
                 "age_division": "master",
                 "weight_class": "-82.3 kg (Middle)",
                 "duration_sec": 300,
-                "athlete_a_name": "Alex Rivera (Plateau BJJ / CTA)",
+                "athlete_a_name": "Alex Mercer (CTA)",
                 "athlete_a_appearance": "White Gi",
                 "athlete_b_name": "Michael Dube",
                 "athlete_b_appearance": "Blue Gi",
@@ -452,7 +452,7 @@ def _builtin_mastermind_presets() -> list[dict[str, Any]]:
                     "confidence": 0.94,
                     "position_after": "Closed Guard",
                     "summary": (
-                        "Referee strips Dube's fingers hooked inside Alex's right sleeve cuff "
+                        "Referee strips Dube's fingers hooked inside Owner's right sleeve cuff "
                         "(1st penalty on Athlete B)."
                     ),
                 },
@@ -486,7 +486,7 @@ def _builtin_mastermind_presets() -> list[dict[str, Any]]:
         },
         {
             "id": "mastermind_cup9_final",
-            "title": "Mastermind Cup 9 Gold Final: Alex Rivera vs. Vincent Lamoureux",
+            "title": "Mastermind Cup 9 Gold Final: Alex Mercer vs. Vincent Lamoureux",
             "subtitle": "Mat 2 #30 · Men Gi White Belt Master 2 (-82.3 kg) · Decision 5:00 (0-0 pts, 1-1 adv, 2-2 pen)",
             "youtube_url": "https://youtu.be/sH8gkS1eti4?t=225",
             "division": {
@@ -495,7 +495,7 @@ def _builtin_mastermind_presets() -> list[dict[str, Any]]:
                 "age_division": "master",
                 "weight_class": "-82.3 kg (Middle)",
                 "duration_sec": 300,
-                "athlete_a_name": "Alex Rivera (Plateau BJJ / CTA)",
+                "athlete_a_name": "Alex Mercer (CTA)",
                 "athlete_a_appearance": "White Gi",
                 "athlete_b_name": "Vincent Lamoureux",
                 "athlete_b_appearance": "Blue Gi",
@@ -725,7 +725,7 @@ def _showcase_coach_summaries() -> dict[str, dict[str, Any]]:
                 "off-balance and finished the inside-triangle armbar at 02:11 remaining."
             ),
             "athlete_a": {
-                "name": "Alex Rivera",
+                "name": "Alex Mercer",
                 "gi": "white",
                 "cues": [
                     "Chain the arm-across off-balance directly into the high diamond clamp before the opponent resets posture.",
@@ -764,7 +764,7 @@ def _showcase_coach_summaries() -> dict[str, dict[str, Any]]:
                 "from turtle without conceding points, and won the referee decision with a late attack flurry."
             ),
             "athlete_a": {
-                "name": "Alex Rivera",
+                "name": "Alex Mercer",
                 "gi": "white",
                 "cues": [
                     "Attack angles and collar drags earlier in closed guard to avoid reaching the second stalling penalty.",
@@ -1051,7 +1051,7 @@ def _showcase_matches_catalog(owner_email: str = "") -> list[dict[str, Any]]:
     matches = [
         {
             "id": "mc9_semifinal",
-            "pill": "Rivera vs. Dube",
+            "pill": "Mercer vs. Dube",
             "title": "Mastermind Cup 9 · Semifinal",
             "belt": "white",
             "belt_label": "White Belt · Gi · Master",
@@ -1060,7 +1060,7 @@ def _showcase_matches_catalog(owner_email: str = "") -> list[dict[str, Any]]:
             "video_start_sec": 16.0,
             "video_end_sec": 185.0,
             "clock_anchors": [[16.0, 300.0], [185.0, 131.0]],
-            "athlete_a": {"name": "Alex Rivera", "belt": "white", "gi": "white"},
+            "athlete_a": {"name": "Alex Mercer", "belt": "white", "gi": "white"},
             "athlete_b": {"name": "Michael Dube", "belt": "white", "gi": "blue"},
             "winner": "A",
             "win_label": "SUB",
@@ -1142,7 +1142,7 @@ def _showcase_matches_catalog(owner_email: str = "") -> list[dict[str, Any]]:
         },
         {
             "id": "mc9_final",
-            "pill": "Rivera vs. Lamoureux",
+            "pill": "Mercer vs. Lamoureux",
             "title": "Mastermind Cup 9 · Gold Final",
             "belt": "white",
             "belt_label": "White Belt · Gi · Master",
@@ -1160,7 +1160,7 @@ def _showcase_matches_catalog(owner_email: str = "") -> list[dict[str, Any]]:
                 [319.0, 39.0],
                 [358.0, 0.0],
             ],
-            "athlete_a": {"name": "Alex Rivera", "belt": "white", "gi": "white"},
+            "athlete_a": {"name": "Alex Mercer", "belt": "white", "gi": "white"},
             "athlete_b": {"name": "Vincent Lamoureux", "belt": "white", "gi": "blue"},
             "winner": "A",
             "win_label": "DEC",
@@ -3998,12 +3998,12 @@ def _local_showcase_candidates(match_id: str, settings: Settings) -> list[Path]:
     repo_runtime_mp4 = REPO_ROOT / "data" / "runtime" / "matches" / f"{match_id}.mp4"
     if match_id == "mc9_semifinal":
         return [
-            LOCAL_DRIVE_BJJ_DIR / "01_Semifinal_Alex Rivera_vs_Michael_Dube_Mat2_Match25.mp4",
+            LOCAL_DRIVE_BJJ_DIR / "01_Semifinal_Alex_Mercer_vs_Michael_Dube_Mat2_Match25.mp4",
             cached,
         ]
     if match_id == "mc9_final":
         return [
-            LOCAL_DRIVE_BJJ_DIR / "02_Final_Alex Rivera_vs_Vincent_Lamoureux_Mat2_Match30.mp4",
+            LOCAL_DRIVE_BJJ_DIR / "02_Final_Alex_Mercer_vs_Vincent_Lamoureux_Mat2_Match30.mp4",
             cached,
         ]
     if match_id == "caio_vitor_2014":

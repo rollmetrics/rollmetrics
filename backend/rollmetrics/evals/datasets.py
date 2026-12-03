@@ -428,7 +428,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
     return [
         {
             "id": "mastermind_cup9_semifinal",
-            "title": "Mastermind Cup 9 Semifinal: Alex Rivera vs. Michael Dube",
+            "title": "Mastermind Cup 9 Semifinal: Alex Mercer vs. Michael Dube",
             "subtitle": "Mat 2 #25 - Men Gi White Belt Master 2 (-82.3 kg) - Sub at 2:51 (Inside-Triangle Armbar)",
             "youtube_url": "https://youtu.be/sH8gkS1eti4?t=51",
             "division": {
@@ -437,7 +437,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                 "age_division": "master",
                 "weight_class": "-82.3 kg (Middle)",
                 "duration_sec": 300,
-                "athlete_a_name": "Alex Rivera (Plateau BJJ / CTA)",
+                "athlete_a_name": "Alex Mercer (CTA)",
                 "athlete_a_appearance": "White Gi",
                 "athlete_b_name": "Michael Dube",
                 "athlete_b_appearance": "White Gi (Opponent)",
@@ -467,7 +467,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "confidence": 0.94,
                     "position_after": "Closed Guard",
                     "summary": (
-                        "Referee strips Dube's left fingers hooked inside Alex's right sleeve cuff "
+                        "Referee strips Dube's left fingers hooked inside Owner's right sleeve cuff "
                         "and awards 1st minor-foul penalty to Athlete B."
                     ),
                 },
@@ -507,7 +507,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
         },
         {
             "id": "mastermind_cup9_final",
-            "title": "Mastermind Cup 9 Gold Final: Alex Rivera vs. Vincent Lamoureux",
+            "title": "Mastermind Cup 9 Gold Final: Alex Mercer vs. Vincent Lamoureux",
             "subtitle": "Mat 2 #30 - Men Gi White Belt Master 2 (-82.3 kg) - Referee Decision 5:00 (0-0 pts, 1-1 adv, 2-2 pen)",
             "youtube_url": "https://youtu.be/sH8gkS1eti4?t=225",
             "division": {
@@ -516,7 +516,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                 "age_division": "master",
                 "weight_class": "-82.3 kg (Middle)",
                 "duration_sec": 300,
-                "athlete_a_name": "Alex Rivera (Plateau BJJ / CTA)",
+                "athlete_a_name": "Alex Mercer (CTA)",
                 "athlete_a_appearance": "White Gi",
                 "athlete_b_name": "Vincent Lamoureux",
                 "athlete_b_appearance": "Blue Gi",

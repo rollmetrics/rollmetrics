@@ -117,7 +117,7 @@
     "flo-2026-thecrown-zdxtFxqv3Hs-m01",
     "flo-2026-thecrown-zdxtFxqv3Hs-m02",
     "flo-2026-thecrown-zdxtFxqv3Hs-m03",
-    "mc9-2026-Alex-semi",
+    "mc9-2026-m2-semi",
     "mc9-2026-seb-nogi-qf"
   ],
   "calibration_ratio_target": 0.3,
@@ -196,7 +196,7 @@
     "hTmPlndNhng",
     "imG7R5oURTY",
     "jROIXF3YmUg",
-    "mc9-2026-Alex-semi",
+    "mc9-2026-m2-semi",
     "mc9-2026-seb-nogi-qf",
     "nRqPMHLvQz0",
     "nW94UQHU7as",
@@ -442,7 +442,7 @@
     "flo-2026-euros-uvqDePsY050-m03",
     "flo-2025-brasileir-h51K0WJmLHw-m02",
     "flo-2025-brasileir-h51K0WJmLHw-m03",
-    "mc9-2026-Alex-final",
+    "mc9-2026-m2-final",
     "mc9-2026-seb-nogi-final",
     "mc9-2026-seb-nogi-sf"
   ],
@@ -634,7 +634,7 @@
     "jbznucyvsRY",
     "kDAv7J-49Gs",
     "lSPRiiEsihE",
-    "mc9-2026-Alex-final",
+    "mc9-2026-m2-final",
     "mc9-2026-seb-nogi-final",
     "mc9-2026-seb-nogi-sf",
     "mt96CgXfiKE",
@@ -654,6 +654,6 @@
   ],
   "matches_sha256": "75cac33cf744a1474abe59ed9f08dd0662e844a032eae3e080398d976f2f814f",
   "split_unit": "event_video_source",
-  "splits_content_sha256": "421d2d4a730c54ef019c99593d0e967bb5f1eb296e051d8952dc2428249e9097",
+  "splits_content_sha256": "e738efc188d826762bba73c0d777f0c32b20c711df1c4a8cea5b72c0a83bba42",
   "total_matches": 343
 }

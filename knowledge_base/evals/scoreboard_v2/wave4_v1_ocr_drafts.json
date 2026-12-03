@@ -2308,8 +2308,8 @@
       "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/clips/flo-crown26-3mf7jDcht_8-m03/masked.mp4"
     },
     {
-      "match_id": "mc9-2026-Alex-final",
-      "video_id": "mc9-2026-Alex-final",
+      "match_id": "mc9-2026-m2-final",
+      "video_id": "mc9-2026-m2-final",
       "url": "https://www.youtube.com/watch?v=dCLSfVlH5b4",
       "source": "MastermindCup_Smoothcomp",
       "origin": "wave4_v1_candidates",
@@ -2327,7 +2327,7 @@
       "card_hand_raise_sec": 333.0,
       "scoreboard_visible": true,
       "athlete_a_name": "VINCENT LAMOUREUX",
-      "athlete_b_name": "Alex MATH",
+      "athlete_b_name": "ALEX MERCER",
       "clock_at_end": "00:21",
       "athlete_a_appearance": "Unclear which athlete is A vs B from the frames; one competitor wears a white gi with white belt and the other wears a blue gi with white belt.",
       "athlete_b_appearance": "Unclear which athlete is A vs B from the frames; one competitor wears a blue gi with white belt and the other wears a white gi with white belt.",
@@ -2340,15 +2340,15 @@
       "draft_winner": "unknown",
       "draft_method": "referee_decision",
       "ocr_confidence": "high",
-      "ocr_notes": "Smoothcomp scoreboard clearly reads VINCENT LAMOUREUX (left/red: 0 pts, 1 adv, 2 pen) vs Alex MATH (right/blue: 0 pts, 1 adv, 2 pen) at 00:21 in End of Bout. Panel 3 still shows active grappling with clock at 00:20 and no referee hand raise visible, so the winner cannot be determined.",
-      "gcs_card_object": "ocr_cards/mc9-2026-Alex-final.jpg",
-      "gcs_gif_object": "ocr_cards/mc9-2026-Alex-final_end.gif",
-      "gcs_raw_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-Alex-final/raw.mp4",
-      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-Alex-final/masked.mp4"
+      "ocr_notes": "Smoothcomp scoreboard clearly reads VINCENT LAMOUREUX (left/red: 0 pts, 1 adv, 2 pen) vs ALEX MERCER (right/blue: 0 pts, 1 adv, 2 pen) at 00:21 in End of Bout. Panel 3 still shows active grappling with clock at 00:20 and no referee hand raise visible, so the winner cannot be determined.",
+      "gcs_card_object": "ocr_cards/mc9-2026-m2-final.jpg",
+      "gcs_gif_object": "ocr_cards/mc9-2026-m2-final_end.gif",
+      "gcs_raw_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-m2-final/raw.mp4",
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-m2-final/masked.mp4"
     },
     {
-      "match_id": "mc9-2026-Alex-semi",
-      "video_id": "mc9-2026-Alex-semi",
+      "match_id": "mc9-2026-m2-semi",
+      "video_id": "mc9-2026-m2-semi",
       "url": "https://www.youtube.com/watch?v=dCLSfVlH5b4",
       "source": "MastermindCup_Smoothcomp",
       "origin": "wave4_v1_candidates",
@@ -2366,7 +2366,7 @@
       "card_hand_raise_sec": 198.0,
       "scoreboard_visible": true,
       "athlete_a_name": "MICHAEL DUBE",
-      "athlete_b_name": "Alex MATH",
+      "athlete_b_name": "ALEX MERCER",
       "clock_at_end": "02:09",
       "athlete_a_appearance": "Blue gi with white belt",
       "athlete_b_appearance": "White gi with white belt",
@@ -2380,10 +2380,10 @@
       "draft_method": "submission",
       "ocr_confidence": "high",
       "ocr_notes": "Smoothcomp horizontal scoreboard is clearly legible. Clock stopped early at 02:09 indicating a submission or early finish. Neither a referee hand raise nor a scoreboard winner highlight is visible in Panels 2 or 3, so the winner is unknown.",
-      "gcs_card_object": "ocr_cards/mc9-2026-Alex-semi.jpg",
-      "gcs_gif_object": "ocr_cards/mc9-2026-Alex-semi_end.gif",
-      "gcs_raw_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-Alex-semi/raw.mp4",
-      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-Alex-semi/masked.mp4"
+      "gcs_card_object": "ocr_cards/mc9-2026-m2-semi.jpg",
+      "gcs_gif_object": "ocr_cards/mc9-2026-m2-semi_end.gif",
+      "gcs_raw_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-m2-semi/raw.mp4",
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/clips/mc9-2026-m2-semi/masked.mp4"
     },
     {
       "match_id": "mc9-2026-seb-nogi-final",

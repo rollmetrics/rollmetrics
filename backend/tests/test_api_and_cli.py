@@ -218,9 +218,9 @@ def test_cloud_auth_strictly_enforces_google_token_and_allowlist(
 
     def fake_verify(token: str, _req: Any, audience: str | None = None) -> dict[str, Any]:
         assert audience == "test-client-id.apps.googleusercontent.com"
-        if token == "valid-Alex":
+        if token == "valid-owner":
             return {"email": "Coach@example.com", "email_verified": True, "name": "Head Coach"}
-        if token == "unverified-Alex":
+        if token == "unverified-owner":
             return {"email": "coach@example.com", "email_verified": False}
         if token == "no-email":
             return {"sub": "12345", "email_verified": True}
@@ -234,7 +234,7 @@ def test_cloud_auth_strictly_enforces_google_token_and_allowlist(
     # Invalid, unverified, and claim-missing tokens -> 401
     assert client.get("/api/system/status", headers={"Authorization": "Bearer broken"}).status_code == 401
     assert (
-        client.get("/api/system/status", headers={"Authorization": "Bearer unverified-Alex"}).status_code
+        client.get("/api/system/status", headers={"Authorization": "Bearer unverified-owner"}).status_code
         == 401
     )
     assert client.get("/api/system/status", headers={"Authorization": "Bearer no-email"}).status_code == 401
@@ -246,7 +246,7 @@ def test_cloud_auth_strictly_enforces_google_token_and_allowlist(
     )
 
     # Allowlisted account -> 200
-    r_ok = client.get("/api/auth/me", headers={"Authorization": "Bearer valid-Alex"})
+    r_ok = client.get("/api/auth/me", headers={"Authorization": "Bearer valid-owner"})
     assert r_ok.status_code == 200
     assert r_ok.json()["email"] == "coach@example.com"
     assert r_ok.json()["auth_mode"] == "google_id_token"
@@ -264,8 +264,8 @@ def test_cloud_auth_strictly_enforces_google_token_and_allowlist(
         ws_bad.receive_json()
     assert exc_forbid.value.code == 1008
 
-    # WebSocket with ?token=valid-Alex succeeds
-    with client.websocket_connect("/ws/live?token=valid-Alex") as ws_ok:
+    # WebSocket with ?token=valid-owner succeeds
+    with client.websocket_connect("/ws/live?token=valid-owner") as ws_ok:
         first_msg = ws_ok.receive_json()
         assert first_msg["type"] == "hud"
         assert first_msg["user"]["email"] == "coach@example.com"
@@ -408,7 +408,7 @@ def test_open_signup_persists_isolated_user_profile(
         lambda token, _req, audience=None: (
             {
                 "email": "coach@example.com",
-                "name": "Alex Rivera",
+                "name": "Alex Mercer",
                 "picture": "",
                 "email_verified": True,
             }
@@ -580,7 +580,7 @@ def test_direct_uploads_google_drive_and_public_share_links(
             "bucket": "my_matches",
             "uniform": "nogi",
             "belt": "blue",
-            "athlete_a_name": "Alex Rivera",
+            "athlete_a_name": "Alex Mercer",
             "athlete_b_name": "Sparring Partner",
             "athlete_a_gi": "white",
             "athlete_b_gi": "blue",
@@ -625,7 +625,7 @@ def test_direct_uploads_google_drive_and_public_share_links(
             "bucket": "my_matches",
             "uniform": "gi",
             "belt": "white",
-            "athlete_a_name": "Alex Rivera",
+            "athlete_a_name": "Alex Mercer",
             "athlete_b_name": "Drive Opponent",
         },
     )
@@ -751,7 +751,7 @@ def test_multipart_upload_url_and_media_studio_endpoints(
         "uniform": "gi",
         "belt": "blue",
         "age_division": "adult",
-        "athlete_a_name": "Alex Rivera",
+        "athlete_a_name": "Alex Mercer",
         "athlete_b_name": "Opponent",
         "locked_athlete": "A",
     }
@@ -962,7 +962,7 @@ def test_websocket_live_full_stalling_stabilization_review_and_cta_lifecycle(
                     "uniform": "gi",
                     "belt": "white",
                     "age_division": "master",
-                    "athlete_a_name": "Alex Rivera",
+                    "athlete_a_name": "Alex Mercer",
                     "athlete_b_name": "Opponent",
                     "locked_athlete": "A",
                 },

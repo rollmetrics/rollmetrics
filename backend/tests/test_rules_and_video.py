@@ -713,7 +713,7 @@ def test_match_analyzer_event_stream_and_full_video_telemetry(
 ) -> None:
     analyzer = MatchAnalyzer(settings=Settings())
     div = MatchDivisionConfig(
-        athlete_a_name="Alex Rivera",
+        athlete_a_name="Alex Mercer",
         athlete_b_name="Michael Dube",
         locked_athlete=AthleteId.ATHLETE_A,
     )
@@ -943,7 +943,7 @@ def test_media_studio_presentation_contrast_codec_and_study_reel(
             "Shoot high diamond lock isolating right shoulder and head.",
             "Pinch knees, curl heels down, and extend hips with thumb up.",
         ],
-        actor_label="Alex",
+        actor_label="ALEX",
     )
     with Image.open(board_png) as img:
         assert img.size == (1860, 614)
