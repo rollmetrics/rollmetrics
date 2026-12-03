@@ -951,7 +951,7 @@ def main(argv: list[str] | None = None) -> int:
                     strategy=strat,  # type: ignore[arg-type]
                     ref_masked=ref_masked,
                     max_matches=args.max_matches,
-                    match_ids=sorted(target_ids) if args.match_ids.strip() else None,
+                    match_ids=sorted(target_ids) if (args.match_ids.strip() or args.gold_only) else None,
                     parallel_matches=args.parallel_matches,
                     tuning_mode=(split == "calibration"),
                     force_recompute=args.force_recompute,

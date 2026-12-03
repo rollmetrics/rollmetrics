@@ -711,7 +711,10 @@ def run_scoreboard_v2_eval(
         input_mp4 = seg_mp4
 
         try:
-            vault.download_file(f"clips/{entry.match_id}/segmented.mp4", seg_mp4)
+            try:
+                vault.download_file(f"clips/{entry.match_id}/segmented.mp4", seg_mp4)
+            except Exception:  # noqa: BLE001
+                vault.download_file(f"clips/{entry.match_id}/masked.mp4", seg_mp4)
             if ref_masked:
                 mid_im = _extract_mid_frame(seg_mp4)
                 if mid_im is not None:
