@@ -36,13 +36,14 @@ jobs:
           uv pip install --python .venv/bin/python -e ".[dev]"
 
       - name: PII & Deployment Secret Hygiene Gate
+        env:
+          ROLLMETRICS_OWNER_EMAIL: ${{ secrets.ROLLMETRICS_OWNER_EMAIL }}
         run: |
           python3 - <<'PY'
-          import re, subprocess, sys
+          import os, re, subprocess, sys
           tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
           skip_files = {".github/workflows/ci.yml", "scripts/export_public_oss_repo.sh"}
           patterns = [
-              ("personal-email", re.compile(r"athlete" + r"@gmail\.com", re.I)),
               ("gcp-project-number", re.compile(r"REDACTED_PROJ_PREFIX" + r"4774")),
               ("gcp-billing-id", re.compile(r"(REDACTED_BILLING_1" + r"7|REDACTED_BILLING_2" + r"8)")),
               ("oauth-client-id", re.compile(r"REDACTED_OAUTH_PREFIX" + r"0-1ku6csls")),
@@ -50,6 +51,9 @@ jobs:
               ("google-api-key", re.compile(r"AIza[0-9A-Za-z_-]{30,}")),
               ("google-oauth-secret", re.compile(r"GOCSPX-[0-9A-Za-z_-]{20,}")),
           ]
+          owner_email = os.environ.get("ROLLMETRICS_OWNER_EMAIL", "").strip()
+          if owner_email:
+              patterns.insert(0, ("personal-email", re.compile(re.escape(owner_email), re.I)))
           hits = []
           for rel in tracked:
               if rel in skip_files or rel.endswith((".sqlite", ".png", ".jpg", ".jpeg", ".mp4", ".mov")):

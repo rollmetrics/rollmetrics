@@ -71,7 +71,9 @@ check_pattern() {
   fi
 }
 
-check_pattern "personal-email" "athlete[@]gmail\.com"
+if [ -n "${ROLLMETRICS_OWNER_EMAIL:-}" ]; then
+  check_pattern "personal-email" "${ROLLMETRICS_OWNER_EMAIL}"
+fi
 check_pattern "gcp-project-number" "REDACTED_PROJ_PREFIX477[4]"
 check_pattern "gcp-billing-id" "REDACTED_BILLING_1[7]|REDACTED_BILLING_2[8]"
 check_pattern "oauth-client-id" "REDACTED_OAUTH_PREFIX[0]-1ku6csls"

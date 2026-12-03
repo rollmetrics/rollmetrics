@@ -48,92 +48,101 @@ declare global {
   }
 }
 
-const FALLBACK_SEMIFINAL: ShowcaseMatch = {
-  id: "mc9_semifinal",
-  pill: "Rivera vs. Dube",
-  title: "Mastermind Cup 9 · Semifinal",
-  belt: "white",
-  belt_label: "White Belt · Gi · Master",
-  regulation_sec: 300,
-  video_duration_sec: 224.7,
-  video_start_sec: 16,
-  video_end_sec: 185,
+const FALLBACK_SHOWCASE_MATCH: ShowcaseMatch = {
+  id: "malfacine_terra_2019",
+  pill: "Worlds 2019 · Black",
+  title: "Caio Terra vs Bruno Malfacine · 2019 IBJJF Worlds Rooster QF",
+  belt: "black",
+  belt_label: "Black Belt · Gi · Adult",
+  regulation_sec: 600,
+  video_duration_sec: 770.94,
+  video_start_sec: 13,
+  video_end_sec: 698,
   clock_anchors: [
-    [16, 300],
-    [185, 131],
+    [13, 600],
+    [63, 540],
+    [112, 540],
+    [248, 408],
+    [322, 345],
+    [400, 268],
+    [462, 219],
+    [482, 219],
+    [698, 0],
   ],
-  athlete_a: { name: "Alex Rivera", belt: "white", gi: "white" },
-  athlete_b: { name: "Michael Dube", belt: "white", gi: "blue" },
-  winner: "A",
-  win_label: "SUB",
+  athlete_a: { name: "Caio Terra", belt: "black", gi: "white" },
+  athlete_b: { name: "Bruno Malfacine", belt: "black", gi: "blue" },
+  winner: "B",
+  win_label: "DEC",
   events: [
     {
-      id: "sf-1",
-      video_sec: 51,
-      time_str: "00:51",
-      clock_str: "04:25",
-      actor: "A",
-      call: "GUARD PULL",
-      detail: "Closed Guard",
-      rule: "IBJJF Art. 6.3.2 (J)",
-      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
-      pts_a: 0,
-      adv_a: 0,
-      pen_a: 0,
-      pts_b: 0,
-      adv_b: 0,
-      pen_b: 0,
-    },
-    {
-      id: "sf-2",
-      video_sec: 67,
-      time_str: "01:07",
-      clock_str: "04:09",
+      id: "mt-1",
+      video_sec: 58,
+      time_str: "00:58",
+      clock_str: "09:05",
       actor: "B",
-      call: "+1 PEN",
-      detail: "Cuff Grip",
-      rule: "IBJJF Art. 6.3.2 (F)",
-      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
-      pts_a: 0,
-      adv_a: 0,
-      pen_a: 0,
-      pts_b: 0,
-      adv_b: 0,
-      pen_b: 1,
-    },
-    {
-      id: "sf-3",
-      video_sec: 170,
-      time_str: "02:50",
-      clock_str: "02:26",
-      actor: "A",
-      call: "OFF-BALANCE",
-      detail: "Diamond Trap",
+      call: "+1 ADV",
+      detail: "Near Sweep",
       rule: "IBJJF Art. 5.2",
       cta_url: "local://bjj-curricula/ibjjf-adult-gi",
       pts_a: 0,
       adv_a: 0,
       pen_a: 0,
       pts_b: 0,
-      adv_b: 0,
-      pen_b: 1,
+      adv_b: 1,
+      pen_b: 0,
     },
     {
-      id: "sf-4",
-      video_sec: 185,
-      time_str: "03:05",
-      clock_str: "02:11",
+      id: "mt-5",
+      video_sec: 370,
+      time_str: "06:10",
+      clock_str: "04:57",
       actor: "A",
-      call: "SUBMISSION",
-      detail: "Armbar",
-      rule: "IBJJF Art. 2.2.1",
+      call: "+2 PTS",
+      detail: "Open-Guard Sweep",
+      rule: "IBJJF Art. 4.6",
       cta_url: "local://bjj-curricula/ibjjf-adult-gi",
-      pts_a: 0,
-      adv_a: 0,
-      pen_a: 0,
+      pts_a: 2,
+      adv_a: 2,
+      pen_a: 2,
       pts_b: 0,
-      adv_b: 0,
-      pen_b: 1,
+      adv_b: 2,
+      pen_b: 2,
+      control_3s: true,
+    },
+    {
+      id: "mt-6",
+      video_sec: 400,
+      time_str: "06:40",
+      clock_str: "04:28",
+      actor: "B",
+      call: "+2 PTS",
+      detail: "Counter Sweep",
+      rule: "IBJJF Art. 4.6",
+      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
+      pts_a: 2,
+      adv_a: 2,
+      pen_a: 2,
+      pts_b: 2,
+      adv_b: 2,
+      pen_b: 2,
+      control_3s: true,
+    },
+    {
+      id: "mt-11",
+      video_sec: 698,
+      time_str: "11:38",
+      clock_str: "00:00",
+      actor: "B",
+      call: "DECISION",
+      detail: "Referee Decision (6-6, 3-3 ADV, 2-2 PEN)",
+      rule: "IBJJF Art. 2.5",
+      cta_url: "local://bjj-curricula/ibjjf-adult-gi",
+      pts_a: 6,
+      adv_a: 3,
+      pen_a: 2,
+      pts_b: 6,
+      adv_b: 3,
+      pen_b: 2,
       is_finish: true,
     },
   ],
@@ -196,7 +205,7 @@ function shortAthleteLabel(fullName: string, isAthleteA: boolean): string {
   const parts = fullName.trim().split(/\s+/);
   if (parts.length === 0) return isAthleteA ? "Athlete A" : "Athlete B";
   const first = parts[0];
-  if (first === "Alex" || first === "Caio" || first === "Vitor") return first;
+  if (first === "Caio" || first === "Vitor" || first === "Bruno") return first;
   return parts[parts.length - 1];
 }
 
@@ -1283,7 +1292,7 @@ export function App() {
     () =>
       shareToken && sharedMatch
         ? sharedMatch
-        : matches.find((m) => m.id === activeMatchId) || matches[0] || FALLBACK_SEMIFINAL,
+        : matches.find((m) => m.id === activeMatchId) || matches[0] || FALLBACK_SHOWCASE_MATCH,
     [activeMatchId, matches, shareToken, sharedMatch],
   );
 
@@ -2979,10 +2988,10 @@ export function App() {
                   <img src={user.picture} alt={user.name} className="user-avatar" />
                 ) : (
                   <span className="user-avatar" aria-hidden="true">
-                    {getInitials(user?.name || "Alex Rivera")}
+                    {getInitials(user?.name || "Athlete")}
                   </span>
                 )}
-                <span className="user-name">{user?.name || "Alex Rivera"}</span>
+                <span className="user-name">{user?.name || "Athlete"}</span>
                 <span className="settings-gear" aria-hidden="true">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <circle cx="12" cy="12" r="3" />

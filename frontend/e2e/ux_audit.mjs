@@ -4,13 +4,7 @@ const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:8090";
 const SHOT_DIR = process.env.SCREENSHOT_DIR || "";
 
 async function loadPlaywright() {
-  try {
-    return await import("playwright");
-  } catch {
-    return await import(
-      "/Users/athlete/.npm/_npx/9833c18b2d85bc59/node_modules/playwright/index.mjs"
-    );
-  }
+  return await import("playwright");
 }
 
 function assert(cond, msg) {
@@ -192,8 +186,8 @@ async function main() {
     const adminText = await desk.locator('[data-testid="admin-dashboard"]').textContent();
     assert((adminText || "").includes("@"), "Admin dashboard missing user email");
     assert(!(adminText || "").includes("No upload or analysis jobs"), "Admin dashboard still shows empty jobs block");
-    const curriculaHref = await desk.locator('[data-testid="open-curricula-btn"]').getAttribute("href");
-    assert(curriculaHref === "https://study.rollmetrics.ca/bjj-curricula/", "Admin curricula explorer link mismatch");
+    await desk.locator('[data-testid="open-curricula-btn"]').click();
+    await desk.waitForSelector('[data-testid="admin-curricula-view"]');
     await desk.locator('button:has-text("Back to App")').click();
     await desk.waitForSelector('[data-testid="row-athlete-a"]');
 
