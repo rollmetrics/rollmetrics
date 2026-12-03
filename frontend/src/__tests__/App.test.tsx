@@ -858,7 +858,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByLabelText("Match Moments")).toBeInTheDocument();
 
     // Athlete attribution + Gi color dots on call rows (#48)
-    expect(screen.getByTestId("actor-sf-1")).toHaveTextContent("Alex");
+    expect(screen.getByTestId("actor-sf-1")).toHaveTextContent("Rivera");
     expect(screen.getByTestId("actor-sf-1").querySelector(".gi-dot.white")).not.toBeNull();
     expect(screen.getByTestId("actor-sf-2")).toHaveTextContent("Dube");
     expect(screen.getByTestId("actor-sf-2").querySelector(".gi-dot.blue")).not.toBeNull();
@@ -924,7 +924,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(screen.getByText("Armbar"));
     expect(screen.getByTestId("match-clock")).toHaveTextContent("02:11");
     expect(screen.getByText("SUB")).toBeInTheDocument();
-    expect(screen.getByText(/Won by Alex/i)).toBeInTheDocument();
+    expect(screen.getByText(/Won by Rivera/i)).toBeInTheDocument();
     expect(screen.getByTestId("rule-cite-btn")).toHaveTextContent("IBJJF Art. 2.2.1");
   });
 
