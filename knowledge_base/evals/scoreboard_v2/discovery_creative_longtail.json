@@ -1,0 +1,424 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-03T14:38:28.928921+00:00",
+  "agent": "yt_longtail_creative",
+  "summary": {
+    "channels_verified": 20,
+    "public_full_day_mat_streams_2h_plus": 4841,
+    "public_full_day_stream_hours": 33245.3,
+    "estimated_public_match_volume_range": [
+      237517,
+      340524
+    ],
+    "key_breakthrough": "Discovered 5 official IBJJF/CBJJ multi-mat livestream sub-channels (@cbjj.tv_01, @cbjj.tv_02, @ibjjf.tv_03, @ibjjf.tv_05, @ibjjf.tv_07) totaling 710 public 8-9h mat streams (6,164.1 hours, ~43k-61k official IBJJF/CBJJ matches), plus massive international full-day mat networks (UAEJJF, CBJJE, FIJJD, Fight Show Chile, SauEvents, AIGA, ASJJF Media, OPMT x COS) and 2,500+ single-bout Korean/Japanese archives (STREET CHANNEL, Jiu Jitsu NERD).",
+    "key_caveat": "JBJJF Official (@jbjjf1997) paywalls 782/1,149 videos as subscriber_only; skip members-only items and prioritize public channels first. All full-day mat stream match counts use a conservative 7-10 matches/hour multiplier and require 1-frame scoreboard overlay spot-checks before batch ingestion."
+  },
+  "segmentation_pipeline_recommendation": {
+    "strategy": "Clock-Reset Auto-Segmentation on 4-10h Mat Streams",
+    "how_it_works": "Sample 1 fps on the digital scoreboard clock ROI (IBJJF/CBJJ, Smoothcomp, AJP/UAEJJF layouts). Detect reset transitions (e.g., 0:00 or post-submission idle -> 5:00/6:00/7:00/8:00/10:00 countdown start) to slice 35-70 clean individual bouts per stream with near-zero manual curation.",
+    "priority_tier_1": [
+      "@cbjj.tv_01 + @cbjj.tv_02 + @ibjjf.tv_03 + @ibjjf.tv_05 + @ibjjf.tv_07 (Official IBJJF/CBJJ rules & scoreboard, 6,164h)",
+      "FIJJD + SauEvents + Fight Show Chile (Smoothcomp [Mat N]/[Tatami N] digital scoreboards, 7,216h)",
+      "UAE Jiu Jitsu Federation (AJP digital scoreboards, 9,831h)",
+      "STREET CHANNEL Korea + Jiu Jitsu NERD Japan (5,000+ pre-clipped single bouts with structured belt/athlete titles)"
+    ]
+  },
+  "channels": [
+    {
+      "pillar": "full_day_mat_livestreams",
+      "name": "IBJJF / CBJJ Multi-Mat TV Network (5 sub-channels)",
+      "sub_channels": [
+        {
+          "handle": "@cbjj.tv_01",
+          "url": "https://www.youtube.com/@cbjj.tv_01/streams",
+          "streams_2h_plus": 426,
+          "total_hours": 3697.6,
+          "sample_title": "Balneario Camboriu IO 2026 | Mat 1 (Day 2)"
+        },
+        {
+          "handle": "@ibjjf.tv_03",
+          "url": "https://www.youtube.com/@ibjjf.tv_03/streams",
+          "streams_2h_plus": 123,
+          "total_hours": 1120.7,
+          "sample_title": "Atlanta Fall IO 2026 | Mat 1 (Day 2)"
+        },
+        {
+          "handle": "@ibjjf.tv_07",
+          "url": "https://www.youtube.com/@ibjjf.tv_07/streams",
+          "streams_2h_plus": 87,
+          "total_hours": 690.1,
+          "sample_title": "European Kids No-Gi 2026 | Mat 2 (Day 2)"
+        },
+        {
+          "handle": "@ibjjf.tv_05",
+          "url": "https://www.youtube.com/@ibjjf.tv_05/streams",
+          "streams_2h_plus": 60,
+          "total_hours": 526.9,
+          "sample_title": "Orange County Fall IO 2026 | Mat 6 (Day 2)"
+        },
+        {
+          "handle": "@cbjj.tv_02",
+          "url": "https://www.youtube.com/@cbjj.tv_02/streams",
+          "streams_2h_plus": 14,
+          "total_hours": 128.8,
+          "sample_title": "Sao Paulo BJJ Pro / International Kids 2026 | Mat 11"
+        }
+      ],
+      "url": "https://www.youtube.com/@cbjj.tv_01/streams",
+      "language": "en/pt",
+      "region": "Global / Brazil / USA / Europe",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 710,
+      "verified_total_hours": 6164.1,
+      "avg_stream_hours": 8.7,
+      "est_match_count_range": [
+        43100,
+        61600
+      ],
+      "scoreboard_notes": "Official IBJJF/CBJJ broadcast digital scoreboard overlay; clock-reset segmentation (5:00/6:00/7:00/8:00/10:00 -> 0:00) applies directly across all 5 channels. Cross-referenceable with public IBJJF/CBJJ bracket results.",
+      "gi_nogi_belts": "Gi & No-Gi; Kids, White, Blue, Purple, Brown, Black, Adult & Master"
+    },
+    {
+      "pillar": "full_day_mat_livestreams",
+      "name": "UAE Jiu Jitsu Federation (AJP / Abu Dhabi World Pro)",
+      "url": "https://www.youtube.com/channel/UCBKH1NUgR6HnGxptsvjrAYw/streams",
+      "language": "en/ar",
+      "region": "UAE / Global",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 1773,
+      "verified_total_hours": 9831.2,
+      "avg_stream_hours": 5.5,
+      "est_match_count_range": [
+        68800,
+        98300
+      ],
+      "scoreboard_notes": "Official AJP/UAEJJF digital scoreboard overlay (5-min/6-min clocks); massive volume of 1,773 public mat streams with Mat/Day/Event titles.",
+      "gi_nogi_belts": "Gi & No-Gi; Amateur, Youth, Masters, Pro (White to Black)"
+    },
+    {
+      "pillar": "full_day_mat_livestreams",
+      "name": "AIGA GLOBAL (Global Grappling Series)",
+      "url": "https://www.youtube.com/channel/UCEm6_fm2jfECmf9SAvk_2fw/streams",
+      "language": "en/ru/kz",
+      "region": "Global / USA / Central Asia",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 259,
+      "verified_total_hours": 1766.3,
+      "avg_stream_hours": 6.8,
+      "est_match_count_range": [
+        12300,
+        17600
+      ],
+      "scoreboard_notes": "Smoothcomp-style [Mat N] stream titles; digital scoreboard overlay; high-volume grappling & BJJ mat streams.",
+      "gi_nogi_belts": "Mostly No-Gi & Grappling; All skill divisions"
+    },
+    {
+      "pillar": "full_day_mat_livestreams",
+      "name": "SauEvents (Submission Arts United - Quebec Smoothcomp)",
+      "url": "https://www.youtube.com/channel/UC-0zDyf0aTF_tqyW4KM9OQQ/streams",
+      "language": "fr/en",
+      "region": "Canada (Quebec / Eastern Canada)",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 115,
+      "verified_total_hours": 788.3,
+      "avg_stream_hours": 6.9,
+      "est_match_count_range": [
+        5500,
+        7800
+      ],
+      "scoreboard_notes": "Smoothcomp-powered tournament streams with [Mat N] titles and digital Smoothcomp lower-bar scoreboard overlay.",
+      "gi_nogi_belts": "Gi & No-Gi; White through Black, Kids/Adult/Master"
+    },
+    {
+      "pillar": "full_day_mat_livestreams",
+      "name": "KD Grappling (ADCC Irish Open / UK & Ireland)",
+      "url": "https://www.youtube.com/channel/UC2FmjB9AKmd-PHNiiVYnOKg/streams",
+      "language": "en",
+      "region": "Ireland / UK",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 20,
+      "verified_total_hours": 150.0,
+      "avg_stream_hours": 7.5,
+      "est_match_count_range": [
+        1050,
+        1500
+      ],
+      "scoreboard_notes": "Smoothcomp/ADCC Open mat streams (Mat 1..N) averaging 7.5 hours each.",
+      "gi_nogi_belts": "No-Gi (ADCC rules); Beginner, Intermediate, Pro"
+    },
+    {
+      "pillar": "full_day_mat_livestreams",
+      "name": "Valour Series Jiu Jitsu",
+      "url": "https://www.youtube.com/channel/UC4EIrEGAbBLnzTH-5gFVA-Q/streams",
+      "language": "en",
+      "region": "UK / Regional",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 10,
+      "verified_total_hours": 75.7,
+      "avg_stream_hours": 7.6,
+      "est_match_count_range": [
+        530,
+        750
+      ],
+      "scoreboard_notes": "Smoothcomp [Mat 1..N] full-day streams averaging 7.6 hours.",
+      "gi_nogi_belts": "Gi & No-Gi; White to Black"
+    },
+    {
+      "pillar": "non_english_portuguese",
+      "name": "CBJJE Oficial (Confederacao Brasileira de Jiu-Jitsu Esportivo)",
+      "url": "https://www.youtube.com/@CBJJEOFICIAL/streams",
+      "language": "pt",
+      "region": "Brazil",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 858,
+      "verified_total_hours": 7231.6,
+      "avg_stream_hours": 8.4,
+      "est_match_count_range": [
+        50600,
+        72300
+      ],
+      "scoreboard_notes": "Massive Brazilian federation archive (AREA 01..12 - Mundial / Sul-Americano / Brasileiro). Continuous 8+ hour mat streams; spot-check scoreboard overlay per event.",
+      "gi_nogi_belts": "Gi & No-Gi; Juvenil, Adulto, Master; White to Black"
+    },
+    {
+      "pillar": "non_english_portuguese",
+      "name": "FIJJD (Federacao Internacional de Jiu-Jitsu Desportivo / Brazil & Europe)",
+      "url": "https://www.youtube.com/channel/UCMTRpX7RBDiuzwdUMLwTQ2w/streams",
+      "language": "pt/es/en",
+      "region": "Brazil (Bahia/Rio) & Europe",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 757,
+      "verified_total_hours": 4527.5,
+      "avg_stream_hours": 6.0,
+      "est_match_count_range": [
+        31700,
+        45200
+      ],
+      "scoreboard_notes": "Smoothcomp-integrated [Day N - Mat M] / [Tatami N] streams across Campeonato Brasileiro, Baiano (FBJJE), and Europe Cup BJJ.",
+      "gi_nogi_belts": "Gi & No-Gi; All belts and age divisions"
+    },
+    {
+      "pillar": "non_english_portuguese",
+      "name": "CuboPlay Sports (Copa Prime Brazil)",
+      "url": "https://www.youtube.com/channel/UCYyTRtt_qTxqSOaU0XuuTUA/streams",
+      "language": "pt",
+      "region": "Brazil (Rio Grande do Sul)",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 40,
+      "verified_total_hours": 294.2,
+      "avg_stream_hours": 7.4,
+      "est_match_count_range": [
+        2050,
+        2940
+      ],
+      "scoreboard_notes": "Regional Brazilian circuit (Copa Prime / Summer Prime BJJ) full-day tatame broadcasts.",
+      "gi_nogi_belts": "Gi & No-Gi; All belts"
+    },
+    {
+      "pillar": "non_english_portuguese",
+      "name": "FajjPro (Brazil)",
+      "url": "https://www.youtube.com/channel/UCqFGj5Y2hFNZd0blMxB9oXQ/streams",
+      "language": "pt",
+      "region": "Brazil",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 22,
+      "verified_total_hours": 201.0,
+      "avg_stream_hours": 9.1,
+      "est_match_count_range": [
+        1400,
+        2000
+      ],
+      "scoreboard_notes": "Campeonato Brasileiro FajjPro multi-day full-mat streams (8-9h each).",
+      "gi_nogi_belts": "Gi & No-Gi; All belts"
+    },
+    {
+      "pillar": "non_english_portuguese",
+      "name": "Copa Podio Play",
+      "url": "https://www.youtube.com/@CopaPodioPlay/videos",
+      "language": "pt",
+      "region": "Brazil / LatAm",
+      "access": "public",
+      "format": "single_bout_videos",
+      "verified_videos": 288,
+      "verified_total_hours": 44.4,
+      "est_match_count_range": [
+        220,
+        288
+      ],
+      "scoreboard_notes": "Pro broadcast production with on-screen digital scoreboard; includes Iron Brown Belt & Grand Prix matches with athlete names in titles.",
+      "gi_nogi_belts": "Gi; Brown & Black belt pro divisions"
+    },
+    {
+      "pillar": "non_english_spanish",
+      "name": "Fight Show (Jiu-Jitsu Fest Chile / LatAm)",
+      "url": "https://www.youtube.com/channel/UChqQqLv6gRjeWwmgIDulnGQ/streams",
+      "language": "es",
+      "region": "Chile / Latin America",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 231,
+      "verified_total_hours": 1901.0,
+      "avg_stream_hours": 8.2,
+      "est_match_count_range": [
+        13300,
+        19000
+      ],
+      "scoreboard_notes": "Smoothcomp-formatted [Dia N - Tatami M] Jiu-Jitsu Fest streams averaging 8.2-8.7h; prime Spanish-language full-day mat goldmine.",
+      "gi_nogi_belts": "Gi & No-Gi; White through Black, Kids/Adult/Master"
+    },
+    {
+      "pillar": "non_english_japanese",
+      "name": "ASJJF Media (Asian Sport Jiu-Jitsu Federation)",
+      "url": "https://www.youtube.com/channel/UCVMc_4_om_e4qscX4-vjWGQ/streams",
+      "language": "ja/en",
+      "region": "Japan / Asia",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 24,
+      "verified_total_hours": 169.7,
+      "avg_stream_hours": 7.1,
+      "est_match_count_range": [
+        1180,
+        1690
+      ],
+      "scoreboard_notes": "Public multi-mat streams (Mat 1..7) of ASJJF Asian Open and Japanese regional opens; complements @asjjf8046 and ASJJF Malaysia.",
+      "gi_nogi_belts": "Gi & No-Gi; All belts, Juvenile/Adult/Master"
+    },
+    {
+      "pillar": "non_english_japanese",
+      "name": "Jiu Jitsu NERD (Jiu-Jitsu Priest / Japan)",
+      "url": "https://www.youtube.com/channel/UCdpWzFIuvs0MNVvyByWeVEg/videos",
+      "language": "ja/en",
+      "region": "Japan / Asia",
+      "access": "public",
+      "format": "single_bout_and_streams",
+      "verified_videos": 2500,
+      "capped_at_scan_limit": true,
+      "verified_streams_2h_plus": 22,
+      "verified_total_hours": 606.6,
+      "est_match_count_range": [
+        1800,
+        2500
+      ],
+      "scoreboard_notes": "Massive Japanese BJJ media archive with [FULL FIGHT] Athlete A vs Athlete B / SJJIF & ASJJF titles; high metadata quality.",
+      "gi_nogi_belts": "Gi & No-Gi; Mostly Purple, Brown, Black"
+    },
+    {
+      "pillar": "non_english_japanese",
+      "name": "JBJJF Official (@jbjjf1997) [CAUTION: MOSTLY MEMBERS-ONLY]",
+      "url": "https://www.youtube.com/@jbjjf1997/videos",
+      "language": "ja",
+      "region": "Japan",
+      "access": "mixed_mostly_members_only",
+      "format": "full_day_mat_stream",
+      "verified_videos": 1149,
+      "verified_streams_2h_plus": 804,
+      "members_only_count": 782,
+      "public_count": 367,
+      "verified_total_hours": 5181.9,
+      "est_match_count_range": [
+        367,
+        1500
+      ],
+      "scoreboard_notes": "IMPORTANT GATE: 782 of 1,149 videos (and 46 of 58 /streams) are YouTube channel-members-only (subscriber_only). Only ~367 older/public videos are freely accessible without membership.",
+      "gi_nogi_belts": "Gi; All belts (IBJJF rules)"
+    },
+    {
+      "pillar": "non_english_korean",
+      "name": "STREET CHANNEL (Street Jiu-Jitsu Korea)",
+      "url": "https://www.youtube.com/channel/UCTS2QHwNcjkVgJZXTZfHGfA/videos",
+      "language": "ko",
+      "region": "South Korea",
+      "access": "public",
+      "format": "single_bout_videos",
+      "verified_videos": 2500,
+      "capped_at_scan_limit": true,
+      "verified_total_hours": 195.4,
+      "est_match_count_range": [
+        2500,
+        5000
+      ],
+      "scoreboard_notes": "Cleanest non-English single-bout archive discovered: 2,500+ public individual match clips with structured Korean titles (Event / Division / Belt / Weight / Athlete A vs Athlete B). Needs frame spot-check for scoreboard overlay.",
+      "gi_nogi_belts": "Gi & No-Gi; Heavy White, Blue, Purple, Brown, Black diversity"
+    },
+    {
+      "pillar": "non_english_korean",
+      "name": "OPMT x COS (COS BJJ Throne Korea)",
+      "url": "https://www.youtube.com/channel/UChYJXCWgOxjutgr4eGPVA8w/streams",
+      "language": "ko",
+      "region": "South Korea",
+      "access": "public",
+      "format": "full_day_mat_stream",
+      "verified_streams_2h_plus": 22,
+      "verified_total_hours": 144.7,
+      "avg_stream_hours": 6.6,
+      "est_match_count_range": [
+        1000,
+        1450
+      ],
+      "scoreboard_notes": "Full-day Korean BJJ tournament livestreams averaging 6.6 hours each.",
+      "gi_nogi_belts": "Gi & No-Gi; Colored & Black belts"
+    },
+    {
+      "pillar": "competitor_collegiate_filmer",
+      "name": "Arena Jiu-Jitsu (Brazil Match Archive)",
+      "url": "https://www.youtube.com/channel/UCDBTLyACkfexi97z8weHluQ/videos",
+      "language": "pt",
+      "region": "Brazil",
+      "access": "public",
+      "format": "single_bout_videos",
+      "verified_videos": 375,
+      "verified_total_hours": 45.2,
+      "est_match_count_range": [
+        300,
+        375
+      ],
+      "scoreboard_notes": "Independent Brazilian match filmer archiving CBJJ/CBJJE colored-belt, kids, and adult bouts with division/belt/athlete titles.",
+      "gi_nogi_belts": "Gi; Kids, White, Blue, Purple, Brown, Black"
+    },
+    {
+      "pillar": "competitor_collegiate_filmer",
+      "name": "The Grappling Network (NCGA Collegiate Grappling)",
+      "url": "https://www.youtube.com/channel/UC5WZywvvzGFcSi2gZsrf-8g/videos",
+      "language": "en",
+      "region": "USA (Collegiate)",
+      "access": "public",
+      "format": "single_bout_videos",
+      "verified_videos": 223,
+      "verified_total_hours": 64.3,
+      "est_match_count_range": [
+        180,
+        223
+      ],
+      "scoreboard_notes": "Individual NCGA collegiate grappling & catch/submission matches with athlete surnames, weight classes, and event names in titles.",
+      "gi_nogi_belts": "No-Gi; Collegiate divisions"
+    },
+    {
+      "pillar": "competitor_collegiate_filmer",
+      "name": "Collegiate Jiu Jitsu League (CJL)",
+      "url": "https://www.youtube.com/channel/UCkmZDvKGkG1AkX9A8idH1KA/videos",
+      "language": "en",
+      "region": "USA (Northeast Universities)",
+      "access": "public",
+      "format": "single_bout_videos",
+      "verified_videos": 8,
+      "verified_total_hours": 0.6,
+      "est_match_count_range": [
+        7,
+        8
+      ],
+      "scoreboard_notes": "Small emerging university league (Ivy Invitational / Commonwealth Cup); clean Athlete (University) vs Athlete (University) titles.",
+      "gi_nogi_belts": "Gi & No-Gi; Collegiate colored belts"
+    }
+  ]
+}

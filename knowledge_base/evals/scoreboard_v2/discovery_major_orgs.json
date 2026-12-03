@@ -1,0 +1,627 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-03T14:40:00Z",
+  "agent": "yt_major_orgs",
+  "scope": "Major Global BJJ & Grappling Organizations on YouTube",
+  "current_dataset_baseline": {
+    "canonical_matches": 1277,
+    "wave4_ibjjf_candidates_cap": 934,
+    "scale_target": "12000+ matches (10x)"
+  },
+  "methodology": {
+    "inventory_tool": "yt-dlp --flat-playlist full tab enumeration + YouTube /about total video counts",
+    "frame_verification": "ffmpeg single-frame extraction at mid-video / mid-stream timestamps for empirical scoreboard HUD audit",
+    "stream_match_density_estimate": "Conservative 4.5 matches per stream hour (typical tournament mat runs 5-7 bouts/hour including resets and transitions)"
+  },
+  "summary_totals": {
+    "verified_channels": 18,
+    "verified_single_bout_match_videos_exact_est": 16300,
+    "verified_full_day_mat_streams": 10964,
+    "verified_full_day_stream_hours": 85189.0,
+    "estimated_matches_inside_mat_streams": 383300,
+    "top_tier_hud_scoreboard_channels": [
+      "@ibjjf",
+      "@cbjj.tv_01",
+      "@cbjj.tv_02",
+      "@ibjjf.tv_03",
+      "@ibjjf.tv_05",
+      "@ibjjf.tv_07",
+      "@ajptour_",
+      "@UAEJJF",
+      "@pbjjf",
+      "@asjjf8046"
+    ]
+  },
+  "organizations": [
+    {
+      "org": "IBJJF (Main Channel)",
+      "channel_name": "IBJJF (International Brazilian Jiu-Jitsu Federation)",
+      "channel_url": "https://www.youtube.com/@ibjjf",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@ibjjf/videos",
+        "streams_url": "https://www.youtube.com/@ibjjf/streams",
+        "playlists_url": "https://www.youtube.com/@ibjjf/playlists"
+      },
+      "subscribers": 472000,
+      "channel_total_videos_about": 23630,
+      "counts": {
+        "videos_tab_exact_total": 17508,
+        "videos_tab_single_bout_1_to_20m": 16024,
+        "videos_tab_vs_titles": 12014,
+        "videos_tab_nogi_titles": 3857,
+        "videos_tab_full_day_ge_60m": 1017,
+        "videos_tab_stream_hours": 8830.0,
+        "streams_tab_exact_total": 4183,
+        "streams_tab_full_day_ge_60m": 4130,
+        "streams_tab_total_hours": 36445.3
+      },
+      "approx_match_count": {
+        "single_bout_videos": 12014,
+        "full_day_stream_matches_est": 203700,
+        "notes": "Earlier Wave 4 cap only indexed 934 IBJJF videos; exact full /videos enumeration found 17,508 items (16,024 single-bout 1-20m, 12,014 explicit 'vs' match titles, 3,857 No-Gi, plus 1,017 full-day mat streams = 8,830h) and /streams adds 4,130 full-day mat broadcasts (36,445.3h)."
+      },
+      "scoreboard_visible": {
+        "status": "yes_broadcast_hud",
+        "verified_via_frame": true,
+        "details": "Official IBJJF digital broadcast HUD (top-left blue/white athlete bars with green points, yellow advantages, red penalties; top-center match clock and division/round banner). Also includes 'WAITING FOR THE NEXT MATCH' state for clean automated segmentation."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi and No-Gi across all belts (White, Blue, Purple, Brown, Black) and all age divisions (Kids, Juvenile, Adult, Master 1-7) worldwide.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "High: titles follow 'Athlete A vs Athlete B / Event Name Year'; descriptions contain exact division string (e.g. 'ADULT / BLACK-BELT / MALE / ULTRA-HEAVY - FINAL').",
+        "full_day_streams": "Event, date, and mat number in title/description (e.g. 'Paris Fall International Open 2026 | Mat 5 (Day 1)'); athlete names appear on the broadcast HUD and BJJCompSys order of fights."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "IBJJF Regional Mat Broadcast Channels (ibjjf.tv)",
+      "channel_name": "IBJJF TV Mat Feeds (@ibjjf.tv_03, @ibjjf.tv_05, @ibjjf.tv_07)",
+      "channel_url": "https://www.youtube.com/@ibjjf.tv_03/streams",
+      "sub_channels": [
+        {
+          "handle": "@ibjjf.tv_03",
+          "url": "https://www.youtube.com/@ibjjf.tv_03/streams",
+          "full_day_streams": 124,
+          "total_hours": 1120.7,
+          "sample_title": "Atlanta Fall IO 2026 | Mat 1 (Day 2)"
+        },
+        {
+          "handle": "@ibjjf.tv_05",
+          "url": "https://www.youtube.com/@ibjjf.tv_05/streams",
+          "full_day_streams": 60,
+          "total_hours": 526.9,
+          "sample_title": "Orange County Fall IO 2026 | Mat 6 (Day 2)"
+        },
+        {
+          "handle": "@ibjjf.tv_07",
+          "url": "https://www.youtube.com/@ibjjf.tv_07/streams",
+          "full_day_streams": 87,
+          "total_hours": 690.1,
+          "sample_title": "European Kids No-Gi 2026 | Mat 2 (Day 2)"
+        }
+      ],
+      "counts": {
+        "streams_tab_exact_total": 271,
+        "streams_tab_full_day_ge_60m": 271,
+        "streams_tab_total_hours": 2337.7
+      },
+      "approx_match_count": {
+        "single_bout_videos": 0,
+        "full_day_stream_matches_est": 10500
+      },
+      "scoreboard_visible": {
+        "status": "yes_broadcast_hud",
+        "verified_via_frame": true,
+        "details": "Identical IBJJF broadcast HUD scoreboard (points, advantages, penalties, clock, division)."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi and No-Gi; all belts and divisions (including Kids, Adult, Masters) across US and European Opens.",
+      "metadata_in_titles_descriptions": {
+        "full_day_streams": "Event name, year, mat number, and day in title; athlete names on HUD."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "CBJJ (Confederacao Brasileira de Jiu-Jitsu)",
+      "channel_name": "CBJJ | 01 & CBJJ | 02",
+      "channel_url": "https://www.youtube.com/@cbjj.tv_01/streams",
+      "sub_channels": [
+        {
+          "handle": "@cbjj.tv_01",
+          "url": "https://www.youtube.com/@cbjj.tv_01/streams",
+          "subscribers": 13300,
+          "full_day_streams": 426,
+          "total_hours": 3697.6,
+          "sample_title": "Balneario Camboriu IO 2026 | Mat 1 (Day 2)"
+        },
+        {
+          "handle": "@cbjj.tv_02",
+          "url": "https://www.youtube.com/@cbjj.tv_02/streams",
+          "full_day_streams": 14,
+          "total_hours": 128.8,
+          "sample_title": "Sao Paulo BJJ Pro / International Kids 2026 | Mat 11 (Day 2)"
+        }
+      ],
+      "counts": {
+        "streams_tab_exact_total": 440,
+        "streams_tab_full_day_ge_60m": 440,
+        "streams_tab_total_hours": 3826.4
+      },
+      "approx_match_count": {
+        "single_bout_videos": 0,
+        "full_day_stream_matches_est": 17200
+      },
+      "scoreboard_visible": {
+        "status": "yes_broadcast_hud",
+        "verified_via_frame": true,
+        "details": "Verified 1080p stream with crisp IBJJF/CBJJ top-left broadcast HUD (points, advantages, penalties) + top-center yellow clock + division banner."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi and No-Gi; heavy Brazilian Open, Sul-Americano, and Sao Paulo BJJ Pro coverage across White through Black belts and Kids/Adult/Masters.",
+      "metadata_in_titles_descriptions": {
+        "full_day_streams": "Event name, year, mat number, and day in title and description; competitor labels on HUD (some lower-division matches show generic 'Competidor' on HUD)."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "AJP Tour (Abu Dhabi Jiu-Jitsu Pro)",
+      "channel_name": "Abu Dhabi Jiu-Jitsu Pro",
+      "channel_url": "https://www.youtube.com/@ajptour_",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@ajptour_/videos",
+        "streams_url": "https://www.youtube.com/@ajptour_/streams",
+        "playlists_url": "https://www.youtube.com/@ajptour_/playlists"
+      },
+      "notable_playlists": [
+        {
+          "title": "Broadcast National Pro Live",
+          "url": "https://www.youtube.com/playlist?list=PLi0qMEO_otkuHNDidhmmGxUCkYXmvJWRe",
+          "items": 22
+        },
+        {
+          "title": "Broadcast International Pro Live",
+          "url": "https://www.youtube.com/playlist?list=PLi0qMEO_otkuOS1UXzCNHS63f5RezBh3I",
+          "items": 13
+        },
+        {
+          "title": "Broadcast Continental Pro Live",
+          "url": "https://www.youtube.com/playlist?list=PLi0qMEO_otksLgqfIY8Bi1fUIPUqbpXUd",
+          "items": 12
+        }
+      ],
+      "subscribers": 52200,
+      "channel_total_videos_about": 1971,
+      "counts": {
+        "videos_tab_exact_total": 324,
+        "videos_tab_single_bout_1_to_20m": 205,
+        "videos_tab_vs_titles": 163,
+        "videos_tab_full_day_ge_60m": 26,
+        "videos_tab_stream_hours": 207.5,
+        "streams_tab_exact_total": 1536,
+        "streams_tab_full_day_ge_60m": 1471,
+        "streams_tab_total_hours": 9256.3
+      },
+      "approx_match_count": {
+        "single_bout_videos": 200,
+        "full_day_stream_matches_est": 42500
+      },
+      "scoreboard_visible": {
+        "status": "yes_smoothcomp_broadcast_hud",
+        "verified_via_frame": true,
+        "details": "Verified Smoothcomp broadcast integration: full-screen matchup interstitial cards (athlete names, photos, countries, academies, Gi/No-Gi, belt, weight, round, mat, match #) followed by live Smoothcomp digital scoreboard HUD."
+      },
+      "gi_nogi_and_belt_diversity": "Very high Gi and No-Gi balance (729 No-Gi and 1,083 Gi stream titles); all belts (White, Blue, Purple, Brown, Black) plus Youth, Amateur, Masters, and Pro divisions.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Athlete names and event in titles, though some recent uploads use sensationalized highlight titles.",
+        "full_day_streams": "Event, day, and mat number in title (e.g. '[Friday - Mat 11] ABU DHABI WORLD PROFESSIONAL JIU-JITSU CHAMPIONSHIP 2026'); exact athlete names, belt, weight, and bracket round appear on Smoothcomp full-screen cards before every bout."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "UAEJJF (UAE Jiu Jitsu Federation)",
+      "channel_name": "UAE Jiu Jitsu Federation",
+      "channel_url": "https://www.youtube.com/@UAEJJF",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@UAEJJF/videos",
+        "streams_url": "https://www.youtube.com/@UAEJJF/streams"
+      },
+      "subscribers": 41700,
+      "channel_total_videos_about": 2625,
+      "counts": {
+        "videos_tab_exact_total": 619,
+        "videos_tab_single_bout_1_to_20m": 365,
+        "videos_tab_vs_titles": 41,
+        "videos_tab_full_day_ge_60m": 41,
+        "videos_tab_stream_hours": 192.9,
+        "streams_tab_exact_total": 1874,
+        "streams_tab_full_day_ge_60m": 1832,
+        "streams_tab_total_hours": 9810.3
+      },
+      "approx_match_count": {
+        "single_bout_videos": 100,
+        "full_day_stream_matches_est": 45000
+      },
+      "scoreboard_visible": {
+        "status": "yes_smoothcomp_broadcast_hud",
+        "verified_via_frame": false,
+        "details": "Shares the same Abu Dhabi World Pro / AJP Smoothcomp broadcast production pipeline (note: some World Pro mats overlap with @ajptour_, so deduplicate by event/mat/date)."
+      },
+      "gi_nogi_and_belt_diversity": "Heavy Gi (572 Gi vs 113 No-Gi stream titles); strong Youth, Amateur, Masters, and Pro belt coverage.",
+      "metadata_in_titles_descriptions": {
+        "full_day_streams": "Event, day, and mat number in title (e.g. '[Day 2 - Mat 6] ABU DHABI WORLD PROFESSIONAL JIU-JITSU CHAMPIONSHIP 2026'); descriptions mostly empty."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "PBJJF (Professional Brazilian Jiu Jitsu Federation)",
+      "channel_name": "PBJJF",
+      "channel_url": "https://www.youtube.com/@pbjjf",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@pbjjf/videos",
+        "streams_url": "https://www.youtube.com/@pbjjf/streams"
+      },
+      "subscribers": 3990,
+      "channel_total_videos_about": 2397,
+      "counts": {
+        "videos_tab_exact_total": 15,
+        "videos_tab_single_bout_1_to_20m": 14,
+        "streams_tab_exact_total": 299,
+        "streams_tab_full_day_ge_60m": 288,
+        "streams_tab_total_hours": 1424.1
+      },
+      "approx_match_count": {
+        "single_bout_videos": 10,
+        "full_day_stream_matches_est": 6400
+      },
+      "scoreboard_visible": {
+        "status": "yes_smoothcomp_broadcast_hud",
+        "verified_via_frame": true,
+        "details": "Verified ultra-clean Smoothcomp bottom-bar HUD: country flags, full athlete names, points, advantages, penalties, match clock, division/belt/weight/round/mat ticker, AND 'WON BY FINALIZACAO / <WINNER>' end-of-match banner."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi and No-Gi; Kids, Juvenile, Adult, and Masters across all belts (US, European, and Portugal Nationals).",
+      "metadata_in_titles_descriptions": {
+        "full_day_streams": "Event name, year, and mat number in title (e.g. '[Mat 3] PBJJF EUROPEAN JIU-JITSU CHAMPIONSHIP 2026'); full athlete names, belt, weight, and result appear directly on the Smoothcomp HUD."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "ASJJF (Asian Sport Jiu Jitsu Federation)",
+      "channel_name": "ASJJF",
+      "channel_url": "https://www.youtube.com/@asjjf8046",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@asjjf8046/videos",
+        "streams_url": "https://www.youtube.com/@asjjf8046/streams"
+      },
+      "subscribers": 7130,
+      "channel_total_videos_about": 2053,
+      "counts": {
+        "videos_tab_exact_total": 1978,
+        "videos_tab_single_bout_1_to_20m": 1091,
+        "videos_tab_vs_titles": 1035,
+        "videos_tab_full_match_titles": 206,
+        "videos_tab_full_day_ge_60m": 818,
+        "videos_tab_stream_hours": 4488.5,
+        "streams_tab_exact_total": 13,
+        "streams_tab_full_day_ge_60m": 8,
+        "streams_tab_total_hours": 36.9
+      },
+      "approx_match_count": {
+        "single_bout_videos": 1050,
+        "full_day_stream_matches_est": 20300
+      },
+      "scoreboard_visible": {
+        "status": "yes_dual_hud_and_led",
+        "verified_via_frame": true,
+        "details": "Verified 1080p footage with BOTH a bottom broadcast HUD (clock, points, advantages, penalties, athlete names) AND a large physical digital LED scoreboard visible matside."
+      },
+      "gi_nogi_and_belt_diversity": "Gi and No-Gi (130 explicit No-Gi titles); strong Asian/Japanese regional diversity across White through Black belts, Kids, Adult, and Masters.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Excellent: titles use 'ATHLETE A vs ATHLETE B / EVENT'; descriptions include division, belt, weight, academies, winner marker, and submission method (in Japanese/English).",
+        "full_day_streams": "Event name, day, and mat number in title."
+      },
+      "priority_tier": "P0_primary_scale_engine"
+    },
+    {
+      "org": "JBJJF (Japan Brazilian Jiu-Jitsu Federation)",
+      "channel_name": "JBJJF",
+      "channel_url": "https://www.youtube.com/@jbjjf1997",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@jbjjf1997/videos",
+        "streams_url": "https://www.youtube.com/@jbjjf1997/streams"
+      },
+      "subscribers": 9390,
+      "counts": {
+        "videos_tab_exact_total": 1151,
+        "videos_tab_single_bout_1_to_20m": 267,
+        "videos_tab_vs_titles": 90,
+        "videos_tab_full_day_ge_60m": 828,
+        "videos_tab_stream_hours": 5147.8,
+        "streams_tab_exact_total": 58,
+        "streams_tab_full_day_ge_60m": 56,
+        "streams_tab_total_hours": 323.0
+      },
+      "approx_match_count": {
+        "single_bout_videos": 200,
+        "full_day_stream_matches_est": 24600
+      },
+      "scoreboard_visible": {
+        "status": "partial_matside_or_hud",
+        "verified_via_frame": false,
+        "details": "Full-mat static cameras from All-Japan, East Japan, and West Japan championships; older archives show matside scoreboards, newer broadcasts include digital overlays (frame grab blocked on sampled ID, verify during ingestion)."
+      },
+      "gi_nogi_and_belt_diversity": "Primarily Gi (IBJJF ruleset in Japan) with some No-Gi; all belts and divisions.",
+      "metadata_in_titles_descriptions": {
+        "full_day_streams": "Japanese event name, date, and mat number in title (e.g. '第13回西日本柔術選手権 11.22 第3マット'); athlete names generally not in stream titles."
+      },
+      "priority_tier": "P1_high_volume_mat_archive"
+    },
+    {
+      "org": "SJJIF (Sport Jiu-Jitsu International Federation)",
+      "channel_name": "SJJIF",
+      "channel_url": "https://www.youtube.com/@SJJIF",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@SJJIF/videos",
+        "streams_url": "https://www.youtube.com/@SJJIF/streams"
+      },
+      "subscribers": 5890,
+      "channel_total_videos_about": 979,
+      "counts": {
+        "videos_tab_exact_total": 755,
+        "videos_tab_single_bout_1_to_20m": 704,
+        "videos_tab_vs_titles": 618,
+        "videos_tab_full_match_titles": 88,
+        "videos_tab_full_day_ge_60m": 20,
+        "videos_tab_stream_hours": 125.6,
+        "streams_tab_exact_total": 214,
+        "streams_tab_full_day_ge_60m": 198,
+        "streams_tab_total_hours": 1489.9
+      },
+      "approx_match_count": {
+        "single_bout_videos": 650,
+        "full_day_stream_matches_est": 7200
+      },
+      "scoreboard_visible": {
+        "status": "no_hud_matside_only",
+        "verified_via_frame": true,
+        "details": "Verified frames: edited single-bout videos have clean matside camera with no HUD overlay (great for unmasked matside eval); full-day streams show distant physical TV scoreboards at matside tables."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi and No-Gi; Worlds and Intercontinental Brasil events spanning Kids, Juvenile, Adult, and Masters across all belts.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "High: titles follow '[FULL FIGHT] Athlete A vs Athlete B / SJJIF WORLD 2025'; descriptions often minimal.",
+        "full_day_streams": "Event, country, day, and mat area in title."
+      },
+      "priority_tier": "P1_high_volume_matside_and_single_bout"
+    },
+    {
+      "org": "FloGrappling",
+      "channel_name": "FloGrappling",
+      "channel_url": "https://www.youtube.com/@FloGrappling",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@FloGrappling/videos",
+        "streams_url": "https://www.youtube.com/@FloGrappling/streams",
+        "playlists_url": "https://www.youtube.com/@FloGrappling/playlists"
+      },
+      "notable_playlists": [
+        {
+          "title": "Polaris",
+          "url": "https://www.youtube.com/playlist?list=PLXjPIFx0Ny6ZFoCTmuMAW-AZoFLrtyVBK",
+          "items": 51,
+          "vs_or_full_match": 34
+        },
+        {
+          "title": "CJI 2 | Craig Jones Invitational 2",
+          "url": "https://www.youtube.com/playlist?list=PLXjPIFx0Ny6YWuFSOjUA_Qyl5NfMoqlfM",
+          "items": 32,
+          "vs_or_full_match": 13
+        },
+        {
+          "title": "2026 IBJJF's The Crown Presented by FloGrappling",
+          "url": "https://www.youtube.com/playlist?list=PLBv-PYChog44",
+          "items": 10,
+          "vs_or_full_match": 7
+        },
+        {
+          "title": "2026 IBJJF World Championship",
+          "url": "https://www.youtube.com/playlist?list=PLXjPIFx0Ny6YI_z8yDXuI1HTnvCfifYSd",
+          "items": 23,
+          "vs_or_full_match": 3
+        },
+        {
+          "title": "FloGrappling Livestreams",
+          "url": "https://www.youtube.com/playlist?list=PLXjPIFx0Ny6ay5KVhEAW3N7KOOBVlf7KX",
+          "items": 28,
+          "vs_or_full_match": 1
+        }
+      ],
+      "subscribers": 741000,
+      "counts": {
+        "videos_tab_exact_total": 3911,
+        "videos_tab_single_bout_1_to_20m": 3072,
+        "videos_tab_vs_titles": 1010,
+        "videos_tab_full_match_titles": 164,
+        "streams_tab_exact_total": 405,
+        "streams_tab_full_day_ge_60m": 226,
+        "streams_tab_total_hours": 416.7
+      },
+      "approx_match_count": {
+        "single_bout_videos": 900,
+        "full_day_stream_matches_est": 300,
+        "notes": "1,010 videos with 'vs' in title (164 explicitly tagged 'FULL MATCH'); remaining /videos are podcasts, highlights, and interviews. /streams are mostly watchalongs and event previews with occasional full free cards."
+      },
+      "scoreboard_visible": {
+        "status": "yes_broadcast_hud_on_matches",
+        "verified_via_frame": false,
+        "details": "Official FloGrappling / IBJJF / WNO / Polaris broadcast HUD overlay on full match uploads (black belt elite footage)."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi (IBJJF Worlds, Pans, Crown, Brasileiros) and No-Gi (WNO, ADCC Trials, Polaris, CJI); heavily skewed toward Black Belt / Pro Adult elite matches.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Very high: 'Athlete A vs Athlete B | FULL MATCH | Event Year' in title; descriptions are mostly FloSports subscription boilerplate."
+      },
+      "priority_tier": "P1_elite_black_belt_single_bouts"
+    },
+    {
+      "org": "Grappling Industries",
+      "channel_name": "Grappling Industries",
+      "channel_url": "https://www.youtube.com/@GrapplingIndustries",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@GrapplingIndustries/videos"
+      },
+      "subscribers": 4700,
+      "channel_total_videos_about": 784,
+      "counts": {
+        "videos_tab_exact_total": 780,
+        "videos_tab_single_bout_1_to_20m": 765,
+        "videos_tab_vs_titles": 754,
+        "videos_tab_full_day_ge_60m": 3,
+        "videos_tab_stream_hours": 22.3
+      },
+      "approx_match_count": {
+        "single_bout_videos": 750,
+        "full_day_stream_matches_est": 100
+      },
+      "scoreboard_visible": {
+        "status": "no_hud_matside_only",
+        "verified_via_frame": true,
+        "details": "Verified 1080p close-range matside camera with no HUD overlay (distant Smoothcomp table monitors occasionally visible in background). Clean unmasked matside footage."
+      },
+      "gi_nogi_and_belt_diversity": "Both Gi and No-Gi (round-robin IBJJF-like points format); predominantly Adult and Absolute divisions across colored and black belts.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Very high: 754/780 videos have 'Athlete A vs Athlete B | Grappling Industries <City> <Division>' in title and match context in description."
+      },
+      "priority_tier": "P1_clean_matside_single_bouts"
+    },
+    {
+      "org": "BJJ Stars",
+      "channel_name": "BJJ Stars",
+      "channel_url": "https://www.youtube.com/@BJJSTARSOFICIAL",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@BJJSTARSOFICIAL/videos",
+        "streams_url": "https://www.youtube.com/@BJJSTARSOFICIAL/streams"
+      },
+      "subscribers": 93400,
+      "channel_total_videos_about": 620,
+      "counts": {
+        "videos_tab_exact_total": 575,
+        "videos_tab_single_bout_1_to_20m": 502,
+        "videos_tab_vs_titles": 355,
+        "videos_tab_full_day_ge_60m": 22,
+        "streams_tab_exact_total": 6
+      },
+      "approx_match_count": {
+        "single_bout_videos": 350,
+        "full_day_stream_matches_est": 0,
+        "notes": "Streams tab only has weigh-ins; /videos has ~355 single-bout pro matches and BJJ Stars Confere qualifier matches."
+      },
+      "scoreboard_visible": {
+        "status": "yes_broadcast_hud",
+        "verified_via_frame": false,
+        "details": "Pro broadcast production with digital HUD scoreboard (IBJJF-style points/advantages/penalties) on full superfight and GP matches."
+      },
+      "gi_nogi_and_belt_diversity": "Predominantly Gi with select No-Gi superfights; Pro Black Belt and high-level colored belt Confere matches.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "High: 'ATHLETE A VS. ATHLETE B | BJJ STARS <N>' or 'BJJ STARS CONFERE #<N> - ATHLETE A X ATHLETE B' in titles."
+      },
+      "priority_tier": "P2_pro_superfights"
+    },
+    {
+      "org": "Polaris Pro Grappling",
+      "channel_name": "Polaris Professional Jiu Jitsu Invitational",
+      "channel_url": "https://www.youtube.com/@polarisbjj",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@polarisbjj/videos",
+        "streams_url": "https://www.youtube.com/@polarisbjj/streams"
+      },
+      "subscribers": 88500,
+      "channel_total_videos_about": 279,
+      "counts": {
+        "videos_tab_exact_total": 154,
+        "videos_tab_single_bout_1_to_20m": 124,
+        "videos_tab_vs_titles": 71,
+        "videos_tab_full_match_titles": 20,
+        "streams_tab_exact_total": 24,
+        "streams_tab_full_day_ge_60m": 20,
+        "streams_tab_total_hours": 69.7
+      },
+      "approx_match_count": {
+        "single_bout_videos": 70,
+        "full_day_stream_matches_est": 180,
+        "notes": "Free live prelims and Polaris Contenders bracket streams (2-5h each) include exact ordered match cards in descriptions."
+      },
+      "scoreboard_visible": {
+        "status": "yes_clock_and_names_hud",
+        "verified_via_frame": false,
+        "details": "Broadcast HUD with athlete names and match clock (Polaris uses submission-only / judges decision ruleset rather than IBJJF points)."
+      },
+      "gi_nogi_and_belt_diversity": "Predominantly No-Gi with occasional Gi superfights; Pro Adult / Contenders.",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Athlete names and event number in title.",
+        "full_day_streams": "Descriptions list 'Matches in order: Athlete A vs Athlete B ...'."
+      },
+      "priority_tier": "P2_sub_only_supplementary"
+    },
+    {
+      "org": "ADCC Official",
+      "channel_name": "ADCC Official",
+      "channel_url": "https://www.youtube.com/@adcc-official",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@adcc-official/videos",
+        "streams_url": "https://www.youtube.com/@adcc-official/streams"
+      },
+      "subscribers": 74200,
+      "channel_total_videos_about": 848,
+      "counts": {
+        "videos_tab_exact_total": 229,
+        "videos_tab_single_bout_1_to_20m": 206,
+        "videos_tab_vs_titles": 1,
+        "streams_tab_exact_total": 1,
+        "streams_tab_total_hours": 1.5
+      },
+      "approx_match_count": {
+        "single_bout_videos": 5,
+        "full_day_stream_matches_est": 10,
+        "notes": "Low full-match yield on official YouTube: almost all 229 videos are edited ADCC Open highlight reels and submission compilations (full ADCC matches are paywalled on FloGrappling)."
+      },
+      "scoreboard_visible": {
+        "status": "rare_highlights_only",
+        "verified_via_frame": false,
+        "details": "Edited highlight reels without continuous match scoreboards."
+      },
+      "gi_nogi_and_belt_diversity": "No-Gi only (Adult & Youth ADCC Opens).",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Event city and division (Adult/Youth) in title; individual athlete matchups rarely listed."
+      },
+      "priority_tier": "P3_low_yield_highlights"
+    },
+    {
+      "org": "JJWL (Jiu Jitsu World League)",
+      "channel_name": "Jiu Jitsu World League",
+      "channel_url": "https://www.youtube.com/@jjwl",
+      "tabs": {
+        "videos_url": "https://www.youtube.com/@jjwl/videos",
+        "streams_url": "https://www.youtube.com/@jjwl/streams"
+      },
+      "subscribers": 11500,
+      "channel_total_videos_about": 106,
+      "counts": {
+        "videos_tab_exact_total": 102,
+        "videos_tab_single_bout_1_to_20m": 92,
+        "videos_tab_vs_titles": 19,
+        "streams_tab_exact_total": 3,
+        "streams_tab_full_day_ge_60m": 2,
+        "streams_tab_total_hours": 16.1
+      },
+      "approx_match_count": {
+        "single_bout_videos": 20,
+        "full_day_stream_matches_est": 70,
+        "notes": "Low YouTube volume because JJWL hosts its modern match archive on its own paid/member web portal rather than YouTube. YouTube channel is mostly older technique clips and 2 archived 8-hour finals streams."
+      },
+      "scoreboard_visible": {
+        "status": "partial_older_streams",
+        "verified_via_frame": false,
+        "details": "2016-2018 finals streams and promos; modern JJWL video archives are off-YouTube."
+      },
+      "gi_nogi_and_belt_diversity": "Gi and No-Gi (Youth, Adult, Masters).",
+      "metadata_in_titles_descriptions": {
+        "single_bout_videos": "Mostly technique titles; only 19 match-style titles."
+      },
+      "priority_tier": "P3_low_yield_off_youtube"
+    }
+  ]
+}

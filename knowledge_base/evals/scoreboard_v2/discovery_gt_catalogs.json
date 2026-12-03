@@ -1,0 +1,425 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-03T14:36:00Z",
+  "author": "gt_catalog_scout",
+  "compliance_policy": "Documented, sanctioned, public, or partner access paths only. Zero Cloudflare, CAPTCHA, or access-control bypasses. Direct HTTP checks were limited to single-request status/robots.txt verification and stopped immediately upon HTTP 403 or cf-mitigated challenge.",
+  "smoothcomp_deep_dive": {
+    "platform_url": "https://smoothcomp.com/en",
+    "robots_txt_url": "https://smoothcomp.com/robots.txt",
+    "robots_txt_rules": [
+      "User-agent: *",
+      "Disallow: /order/",
+      "Disallow: /checkout",
+      "Disallow: /scoreboard",
+      "Crawl-delay: 10"
+    ],
+    "http_audit": {
+      "home_status": 200,
+      "robots_status": 200,
+      "cdn": "Cloudflare (CF-RAY present; homepage returned 200 without challenge)",
+      "sitemap_in_robots": false,
+      "rss_feeds": false,
+      "match_json_ld": false
+    },
+    "official_api_status": {
+      "public_self_serve_api": false,
+      "developer_portal_or_webhooks": false,
+      "internal_organizer_integrations": [
+        "Stripe and PayPal API keys (payment/refunds)",
+        "YouTube API Client (livestream creation and visibility controls)",
+        "Gymdesk native synchronization (shared corporate ecosystem)"
+      ],
+      "enterprise_partner_path": "Federation Platform (Premium) and custom data agreements via support@smoothcomp.com"
+    },
+    "organizer_and_federation_exports": {
+      "organizer_statistics_csv": {
+        "ui_path": "Event Admin > Statistics > Match List / Registrations",
+        "format": "CSV / Excel download",
+        "available_fields": [
+          "match_id",
+          "bracket_id",
+          "division_category_belt_weight_gi_nogi",
+          "competitor_1_and_2_names_academies_ids",
+          "winner_and_loser",
+          "resolution_method (points, submission, decision, DQ, walkover)",
+          "exact_points",
+          "advantages_and_penalties",
+          "match_duration_and_timestamps"
+        ]
+      },
+      "federation_master_statistics_csv": {
+        "ui_path": "Federation Platform Admin > Master Statistics (date-range background export)",
+        "format": "CSV delivered via notification center",
+        "scope": "Multi-event registrations, completed match results, and federation ranking/seeding data"
+      }
+    },
+    "livestream_and_video_integration": {
+      "smoothcomp_tv": "Automatically cuts, timestamps, and links individual match replays directly to brackets, athlete profiles, and event watch pages seconds after scorekeepers save results.",
+      "youtube_integration": "Organizers link YouTube accounts under Event Settings > Livestreams (Public, Unlisted, or Private) using Smoothstreamer, OBS, vMix, or Ecamm. Match entries in brackets can link directly to recorded video URLs or timestamps.",
+      "rollmetrics_partner_opportunity": "Partnering with a local/regional Smoothcomp tournament organizer (or CTA-affiliated events) yields 100% sanctioned Match List CSV exports paired directly with YouTube/Smoothcomp TV mat recordings for zero-ambiguity ground truth (exact points, advantages, penalties, submission type, and match start/end timestamps)."
+    }
+  },
+  "catalogs": [
+    {
+      "id": "smoothcomp_partner_organizer",
+      "name": "Smoothcomp (Organizer CSV / Federation Partner Path)",
+      "category": "sanctioned_tournament_platform",
+      "urls": [
+        "https://smoothcomp.com/en",
+        "https://support.smoothcomp.com/"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "Cloudflare CDN; robots.txt enforces Crawl-delay: 10 and Disallow: /scoreboard"
+      },
+      "access_method": "Organizer CSV export (Admin > Statistics > Match List), Federation Platform master export, or official partner agreement (support@smoothcomp.com)",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": true,
+        "advantages_penalties": true,
+        "submission_type": true,
+        "timestamps_duration": true,
+        "video_link": "Yes when Smoothcomp TV or YouTube livestreaming is enabled by organizer",
+        "athlete_ids": true
+      },
+      "estimated_match_volume": "Millions of matches globally across Gi and No-Gi (2015-present); hundreds to thousands per partnered local/regional tournament",
+      "recommended_rollmetrics_use": "Highest-value sanctioned path for net-new video + exact-scorecard ground truth via organizer partnerships."
+    },
+    {
+      "id": "ibjjf_official",
+      "name": "IBJJF Official Results & Bracket Portals (ibjjfdb.com / ibjjf.com / bjjcompsystem.com)",
+      "category": "sanctioned_federation_catalog",
+      "urls": [
+        "https://www.ibjjfdb.com/",
+        "https://ibjjf.com/events/results",
+        "https://www.bjjcompsystem.com/"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None detected (Heroku/direct origin, no Cloudflare CF-RAY)"
+      },
+      "access_method": "Public HTTP/HTML (dynamic SPA/Nuxt frontend on ibjjfdb.com and bracket trees on bjjcompsystem.com) plus Google Search Grounding; no official public REST API",
+      "fields_available": {
+        "winner": true,
+        "method": "Limited (mostly bracket progression and podium placements; method rarely published on ibjjf.com/events/results)",
+        "exact_points": false,
+        "advantages_penalties": false,
+        "submission_type": false,
+        "timestamps_duration": false,
+        "video_link": false,
+        "athlete_ids": "Internal registration/competitor IDs in bracket views"
+      },
+      "estimated_match_volume": "100,000+ historical tournament brackets and podiums across Worlds, Pans, Europeans, Brasileiro, and Opens",
+      "recommended_rollmetrics_use": "Authoritative winner verification and bracket/division metadata for IBJJF YouTube videos; pair with OCR or manual audit for exact points and advantages."
+    },
+    {
+      "id": "bjj_heroes",
+      "name": "BJJ Heroes",
+      "category": "public_bjj_encyclopedia",
+      "urls": [
+        "https://www.bjjheroes.com/",
+        "https://www.bjjheroes.com/sitemap.xml"
+      ],
+      "http_audit": {
+        "status": 403,
+        "anti_bot_wall": "Cloudflare managed challenge (cf-mitigated: challenge) on direct HTTP; robots.txt returns 200 and lists sitemap.xml / sitemap.rss"
+      },
+      "access_method": "Google Search Grounding only (do not scrape or bypass Cloudflare)",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": "Rare (occasionally noted in editorial tournament breakdowns)",
+        "advantages_penalties": "Rare (win by advantage noted as method, numeric counts rarely listed)",
+        "submission_type": true,
+        "timestamps_duration": false,
+        "video_link": false,
+        "athlete_ids": false
+      },
+      "estimated_match_volume": "40,000+ black-belt career match records across major IBJJF, ADCC, WNO, and superfight events",
+      "recommended_rollmetrics_use": "Strong Google Search Grounding triangulation source for black-belt winner, method, and exact submission type (already validated in scoreboard_v2 web_catalog.jsonl)."
+    },
+    {
+      "id": "jjwl",
+      "name": "Jiu Jitsu World League (JJWL)",
+      "category": "sanctioned_tournament_platform",
+      "urls": [
+        "https://www.jjworldleague.com/",
+        "https://www.youtube.com/@jjwl"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None detected (Apache origin, no Cloudflare)"
+      },
+      "access_method": "Public HTTP/HTML results pages and athlete profiles, Google Search Grounding, or direct partnership inquiry; no official public API",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": "Tournament ranking APS points (win/sub/podium) publicly shown; per-match scoring details limited to profile/bracket views",
+        "advantages_penalties": false,
+        "submission_type": "Partial (submission outcome tracked; specific technique varies)",
+        "timestamps_duration": false,
+        "video_link": "Yes via athlete profiles and official JJWL YouTube channel",
+        "athlete_ids": true
+      },
+      "estimated_match_volume": "50,000+ youth and adult Gi/No-Gi tournament matches across North America and Europe",
+      "recommended_rollmetrics_use": "Clean non-Cloudflare catalog for cross-checking JJWL YouTube uploads; note JJWL uses modified rulesets/APS scoring rather than strict IBJJF rules."
+    },
+    {
+      "id": "ajp_tour",
+      "name": "AJP Tour (Abu Dhabi Jiu-Jitsu Pro)",
+      "category": "sanctioned_tournament_platform",
+      "urls": [
+        "https://ajptour.com/en",
+        "https://ajptour.com/robots.txt"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "Cloudflare CDN; runs on Smoothcomp white-label stack with identical robots.txt (Disallow: /scoreboard, Crawl-delay: 10)"
+      },
+      "access_method": "Official partnership/federation request or Google Search Grounding; no official public REST API",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": true,
+        "advantages_penalties": true,
+        "submission_type": true,
+        "timestamps_duration": true,
+        "video_link": "Available for AJP streamed events",
+        "athlete_ids": true
+      },
+      "estimated_match_volume": "100,000+ international tournament matches across Grand Slams, World Pro, and National Pros",
+      "recommended_rollmetrics_use": "High-value pro/amateur catalog via official inquiry or Google Search Grounding; note AJP rules differ slightly from IBJJF (e.g., match duration and tie-breakers)."
+    },
+    {
+      "id": "tapology",
+      "name": "Tapology (Grappling Bout Section)",
+      "category": "combat_sports_database",
+      "urls": [
+        "https://www.tapology.com/"
+      ],
+      "http_audit": {
+        "status": 403,
+        "anti_bot_wall": "Cloudflare managed challenge (cf-mitigated: challenge) on direct HTTP"
+      },
+      "access_method": "Google Search Grounding only (do not scrape or bypass Cloudflare); no official public API",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": "Occasional in bout notes for points rulesets",
+        "advantages_penalties": false,
+        "submission_type": true,
+        "timestamps_duration": "Round and finish time for pro superfights",
+        "video_link": false,
+        "athlete_ids": true
+      },
+      "estimated_match_volume": "5,000-15,000 pro grappling superfights (ADCC, CJI, WNO, Polaris, ONE, F2W); primarily MMA-focused",
+      "recommended_rollmetrics_use": "Secondary Google Search Grounding check for pro No-Gi superfights and submission types."
+    },
+    {
+      "id": "bjjee",
+      "name": "BJJEE (BJJ Eastern Europe)",
+      "category": "editorial_media",
+      "urls": [
+        "https://www.bjjee.com/"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None (nginx, WordPress with article JSON-LD)"
+      },
+      "access_method": "Public HTTP / Google Search Grounding (editorial articles only, no structured match database or API)",
+      "fields_available": {
+        "winner": "Unstructured text in event recap articles",
+        "method": "Unstructured text",
+        "exact_points": "Occasional in prose",
+        "advantages_penalties": "Occasional in prose",
+        "submission_type": "Occasional in prose",
+        "timestamps_duration": false,
+        "video_link": "Occasional embedded YouTube clips",
+        "athlete_ids": false
+      },
+      "estimated_match_volume": "Low structured volume (editorial coverage of major events only)",
+      "recommended_rollmetrics_use": "Low priority; useful only as a fallback Google Search Grounding news citation."
+    },
+    {
+      "id": "smoothcomp_stats_and_analytics",
+      "name": "Community Smoothcomp Analytics Portals (smoothcomp-stats.com, jitsdex.com, bjjmetrics.com)",
+      "category": "community_analytics_catalog",
+      "urls": [
+        "https://smoothcomp-stats.com/",
+        "https://jitsdex.com/",
+        "https://bjjmetrics.com/"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None on smoothcomp-stats.com (Amazon S3 static hosting); Cloudflare CDN without challenge on jitsdex.com and bjjmetrics.com"
+      },
+      "access_method": "Public HTTP / Google Search Grounding (verify upstream data provenance and terms before bulk ingestion)",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": "Varies by portal",
+        "advantages_penalties": false,
+        "submission_type": "Partial",
+        "timestamps_duration": false,
+        "video_link": false,
+        "athlete_ids": true
+      },
+      "estimated_match_volume": "Tens of thousands to hundreds of thousands of aggregated tournament match records",
+      "recommended_rollmetrics_use": "Useful for athlete lookup and cross-checking tournament outcomes via Google Search Grounding."
+    },
+    {
+      "id": "zenodo_bjj_2015_2025",
+      "name": "Zenodo: Brazilian Jiu-Jitsu Competition Records (2015-2025)",
+      "category": "open_research_dataset",
+      "urls": [
+        "https://zenodo.org/records/19347116",
+        "https://zenodo.org/api/records/19347116"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None (official Zenodo REST API, CC-BY-4.0 license)"
+      },
+      "access_method": "Official Zenodo REST API / direct CSV download (data.csv: 255 MB; metadata.csv: 2.1 KB)",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": true,
+        "advantages_penalties": "Encoded in athlete_score_extended / opponent_score_extended (0.25 point increments)",
+        "submission_type": false,
+        "timestamps_duration": "match_duration, max_match_duration, date_time",
+        "video_link": false,
+        "athlete_ids": "Anonymized numeric/hashed IDs (athlete, opponent, match_id, bracket_id, event_id)"
+      },
+      "estimated_match_volume": "~1,500,000+ match-athlete rows (~750,000+ matches) derived from Smoothcomp (2015-2025)",
+      "recommended_rollmetrics_use": "Sanctioned CC-BY-4.0 statistical benchmark for scoring distributions, duration priors, and rules-engine calibration; cannot pair directly to video due to anonymization."
+    },
+    {
+      "id": "kaggle_bjj_datasets",
+      "name": "Kaggle BJJ & ADCC Public Datasets",
+      "category": "open_research_dataset",
+      "urls": [
+        "https://www.kaggle.com/datasets (ADCC Historical Dataset, ADCC 2022 Matches, IBJJF Major Tournament Black Belt Results, World IBJJF Championship Results)"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "Official Kaggle CLI / REST API (authenticated with Kaggle token)"
+      },
+      "access_method": "Official Kaggle API / CSV download",
+      "fields_available": {
+        "winner": true,
+        "method": true,
+        "exact_points": "Partial (present in select ADCC/IBJJF subsets)",
+        "advantages_penalties": false,
+        "submission_type": true,
+        "timestamps_duration": "Partial",
+        "video_link": false,
+        "athlete_ids": false
+      },
+      "estimated_match_volume": "1,000-15,000 historical elite matches across datasets",
+      "recommended_rollmetrics_use": "Fast offline lookup table for major ADCC and IBJJF Black Belt Worlds matches to accelerate web ground-truth matching without repeated web queries."
+    },
+    {
+      "id": "huggingface_bjj_datasets",
+      "name": "HuggingFace BJJ Vision & VQA Datasets (couto/bjj-vqa, carlosj934/BJJ_Positions_Submissions)",
+      "category": "open_ml_dataset",
+      "urls": [
+        "https://huggingface.co/datasets/couto/bjj-vqa",
+        "https://huggingface.co/datasets/carlosj934/BJJ_Positions_Submissions"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None (official HuggingFace Hub API; licenses CC-BY-SA-4.0 and MIT)"
+      },
+      "access_method": "Official HuggingFace Hub API / datasets library",
+      "fields_available": {
+        "winner": false,
+        "method": false,
+        "exact_points": false,
+        "advantages_penalties": false,
+        "submission_type": "Position and submission class labels",
+        "timestamps_duration": "Short clip level",
+        "video_link": "Embedded images (bjj-vqa) and compressed video clips + 2D pose keypoints (BJJ_Positions_Submissions)",
+        "athlete_ids": false
+      },
+      "estimated_match_volume": "<1,000 clips/samples per dataset",
+      "recommended_rollmetrics_use": "Supplementary position/submission visual recognition evals (not full-match IBJJF scorecards)."
+    },
+    {
+      "id": "vicos_bjj_positions",
+      "name": "ViCoS Lab Brazilian Jiu-Jitsu Positions Dataset (ACM MMSports)",
+      "category": "academic_video_dataset",
+      "urls": [
+        "https://www.vicos.si/resources/jiujitsu/",
+        "https://github.com/Atzingen/bjj-detector"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None (academic resource download page)"
+      },
+      "access_method": "Academic dataset download from University of Ljubljana ViCoS Lab",
+      "fields_available": {
+        "winner": false,
+        "method": false,
+        "exact_points": "Automatic position-transition scoring timeline benchmark",
+        "advantages_penalties": false,
+        "submission_type": false,
+        "timestamps_duration": "Frame-level position annotations across 3-camera sparring sequences",
+        "video_link": "Full multi-view video frames + MS-COCO 17-joint pose keypoints",
+        "athlete_ids": false
+      },
+      "estimated_match_volume": "120,000+ labeled frames across 10 core BJJ positions (18 directional sub-classes)",
+      "recommended_rollmetrics_use": "Best academic benchmark for testing frame-level BJJ position recognition and 3.0-second stabilization transitions."
+    },
+    {
+      "id": "harmony4d_and_judo_phase",
+      "name": "Academic Combat-Sports Video Datasets (Harmony4D NeurIPS 2024; Judo Combat Phase arXiv:2412.07155)",
+      "category": "academic_video_dataset",
+      "urls": [
+        "https://arxiv.org/abs/2410.20294",
+        "https://github.com/jyuntins/harmony4d",
+        "https://huggingface.co/datasets/Voxel51/Harmony4D",
+        "https://arxiv.org/abs/2412.07155"
+      ],
+      "http_audit": {
+        "status": 200,
+        "anti_bot_wall": "None (GitHub MIT / HuggingFace / arXiv)"
+      },
+      "access_method": "Official GitHub / HuggingFace / arXiv academic release",
+      "fields_available": {
+        "winner": false,
+        "method": false,
+        "exact_points": false,
+        "advantages_penalties": false,
+        "submission_type": false,
+        "timestamps_duration": "Frame-level 2D/3D pose + SMPL meshes (Harmony4D); standing/groundwork/referee/scoring phases (Judo)",
+        "video_link": "20+ synchronized camera videos (wrestling, MMA, karate in Harmony4D); tournament judo footage",
+        "athlete_ids": false
+      },
+      "estimated_match_volume": "Multi-view close-contact combat sequences (wrestling/MMA/judo)",
+      "recommended_rollmetrics_use": "Close-contact occlusion stress-testing for pose/tracking and combat-phase segmentation."
+    }
+  ],
+  "ranked_sanctioned_recommendations": [
+    {
+      "rank": 1,
+      "source": "Smoothcomp Organizer CSV + YouTube/Smoothcomp TV Partnership",
+      "why": "Only sanctioned path delivering 100% exact points, advantages, penalties, submission type, match duration, AND direct video links per match."
+    },
+    {
+      "rank": 2,
+      "source": "IBJJF (ibjjfdb.com / bjjcompsystem.com) + Google Search Grounding (BJJ Heroes / Tapology / news)",
+      "why": "Clean non-Cloudflare official IBJJF winner/bracket verification paired with compliant Search Grounding for methods and submission types (zero anti-bot bypass)."
+    },
+    {
+      "rank": 3,
+      "source": "Zenodo 10.5281/zenodo.19347116 (CC-BY-4.0, 255 MB Smoothcomp dataset) + Kaggle IBJJF/ADCC CSVs",
+      "why": "Immediately downloadable via official REST APIs for rules-engine priors, scoring distributions, and offline black-belt result lookup."
+    },
+    {
+      "rank": 4,
+      "source": "ViCoS BJJ Positions Dataset + HuggingFace BJJ Datasets",
+      "why": "Sanctioned academic/open-license video and frame benchmarks for position classification and 3.0s stabilization scoring evaluation."
+    }
+  ]
+}

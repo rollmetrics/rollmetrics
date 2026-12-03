@@ -1,0 +1,2280 @@
+{
+  "discovery_id": "scoreboard_v2_regional_smoothcomp",
+  "generated_at": "2026-12-03T14:38:31.154185+00:00",
+  "methodology": {
+    "search_queries_run": 40,
+    "yt_dlp_flat_playlist_cap": 40,
+    "visual_verification": "Midpoint (50%) and 25%/75% YouTube frame inspection (hq1/hq2/hq3.jpg) to confirm on-screen Smoothcomp or federation digital scoreboards.",
+    "smoothcomp_title_signature": "Auto-streamed Smoothcomp mat feeds consistently use bracketed titles such as '[Mat 1] ...' or '[Day 1 - Mat 1] ...'."
+  },
+  "summary": {
+    "total_channels_audited": 35,
+    "verified_live_scoreboard_channels": 20,
+    "verified_smoothcomp_overlay_channels": 16,
+    "verified_custom_digital_scoreboard_channels": 4,
+    "tier_counts": {
+      "tier1_verified_smoothcomp_scoreboard": 16,
+      "tier1_verified_custom_digital_scoreboard": 4,
+      "tier2_full_day_mat_streams_no_overlay": 5,
+      "tier3_single_match_or_highlights_no_overlay": 10
+    },
+    "circuits_without_official_scoreboard_streams": [
+      "Fuji BJJ",
+      "NAGA",
+      "Newbreed Ultimate Challenge",
+      "Tap Cancer Out",
+      "Grappling Games",
+      "Submission Challenge",
+      "US BJJ Tour",
+      "UKBJJA / British Open / Grapplefest (no official full-mat YouTube scoreboard archive)",
+      "AFBJJ Australia (competitor matside uploads only)",
+      "Mastermind Cup Montreal (12 full-day mat streams, raw wide camera with no scoreboard overlay)"
+    ]
+  },
+  "channels": [
+    {
+      "name": "American Grappling Federation (AGF)",
+      "channel_id_or_handle": "UCSRfS4c3A2x-oyU6fc5rJGA",
+      "channel_url": "https://www.youtube.com/channel/UCSRfS4c3A2x-oyU6fc5rJGA",
+      "region": "USA / Europe",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay_and_kicksite_hud",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 17,
+      "streams_full_day_ge_1h": 15,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 40,
+      "verified_sample_ids": [
+        "XcJIfuTmZtA",
+        "rjh2dRMtKac"
+      ],
+      "sample_streams": [
+        {
+          "id": "1VVyu54RLdE",
+          "duration": 35582,
+          "title": "2023 Kids Jiu Jitsu World Championships - Podium"
+        },
+        {
+          "id": "A-80X_T7reQ",
+          "duration": 36725,
+          "title": "2023 Kids Jiu Jitsu World Championships"
+        },
+        {
+          "id": "rjh2dRMtKac",
+          "duration": 9125,
+          "title": "2023 AGF USA Grappling Team Qualifier - Dallas"
+        },
+        {
+          "id": "hGYYV17CfoE",
+          "duration": 60,
+          "title": "2023 USA Grappling Team Qualifier - Dallas"
+        },
+        {
+          "id": "HKGY7zoK5QU",
+          "duration": 9416,
+          "title": "AGF Pro Grappling 1: Battle of Champions"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "F5pUqxcqhp8",
+          "duration": 30239,
+          "title": "2026 AGF Biloxi Open - Mat 9"
+        },
+        {
+          "id": "O3Yxy67rBSM",
+          "duration": 32344,
+          "title": "2026 Tri Cities Championships - Mat 5"
+        },
+        {
+          "id": "WCpDHo842fY",
+          "duration": 33050,
+          "title": "2026 Tri Cities Championships - Mat 4"
+        },
+        {
+          "id": "l6XaXSCwev8",
+          "duration": 29655,
+          "title": "2026 Tri Cities Championships - Mat 3"
+        },
+        {
+          "id": "3t5-t50BBvY",
+          "duration": 12035,
+          "title": "2026 AGF Prague Open - Mat 4"
+        }
+      ],
+      "notes": "40+ full-day mat uploads (5-10h each) in /videos plus 15+ in /streams across US & European Opens (Biloxi, Texas, Birmingham, Prague, Saarbrucken). 2026 regional uploads use live Smoothcomp bottom-center scoreboard overlay; older qualifiers use Kicksite/AGF digital HUD."
+    },
+    {
+      "name": "PBJJF",
+      "channel_id_or_handle": "UCvOcqHXQglYp15UhNhSiDNw",
+      "channel_url": "https://www.youtube.com/channel/UCvOcqHXQglYp15UhNhSiDNw",
+      "region": "USA / Europe",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 15,
+      "videos_single_match_1m_20m": 14,
+      "videos_full_day_ge_1h": 1,
+      "verified_sample_ids": [
+        "EFwibKLFHig"
+      ],
+      "sample_streams": [
+        {
+          "id": "EFwibKLFHig",
+          "duration": 29061,
+          "title": "[Mat 3] PBJJF EUROPEAN JIU-JITSU CHAMPIONSHIP 2026"
+        },
+        {
+          "id": "-YrrCwilIj0",
+          "duration": 28800,
+          "title": "[Mat 1] PBJJF EUROPEAN JIU-JITSU CHAMPIONSHIP 2026"
+        },
+        {
+          "id": "Zp5p0xsdGY4",
+          "duration": 28582,
+          "title": "[Mat 2] PBJJF EUROPEAN JIU-JITSU CHAMPIONSHIP 2026"
+        },
+        {
+          "id": "9d11XntNk2I",
+          "duration": 31635,
+          "title": "[Mat 3] PBJJF PORTUGAL NATIONAL JIU-JITSU CHAMPIONSHIP 2026"
+        },
+        {
+          "id": "VB5ixqbzESw",
+          "duration": 20387,
+          "title": "[Mat 2] PBJJF PORTUGAL NATIONAL JIU-JITSU CHAMPIONSHIP 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "Ta63ElHno7Q",
+          "duration": 1052,
+          "title": "PBJJF Connection at @Conquest Brazilian Jiu Jitsu - With Professors Vicente Júnior and Michael Mehl"
+        },
+        {
+          "id": "pALbsBFEH2Q",
+          "duration": 440,
+          "title": "PBJJF Super Fights - David Adams x Samuel Canquerino / PBJJF Grand Slam Virginia Championship 2025"
+        },
+        {
+          "id": "QgbgIt-5G2Y",
+          "duration": 484,
+          "title": "PBJJF Super Fights - Garcia Junior x Raymond Miller / PBJJF Grand Slam Virginia Championship 2025"
+        },
+        {
+          "id": "zGdjgFLC6uY",
+          "duration": 498,
+          "title": "PBJJF Super Fights - Michael Mehl x Luiz Augusto / PBJJF Grand Slam Virginia Int'l Championship 2025"
+        },
+        {
+          "id": "DA50lm7uFWA",
+          "duration": 128,
+          "title": "What is it like to participate in a PBJJF tournament? #PBJJFExperience"
+        }
+      ],
+      "notes": "40+ full-day mat streams (5-8h each) across US & European Opens (Pittsburgh, Philadelphia, European Championship). Live Smoothcomp bottom-center overlay with points, advantages, penalties, timer, and division."
+    },
+    {
+      "name": "SauEvents (Submission Arts United)",
+      "channel_id_or_handle": "UC-0zDyf0aTF_tqyW4KM9OQQ",
+      "channel_url": "https://www.youtube.com/channel/UC-0zDyf0aTF_tqyW4KM9OQQ",
+      "region": "Canada (Quebec)",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 33,
+      "videos_single_match_1m_20m": 27,
+      "videos_full_day_ge_1h": 6,
+      "verified_sample_ids": [
+        "Pp2gMufTrYE"
+      ],
+      "sample_streams": [
+        {
+          "id": "2Bi_dP_dBSI",
+          "duration": 23371,
+          "title": "PODIUM - SUBMISSION ARTS UNITED: CANADIAN EASTERN CHAMPIONSHIPS OTTAWA 2026"
+        },
+        {
+          "id": "o2MYl9HYGy4",
+          "duration": 25071,
+          "title": "[Mat 5] SUBMISSION ARTS UNITED: CANADIAN EASTERN CHAMPIONSHIPS OTTAWA 2026"
+        },
+        {
+          "id": "Pp2gMufTrYE",
+          "duration": 24849,
+          "title": "[Mat 6] SUBMISSION ARTS UNITED: CANADIAN EASTERN CHAMPIONSHIPS OTTAWA 2026"
+        },
+        {
+          "id": "UUfCz4AOXYs",
+          "duration": 24885,
+          "title": "[Mat 2] SUBMISSION ARTS UNITED: CANADIAN EASTERN CHAMPIONSHIPS OTTAWA 2026"
+        },
+        {
+          "id": "Xu26wrOw5CI",
+          "duration": 24765,
+          "title": "[Mat 1] SUBMISSION ARTS UNITED: CANADIAN EASTERN CHAMPIONSHIPS OTTAWA 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "EPawphUeBbA",
+          "duration": 8266,
+          "title": "INVINCIBLE5 | Oshawa, Ontario | October 17, 2026"
+        },
+        {
+          "id": "eW2XvaF4AYg",
+          "duration": 9990,
+          "title": "DREAM5 | Oshawa, Ontario | October 18, 2026"
+        },
+        {
+          "id": "FeDe7ouNkiQ",
+          "duration": 26860,
+          "title": "[Mat 6] SUBMISSION ARTS UNITED: OTTAWA, SPRING JIU JITSU CHAMPIONSHIP 2026"
+        },
+        {
+          "id": "ugOcqFXBymw",
+          "duration": 26105,
+          "title": "[Mat 5] SUBMISSION ARTS UNITED: OTTAWA, SPRING JIU JITSU CHAMPIONSHIP 2026"
+        },
+        {
+          "id": "aa9EGnvUnFg",
+          "duration": 25370,
+          "title": "[Mat 3] SUBMISSION ARTS UNITED: OTTAWA, SPRING JIU JITSU CHAMPIONSHIP 2026"
+        }
+      ],
+      "notes": "40+ full-day mat streams from Quebec provincial BJJ championships plus 27 single-match videos. Live Smoothcomp bottom-center overlay verified on active mat frames."
+    },
+    {
+      "name": "Swiss BJJ National Federation",
+      "channel_id_or_handle": "UCNDHU12LpSqlvV2c5WR5jlw",
+      "channel_url": "https://www.youtube.com/channel/UCNDHU12LpSqlvV2c5WR5jlw",
+      "region": "Switzerland / Europe",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 1,
+      "videos_single_match_1m_20m": 1,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "E_ZJKzny2rw"
+      ],
+      "sample_streams": [
+        {
+          "id": "RrsNrIKSpnU",
+          "duration": 21403,
+          "title": "[Day 2  Adults – Podium] ZÜRICH  BJJ AUTUMN OPEN GI and NO-GI 2026"
+        },
+        {
+          "id": "PX8mkDKbJGM",
+          "duration": 21894,
+          "title": "[Day 2  Adults – Mat 1] ZÜRICH  BJJ AUTUMN OPEN GI and NO-GI 2026"
+        },
+        {
+          "id": "E_ZJKzny2rw",
+          "duration": 21228,
+          "title": "[Day 2  Adults – Mat 2] ZÜRICH  BJJ AUTUMN OPEN GI and NO-GI 2026"
+        },
+        {
+          "id": "pwHC311hR7c",
+          "duration": 19487,
+          "title": "[Day 2  Adults – Mat 3] ZÜRICH  BJJ AUTUMN OPEN GI and NO-GI 2026"
+        },
+        {
+          "id": "Rr-U7tWhgUo",
+          "duration": 16071,
+          "title": "[Day 1 Children and Youth – Podium] ZÜRICH  BJJ AUTUMN OPEN GI and NO-GI 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "YPNUrOfotCQ",
+          "duration": 64,
+          "title": "SBJJNF Zurich Summer Open 2024 - Day 1"
+        }
+      ],
+      "notes": "40+ full-day mat streams (5-7h each, e.g. Zurich BJJ Open). Clean fixed camera with live Smoothcomp bottom-center overlay."
+    },
+    {
+      "name": "Prime BJJ Series",
+      "channel_id_or_handle": "UCH9jJU6ra6Uhu5sRKlFgEtg",
+      "channel_url": "https://www.youtube.com/channel/UCH9jJU6ra6Uhu5sRKlFgEtg",
+      "region": "Regional / Smoothcomp",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 5,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 5,
+      "verified_sample_ids": [
+        "WR3CZY4MEt4"
+      ],
+      "sample_streams": [
+        {
+          "id": "WR3CZY4MEt4",
+          "duration": 15329,
+          "title": "[Mat 5] PRIME BJJ SERIES 16"
+        },
+        {
+          "id": "cksuN6q2dbE",
+          "duration": 28569,
+          "title": "[Mat 6] PRIME BJJ SERIES 16"
+        },
+        {
+          "id": "k2yhTJ9z40c",
+          "duration": 26048,
+          "title": "[Mat 4] PRIME BJJ SERIES 16"
+        },
+        {
+          "id": "BzmjF3NjrUY",
+          "duration": 27054,
+          "title": "[Mat 3] PRIME BJJ SERIES 16"
+        },
+        {
+          "id": "fRdhmyjbcqc",
+          "duration": 28273,
+          "title": "[Mat 1] PRIME BJJ SERIES 16"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "G6W_-eQzEsE",
+          "duration": 16113,
+          "title": "Prime BJJ Series is a Brazilian Jiu JItsu Event Organizer in British Columbia, Canada"
+        },
+        {
+          "id": "kd_ni7MEeUU",
+          "duration": 16210,
+          "title": "Prime BJJ Series is a Brazilian Jiu JItsu Event Organizer in British Columbia, Canada"
+        },
+        {
+          "id": "2guvcqj0u5o",
+          "duration": 9000,
+          "title": "Prime BJJ Series is a Brazilian Jiu JItsu Event Organizer in British Columbia, Canada"
+        },
+        {
+          "id": "j7oIVthm91o",
+          "duration": 16607,
+          "title": "Prime BJJ Series is a Brazilian Jiu JItsu Event Organizer in British Columbia, Canada"
+        },
+        {
+          "id": "8OesL3YCGbw",
+          "duration": 17698,
+          "title": "Prime BJJ Series is a Brazilian Jiu JItsu Event Organizer in British Columbia, Canada"
+        }
+      ],
+      "notes": "40+ full-day mat streams (7-9h each, Prime BJJ Series 1-16+). Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "TWW BJJ",
+      "channel_id_or_handle": "UCAeXurXKS2fyJp8otHhfOug",
+      "channel_url": "https://www.youtube.com/channel/UCAeXurXKS2fyJp8otHhfOug",
+      "region": "Europe / Global",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 19,
+      "videos_single_match_1m_20m": 12,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "-9zzhN0xSPI"
+      ],
+      "sample_streams": [
+        {
+          "id": "-9zzhN0xSPI",
+          "duration": 22343,
+          "title": "[Day 2 – Mat 4] TWW BJJ WORLD CHAMPIONSHIP GI & NO-GI 2026"
+        },
+        {
+          "id": "V_RMDesIhpM",
+          "duration": 17333,
+          "title": "[Day 2 – Mat 1] TWW BJJ WORLD CHAMPIONSHIP GI & NO-GI 2026"
+        },
+        {
+          "id": "zecUttaf0RE",
+          "duration": 17362,
+          "title": "[Day 2 – Mat 6] TWW BJJ WORLD CHAMPIONSHIP GI & NO-GI 2026"
+        },
+        {
+          "id": "ElM_P7Dwe6A",
+          "duration": 21443,
+          "title": "[Day 2 – Mat 2] TWW BJJ WORLD CHAMPIONSHIP GI & NO-GI 2026"
+        },
+        {
+          "id": "MyvVzuHYZkw",
+          "duration": 17406,
+          "title": "[Day 2 – Mat 3] TWW BJJ WORLD CHAMPIONSHIP GI & NO-GI 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "4x6N6MqHKtM",
+          "duration": 21,
+          "title": "2"
+        },
+        {
+          "id": "ZNtgK7tWEuE",
+          "duration": 458,
+          "title": "Cool interview on Don 24"
+        },
+        {
+          "id": "S2ibDHz4S0U",
+          "duration": 107,
+          "title": "Битва была не на шутку !"
+        },
+        {
+          "id": "IiSUH_zVk7w",
+          "duration": 102,
+          "title": "Дон 24 посетил наш турнир по Бразильскому Джиу-Джитсу TWW TEAM FIGHTS 2"
+        },
+        {
+          "id": "XDErZ-qMb58",
+          "duration": 130,
+          "title": "🔥BOOOOMMMM!!!💣💣💣                                     10TH PLANET 🆚 ALLIANCE MARIO REICE"
+        }
+      ],
+      "notes": "40+ full-day mat streams (Gi & No-Gi). Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "Europe BJJ Tour",
+      "channel_id_or_handle": "UCQd6ZOvP6pH0pkvuZj1S8_g",
+      "channel_url": "https://www.youtube.com/channel/UCQd6ZOvP6pH0pkvuZj1S8_g",
+      "region": "Spain / Europe",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center_and_matchup_card",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 0,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "cZPv7zV4-gQ"
+      ],
+      "sample_streams": [
+        {
+          "id": "cZPv7zV4-gQ",
+          "duration": 23635,
+          "title": "[Mat 4] CIRCUITO CANARIO DE BJJ 2026 - 3ª Etapa"
+        },
+        {
+          "id": "sQiGCA-Ktjs",
+          "duration": 7630,
+          "title": "[Mat 5] CIRCUITO CANARIO DE BJJ 2026 - 3ª Etapa"
+        },
+        {
+          "id": "2bgnzUGIKRg",
+          "duration": 25422,
+          "title": "[Mat 3 ] CIRCUITO CANARIO DE BJJ 2026 - 3ª Etapa"
+        },
+        {
+          "id": "pBiXup2zXBA",
+          "duration": 26549,
+          "title": "[Mat 6] CIRCUITO CANARIO DE BJJ 2026 - 3ª Etapa"
+        },
+        {
+          "id": "0IxowufqC1g",
+          "duration": 20294,
+          "title": "[Mat 1] CIRCUITO CANARIO DE BJJ 2026 - 3ª Etapa"
+        }
+      ],
+      "sample_videos": [],
+      "notes": "40+ full-day mat streams (Circuito Canario de BJJ & European events). Live Smoothcomp broadcast integration with full-screen matchup cards and score HUD."
+    },
+    {
+      "name": "FIJJD (Europe Cup / World Cup BJJ)",
+      "channel_id_or_handle": "UCMTRpX7RBDiuzwdUMLwTQ2w",
+      "channel_url": "https://www.youtube.com/channel/UCMTRpX7RBDiuzwdUMLwTQ2w",
+      "region": "Europe",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center_and_matchup_card",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 36,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 1,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "JhV6AXbMTpg"
+      ],
+      "sample_streams": [
+        {
+          "id": "ChqZ3oFvbq0",
+          "duration": 7947,
+          "title": "[Day 2 – Mat 10] EUROPE CUP BJJ 2026"
+        },
+        {
+          "id": "JhV6AXbMTpg",
+          "duration": 8978,
+          "title": "[Day 2 – Mat 2] EUROPE CUP BJJ 2026"
+        },
+        {
+          "id": "EcjzwyiuTwI",
+          "duration": 1990,
+          "title": "[Day 2 – Mat 9] EUROPE CUP BJJ 2026"
+        },
+        {
+          "id": "GkjzFAaSstM",
+          "duration": 4892,
+          "title": "[Day 2 – Mat 8] EUROPE CUP BJJ 2026"
+        },
+        {
+          "id": "4hl_vk3wAt8",
+          "duration": 7384,
+          "title": "[Day 2 – Mat 5] EUROPE CUP BJJ 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "gub5qsrR_d8",
+          "duration": 14,
+          "title": "Atleta Aplica a Queda, Cai Por Baixo e Aplica Triângulo"
+        },
+        {
+          "id": "eNt6KodVAiQ",
+          "duration": 272,
+          "title": "FIJJD Individual Athlete"
+        },
+        {
+          "id": "1YtG_eKmdOQ",
+          "duration": 15,
+          "title": "FIJJD Regras - Nesta situação de fuga do sigle leg qual atitude correta do árbitro?"
+        },
+        {
+          "id": "U7ApB_x-sck",
+          "duration": 13,
+          "title": "FIJJD Regras - Neste movimento de defesa do sigle leg qual a átitude no árbitro?"
+        },
+        {
+          "id": "6vDk2L9wTFM",
+          "duration": 8,
+          "title": "FIJJD Regras - Nesta situação qual a atitude correta do árbitro?"
+        }
+      ],
+      "notes": "36+ full-day mat streams (Europe Cup & World Cup BJJ). Live Smoothcomp bottom-center overlay and matchup cards verified."
+    },
+    {
+      "name": "AVA World Submission Grappling Federation",
+      "channel_id_or_handle": "UCq79ozJten1a0beQjrY3o1w",
+      "channel_url": "https://www.youtube.com/channel/UCq79ozJten1a0beQjrY3o1w",
+      "region": "Canada (BC)",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center_and_matchup_card",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 31,
+      "streams_full_day_ge_1h": 31,
+      "videos_sampled_cap40": 34,
+      "videos_single_match_1m_20m": 31,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "bnHmlIilN5g"
+      ],
+      "sample_streams": [
+        {
+          "id": "fuELsbZFaZg",
+          "duration": 10661,
+          "title": "AVA EASTERN 2026 (MISSISSAUGA, ONTARIO)"
+        },
+        {
+          "id": "bnHmlIilN5g",
+          "duration": 25070,
+          "title": "[Mat 1] AVA OKANAGAN Submission Grappling Tournament 2026 (Vernon, British Columbia)"
+        },
+        {
+          "id": "ySk-LjCKsTs",
+          "duration": 24317,
+          "title": "[Mat 4] AVA OKANAGAN Submission Grappling Tournament 2026 (Vernon, British Columbia)"
+        },
+        {
+          "id": "_Z9130toYc8",
+          "duration": 23731,
+          "title": "[Mat 2] AVA OKANAGAN Submission Grappling Tournament 2026 (Vernon, British Columbia)"
+        },
+        {
+          "id": "OQJAc69dONg",
+          "duration": 22596,
+          "title": "[Mat 3] AVA OKANAGAN Submission Grappling Tournament 2026 (Vernon, British Columbia)"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "D7469fdnQBw",
+          "duration": 349,
+          "title": "Kasey Wycotte vs Andrew Brass | Full Match | AVA Throne II"
+        },
+        {
+          "id": "gA5mr-nFMFw",
+          "duration": 392,
+          "title": "Brando Corpuz vs Yoshiki Hirokawa | Match of the Night | AVA Throne II"
+        },
+        {
+          "id": "Hx8gGc006AY",
+          "duration": 182,
+          "title": "Jeff Liscumb vs Isaac Saffran | No-Gi Exhibition | Throne I – AVA Submission Grappling"
+        },
+        {
+          "id": "iT3KOao8V0Q",
+          "duration": 165,
+          "title": "Full Match · Yousif Al-Khoury vs Josh Strate · AVA Throne I · Nogi Exhibition"
+        },
+        {
+          "id": "tYCgJ8gYx0s",
+          "duration": 430,
+          "title": "Full Match - Brad Horning vs Logan Jones - AVA Throne I - Nogi Exhibition"
+        }
+      ],
+      "notes": "31 full-day mat streams from British Columbia / Western Canada plus 31 single-match videos. Live Smoothcomp broadcast integration verified."
+    },
+    {
+      "name": "Smooth Comp (AJP Regional Streams)",
+      "channel_id_or_handle": "UCwpzB-yXdqq5gFfspOVMArw",
+      "channel_url": "https://www.youtube.com/channel/UCwpzB-yXdqq5gFfspOVMArw",
+      "region": "Europe / Brazil / Global",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_ajp_overlay",
+      "scoreboard_position": "bottom_center_and_matchup_card",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 27,
+      "streams_full_day_ge_1h": 26,
+      "videos_sampled_cap40": 0,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "ROsxPZL2d0E"
+      ],
+      "sample_streams": [
+        {
+          "id": "ROsxPZL2d0E",
+          "duration": 14662,
+          "title": "[Mat 3] AJP TOUR POLAND NATIONAL JIU-JITSU CHAMPIONSHIP 2026 - GI & NO-GI"
+        },
+        {
+          "id": "C87cndOGqKY",
+          "duration": 14389,
+          "title": "[Mat 1] AJP TOUR POLAND NATIONAL JIU-JITSU CHAMPIONSHIP 2026 - GI & NO-GI"
+        },
+        {
+          "id": "sbBet5ut_Js",
+          "duration": 12845,
+          "title": "[Mat 2] AJP TOUR POLAND NATIONAL JIU-JITSU CHAMPIONSHIP 2026 - GI & NO-GI"
+        },
+        {
+          "id": "GuglyUVCHNU",
+          "duration": 21511,
+          "title": "[Day 2 – Mat 1] AJP TOUR TUBARÃO INTERNATIONAL JIU-JITSU CHAMPIONSHIP 2026 - GI & NO-GI"
+        },
+        {
+          "id": "1fCd13vVGRY",
+          "duration": 21260,
+          "title": "[Day 2 – Mat 2] AJP TOUR TUBARÃO INTERNATIONAL JIU-JITSU CHAMPIONSHIP 2026 - GI & NO-GI"
+        }
+      ],
+      "sample_videos": [],
+      "notes": "26 full-day mat streams from AJP Tour regional events (Poland National, Kastav, Tubarao Brazil). Live Smoothcomp + AJP broadcast graphics verified."
+    },
+    {
+      "name": "Grappling Series (Ireland/UK)",
+      "channel_id_or_handle": "UCpdZVWGT87FckaRX1yHfAuQ",
+      "channel_url": "https://www.youtube.com/channel/UCpdZVWGT87FckaRX1yHfAuQ",
+      "region": "Ireland / UK",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 23,
+      "streams_full_day_ge_1h": 23,
+      "videos_sampled_cap40": 0,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "GAJELvM0Jog"
+      ],
+      "sample_streams": [
+        {
+          "id": "tr381xYliIc",
+          "duration": 31457,
+          "title": "[Mat 4] Grappling Series - Cork Open Fall 2026"
+        },
+        {
+          "id": "GAJELvM0Jog",
+          "duration": 30543,
+          "title": "[Mat 1] Grappling Series - Cork Open Fall 2026"
+        },
+        {
+          "id": "qy3QU-N4z3A",
+          "duration": 30455,
+          "title": "[Mat 2] Grappling Series - Cork Open Fall 2026"
+        },
+        {
+          "id": "Z7Ah3_Xtstg",
+          "duration": 29340,
+          "title": "[Mat 3] Grappling Series - Cork Open Fall 2026"
+        },
+        {
+          "id": "recxD0Rth1c",
+          "duration": 20248,
+          "title": "[Mat 3] Grappling Series Cork Open Summer 2026"
+        }
+      ],
+      "sample_videos": [],
+      "notes": "23 full-day mat streams (7-8h each, Cork Open / Ireland & UK regional events). Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "Scrambleclash Events (Grappling Industries)",
+      "channel_id_or_handle": "UC5P4TvmQcZfX-f0zR4tKdzw",
+      "channel_url": "https://www.youtube.com/channel/UC5P4TvmQcZfX-f0zR4tKdzw",
+      "region": "Asia-Pacific / GI",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 26,
+      "streams_full_day_ge_1h": 23,
+      "videos_sampled_cap40": 2,
+      "videos_single_match_1m_20m": 1,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "zgQY62_aE2s"
+      ],
+      "sample_streams": [
+        {
+          "id": "zgQY62_aE2s",
+          "duration": 33014,
+          "title": "[Day 2 – Mat 4] Grappling Industries KUALA LUMPUR"
+        },
+        {
+          "id": "awWZ1YDW4N0",
+          "duration": 31561,
+          "title": "[Day 2 – Mat 2] Grappling Industries KUALA LUMPUR"
+        },
+        {
+          "id": "aXj6-lxPCsc",
+          "duration": 31583,
+          "title": "[Day 2 – Mat 1] Grappling Industries KUALA LUMPUR"
+        },
+        {
+          "id": "03ryT-cZES8",
+          "duration": 31434,
+          "title": "[Day 2 – Mat 3] Grappling Industries KUALA LUMPUR"
+        },
+        {
+          "id": "FrTFNQiFgp8",
+          "duration": 28875,
+          "title": "[Day 1 – Mat 2] Grappling Industries KUALA LUMPUR"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "gd53ZmOODZU",
+          "duration": 137,
+          "title": "ASJJF ADCC 2026 HIGHLIGHTS"
+        },
+        {
+          "id": "m8qxLHxlTi4",
+          "duration": 37,
+          "title": "ASJJF HIGHLIGHT 2026"
+        }
+      ],
+      "notes": "23 full-day mat streams (8-9h each, Grappling Industries Kuala Lumpur & regional APAC events). Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "Nacka Dojo (Nordic BJJ Open)",
+      "channel_id_or_handle": "UCJpBP8qeji5pfTGV9iN2PNg",
+      "channel_url": "https://www.youtube.com/channel/UCJpBP8qeji5pfTGV9iN2PNg",
+      "region": "Sweden / Nordic",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 23,
+      "streams_full_day_ge_1h": 22,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 29,
+      "videos_full_day_ge_1h": 6,
+      "verified_sample_ids": [
+        "rDnYzrVl0uc"
+      ],
+      "sample_streams": [
+        {
+          "id": "rDnYzrVl0uc",
+          "duration": 21500,
+          "title": "Nordic BJJ Open Championships #23"
+        },
+        {
+          "id": "iP6GHmHJY2k",
+          "duration": 33543,
+          "title": "Live från graderingarna HT 2025"
+        },
+        {
+          "id": "UqSSC6CG8m4",
+          "duration": 33310,
+          "title": "Gradering VT 2025"
+        },
+        {
+          "id": "HAG1KMppPu8",
+          "duration": 21310,
+          "title": "NOC #21"
+        },
+        {
+          "id": "agoul4ae-vs",
+          "duration": 31947,
+          "title": "Graderingar på Nacka Dojo HT 2024"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "Z7Fknjy8RSY",
+          "duration": 58,
+          "title": "Highlights Mat H - NOC #21 - 2025 | by smoothviews"
+        },
+        {
+          "id": "2WKg4ENZbbY",
+          "duration": 121,
+          "title": "Thaiboxning - Stadion Fight Night Pre-Party SM - Jonathan Wiklund"
+        },
+        {
+          "id": "oGQ285xBMAM",
+          "duration": 412,
+          "title": "Tävlingsdags igen! - Battle of Sthlm #20"
+        },
+        {
+          "id": "bXlovlcCUxA",
+          "duration": 320,
+          "title": "Träna Brasiliansk Jiu-Jitsu som gravid - Intervju"
+        },
+        {
+          "id": "d1pXCSJFHD0",
+          "duration": 197,
+          "title": "Nacka Dojo 5 0 - Del 2 - Ut med det gamla, in med det nya!"
+        }
+      ],
+      "notes": "22 full-day mat streams (6-7h each, Nordic BJJ Open Championships Sweden) plus 29 single-match videos. Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "True North Grappling",
+      "channel_id_or_handle": "UCLxSLwB_8ObNac3rvqgU1Kg",
+      "channel_url": "https://www.youtube.com/channel/UCLxSLwB_8ObNac3rvqgU1Kg",
+      "region": "Canada",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 12,
+      "streams_full_day_ge_1h": 12,
+      "videos_sampled_cap40": 2,
+      "videos_single_match_1m_20m": 2,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "cntH5_b7thc"
+      ],
+      "sample_streams": [
+        {
+          "id": "cntH5_b7thc",
+          "duration": 26223,
+          "title": "[Mat 3] TRUE NORTH GRAPPLING - FALL OPEN (October 3, 2026)"
+        },
+        {
+          "id": "ngcC3XrsbmQ",
+          "duration": 11978,
+          "title": "[Mat 6] True North Grappling Fall Open October 3,2026"
+        },
+        {
+          "id": "UOxkz8EiZ3Y",
+          "duration": 24720,
+          "title": "[Mat 5] TRUE NORTH GRAPPLING - FALL OPEN (October 3, 2026)"
+        },
+        {
+          "id": "uIeZWDHZrfU",
+          "duration": 25357,
+          "title": "[Mat 1] TRUE NORTH GRAPPLING - FALL OPEN (October 3, 2026)"
+        },
+        {
+          "id": "DHmy_5sbQmE",
+          "duration": 25189,
+          "title": "[Mat 2] TRUE NORTH GRAPPLING - FALL OPEN (October 3, 2026)"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "wh0ARhp7aRQ",
+          "duration": 121,
+          "title": "TRUE NORTH GRAPPLING Ltd."
+        },
+        {
+          "id": "CLULJNrrXF0",
+          "duration": 61,
+          "title": "TRUE NORTH GRAPPLING"
+        }
+      ],
+      "notes": "12 full-day mat streams (7h each, Canadian regional Opens). Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "Serbian Grappling Cup Production",
+      "channel_id_or_handle": "UCmNwInu_4xV5d_ol50X1M9g",
+      "channel_url": "https://www.youtube.com/channel/UCmNwInu_4xV5d_ol50X1M9g",
+      "region": "Serbia / Europe",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 8,
+      "streams_full_day_ge_1h": 8,
+      "videos_sampled_cap40": 12,
+      "videos_single_match_1m_20m": 10,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "ofkPAk5X_B8"
+      ],
+      "sample_streams": [
+        {
+          "id": "7VmENBXCi44",
+          "duration": 27605,
+          "title": "[Mat 4] 12th SERBIAN GRAPPLING CUP - International Open"
+        },
+        {
+          "id": "ofkPAk5X_B8",
+          "duration": 29275,
+          "title": "[Mat 2] 12th SERBIAN GRAPPLING CUP - International Open"
+        },
+        {
+          "id": "_9Ma1yrBSTM",
+          "duration": 23994,
+          "title": "[Mat 1] 12th SERBIAN GRAPPLING CUP - International Open"
+        },
+        {
+          "id": "G03dvV_5_OU",
+          "duration": 26739,
+          "title": "[Mat 5] 12th SERBIAN GRAPPLING CUP - International Open"
+        },
+        {
+          "id": "P_i-Ndpn5PY",
+          "duration": 26548,
+          "title": "[Mat 3] 12th SERBIAN GRAPPLING CUP - International Open"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "vFk1un8lFoY",
+          "duration": 121,
+          "title": "8th Serbian Grappling Cup - official aftervideo"
+        },
+        {
+          "id": "Qchj5XIBSZ0",
+          "duration": 133,
+          "title": "Jovan Sekulic - IBJJF ROME FALL & EUROPEAN NOGI HIGHLIGHT"
+        },
+        {
+          "id": "RDaQkph7VM4",
+          "duration": 604,
+          "title": "Interview with Olivier brothers - Gokudo BJJ Paris // BJJEE & Constrictor BJJ"
+        },
+        {
+          "id": "3ZS2rXGEJxU",
+          "duration": 537,
+          "title": "Jiu Jitsu Euro Trip - Paris & Luxembourg // Constrictor Jiu Jitsu Team"
+        },
+        {
+          "id": "_8rVAhg8D10",
+          "duration": 1393,
+          "title": "Vladimir Prodanovic vs Mohammed Naemi // SFL 18 -- India"
+        }
+      ],
+      "notes": "8 full-day mat streams (6-7h each) plus 10 single-match videos. Live Smoothcomp bottom-center overlay verified."
+    },
+    {
+      "name": "Ontario Jiu-Jitsu Association (OJA)",
+      "channel_id_or_handle": "UCze9jiv22cFWWdYORjiJnPg",
+      "channel_url": "https://www.youtube.com/channel/UCze9jiv22cFWWdYORjiJnPg",
+      "region": "Canada (Ontario)",
+      "tier": "tier1_verified_smoothcomp_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "smoothcomp_overlay",
+      "scoreboard_position": "bottom_center_and_matchup_card",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 8,
+      "streams_full_day_ge_1h": 6,
+      "videos_sampled_cap40": 7,
+      "videos_single_match_1m_20m": 7,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "HtIGK9HKIK0"
+      ],
+      "sample_streams": [
+        {
+          "id": "mPiCMhc8hLY",
+          "duration": 10222,
+          "title": "[Mat 1] The Battle 2026: Jiu-Jitsu Fighting Championships"
+        },
+        {
+          "id": "HtIGK9HKIK0",
+          "duration": 7008,
+          "title": "[Mat 1] Greater Toronto Jiu-Jitsu Fighting Championship"
+        },
+        {
+          "id": "kEGAVuMmKyM",
+          "duration": 2449,
+          "title": "CJA National Championship Matches [Mat 3]"
+        },
+        {
+          "id": "3b7M9UA9VQ0",
+          "duration": 3333,
+          "title": "[Mat 1] Canadian Sport Jiu-Jitsu and Self Defence National Championships"
+        },
+        {
+          "id": "LpZi_fdmURI",
+          "duration": 27621,
+          "title": "OSJL Provincial Sport JiuJitsu Championships"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "AEISEJ9lUrI",
+          "duration": 263,
+          "title": "GTA Jiu-Jitsu Fighting Championships - Bruce Miano vs Art Tomson - Contact Jiu-Jitsu - +77 kg"
+        },
+        {
+          "id": "eG87wwXuwnk",
+          "duration": 211,
+          "title": "The Battle: July 22 - Elite - Middleweight Finals Theo Jakabffy Vs Brandon Colvin Contact Jiu-Jitsu"
+        },
+        {
+          "id": "6n-CVGDaGSk",
+          "duration": 189,
+          "title": "The Battle: July 22nd - Jonathan Baldinelli Vs Jonathan Leu"
+        },
+        {
+          "id": "PzSEZXBGBt4",
+          "duration": 177,
+          "title": "Canadian Sport Jiu-Jitsu & Self-Defense Challenge 11 Mar 2023"
+        },
+        {
+          "id": "d5mEAHznysU",
+          "duration": 235,
+          "title": "2022 Ontario Jiu-Jitsu Association Provincial Championships - Dec 3 - 4 - Niagara Falls Ontario"
+        }
+      ],
+      "notes": "6 full-day mat streams (Greater Toronto / Ontario championships). Live Smoothcomp bottom-center overlay and matchup cards verified."
+    },
+    {
+      "name": "CBJJE",
+      "channel_id_or_handle": "UC0qf202Ebsfq2OaGgmHPHJQ",
+      "channel_url": "https://www.youtube.com/channel/UC0qf202Ebsfq2OaGgmHPHJQ",
+      "region": "Brazil",
+      "tier": "tier1_verified_custom_digital_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "cbjje_digital_overlay",
+      "scoreboard_position": "bottom_center",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 39,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 40,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "vgOHabGJ8Lw"
+      ],
+      "sample_streams": [
+        {
+          "id": "vgOHabGJ8Lw",
+          "duration": 30330,
+          "title": "AREA 07 - MUNDIAL - JUVENIL / ADULTO / MASTER - CBJJE"
+        },
+        {
+          "id": "WvggYAPO4BU",
+          "duration": 30236,
+          "title": "AREA 02 - MUNDIAL - JUVENIL / ADULTO / MASTER - CBJJE"
+        },
+        {
+          "id": "p5I-mnpRNMI",
+          "duration": 30029,
+          "title": "AREA 04 - MUNDIAL - JUVENIL / ADULTO / MASTER - CBJJE"
+        },
+        {
+          "id": "oT4FGgH1BVA",
+          "duration": 30088,
+          "title": "AREA 05 - MUNDIAL - JUVENIL / ADULTO / MASTER - CBJJE"
+        },
+        {
+          "id": "A8sALHz2Ft0",
+          "duration": 29801,
+          "title": "AREA 08 - MUNDIAL - JUVENIL / ADULTO / MASTER - CBJJE"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "liR7u7hbxLI",
+          "duration": 202,
+          "title": "O JIU-JITSU QUE TRANSFORMA VIDAS🏆"
+        },
+        {
+          "id": "DdquwANISlU",
+          "duration": 164,
+          "title": "SEU SONHO NO PALCO DA CBJJE🏆                             Você está pronto para esse momento?"
+        },
+        {
+          "id": "KW25QQlNaiw",
+          "duration": 728,
+          "title": "𝗛𝗜𝗦𝗧Ó𝗥𝗜𝗔𝗦 𝗥𝗘𝗔𝗜𝗦 𝗗𝗘 𝗤𝗨𝗘𝗠 𝗟𝗨𝗧𝗔 𝗣𝗢𝗥 𝗨𝗠𝗔 𝗩𝗜𝗗𝗔 𝗠𝗘𝗟𝗛𝗢𝗥 🎯"
+        },
+        {
+          "id": "C87UbHEIXgU",
+          "duration": 516,
+          "title": "ABSORVA O MÁXIMO QUE PUDER EM POUCOS MINUTOS | Reflexões Poderosas 🧠!"
+        },
+        {
+          "id": "HEGPu1Pnlpw",
+          "duration": 479,
+          "title": "O FUTURO COMEÇA AGORA – 3º EPISÓDIO HISTÓRIAS DE CAMPEÕES"
+        }
+      ],
+      "notes": "39+ full-day Area streams (8-10h each, Mundial / Pan Americano / Nacional CBJJE Brazil) plus 40+ single-match videos. Live digital bottom-center scoreboard (athlete names, points, adv, pen, timer) verified."
+    },
+    {
+      "name": "CFJJB OFFICIEL",
+      "channel_id_or_handle": "UCm0kOZuCtqS8uE6ecITk6nA",
+      "channel_url": "https://www.youtube.com/channel/UCm0kOZuCtqS8uE6ecITk6nA",
+      "region": "France / Europe",
+      "tier": "tier1_verified_custom_digital_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "strivy_digital_overlay",
+      "scoreboard_position": "top_left",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 38,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 38,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "bX2jUZ1qIJc"
+      ],
+      "sample_streams": [
+        {
+          "id": "bX2jUZ1qIJc",
+          "duration": 22349,
+          "title": "Open de Toulouse CFJJB 2026 -  Mat 4 ( jour 2 )"
+        },
+        {
+          "id": "sGlo2yNqFWs",
+          "duration": 22330,
+          "title": "Open de Toulouse CFJJB 2026 -  Mat 7 ( jour 2 )"
+        },
+        {
+          "id": "PIr8xXhoOH8",
+          "duration": 22323,
+          "title": "Open de Toulouse CFJJB 2026 -  Mat 6 ( jour 2 )"
+        },
+        {
+          "id": "Gmrs3jiv_b4",
+          "duration": 22277,
+          "title": "Open de Toulouse CFJJB 2026 -  Mat 3 ( jour 2 )"
+        },
+        {
+          "id": "TGca60FYpvE",
+          "duration": 22274,
+          "title": "Open de Toulouse CFJJB 2026 -  Mat 2 ( jour 2 )"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "yMNf-HyO8yQ",
+          "duration": 465,
+          "title": "Hugo Bourly vs Nicolas Puerari - CFJJB Toulouse Open 2026"
+        },
+        {
+          "id": "tqTkxgDSk4I",
+          "duration": 529,
+          "title": "Léon Larman vs Leo Sejalon - CFJJB Toulouse Open 2026"
+        },
+        {
+          "id": "MmlybYmrFFk",
+          "duration": 169,
+          "title": "Sebastien Barthes vs. Fabian Enard - CFJJB Toulouse Open 2026"
+        },
+        {
+          "id": "A5UBlbBN-W8",
+          "duration": 257,
+          "title": "Laetitia Bollery vs. Juliette Martinet - 2026 CFJJB Toulouse Open"
+        },
+        {
+          "id": "44FtaVLepSU",
+          "duration": 531,
+          "title": "Adrien Barbosa vs Deynis Berlain - Hauts-de-France CFJJB Open 2026"
+        }
+      ],
+      "notes": "38+ full-day mat streams (French national & regional Opens) with live Strivy top-left digital scoreboard (green/yellow/red pts/adv/pen + timer). Separate /videos tab has 38+ edited single matches without overlay."
+    },
+    {
+      "name": "Flow Events (Mistrzostwa Polski BJJ)",
+      "channel_id_or_handle": "UCKv9ddWEJ7c0AhgdHFE5puA",
+      "channel_url": "https://www.youtube.com/channel/UCKv9ddWEJ7c0AhgdHFE5puA",
+      "region": "Poland / Europe",
+      "tier": "tier1_verified_custom_digital_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "polish_federation_digital_overlay",
+      "scoreboard_position": "bottom_left",
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 37,
+      "videos_sampled_cap40": 5,
+      "videos_single_match_1m_20m": 5,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "ocm6ue0bQUY"
+      ],
+      "sample_streams": [
+        {
+          "id": "ocm6ue0bQUY",
+          "duration": 37326,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 8 Dzień 2"
+        },
+        {
+          "id": "IWiHNYk7gZ0",
+          "duration": 37310,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 7 Dzień 2"
+        },
+        {
+          "id": "gvz7MRZTIzA",
+          "duration": 3121,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 3 Dzień 2 /2"
+        },
+        {
+          "id": "ddmhBHd3nAY",
+          "duration": 31814,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 2 Dzień 2"
+        },
+        {
+          "id": "z63IXdqZrPM",
+          "duration": 33180,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 1 Dzień 2"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "B7QEDVdY1W4",
+          "duration": 685,
+          "title": "Karol Kania – Podwójny Mistrz Polski BJJ"
+        },
+        {
+          "id": "fIvHF1VkAog",
+          "duration": 942,
+          "title": "MAJA SALAMON ADCC PRO ABSOLUTO CHAMPION RUN"
+        },
+        {
+          "id": "mWoxUsUarmM",
+          "duration": 716,
+          "title": "ADCC Adam Niedźwiedź VS Karol Kania"
+        },
+        {
+          "id": "M9zqxYF8rMU",
+          "duration": 486,
+          "title": "XXI MISTRZOSTWA POLSKI BJJ HIGHLIGHT DZIEŃ 1"
+        },
+        {
+          "id": "UIGk8Th8H7s",
+          "duration": 204,
+          "title": "Highlight XIX Mistrzostw Polski ADCC"
+        }
+      ],
+      "notes": "37+ full-day mat streams (9-10h each, Polish BJJ Championships Mata 1-5). Live bottom-left digital scoreboard (pts/adv/pen/timer + names) verified."
+    },
+    {
+      "name": "Ground Game Sports (Mistrzostwa Polski BJJ)",
+      "channel_id_or_handle": "UCkYlphLIK3ehBh1wtd790Pw",
+      "channel_url": "https://www.youtube.com/channel/UCkYlphLIK3ehBh1wtd790Pw",
+      "region": "Poland / Europe",
+      "tier": "tier1_verified_custom_digital_scoreboard",
+      "scoreboard_verified": true,
+      "scoreboard_type": "polish_federation_digital_overlay",
+      "scoreboard_position": "top_left",
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 27,
+      "streams_full_day_ge_1h": 23,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 25,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "T-XI0SZp3hY"
+      ],
+      "sample_streams": [
+        {
+          "id": "T-XI0SZp3hY",
+          "duration": 38278,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 11 Dzień 2"
+        },
+        {
+          "id": "Gbl_rwC0SUE",
+          "duration": 38434,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 12 Dzień 2"
+        },
+        {
+          "id": "OtxNRPrGcM8",
+          "duration": 35772,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 5 Dzień 2"
+        },
+        {
+          "id": "NVNuzL60jXE",
+          "duration": 35740,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 6 Dzień 2"
+        },
+        {
+          "id": "Su4kYu5PvMw",
+          "duration": 311,
+          "title": "XXII Mistrzostwa Polski BJJ Mata 5 Dzień 2"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "oY7VTs4Beiw",
+          "duration": 134,
+          "title": "Mateusz Gucman - Techniki zapaśnicze z underhooka: Ściągnięcie głowy do parteru"
+        },
+        {
+          "id": "thQslpFU3oE",
+          "duration": 82,
+          "title": "Mateusz Gucman - Techniki zapaśnicze z underhooka: Nurek z obaleniem"
+        },
+        {
+          "id": "WnRP4acVp6M",
+          "duration": 121,
+          "title": "Mateusz Gucman - Techniki zapaśnicze z underhooka: Zbicie ręki z obaleniem"
+        },
+        {
+          "id": "6ikgMfYNcbg",
+          "duration": 63,
+          "title": "Mistrzostwa Europy Lizbona 2025 - Highlights"
+        },
+        {
+          "id": "TwQZF_Bx-o8",
+          "duration": 39,
+          "title": "Ground Game Camp 3 Highlights"
+        }
+      ],
+      "notes": "23 full-day mat streams (9-10h each, Polish BJJ Championships Mata 6-12) with live top-left digital scoreboard (pts/adv/pen/timer + division) verified."
+    },
+    {
+      "name": "BJJ Suomi (SBJJL)",
+      "channel_id_or_handle": "UCV6crOX5mbQTyKmzFZ2Xpuw",
+      "channel_url": "https://www.youtube.com/channel/UCV6crOX5mbQTyKmzFZ2Xpuw",
+      "region": "Finland / Nordic",
+      "tier": "tier2_full_day_mat_streams_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 40,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 38,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "CLuqx4eHp_8",
+        "fl7aznEgFSw"
+      ],
+      "sample_streams": [
+        {
+          "id": "CLuqx4eHp_8",
+          "duration": 20877,
+          "title": "[Sunnuntai - Valkovyöt – Mat 3] SBJJL BJJ SM-kilpailut 2026"
+        },
+        {
+          "id": "fl7aznEgFSw",
+          "duration": 20762,
+          "title": "[Sunnuntai - Valkovyöt – Mat 2] SBJJL BJJ SM-kilpailut 2026"
+        },
+        {
+          "id": "gPE6pcKMkQE",
+          "duration": 20867,
+          "title": "[Sunnuntai - Valkovyöt – Mat 1] SBJJL BJJ SM-kilpailut 2026"
+        },
+        {
+          "id": "sZmHAO9FNkc",
+          "duration": 17359,
+          "title": "[Sunnuntai - Valkovyöt – Mat 5] SBJJL BJJ SM-kilpailut 2026"
+        },
+        {
+          "id": "hQxDO0ZlVhw",
+          "duration": 16652,
+          "title": "[Sunnuntai - Valkovyöt – Mat 4] SBJJL BJJ SM-kilpailut 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "PMj04qbj1po",
+          "duration": 414,
+          "title": "Ajatuksia kilpailumanipulaatiosta"
+        },
+        {
+          "id": "5x_pyR8hAVU",
+          "duration": 284,
+          "title": "NoGi Finnish open white belt final"
+        },
+        {
+          "id": "0dqUJnPh_IA",
+          "duration": 201,
+          "title": "BJJ Finnish open, female elite open weight final Sara Lehto vs. Roosa Heinonen"
+        },
+        {
+          "id": "Lz6sgjOqPUY",
+          "duration": 345,
+          "title": "NoGi SM 2025 - Anton Ukkola vs. Orash Schmidt"
+        },
+        {
+          "id": "Y_W5TRE2Pck",
+          "duration": 544,
+          "title": "NoGi SM 2025 - Jessika Torttila vs. Natalia Starast"
+        }
+      ],
+      "notes": "40+ full-day mat streams (SBJJL Finnish Championships, Smoothcomp-managed) plus 38 single-match videos, but visual check at 25%/50%/75% shows raw mat camera without digital overlay."
+    },
+    {
+      "name": "BJJ Roots",
+      "channel_id_or_handle": "UCSWu7ECoJpnsBTywdHie1kQ",
+      "channel_url": "https://www.youtube.com/channel/UCSWu7ECoJpnsBTywdHie1kQ",
+      "region": "Europe / Global",
+      "tier": "tier2_full_day_mat_streams_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 35,
+      "streams_full_day_ge_1h": 33,
+      "videos_sampled_cap40": 6,
+      "videos_single_match_1m_20m": 1,
+      "videos_full_day_ge_1h": 2,
+      "verified_sample_ids": [
+        "MqRYcUbvfiA",
+        "vpZ1dOc3iYs"
+      ],
+      "sample_streams": [
+        {
+          "id": "MqRYcUbvfiA",
+          "duration": 39830,
+          "title": "[Mat 1] World Champion by BJJ Roots 2026"
+        },
+        {
+          "id": "vpZ1dOc3iYs",
+          "duration": 39849,
+          "title": "[Mat 2] World Champion by BJJ Roots 2026"
+        },
+        {
+          "id": "A-K8fhhXnu0",
+          "duration": 27489,
+          "title": "[Mat 3] Indonesia International Open Jiu-Jitsu Championship 2026"
+        },
+        {
+          "id": "ja8cBPByS5Y",
+          "duration": 27250,
+          "title": "[Mat 2] Indonesia International Open Jiu-Jitsu Championship 2026"
+        },
+        {
+          "id": "Ue39tK6TH70",
+          "duration": 27007,
+          "title": "[Mat 1] Indonesia International Open Jiu-Jitsu Championship 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "KcZEv5YZLDA",
+          "duration": 33986,
+          "title": "BJJ Roots - South East Asia Open - 11-Jun-2022 - Mat 1"
+        },
+        {
+          "id": "NF7H1VTg6F0",
+          "duration": 31792,
+          "title": "BJJ Roots - South East Asia Open - 11-Jun-2022 - Mat 2"
+        },
+        {
+          "id": "rbIF-3UInAM",
+          "duration": 19,
+          "title": "BJJ Roots Intro"
+        },
+        {
+          "id": "Hz_e1SCykSs",
+          "duration": 3334,
+          "title": "Ana Schmitt Interview - BJJ Roots"
+        },
+        {
+          "id": "XTd4QLn8Bc8",
+          "duration": 2925,
+          "title": "Ffion Davies Interview 2020"
+        }
+      ],
+      "notes": "33 full-day mat streams (Smoothcomp-titled), but visual check shows raw mat camera without on-screen scoreboard overlay."
+    },
+    {
+      "name": "FJJRS",
+      "channel_id_or_handle": "UCejSaJ6JP7YBcmo2EebH8hA",
+      "channel_url": "https://www.youtube.com/channel/UCejSaJ6JP7YBcmo2EebH8hA",
+      "region": "Brazil (Rio Grande do Sul)",
+      "tier": "tier2_full_day_mat_streams_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 32,
+      "videos_sampled_cap40": 5,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 4,
+      "verified_sample_ids": [
+        "m0a-ZqEg8TU",
+        "ocT_ylCxg08"
+      ],
+      "sample_streams": [
+        {
+          "id": "m0a-ZqEg8TU",
+          "duration": 24169,
+          "title": "[ÁREA 2] 8° Etapa do Circuito Estadual de Jiu-Jitsu | FJJ-RS"
+        },
+        {
+          "id": "ocT_yICxg08",
+          "duration": 25837,
+          "title": "[AREA 1] 8° Etapa do Circuito Estadual de Jiu-Jitsu | FJJ-RS"
+        },
+        {
+          "id": "7dBU4sCc5m4",
+          "duration": 27790,
+          "title": "[AREA 1] 7° Etapa do Circuito Estadual de Jiu-Jitsu | FJJ-RS"
+        },
+        {
+          "id": "qfmCl9yerkM",
+          "duration": 27005,
+          "title": "[AREA 2] 7° Etapa do Circuito Estadual de Jiu-Jitsu | FJJ-RS"
+        },
+        {
+          "id": "88_3de76BCY",
+          "duration": 27401,
+          "title": "[ÁREA 1] 6° Etapa do Circuito Estadual de Jiu-Jitsu | FJJ-RS"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "L4BZmnIHrMc",
+          "duration": 31651,
+          "title": "[Área 1] 5ª Etapa do Circuito Estadual de Jiu Jitsu FJJRS 2024"
+        },
+        {
+          "id": "SLZXVCtkkyk",
+          "duration": 30509,
+          "title": "[Área 2] 5º Etapa do Circuito Estadual de Jiu Jitsu FJJRS 2024"
+        },
+        {
+          "id": "3-0seJMbaiI",
+          "duration": 30577,
+          "title": "[Área 3] 5º Etapa do Circuito Estadual de Jiu Jitsu FJJRS 2024"
+        },
+        {
+          "id": "J7SpMbJqYy8",
+          "duration": 32928,
+          "title": "[Área 4] 5ª Etapa do Circuito Estadual de Jiu Jitsu FJJRS 2024"
+        },
+        {
+          "id": "usw2KezCRc8",
+          "duration": 36,
+          "title": "Chamada 2º Etapa Circuito Estadual 2022"
+        }
+      ],
+      "notes": "32 full-day mat streams (Rio Grande do Sul, Brazil), raw mat camera without on-screen scoreboard overlay."
+    },
+    {
+      "name": "Grappling X",
+      "channel_id_or_handle": "UCGmUZyPlRqIXk_mo-aG7bUg",
+      "channel_url": "https://www.youtube.com/channel/UCGmUZyPlRqIXk_mo-aG7bUg",
+      "region": "USA (California)",
+      "tier": "tier2_full_day_mat_streams_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "full_day_mat_streams_and_single_matches",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 32,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 37,
+      "videos_full_day_ge_1h": 3,
+      "verified_sample_ids": [
+        "KeAh46s4ayw"
+      ],
+      "sample_streams": [
+        {
+          "id": "KeAh46s4ayw",
+          "duration": 21263,
+          "title": "Mat 4 November 15th 2026"
+        },
+        {
+          "id": "zg1JRev5my8",
+          "duration": 9542,
+          "title": "Mat 4 November 15 2026"
+        },
+        {
+          "id": "rpNc0hkYQkg",
+          "duration": 21119,
+          "title": "Mat 1 November 15th 2026"
+        },
+        {
+          "id": "KGlv2HK30vI",
+          "duration": 21064,
+          "title": "GRAPPLING X Portland MAT 2"
+        },
+        {
+          "id": "xbpCbn5B0kc",
+          "duration": 7810,
+          "title": "Mat 3 November 15th 2026"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "edANrLYhpcM",
+          "duration": 229,
+          "title": "🔥 Grappling X Jiu Jitsu Matches | August 16th, 2025 | Mat 4 part 16"
+        },
+        {
+          "id": "eTXcLNRZOZw",
+          "duration": 207,
+          "title": "🔥 Grappling X Jiu Jitsu Matches | August 16th, 2025 | Mat 4 part 14 ​​​​"
+        },
+        {
+          "id": "notMS-CvASY",
+          "duration": 141,
+          "title": "🔥 Grappling X Jiu Jitsu Matches | August 16th, 2025 | Mat 4 part 13 ​​​"
+        },
+        {
+          "id": "LO4ksRqWSbM",
+          "duration": 359,
+          "title": "🔥 Grappling X Jiu Jitsu Matches | August 16th, 2025 | Mat 4 part 12"
+        },
+        {
+          "id": "rQrBsib3_s0",
+          "duration": 238,
+          "title": "🔥 Grappling X Jiu Jitsu Matches | August 16th, 2025 | Mat 4 part 11"
+        }
+      ],
+      "notes": "32 full-day mat streams + 37 single matches (California), raw mat camera without digital overlay."
+    },
+    {
+      "name": "Mastermind Cup",
+      "channel_id_or_handle": "UCvlwba7FOSDNf-JtNB5F4Hw",
+      "channel_url": "https://www.youtube.com/channel/UCvlwba7FOSDNf-JtNB5F4Hw",
+      "region": "Canada (Montreal, QC)",
+      "tier": "tier2_full_day_mat_streams_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "full_day_mat_streams",
+      "streams_sampled_cap40": 12,
+      "streams_full_day_ge_1h": 12,
+      "videos_sampled_cap40": 0,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "s0X0M6szNCc",
+        "dCLSfVlH5b4"
+      ],
+      "sample_streams": [
+        {
+          "id": "s0X0M6szNCc",
+          "duration": 25113,
+          "title": "[Mat 1] - Day 2 - Mastermind Jiu Jitsu Cup 9 - Montreal"
+        },
+        {
+          "id": "dCLSfVlH5b4",
+          "duration": 25090,
+          "title": "[Mat 2] - Day 2 - Mastermind Jiu Jitsu Cup 9 - Montreal"
+        },
+        {
+          "id": "qnHGjBndQt0",
+          "duration": 25090,
+          "title": "[Mat 3] - Day 2 - Mastermind Jiu Jitsu Cup 9 - Montreal"
+        },
+        {
+          "id": "DkFphcIhJV0",
+          "duration": 22999,
+          "title": "[Mat 4] - Day 2 - Mastermind Jiu Jitsu Cup 9 - Montreal"
+        },
+        {
+          "id": "xkf1hkWuZQI",
+          "duration": 25064,
+          "title": "[Mat 5] - Day 2 - Mastermind Jiu Jitsu Cup 9 - Montreal"
+        }
+      ],
+      "sample_videos": [],
+      "notes": "12 full-day mat streams (7h each, Mastermind Jiu Jitsu Cup 9 Montreal, Mats 1-6 x 2 days). Smoothcomp-managed event, but YouTube feed is raw wide mat camera with no on-screen scoreboard overlay."
+    },
+    {
+      "name": "Good Fight BJJ",
+      "channel_id_or_handle": "UCHzfQXzB3iAKcwIZ0_mWXYg",
+      "channel_url": "https://www.youtube.com/channel/UCHzfQXzB3iAKcwIZ0_mWXYg",
+      "region": "USA",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "single_matches",
+      "streams_sampled_cap40": 40,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 40,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "tGivOGl7fvQ"
+      ],
+      "sample_streams": [
+        {
+          "id": "bFKu3uKK-GU",
+          "duration": 578,
+          "title": "NC Spring BJJ Open Blue Belt Gi Jiu-Jitsu Match 1"
+        },
+        {
+          "id": "8FA_9ou4jf0",
+          "duration": 67,
+          "title": "NC Spring BJJ Open Purple Belt Gi Match 1"
+        },
+        {
+          "id": "eRXpA6lJ67c",
+          "duration": 90,
+          "title": "NC Spring BJJ Open Kids NoGi Jiu-Jitsu Match 4"
+        },
+        {
+          "id": "dZ5Rd9zUScU",
+          "duration": 38,
+          "title": "NC Spring BJJ Open Kids NoGi Jiu-Jitsu Match 3"
+        },
+        {
+          "id": "UpBdqfqw27U",
+          "duration": 208,
+          "title": "NC Spring BJJ Open Kids NoGi Jiu-Jitsu Match 2"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "tGivOGl7fvQ",
+          "duration": 729,
+          "title": "The Good Fight BJJ Rules Video"
+        },
+        {
+          "id": "sGm_oxF0moM",
+          "duration": 210,
+          "title": "Thanksgiving Throwdown MD: Jax Redd vs Hudson Ray - Good Fight Sub-Only BJJ Match"
+        },
+        {
+          "id": "q_VPG3rlkP0",
+          "duration": 109,
+          "title": "Thanksgiving Throwdown MD: Laura Hammar vs Emily Fertig  - Good Fight Sub-Only BJJ Match"
+        },
+        {
+          "id": "qNzIVgGerpY",
+          "duration": 252,
+          "title": "Thanksgiving Throwdown MD: Niko Konstandinidis vs Porter Foley - Good Fight Sub-Only BJJ Match"
+        },
+        {
+          "id": "pj-mW0yyfXo",
+          "duration": 441,
+          "title": "Thanksgiving Throwdown MD: Braesen Rinehart vs Josh Greenfeld - Good Fight Sub-Only BJJ Match"
+        }
+      ],
+      "notes": "40+ single-match uploads in /videos and 40 short /streams, matside camera only (no digital scoreboard overlay)."
+    },
+    {
+      "name": "Crisp Martial Arts (AFBJJ)",
+      "channel_id_or_handle": "UCAuArZLGFaxN_guhQtVveSw",
+      "channel_url": "https://www.youtube.com/channel/UCAuArZLGFaxN_guhQtVveSw",
+      "region": "Australia",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "single_matches",
+      "streams_sampled_cap40": 0,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 38,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "A_GaNoFRkxI"
+      ],
+      "sample_streams": [],
+      "sample_videos": [
+        {
+          "id": "A_GaNoFRkxI",
+          "duration": 468,
+          "title": "IBJJF Pan Pacific Championships 2025 - Purple Belt Gi Rooster weight Semi Final 1"
+        },
+        {
+          "id": "ZkoRAz_4U80",
+          "duration": 575,
+          "title": "AFBJJ Australian National Championship 2025 Purple Belt Adult Rooster Weight Semi Final"
+        },
+        {
+          "id": "F3KEjKteGrk",
+          "duration": 674,
+          "title": "AFBJJ Australian National Championship 2025 Brown Belt Adult Rooster Weight Final"
+        },
+        {
+          "id": "_Kj6yj6RW3o",
+          "duration": 533,
+          "title": "AFBJJ Victoria State Championship 2025 Purple Belt Gi Male Adult Rooster Weight Final"
+        },
+        {
+          "id": "z_TBKBCLWvc",
+          "duration": 527,
+          "title": "AFBJJ Victoria State Championship 2025 Purple Belt Gi Male Adult Rooster Weight Semi Finals"
+        }
+      ],
+      "notes": "38+ single-match uploads from AFBJJ Australian National Championships, matside camera only."
+    },
+    {
+      "name": "Tap Cancer Out",
+      "channel_id_or_handle": "UCpYveDh_50oYxcQveAy6GWA",
+      "channel_url": "https://www.youtube.com/channel/UCpYveDh_50oYxcQveAy6GWA",
+      "region": "USA",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "in_venue_screen_only",
+      "scoreboard_position": null,
+      "format": "highlights_and_superfights",
+      "streams_sampled_cap40": 11,
+      "streams_full_day_ge_1h": 1,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 35,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "gGKID5LEwk0"
+      ],
+      "sample_streams": [
+        {
+          "id": "gGKID5LEwk0",
+          "duration": 13711,
+          "title": "Tap Cancer Out Sub Only Showcase #2 - Philadelphia"
+        },
+        {
+          "id": "oJ7MEY71MZ8",
+          "duration": 1057,
+          "title": "TapCancerOut Black Belt Showcase"
+        },
+        {
+          "id": "-qc8O3-xzEk",
+          "duration": 36,
+          "title": "TapCancerOut Black Belt Showcase"
+        },
+        {
+          "id": "v3_O-m5sC80",
+          "duration": 49,
+          "title": "TapCancerOut Black Belt Showcase"
+        },
+        {
+          "id": "moE6MJSkdFs",
+          "duration": 605,
+          "title": "TapCancerOut Black Belt Showcase"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "q2c01Ma7xgI",
+          "duration": 79,
+          "title": "We partnered with @BernardoFariaBJJ for Global Grappling Day!"
+        },
+        {
+          "id": "J6P4SL_9djQ",
+          "duration": 79,
+          "title": "Join us for Global Grappling Day 2026"
+        },
+        {
+          "id": "5iIHz-87loI",
+          "duration": 61,
+          "title": "Rolling For A Reason - Purpose Driven, Premium Lifestyle Apparel Brand"
+        },
+        {
+          "id": "kR-Er4DHx_Q",
+          "duration": 102,
+          "title": "Meet the Hosts of the TCG Collector's Dream Raffle!"
+        },
+        {
+          "id": "90FshrDgrsM",
+          "duration": 1866,
+          "title": "Rolling For A Reason #26 - Brian Jones"
+        }
+      ],
+      "notes": "35+ short videos/superfights; physical arena scoreboard sometimes visible in background, no digital broadcast overlay."
+    },
+    {
+      "name": "NewbreedBJJ",
+      "channel_id_or_handle": "UCetQS49JGd3NnPx5KtGIxZg",
+      "channel_url": "https://www.youtube.com/channel/UCetQS49JGd3NnPx5KtGIxZg",
+      "region": "USA",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "highlights_and_single_matches",
+      "streams_sampled_cap40": 8,
+      "streams_full_day_ge_1h": 3,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 25,
+      "videos_full_day_ge_1h": 1,
+      "verified_sample_ids": [],
+      "sample_streams": [
+        {
+          "id": "PZoy_jpMaF8",
+          "duration": 1894,
+          "title": "NEWBREED presents The Ultimate Grappler"
+        },
+        {
+          "id": "TtnsDEUdk1o",
+          "duration": 56,
+          "title": "NEWBREED presents The Ultimate Grappler"
+        },
+        {
+          "id": "yY9_JF-DfOM",
+          "duration": 56,
+          "title": "NEWBREED presents The Ultimate Grappler"
+        },
+        {
+          "id": "Pv3fwRnAGDM",
+          "duration": 11,
+          "title": "NEWBREED presents The Ultimate Grappler"
+        },
+        {
+          "id": "JrgUVLDNCTk",
+          "duration": 10,
+          "title": "NEWBREED presents The Ultimate Grappler"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "E59mLMiS5kU",
+          "duration": 31,
+          "title": "NJJF Georgia Summer Championship - Highlight of Taps"
+        },
+        {
+          "id": "7a9QRGw4VyU",
+          "duration": 71,
+          "title": "NJJF Georgia Summer Championship - Coach & Athlete Interviews"
+        },
+        {
+          "id": "FX4GNkkhzjA",
+          "duration": 58,
+          "title": "NJJF - Test Your Skills"
+        },
+        {
+          "id": "sbAaW8TmAUI",
+          "duration": 31,
+          "title": "NJJF - Strength & Honor"
+        },
+        {
+          "id": "89GvOh1eoDk",
+          "duration": 47,
+          "title": "NJJF - Never Give Up"
+        }
+      ],
+      "notes": "Mostly event highlight reels and promotional recaps; 3 long streams."
+    },
+    {
+      "name": "Grappling Industries",
+      "channel_id_or_handle": "@GrapplingIndustries",
+      "channel_url": "https://www.youtube.com/@GrapplingIndustries",
+      "region": "Global / North America",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "highlights_and_clips",
+      "streams_sampled_cap40": 0,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 40,
+      "videos_single_match_1m_20m": 35,
+      "videos_full_day_ge_1h": 1,
+      "verified_sample_ids": [
+        "ZpS2Vw_NrE8"
+      ],
+      "sample_streams": [],
+      "sample_videos": [
+        {
+          "id": "ZpS2Vw_NrE8",
+          "duration": 130,
+          "title": "Suga Sean | Training in the Gi for MMA"
+        },
+        {
+          "id": "lOq2ZZC9bzs",
+          "duration": 322,
+          "title": "Mac Danzig vs Stuart Cooper | No Gi Absolute"
+        },
+        {
+          "id": "a0HsVI7dumA",
+          "duration": 608,
+          "title": "Ultimate Jiujitsu Submission Highlight - Feat John Danaher"
+        },
+        {
+          "id": "OP1eu1D-36w",
+          "duration": 329,
+          "title": "Stuart Cooper vs Zachary Cohen | Grappling Industries ARIZONA Absolute Finals"
+        },
+        {
+          "id": "9VrirNerLQA",
+          "duration": 34,
+          "title": "SNEAKY WRIST LOCK!!! | Grappling Industries ARIZONA"
+        }
+      ],
+      "notes": "Main channel hosts highlights and superfights only; regional Smoothcomp mat streams appear on partner channels like Scrambleclash Events."
+    },
+    {
+      "name": "All Stars BJJ Events",
+      "channel_id_or_handle": "UCIoPFbytxJAe7o6_TxmVXUg",
+      "channel_url": "https://www.youtube.com/channel/UCIoPFbytxJAe7o6_TxmVXUg",
+      "region": "UK",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "highlights_and_clips",
+      "streams_sampled_cap40": 7,
+      "streams_full_day_ge_1h": 1,
+      "videos_sampled_cap40": 22,
+      "videos_single_match_1m_20m": 21,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [
+        "Njl_Sk0UnZM"
+      ],
+      "sample_streams": [
+        {
+          "id": "f9T4wgZIEYY",
+          "duration": 1830,
+          "title": "EXPO 2022 Super fights"
+        },
+        {
+          "id": "Njl_Sk0UnZM",
+          "duration": 4579,
+          "title": "EXPO 2022 SUPER FIGHTS"
+        },
+        {
+          "id": "d7ZBhRK_FCU",
+          "duration": 358,
+          "title": "Expo 2022 No Gi Beginner under 76 kg Absolute Final"
+        },
+        {
+          "id": "Io7BTJf22RM",
+          "duration": 73,
+          "title": "EXPO 2022 Absolute Final White Belt Over 76 Kg"
+        },
+        {
+          "id": "x71z6e1yBo0",
+          "duration": 499,
+          "title": "Expo 2022 White belt absolute under 76"
+        }
+      ],
+      "sample_videos": [
+        {
+          "id": "4JDdHK1eHs8",
+          "duration": 187,
+          "title": "First BJJ Tournament?"
+        },
+        {
+          "id": "geY93o5a9d0",
+          "duration": 126,
+          "title": "BJJ Competition Prep: Choosing the Perfect Weight Category"
+        },
+        {
+          "id": "GT57j3HbeRM",
+          "duration": 49,
+          "title": "EUROPEANS 2023 BROWN & BLACK BELT HIGHLIGHTS"
+        },
+        {
+          "id": "EUTQsLMf9NE",
+          "duration": 61,
+          "title": "Europeans 2023 Purple belt Highlights"
+        },
+        {
+          "id": "U4m2i0rMYUo",
+          "duration": 80,
+          "title": "Europeans 2023 White Belt Highlights"
+        }
+      ],
+      "notes": "UK regional circuit; 21 short clips/highlights, no live scoreboard stream archive."
+    },
+    {
+      "name": "Grapple Fest",
+      "channel_id_or_handle": "UCHQz15AaaYHUT5hOCdI5uaA",
+      "channel_url": "https://www.youtube.com/channel/UCHQz15AaaYHUT5hOCdI5uaA",
+      "region": "UK",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "highlights_only",
+      "streams_sampled_cap40": 0,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 15,
+      "videos_single_match_1m_20m": 14,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [],
+      "sample_streams": [],
+      "sample_videos": [
+        {
+          "id": "_ZRKUbb8ghY",
+          "duration": 109,
+          "title": "New Wave grapplers made a splash at GF15!"
+        },
+        {
+          "id": "NnK2SyW_6u0",
+          "duration": 136,
+          "title": "GrappleFest 14 highlight!"
+        },
+        {
+          "id": "ewjFHczGt60",
+          "duration": 204,
+          "title": "GrappleFest 13 highlight!"
+        },
+        {
+          "id": "4o1S0Xff58U",
+          "duration": 207,
+          "title": "GrappleFest 12"
+        },
+        {
+          "id": "0mnInYSij5I",
+          "duration": 325,
+          "title": "GrappleFest 11 highlight"
+        }
+      ],
+      "notes": "14 highlight videos on official channel; full pro cards are PPV/broadcast partners."
+    },
+    {
+      "name": "FUJI BJJ Championship Series",
+      "channel_id_or_handle": "UC42XXAJs-suCu7jxIrrcaCA",
+      "channel_url": "https://www.youtube.com/channel/UC42XXAJs-suCu7jxIrrcaCA",
+      "region": "USA",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "promotional_only",
+      "streams_sampled_cap40": 0,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 6,
+      "videos_single_match_1m_20m": 5,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [],
+      "sample_streams": [],
+      "sample_videos": [
+        {
+          "id": "LB80H9ZV5-o",
+          "duration": 112,
+          "title": "How to Find & Use Coupon Codes | FUJI BJJ"
+        },
+        {
+          "id": "ORxyvVeaj8g",
+          "duration": 184,
+          "title": "What Happens When I am Uncontested? | FUJI BJJ"
+        },
+        {
+          "id": "RUZKsDnCRes",
+          "duration": 105,
+          "title": "FUJI BJJ Coupon Code Video YouTube"
+        },
+        {
+          "id": "C3HRGZrmNu0",
+          "duration": 176,
+          "title": "FUJI BJJ-Uncontested/Merging Policy"
+        },
+        {
+          "id": "mq4xigyQwqc",
+          "duration": 42,
+          "title": "Why FUJI BJJ Events Run Smoothly"
+        }
+      ],
+      "notes": "Only 6 promotional/info videos; no official match archive on YouTube (matches uploaded sporadically by competitors)."
+    },
+    {
+      "name": "BJJ Tour",
+      "channel_id_or_handle": "UCaenaowH2OQzVsn2By_rj6Q",
+      "channel_url": "https://www.youtube.com/channel/UCaenaowH2OQzVsn2By_rj6Q",
+      "region": "USA",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "promotional_only",
+      "streams_sampled_cap40": 0,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 4,
+      "videos_single_match_1m_20m": 2,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [],
+      "sample_streams": [],
+      "sample_videos": [
+        {
+          "id": "VVhtNumR1kw",
+          "duration": 1326,
+          "title": "US Open 30th Anniversary Commemorative Documentary"
+        },
+        {
+          "id": "dQvyTIEM5io",
+          "duration": 57,
+          "title": "2023 GET ON THE TOUR"
+        },
+        {
+          "id": "ddT9RRJucN4",
+          "duration": 234,
+          "title": "BJJ Tour Silicon Valley Highlights"
+        },
+        {
+          "id": "-69RAcYSQ-A",
+          "duration": 64,
+          "title": "BJJ Tour Silicon Valley"
+        }
+      ],
+      "notes": "Only 4 promotional videos on official US BJJ Tour channel; no mat stream archive."
+    },
+    {
+      "name": "NAGA (North American Grappling Association)",
+      "channel_id_or_handle": "@NorthAmericanGrapplingAssociation",
+      "channel_url": "https://www.youtube.com/@NorthAmericanGrapplingAssociation",
+      "region": "USA / Europe",
+      "tier": "tier3_single_match_or_highlights_no_overlay",
+      "scoreboard_verified": false,
+      "scoreboard_type": "none_detected",
+      "scoreboard_position": null,
+      "format": "competitor_uploads_only",
+      "streams_sampled_cap40": 0,
+      "streams_full_day_ge_1h": 0,
+      "videos_sampled_cap40": 0,
+      "videos_single_match_1m_20m": 0,
+      "videos_full_day_ge_1h": 0,
+      "verified_sample_ids": [],
+      "sample_streams": [],
+      "sample_videos": [],
+      "notes": "No active official YouTube match-stream channel (@NorthAmericanGrapplingAssociation and @NAGAFighter returned 0/404); NAGA footage exists only as competitor matside uploads."
+    }
+  ]
+}
