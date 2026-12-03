@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     session_secret: str = ""
     session_ttl_days: int = 30
     resend_api_key: str = ""
-    auth_email_from: str = "RollMetrics <login@rollmetrics.ca>"
+    resend_webhook_secret: str = ""
+    auth_email_from: str = "RollMetrics <noreply@rollmetrics.ca>"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

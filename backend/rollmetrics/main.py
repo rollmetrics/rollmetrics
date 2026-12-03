@@ -61,6 +61,7 @@ from rollmetrics.auth import (
     create_email_otp_challenge,
     create_session_token,
     extract_session_cookie,
+    forward_resend_inbound_email,
     get_app_settings,
     get_daily_cloud_budget_status,
     is_admin_user,
@@ -72,6 +73,8 @@ from rollmetrics.auth import (
     upsert_user_profile,
     verify_email_magic_token,
     verify_email_otp_challenge,
+    verify_resend_inbound_signature,
+    verify_svix_webhook_signature,
 )
 from rollmetrics.config import REPO_ROOT, Settings, get_settings
 from rollmetrics.rules.legality_matrix import FOUL_CATALOG, check_technique_legality
@@ -5211,6 +5214,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return {"ok": True}
 
+    @application.post("/api/webhooks/resend-inbound")
+    async def webhook_resend_inbound(
+        request: Request,
+        app_cfg: SettingsDep,
+        sig: str = Query(default=""),
+    ) -> dict[str, Any]:
+        raw_body = await request.body()
+        authorized = False
+        if app_cfg.resend_webhook_secret.strip():
+            authorized = verify_svix_webhook_signature(
+                raw_body,
+                svix_id=request.headers.get("svix-id", ""),
+                svix_timestamp=request.headers.get("svix-timestamp", ""),
+                svix_signature=request.headers.get("svix-signature", ""),
+                webhook_secret=app_cfg.resend_webhook_secret,
+            )
+        if not authorized:
+            authorized = verify_resend_inbound_signature(sig, app_cfg.session_secret)
+        if not authorized:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Resend webhook signature.",
+            )
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid JSON webhook payload.",
+            ) from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Webhook payload must be a JSON object.",
+            )
+        return await asyncio.to_thread(forward_resend_inbound_email, app_cfg, payload)
+
     @application.get("/api/system/status")
     async def system_status(
         app_cfg: SettingsDep,
@@ -7686,10 +7726,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if payload.context:
             ctx = payload.context
             summary_fields = [
-                ("File", f"{ctx.get('file_name')} ({ctx.get('file_size_mb')} MB, {ctx.get('file_type')})" if ctx.get("file_name") else ""),
-                ("Upload", f"id={ctx.get('upload_id')} strategy={ctx.get('upload_strategy')} progress={ctx.get('upload_progress_pct')}% stage={ctx.get('upload_stage')}" if ctx.get("upload_id") or ctx.get("upload_stage") else ""),
-                ("HTTP", f"status={ctx.get('http_status')} {ctx.get('response_snippet') or ''}".strip() if ctx.get("http_status") is not None else ""),
-                ("Device", f"viewport={ctx.get('viewport')} online={ctx.get('online')} visibility={ctx.get('visibility')} conn={ctx.get('connection')}" if ctx.get("viewport") else ""),
+                (
+                    "File",
+                    f"{ctx.get('file_name')} ({ctx.get('file_size_mb')} MB, {ctx.get('file_type')})"
+                    if ctx.get("file_name")
+                    else "",
+                ),
+                (
+                    "Upload",
+                    f"id={ctx.get('upload_id')} strategy={ctx.get('upload_strategy')} progress={ctx.get('upload_progress_pct')}% stage={ctx.get('upload_stage')}"
+                    if ctx.get("upload_id") or ctx.get("upload_stage")
+                    else "",
+                ),
+                (
+                    "HTTP",
+                    f"status={ctx.get('http_status')} {ctx.get('response_snippet') or ''}".strip()
+                    if ctx.get("http_status") is not None
+                    else "",
+                ),
+                (
+                    "Device",
+                    f"viewport={ctx.get('viewport')} online={ctx.get('online')} visibility={ctx.get('visibility')} conn={ctx.get('connection')}"
+                    if ctx.get("viewport")
+                    else "",
+                ),
             ]
             for lbl, val in summary_fields:
                 if val:
