@@ -43,9 +43,7 @@ def _build_ibjjf_technique_doc(belt: str, tech: dict[str, Any]) -> KnowledgeDocu
     exec_obj = tech.get("execution") or {}
     steps = exec_obj.get("steps") or []
     step_text = " ".join(
-        sanitize_text(str(s.get("action") or ""))
-        for s in steps[:4]
-        if isinstance(s, dict)
+        sanitize_text(str(s.get("action") or "")) for s in steps[:4] if isinstance(s, dict)
     )
     grips = exec_obj.get("key_grips") or []
     grip_text = "; ".join(
@@ -146,7 +144,9 @@ def _build_cta_video_doc(
 ) -> KnowledgeDocument:
     vid = str(video["video_id"])
     om = order_meta or {}
-    sec_name = sanitize_text(str(om.get("section_name") or video.get("section_name") or video.get("section_slug") or ""))
+    sec_name = sanitize_text(
+        str(om.get("section_name") or video.get("section_name") or video.get("section_slug") or "")
+    )
     lesson_title = sanitize_text(str(om.get("lesson_title") or video.get("lesson_title") or ""))
     lesson_id = str(om.get("lesson_id") or video.get("lesson_id") or "").strip()
     video_title = sanitize_text(str(video.get("video_title") or vid))
@@ -163,8 +163,7 @@ def _build_cta_video_doc(
         if isinstance(g, dict)
     ]
     grip_text = "; ".join(
-        sanitize_text(f"{g['hand']} on {g['target']}: {g['detail']}")
-        for g in clean_grips[:4]
+        sanitize_text(f"{g['hand']} on {g['target']}: {g['detail']}") for g in clean_grips[:4]
     )
     micro = [sanitize_text(str(m)) for m in (video.get("caio_micro_details") or [])[:6]]
     mistakes = [sanitize_text(str(m)) for m in (video.get("common_mistakes") or [])[:5]]
@@ -182,9 +181,7 @@ def _build_cta_video_doc(
         if isinstance(s, dict)
     ]
     seg_preview = " | ".join(
-        sanitize_text(
-            f"[{s['timestamp_label']}] {s['title']}: " + " ".join(s["coaching_cues"][:3])
-        )
+        sanitize_text(f"[{s['timestamp_label']}] {s['title']}: " + " ".join(s["coaching_cues"][:3]))
         for s in clean_segments[:8]
     )
     utterances = video.get("verbatim_transcript") or []
@@ -199,8 +196,7 @@ def _build_cta_video_doc(
         if isinstance(u, dict) and str(u.get("text") or "").strip()
     ]
     transcript_text = " ".join(
-        sanitize_text(f"[{u['timestamp_label']}] {u['text']}")
-        for u in clean_transcript
+        sanitize_text(f"[{u['timestamp_label']}] {u['text']}") for u in clean_transcript
     )
 
     body_parts = [summary]
@@ -246,19 +242,18 @@ def _build_cta_video_doc(
         pos_can = canonicalize_position(video.get("section_slug") or video_title)
     s_slug = str(video.get("section_slug") or "").strip()
     fname = str(video.get("filename") or "").strip()
-    gcs_bucket = str(video.get("gcs_bucket") or "cta-sr").strip()
+    from rollmetrics.config import get_settings
+
+    gcs_bucket = str(video.get("gcs_bucket") or get_settings().cta_gcs_bucket).strip()
     gcs_object = str(
-        video.get("gcs_object")
-        or (f"curriculum/videos/{s_slug}/{fname}" if s_slug and fname else "")
+        video.get("gcs_object") or (f"curriculum/videos/{s_slug}/{fname}" if s_slug and fname else "")
     )
     gcs_uri = str(
-        video.get("gcs_uri")
-        or (f"gs://{gcs_bucket}/{gcs_object}" if gcs_bucket and gcs_object else "")
+        video.get("gcs_uri") or (f"gs://{gcs_bucket}/{gcs_object}" if gcs_bucket and gcs_object else "")
     )
     video_stream_path = f"/api/academies/cta/videos/{s_slug}/{fname}" if s_slug and fname else ""
-    source_url = (
-        video_stream_path
-        or str(video.get("drive_url") or video.get("page_url") or f"local://cta/{vid}")
+    source_url = video_stream_path or str(
+        video.get("drive_url") or video.get("page_url") or f"local://cta/{vid}"
     )
     tags = list(
         dict.fromkeys(
@@ -417,7 +412,11 @@ def import_caio_terra_private(
             fh.write(json.dumps(doc.model_dump(mode="json"), ensure_ascii=True, sort_keys=True) + "\n")
 
     idx_info = build_academy_sqlite_index(cfg, DEFAULT_SEEDED_ACADEMY_ID, embed_cloud=embed_cloud)
-    gcs_synced = push_academy_to_gcs(cfg, DEFAULT_SEEDED_ACADEMY_ID) if push_gcs else {"jsonl": False, "sqlite": False}
+    gcs_synced = (
+        push_academy_to_gcs(cfg, DEFAULT_SEEDED_ACADEMY_ID)
+        if push_gcs
+        else {"jsonl": False, "sqlite": False}
+    )
     return {
         "curriculum": "caio-terra-online",
         "academy_id": DEFAULT_SEEDED_ACADEMY_ID,

@@ -27,78 +27,78 @@ from rollmetrics.video.ingest import (
 FALLBACK_CTA_BY_POSITION: dict[str, list[dict[str, Any]]] = {
     "closed guard": [
         {
-            "title": "CTA Closed Guard Overhook & Shoulder Clamp System",
+            "title": "Closed Guard Overhook & Shoulder Clamp System",
             "position": "Closed Guard",
             "text": (
                 "Break posture with knees pulling to chest first, wrap deep cross-collar or overhook "
                 "clamp, cut 45-degree hip angle to isolate the trapped shoulder for choke, triangle, "
                 "or pendulum-to-armbar transition."
             ),
-            "source_url": "https://www.youtube.com/watch?v=xJ2f9kP3z9A&t=120s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/closed_guard/overhook_shoulder_clamp",
         },
         {
-            "title": "CTA Closed Guard Posture Defense & Safe Opening",
+            "title": "Closed Guard Posture Defense & Safe Opening",
             "position": "Closed Guard",
             "text": (
                 "Frame hands on biceps and hip bones with spine aligned, stand square to stagger-step "
                 "knees between tailbone, and open at the ankles before initiating knee-cut or torreando."
             ),
-            "source_url": "https://www.youtube.com/watch?v=xJ2f9kP3z9A&t=420s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/closed_guard/posture_defense_opening",
         },
     ],
     "half guard": [
         {
-            "title": "CTA Knee-Shield Half Guard Frame & Underhook Recovery",
+            "title": "Knee-Shield Half Guard Frame & Underhook Recovery",
             "position": "Half Guard",
             "text": (
                 "Stay on your side off flat shoulders, frame cross-shoulder with top forearm, "
                 "shoot deep far-side underhook to waist, and drive knee-tap or dogfight sweep."
             ),
-            "source_url": "https://www.youtube.com/watch?v=yL8w4mQ2n1B&t=180s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/half_guard/knee_shield_underhook",
         }
     ],
     "side control": [
         {
-            "title": "CTA Side Control Hip-Knee Frame Escape",
+            "title": "Side Control Hip-Knee Frame Escape",
             "position": "Side Control",
             "text": (
                 "Establish forearm frames at near hip and cross neck-line, bridge slightly to create "
                 "wedge space, shrimp hips back, and thread bottom knee across hip line to closed guard."
             ),
-            "source_url": "https://www.youtube.com/watch?v=zK9r3vT5m8C&t=95s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/side_control/hip_knee_frame_escape",
         }
     ],
     "mount": [
         {
-            "title": "CTA High Mount Arm Isolation & Cross Choke / Armbar",
+            "title": "High Mount Arm Isolation & Cross Choke / Armbar",
             "position": "Mount",
             "text": (
                 "Walk knees up into armpits as opponent frames, pinch knees tight, hug elbow across "
                 "centerline, and keep heels heavy downward on S-mount armbar."
             ),
-            "source_url": "https://www.youtube.com/watch?v=mP4d7sN6k2D&t=240s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/mount/high_mount_arm_isolation",
         }
     ],
     "back control": [
         {
-            "title": "CTA Seatbelt Back Control & Weak-Side Choke Mechanics",
+            "title": "Seatbelt Back Control & Weak-Side Choke Mechanics",
             "position": "Back Control",
             "text": (
                 "Glue chest between shoulder blades with ear-to-ear head position, trap choking-side "
                 "wrist before falling to underhook side, and finish sliding collar or RNC."
             ),
-            "source_url": "https://www.youtube.com/watch?v=bQ7t2xR9v4E&t=310s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/back_control/seatbelt_weak_side_choke",
         }
     ],
     "standing": [
         {
-            "title": "CTA Grip Fighting & Structured Guard Pull Entry",
+            "title": "Grip Fighting & Structured Guard Pull Entry",
             "position": "Standing",
             "text": (
                 "Win inside sleeve and collar grip before sitting; place same-side foot on hip with "
                 "live tension to off-balance immediately into closed guard or collar-sleeve."
             ),
-            "source_url": "https://www.youtube.com/watch?v=sW3n8kL1p5F&t=60s",
+            "source_url": "local://bjj-curricula/ibjjf-adult-gi/standing/grip_fighting_guard_pull",
         }
     ],
 }
@@ -203,9 +203,7 @@ class MatchAnalyzer:
         extra_vision_notes: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
         locked_name = (
-            snap.division.athlete_a_name
-            if locked == AthleteId.ATHLETE_A
-            else snap.division.athlete_b_name
+            snap.division.athlete_a_name if locked == AthleteId.ATHLETE_A else snap.division.athlete_b_name
         )
         my_score = snap.athlete_a if locked == AthleteId.ATHLETE_A else snap.athlete_b
         opp_score = snap.athlete_b if locked == AthleteId.ATHLETE_A else snap.athlete_a
@@ -255,14 +253,19 @@ class MatchAnalyzer:
                         "cta_links": recs,
                     }
                 )
-            elif adj.awarded_advantages > 0 and adj.raw_kind in (
-                EventKind.TAKEDOWN,
-                EventKind.SWEEP,
-                EventKind.GUARD_PASS,
-                EventKind.MOUNT,
-                EventKind.BACK_CONTROL,
-                EventKind.KNEE_ON_BELLY,
-            ) and is_mine:
+            elif (
+                adj.awarded_advantages > 0
+                and adj.raw_kind
+                in (
+                    EventKind.TAKEDOWN,
+                    EventKind.SWEEP,
+                    EventKind.GUARD_PASS,
+                    EventKind.MOUNT,
+                    EventKind.BACK_CONTROL,
+                    EventKind.KNEE_ON_BELLY,
+                )
+                and is_mine
+            ):
                 recs = lookup_cta_recommendations(
                     self.retriever,
                     position=adj.raw_kind.value.replace("_", " "),
@@ -368,15 +371,8 @@ class MatchAnalyzer:
         source_meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Deterministically scores an event stream and attaches IBJJF citations + CTA coaching."""
-        div = (
-            MatchDivisionConfig.model_validate(division)
-            if isinstance(division, dict)
-            else division
-        )
-        parsed_events = [
-            RawObservedEvent.model_validate(e) if isinstance(e, dict) else e
-            for e in events
-        ]
+        div = MatchDivisionConfig.model_validate(division) if isinstance(division, dict) else division
+        parsed_events = [RawObservedEvent.model_validate(e) if isinstance(e, dict) else e for e in events]
         ordered_events = sorted(parsed_events, key=lambda item: item.timestamp_sec)
 
         engine = get_ruleset_engine(
@@ -443,11 +439,7 @@ class MatchAnalyzer:
         use_agentic_loop: bool = True,
     ) -> dict[str, Any]:
         """Ingests a local file or URL, runs the selected vision provider, and scores the match."""
-        div = (
-            MatchDivisionConfig.model_validate(division)
-            if isinstance(division, dict)
-            else division
-        )
+        div = MatchDivisionConfig.model_validate(division) if isinstance(division, dict) else division
         active_profile = (profile or self.settings.profile or "local").strip().lower()
         provider = get_vision_provider(profile=active_profile, settings=self.settings)
 

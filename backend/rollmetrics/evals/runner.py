@@ -27,7 +27,7 @@ _YOUTUBE_JUMP_RE = re.compile(
     r"^https://(?:www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}&t=\d+s|youtu\.be/[A-Za-z0-9_-]{11}\?t=\d+)$"
 )
 _STRUCTURED_REF_RE = re.compile(
-    r"^(?:https://(?:drive\.google\.com/file/d/|caioterra\.com/lesson/|rollmetrics\.ca/api/academies/cta/videos/)|/api/academies/cta/videos/|gs://cta-sr/curriculum/videos/|local://bjj-curricula/)"
+    r"^(?:https://(?:drive\.google\.com/file/d/|caioterra\.com/lesson/|rollmetrics\.ca/api/academies/cta/videos/)|/api/academies/cta/videos/|gs://[a-z0-9._-]+/curriculum/videos/|local://bjj-curricula/)"
 )
 
 
@@ -83,11 +83,7 @@ def _run_suite_1_ibjjf_rules(
             cite_hit = bool(citations) and any(
                 exp_art in c.get("article", "") or exp_art in c.get("text", "") for c in citations
             )
-            ok = (
-                verdict.severity == case["expected_severity"]
-                and exp_art in verdict.article
-                and cite_hit
-            )
+            ok = verdict.severity == case["expected_severity"] and exp_art in verdict.article and cite_hit
             rec = {
                 "id": cid,
                 "pass": ok,
@@ -319,7 +315,9 @@ def run_benchmark_suite(
         arena_models = arena_report.get("models", [])
         arena_ok = len(arena_models) >= 1 and bool(arena_report.get("pareto_models"))
 
-    overall_pass = bool(manifest_ok and s1["suite_pass"] and s2["suite_pass"] and s3["suite_pass"] and arena_ok)
+    overall_pass = bool(
+        manifest_ok and s1["suite_pass"] and s2["suite_pass"] and s3["suite_pass"] and arena_ok
+    )
     result: dict[str, Any] = {
         "version": version,
         "evaluated_at": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
