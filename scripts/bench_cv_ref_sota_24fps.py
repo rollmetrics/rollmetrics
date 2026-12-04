@@ -95,8 +95,8 @@ def _select_standing_referee_coco17(
         x1, y1, x2, y2 = [float(v) for v in boxes_xyxy[i]]
         bw = max(1.0, x2 - x1)
         bh = max(1.0, y2 - y1)
-        # Reject tiny logos/background specks and horizontal grounded athletes
-        if bh < h * 0.20 or (bh / bw) < 1.15:
+        # Reject tiny logos/background specks, horizontal grounded athletes, and crowd behind barrier
+        if bh < h * 0.20 or (bh / bw) < 1.15 or y2 < h * 0.48:
             continue
         cx = 0.5 * (x1 + x2)
         cy = 0.5 * (y1 + y2)

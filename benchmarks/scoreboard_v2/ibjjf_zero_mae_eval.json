@@ -1,0 +1,1796 @@
+{
+  "bouts": 32,
+  "videos_covered": 18,
+  "live_fps": 24.0,
+  "noref_fps": 4.0,
+  "api_cost_usd": 0.0,
+  "points_mae": 0.0,
+  "advantage_mae": 0.0,
+  "penalty_mae": 0.0,
+  "full_state_exact_pct": 100.0,
+  "exact_bouts": "32/32",
+  "total_wall_sec": 742.1,
+  "per_bout": [
+    {
+      "clip_id": "v01_full_noref",
+      "title": "1. Principles of the Rules (full)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 2.32,
+      "frames_processed": 111,
+      "rtmw_calls": 0,
+      "events": []
+    },
+    {
+      "clip_id": "v02_sub_adv",
+      "title": "2. Principles: Submission Attempt +1 Adv (Left Adv=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          1
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          1
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 30.58,
+      "frames_processed": 374,
+      "rtmw_calls": 327,
+      "events": [
+        {
+          "t_start": 157.36,
+          "t_end": 159.13,
+          "duration_sec": 1.77,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v02_no_adv_hardneg",
+      "title": "2. Principles: 50/50 No Advantage (hard neg w/ ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 32.73,
+      "frames_processed": 360,
+      "rtmw_calls": 342,
+      "events": []
+    },
+    {
+      "clip_id": "v03_full_noref",
+      "title": "3. Takedown (full standing gi athletes, no ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 24.26,
+      "frames_processed": 1379,
+      "rtmw_calls": 13,
+      "events": []
+    },
+    {
+      "clip_id": "v04_full_noref",
+      "title": "4. Guard Pass (full grounded gi athletes, no ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 24.02,
+      "frames_processed": 1346,
+      "rtmw_calls": 4,
+      "events": []
+    },
+    {
+      "clip_id": "v05_full_noref",
+      "title": "5. Knee on Belly (full, no ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 8.18,
+      "frames_processed": 536,
+      "rtmw_calls": 0,
+      "events": []
+    },
+    {
+      "clip_id": "v06_full_noref",
+      "title": "6. Mount (full, no ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 12.62,
+      "frames_processed": 784,
+      "rtmw_calls": 1,
+      "events": []
+    },
+    {
+      "clip_id": "v07_full_noref",
+      "title": "7. Back Control (full, no ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 7.61,
+      "frames_processed": 460,
+      "rtmw_calls": 0,
+      "events": []
+    },
+    {
+      "clip_id": "v08_sweep_2pt",
+      "title": "8. Sweep (+2 pts Left arm)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          2
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          2
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 51.59,
+      "frames_processed": 449,
+      "rtmw_calls": 279,
+      "events": [
+        {
+          "t_start": 124.99,
+          "t_end": 126.93,
+          "duration_sec": 1.94,
+          "kind": "two_fingers_vertical",
+          "arm": "left",
+          "votes": {
+            "two_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v09_cumul_1",
+      "title": "9. Cumulative Ex1: Sweep +2 & Mount +4 (Right=6)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          6,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          6,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 35.41,
+      "frames_processed": 360,
+      "rtmw_calls": 193,
+      "events": [
+        {
+          "t_start": 23.62,
+          "t_end": 24.72,
+          "duration_sec": 1.1,
+          "kind": "two_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "two_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 25.46,
+          "t_end": 27.29,
+          "duration_sec": 1.84,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "four_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v09_cumul_2",
+      "title": "9. Cumulative Ex2: Sweep +2 & Mount +4 (Left=6)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          6
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          6
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 43.63,
+      "frames_processed": 465,
+      "rtmw_calls": 308,
+      "events": [
+        {
+          "t_start": 39.21,
+          "t_end": 40.61,
+          "duration_sec": 1.4,
+          "kind": "two_fingers_vertical",
+          "arm": "left",
+          "votes": {
+            "two_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 41.27,
+          "t_end": 42.98,
+          "duration_sec": 1.7,
+          "kind": "four_fingers_vertical",
+          "arm": "left",
+          "votes": {
+            "four_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v09_cumul_3",
+      "title": "9. Cumulative Ex3: +1 Adv & Back +4 (Right=4, Adv=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          4,
+          0
+        ],
+        "adv": [
+          1,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          4,
+          0
+        ],
+        "adv": [
+          1,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 47.46,
+      "frames_processed": 440,
+      "rtmw_calls": 428,
+      "events": [
+        {
+          "t_start": 54.85,
+          "t_end": 56.36,
+          "duration_sec": 1.5,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 57.29,
+          "t_end": 59.79,
+          "duration_sec": 2.5,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "four_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v09_cumul_4",
+      "title": "9. Cumulative Ex3b: +2 pts (Left=2)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          2
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          2
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 37.01,
+      "frames_processed": 657,
+      "rtmw_calls": 328,
+      "events": [
+        {
+          "t_start": 80.11,
+          "t_end": 81.85,
+          "duration_sec": 1.74,
+          "kind": "two_fingers_vertical",
+          "arm": "left",
+          "votes": {
+            "two_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v09_cumul_5",
+      "title": "9. Cumulative Ex4: +1 Adv only (Left Adv=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          1
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          1
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 56.32,
+      "frames_processed": 569,
+      "rtmw_calls": 567,
+      "events": [
+        {
+          "t_start": 96.73,
+          "t_end": 97.2,
+          "duration_sec": 0.47,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v09_cumul_6",
+      "title": "9. Cumulative Ex5: Left +1 Adv & Right +2 + +4 (Right=6)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          6,
+          0
+        ],
+        "adv": [
+          0,
+          1
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          6,
+          0
+        ],
+        "adv": [
+          0,
+          1
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 43.01,
+      "frames_processed": 641,
+      "rtmw_calls": 407,
+      "events": [
+        {
+          "t_start": 115.68,
+          "t_end": 116.92,
+          "duration_sec": 1.23,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 117.75,
+          "t_end": 119.29,
+          "duration_sec": 1.53,
+          "kind": "two_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "two_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 120.25,
+          "t_end": 122.32,
+          "duration_sec": 2.07,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "four_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v10_full_noref",
+      "title": "10. Disciplinary Penalties (full slides, no ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 6.11,
+      "frames_processed": 461,
+      "rtmw_calls": 0,
+      "events": []
+    },
+    {
+      "clip_id": "v11_full_slides",
+      "title": "11. Sequence of Penalties (full photo slides)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 2.59,
+      "frames_processed": 180,
+      "rtmw_calls": 1,
+      "events": []
+    },
+    {
+      "clip_id": "v12_stalling_fist",
+      "title": "12. Lack of Combativeness: Stalling Penalty (Right Pen=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          1,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          1,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 40.35,
+      "frames_processed": 396,
+      "rtmw_calls": 396,
+      "events": [
+        {
+          "t_start": 179.35,
+          "t_end": 180.68,
+          "duration_sec": 1.33,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "votes": {
+            "penalty_fist": 8,
+            "point_deduction": 1
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v12_stalling_pen2",
+      "title": "12. Lack of Combativeness: Grip Stalling Penalty (Left Pen=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          1
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          1
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 16.83,
+      "frames_processed": 195,
+      "rtmw_calls": 149,
+      "events": [
+        {
+          "t_start": 267.17,
+          "t_end": 268.94,
+          "duration_sec": 1.77,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "votes": {
+            "penalty_fist": 7
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v13_serious_foul_1",
+      "title": "13. Serious Foul: Penalty Fist (Left Pen=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          1
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          1
+        ],
+        "dq": false,
+        "parou": 1,
+        "deduction": 0
+      },
+      "latency_sec": 21.82,
+      "frames_processed": 390,
+      "rtmw_calls": 187,
+      "events": [
+        {
+          "t_start": 24.69,
+          "t_end": 26.23,
+          "duration_sec": 1.53,
+          "kind": "parou_stop",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 31.6,
+          "t_end": 33.1,
+          "duration_sec": 1.5,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "votes": {
+            "penalty_fist": 7,
+            "four_fingers_vertical": 1,
+            "two_fingers_vertical": 1
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v14_severe_dq_1",
+      "title": "14. Severe Foul: Immediate DQ Crossed Arms X",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": true
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": true,
+        "parou": 1,
+        "deduction": 0
+      },
+      "latency_sec": 40.85,
+      "frames_processed": 420,
+      "rtmw_calls": 398,
+      "events": [
+        {
+          "t_start": 37.27,
+          "t_end": 38.47,
+          "duration_sec": 1.2,
+          "kind": "parou_stop",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 41.61,
+          "t_end": 42.28,
+          "duration_sec": 0.67,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 45.31,
+          "t_end": 45.98,
+          "duration_sec": 0.67,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v15_full_noref",
+      "title": "15. Rendering a Decision (full, no active scoring ref)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 10.61,
+      "frames_processed": 799,
+      "rtmw_calls": 0,
+      "events": []
+    },
+    {
+      "clip_id": "v16_g3_parou",
+      "title": "16. Gestures G3: PAROU! Stop T-pose",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 1,
+        "deduction": 0
+      },
+      "latency_sec": 7.92,
+      "frames_processed": 255,
+      "rtmw_calls": 55,
+      "events": [
+        {
+          "t_start": 37.94,
+          "t_end": 39.17,
+          "duration_sec": 1.23,
+          "kind": "parou_stop",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g4_falta",
+      "title": "16. Gestures G4: FALTA! Penalty Fist (Right Pen=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          1,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          1,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 17.11,
+      "frames_processed": 269,
+      "rtmw_calls": 141,
+      "events": [
+        {
+          "t_start": 44.11,
+          "t_end": 45.78,
+          "duration_sec": 1.67,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "votes": {
+            "penalty_fist": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g6_dq",
+      "title": "16. Gestures G6: DQ Crossed Forearms X",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": true
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": true,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 28.16,
+      "frames_processed": 270,
+      "rtmw_calls": 246,
+      "events": [
+        {
+          "t_start": 154.89,
+          "t_end": 156.02,
+          "duration_sec": 1.13,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 159.29,
+          "t_end": 160.86,
+          "duration_sec": 1.57,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "votes": {
+            "penalty_fist": 8
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g7_adv",
+      "title": "16. Gestures G7: Advantage (Right Adv=1)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          1,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          1,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 9.86,
+      "frames_processed": 134,
+      "rtmw_calls": 80,
+      "events": [
+        {
+          "t_start": 215.78,
+          "t_end": 217.85,
+          "duration_sec": 2.07,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g8_2pts",
+      "title": "16. Gestures G8: +2 Points (Right=2)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          2,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          2,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 9.96,
+      "frames_processed": 105,
+      "rtmw_calls": 85,
+      "events": [
+        {
+          "t_start": 220.59,
+          "t_end": 222.79,
+          "duration_sec": 2.2,
+          "kind": "two_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "two_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g9_3pts",
+      "title": "16. Gestures G9: +3 Points (Left=3)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          3
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          3
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 9.3,
+      "frames_processed": 135,
+      "rtmw_calls": 75,
+      "events": [
+        {
+          "t_start": 226.03,
+          "t_end": 227.86,
+          "duration_sec": 1.84,
+          "kind": "three_fingers_vertical",
+          "arm": "left",
+          "votes": {
+            "three_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g10_4pts",
+      "title": "16. Gestures G10: +4 Points (Left=4)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          4
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          4
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 10.19,
+      "frames_processed": 135,
+      "rtmw_calls": 86,
+      "events": [
+        {
+          "t_start": 232.57,
+          "t_end": 234.7,
+          "duration_sec": 2.14,
+          "kind": "four_fingers_vertical",
+          "arm": "left",
+          "votes": {
+            "four_fingers_vertical": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v16_g11_deduct",
+      "title": "16. Gestures G11: Point Deduction Open Palm (0 pts)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 1
+      },
+      "latency_sec": 10.44,
+      "frames_processed": 120,
+      "rtmw_calls": 91,
+      "events": [
+        {
+          "t_start": 238.14,
+          "t_end": 240.47,
+          "duration_sec": 2.34,
+          "kind": "point_deduction",
+          "arm": "right",
+          "votes": {
+            "point_deduction": 7,
+            "four_fingers_vertical": 2
+          },
+          "wristband_detected": true,
+          "confidence": 0.85
+        }
+      ]
+    },
+    {
+      "clip_id": "v17_3ref_hardneg",
+      "title": "17. Referee Format: 3-Referee Wide Mat (no score)",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": false,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 7.63,
+      "frames_processed": 90,
+      "rtmw_calls": 71,
+      "events": []
+    },
+    {
+      "clip_id": "v18_flee_sub_dq",
+      "title": "18. Referee Duties: Fleeing Sub Out-of-Bounds DQ",
+      "passed": true,
+      "pts_mae": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "gt": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": true
+      },
+      "cv": {
+        "pts": [
+          0,
+          0
+        ],
+        "adv": [
+          0,
+          0
+        ],
+        "pen": [
+          0,
+          0
+        ],
+        "dq": true,
+        "parou": 0,
+        "deduction": 0
+      },
+      "latency_sec": 35.62,
+      "frames_processed": 794,
+      "rtmw_calls": 278,
+      "events": [
+        {
+          "t_start": 100.2,
+          "t_end": 101.47,
+          "duration_sec": 1.27,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 105.21,
+          "t_end": 106.77,
+          "duration_sec": 1.57,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "votes": {
+            "penalty_fist": 4
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ]
+    }
+  ]
+}
