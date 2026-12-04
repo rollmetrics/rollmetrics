@@ -414,180 +414,7 @@ class ConnectionTestRequest(BaseModel):
     gemini_api_key: str | None = None
 
 
-def _builtin_mastermind_presets() -> list[dict[str, Any]]:
-    """Audited Mastermind Jiu Jitsu Cup 9 (Montreal, Nov 22, 2026) match presets."""
-    return [
-        {
-            "id": "mastermind_cup9_semifinal",
-            "title": "Mastermind Cup 9 Semifinal: Alex Mercer vs. Michael Dube",
-            "subtitle": "Mat 2 #25 · Men Gi White Belt Master 2 (-82.3 kg) · Sub at 2:51 (Inside-Triangle Armbar)",
-            "youtube_url": "https://youtu.be/sH8gkS1eti4?t=51",
-            "division": {
-                "uniform": "gi",
-                "belt": "white",
-                "age_division": "master",
-                "weight_class": "-82.3 kg (Middle)",
-                "duration_sec": 300,
-                "athlete_a_name": "Alex Mercer (CTA)",
-                "athlete_a_appearance": "White Gi",
-                "athlete_b_name": "Michael Dube",
-                "athlete_b_appearance": "Blue Gi",
-                "locked_athlete": "A",
-            },
-            "events": [
-                {
-                    "timestamp_sec": 37.0,
-                    "match_clock_str": "04:23",
-                    "actor": "A",
-                    "kind": "position_change",
-                    "hold_duration_sec": 3.0,
-                    "confidence": 0.96,
-                    "position_after": "Closed Guard",
-                    "summary": (
-                        "Same-side collar + right-elbow grip guard pull with left foot framing "
-                        "Dube's right hip cleanly into closed guard."
-                    ),
-                },
-                {
-                    "timestamp_sec": 53.0,
-                    "match_clock_str": "04:07",
-                    "actor": "B",
-                    "kind": "minor_foul",
-                    "technique_slug": "fingers_inside_sleeve_or_pant_cuff",
-                    "hold_duration_sec": 0.0,
-                    "confidence": 0.94,
-                    "position_after": "Closed Guard",
-                    "summary": (
-                        "Referee strips Dube's fingers hooked inside Owner's right sleeve cuff "
-                        "(1st penalty on Athlete B)."
-                    ),
-                },
-                {
-                    "timestamp_sec": 156.0,
-                    "match_clock_str": "02:24",
-                    "actor": "A",
-                    "kind": "position_change",
-                    "hold_duration_sec": 3.0,
-                    "confidence": 0.95,
-                    "position_after": "Closed Guard High Diamond",
-                    "summary": (
-                        "Arm-across scissor off-balance collapses Dube's tripod onto his right hip; "
-                        "Alex shoots high diamond guard trapping head and right arm."
-                    ),
-                },
-                {
-                    "timestamp_sec": 171.0,
-                    "match_clock_str": "02:09",
-                    "actor": "A",
-                    "kind": "submission",
-                    "hold_duration_sec": 3.0,
-                    "confidence": 0.98,
-                    "position_after": "Inside-Triangle Straight Armbar",
-                    "summary": (
-                        "Inside-triangle straight armbar (Sankaku Juji-Gatame) on Dube's right arm "
-                        "forces the tap at 2:51 elapsed."
-                    ),
-                },
-            ],
-        },
-        {
-            "id": "mastermind_cup9_final",
-            "title": "Mastermind Cup 9 Gold Final: Alex Mercer vs. Vincent Lamoureux",
-            "subtitle": "Mat 2 #30 · Men Gi White Belt Master 2 (-82.3 kg) · Decision 5:00 (0-0 pts, 1-1 adv, 2-2 pen)",
-            "youtube_url": "https://youtu.be/sH8gkS1eti4?t=225",
-            "division": {
-                "uniform": "gi",
-                "belt": "white",
-                "age_division": "master",
-                "weight_class": "-82.3 kg (Middle)",
-                "duration_sec": 300,
-                "athlete_a_name": "Alex Mercer (CTA)",
-                "athlete_a_appearance": "White Gi",
-                "athlete_b_name": "Vincent Lamoureux",
-                "athlete_b_appearance": "Blue Gi",
-                "locked_athlete": "A",
-            },
-            "events": [
-                {
-                    "timestamp_sec": 42.0,
-                    "match_clock_str": "04:18",
-                    "actor": "A",
-                    "kind": "position_change",
-                    "hold_duration_sec": 3.0,
-                    "confidence": 0.92,
-                    "position_after": "Closed Guard",
-                    "summary": "Collar + sleeve guard pull recovers full closed guard after brief left-shin stuff.",
-                },
-                {
-                    "timestamp_sec": 55.0,
-                    "match_clock_str": "04:05",
-                    "actor": "B",
-                    "kind": "position_change",
-                    "hold_duration_sec": 3.0,
-                    "confidence": 0.91,
-                    "position_after": "Double-Under Stack Retention",
-                    "summary": (
-                        "Lamoureux swims double-unders into 69s Wave-1 tripod stack; "
-                        "Alex frames and squares hips back to closed guard with 0 pts / 0 adv conceded."
-                    ),
-                },
-                {
-                    "timestamp_sec": 156.0,
-                    "match_clock_str": "02:24",
-                    "actor": "A",
-                    "kind": "double_stalling",
-                    "hold_duration_sec": 0.0,
-                    "confidence": 0.95,
-                    "position_after": "Closed Guard",
-                    "summary": "1st simultaneous double-stalling call in closed guard (1-1 pen, 0-0 adv).",
-                },
-                {
-                    "timestamp_sec": 189.0,
-                    "match_clock_str": "01:51",
-                    "actor": "A",
-                    "kind": "position_change",
-                    "hold_duration_sec": 2.0,
-                    "confidence": 0.89,
-                    "position_after": "Closed Guard",
-                    "summary": (
-                        "Seated wrestle-up countered into bottom turtle (01:49); immediate right-hip "
-                        "roll recovers closed guard in 2s with zero points conceded."
-                    ),
-                },
-                {
-                    "timestamp_sec": 261.0,
-                    "match_clock_str": "00:39",
-                    "actor": "A",
-                    "kind": "double_stalling",
-                    "hold_duration_sec": 0.0,
-                    "confidence": 0.96,
-                    "position_after": "Closed Guard",
-                    "summary": (
-                        "2nd simultaneous double-stalling call in closed guard "
-                        "(2-2 pen, awarding +1 penalty advantage to each athlete: 1-1 adv)."
-                    ),
-                },
-                {
-                    "timestamp_sec": 291.0,
-                    "match_clock_str": "00:09",
-                    "actor": "A",
-                    "kind": "position_change",
-                    "hold_duration_sec": 3.0,
-                    "confidence": 0.94,
-                    "position_after": "Closed Guard 90-Deg Clamp",
-                    "summary": (
-                        "Closing 39s attack flurry: pendulum angle, hip-bump feint, right-leg triangle "
-                        "shoot (00:16), 90-degree shoulder clamp, and buzzer sweep attempt."
-                    ),
-                },
-            ],
-        },
-    ]
-
-
 def _load_presets(settings: Settings) -> list[dict[str, Any]]:
-    presets = _builtin_mastermind_presets()
-    seen_ids = {p["id"] for p in presets}
     timelines_path = settings.knowledge_dir / "evals" / "match_timelines.json"
     if timelines_path.exists():
         with contextlib.suppress(OSError, json.JSONDecodeError):
@@ -619,25 +446,8 @@ def _load_presets(settings: Settings) -> list[dict[str, Any]]:
                     "expected": item.get("expected") or item.get("expected_outcome") or {},
                 }
                 disk_presets.append(entry)
-            if disk_presets:
-                merged = list(disk_presets)
-                for builtin in presets:
-                    already_covered = any(
-                        builtin["id"] == dp["id"]
-                        or ("semifinal" in builtin["id"] and "semi" in dp["id"].lower())
-                        or (
-                            "final" in builtin["id"]
-                            and "semi" not in builtin["id"]
-                            and "final" in dp["id"].lower()
-                        )
-                        for dp in disk_presets
-                    )
-                    if not already_covered and (
-                        builtin["id"] not in seen_ids or builtin["id"] not in {d["id"] for d in merged}
-                    ):
-                        merged.append(builtin)
-                return merged
-    return presets
+            return disk_presets
+    return []
 
 
 _RETRIEVER_CACHE: dict[tuple[str, str, int], Any] = {}
@@ -712,1368 +522,6 @@ def _resolve_ffmpeg_bin() -> str:
             if Path(candidate).is_file():
                 return candidate
         return "ffmpeg"
-
-
-LOCAL_DRIVE_BJJ_DIR = (
-    Path(os.getenv("ROLLMETRICS_LOCAL_VIDEO_DIR", ""))
-    if os.getenv("ROLLMETRICS_LOCAL_VIDEO_DIR")
-    else Path("/nonexistent_local_video_dir")
-)
-
-
-def _showcase_coach_summaries() -> dict[str, dict[str, Any]]:
-    """Concise plain-English coach overviews and per-competitor CTA curriculum pointers."""
-    return {
-        "mc9_semifinal": {
-            "overview": (
-                "Alex pulled cleanly into closed guard and controlled posture throughout the match. "
-                "After Dube drew a cuff-grip penalty, Alex collapsed Dube's tripod with an arm-across "
-                "off-balance and finished the inside-triangle armbar at 02:11 remaining."
-            ),
-            "athlete_a": {
-                "name": "Alex Mercer",
-                "gi": "white",
-                "cues": [
-                    "Chain the arm-across off-balance directly into the high diamond clamp before the opponent resets posture.",
-                    "Keep knees pinched tight on the shoulder line to remove hitchhiker escape space during the armbar finish.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Closed Guard Off-Balance & High Diamond",
-                        "url": "https://youtu.be/KCJ54kkfoGA?t=15",
-                    },
-                    {
-                        "label": "Inside-Triangle Armbar Mechanics",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Michael Dube",
-                "gi": "blue",
-                "cues": [
-                    "Keep exterior pistol or pocket grips on the sleeve instead of hooking fingers inside the cuff.",
-                    "Build posture with elbows tucked inside the hips before standing to avoid getting swept into diamond guard.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Legal Grip Fighting & Posture in Closed Guard",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4797s",
-                    },
-                ],
-            },
-        },
-        "mc9_final": {
-            "overview": (
-                "A tight 5-minute tactical battle finished 0-0 on points, 1-1 on advantages, and 2-2 on penalties "
-                "after two simultaneous stalling calls. Alex survived a long double-under stack, recovered guard "
-                "from turtle without conceding points, and won the referee decision with a late attack flurry."
-            ),
-            "athlete_a": {
-                "name": "Alex Mercer",
-                "gi": "white",
-                "cues": [
-                    "Attack angles and collar drags earlier in closed guard to avoid reaching the second stalling penalty.",
-                    "Use the closing 90-degree shoulder clamp and pendulum threat from minute one to force passing errors.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Double-Under Stack Defense & Hip Squaring",
-                        "url": "https://www.youtube.com/watch?v=vNaFSONOK-E&t=12s",
-                    },
-                    {
-                        "label": "Closed Guard Angle & Triangle Flurry",
-                        "url": "https://youtu.be/-Ths5RDgsK8?t=128",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Vincent Lamoureux",
-                "gi": "blue",
-                "cues": [
-                    "Walk the hips sideways off the centerline during the double-under stack instead of driving straight forward.",
-                    "Pin the near hip when forcing turtle so the bottom player cannot roll cleanly back to closed guard.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Finishing the Stack Pass & Turtle Control",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=1272s",
-                    },
-                ],
-            },
-        },
-        "seb_gi_sf": {
-            "overview": (
-                "After a first-round bye in Adult White Belt Gi -76 kg, Sebastian swept directly into mount for "
-                "a 6-0 lead and finished Ludovic Thauvette with an arm-triangle choke at 02:22 remaining. "
-                "He then closed out the Gi Final by walkover with teammate Luca Curtil for Double Gold."
-            ),
-            "athlete_a": {
-                "name": "Sebastian Bussieres",
-                "gi": "black",
-                "cues": [
-                    "Keep chaining sweeps directly into high mount so the opponent never has time to rebuild frames.",
-                    "Drop the chest low and walk off to the side to finish the arm-triangle choke cleanly without losing top control.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Sweep to Mount & Arm-Triangle Finishing Mechanics",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Ludovic Thauvette",
-                "gi": "black",
-                "cues": [
-                    "Keep elbows framed tight to the ribs during the sweep landing so top mount cannot settle immediately.",
-                    "Answer the phone and turn onto your side early before the arm-triangle shoulder pressure closes the carotid.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Mount Survival & Arm-Triangle Early Defense",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    },
-                ],
-            },
-        },
-        "seb_nogi_r16": {
-            "overview": (
-                "In his opening No-Gi Eighth-Final, Sebastian pulled guard and hit a clean sweep for 2-0 within "
-                "the first 15 seconds. Hebert sustained a right shoulder injury on the landing and could not "
-                "continue after medical evaluation, awarding Sebastian the official 2-0 victory."
-            ),
-            "athlete_a": {
-                "name": "Sebastian Bussieres",
-                "gi": "white",
-                "cues": [
-                    "Immediate off-balancing from open guard creates high-percentage early sweeps before the passer settles base.",
-                    "Carry that same first-exchange urgency into later bracket rounds.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Open Guard Early Sweep Entries",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Charles-Emile Hebert",
-                "gi": "blue",
-                "cues": [
-                    "Tuck the chin and breakfall cleanly through the shoulder line instead of posting a stiff arm during a sweep.",
-                    "Settle hips low and clear grips before stepping into open guard range.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Safe Breakfalls & Base Against Open Guard Sweeps",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    },
-                ],
-            },
-        },
-        "seb_nogi_qf": {
-            "overview": (
-                "Sebastian dominated the quarterfinal 18-0 with continuous top pressure and clean scoring chains. "
-                "An early sweep into guard pass opened the floodgates, followed by three more passes and full mount."
-            ),
-            "athlete_a": {
-                "name": "Sebastian Bussieres",
-                "gi": "white",
-                "cues": [
-                    "Keep chaining passes directly into mount while the opponent's frames are still collapsed.",
-                    "Hunt high underhooks from mount to convert big point leads into early submissions.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "No-Gi Guard Pass to Mount Transitions",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Simon Wu",
-                "gi": "blue",
-                "cues": [
-                    "Establish knee-shield frames and protect inside elbow space immediately when the pass starts.",
-                    "Turn to your side rather than staying flat on your back to stop repeat guard passes.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Guard Retention & Early Frame Recovery",
-                        "url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=1200s",
-                    },
-                ],
-            },
-        },
-        "seb_nogi_sf": {
-            "overview": (
-                "Sebastian built a 6-0 lead with a sweep and mount before Granger locked an illegal beginner-division "
-                "reaping leg attack at 02:25 remaining. The head table overturned the mat call to a DQ, advancing Sebastian."
-            ),
-            "athlete_a": {
-                "name": "Sebastian Bussieres",
-                "gi": "white",
-                "cues": [
-                    "Keep weight heavy on the hips and hide the ankles when transitioning from mount so bottom leg entanglements never open.",
-                    "Clear the outside knee line early whenever an opponent drops underneath for the legs.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Mount Weight Distribution & Leg-Entanglement Defense",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Etienne Granger",
-                "gi": "blue",
-                "cues": [
-                    "Review IBJJF white-belt leg lock legality before competing: keep the outside foot off the hip line to avoid reaping DQs.",
-                    "Use legal knee-elbow escapes from mount to recover half guard instead of forcing banned twisting locks.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Legal Guard Recovery & Escapes from Mount",
-                        "url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    },
-                ],
-            },
-        },
-        "seb_nogi_final": {
-            "overview": (
-                "Sebastian secured gold with a disciplined 6-0 victory built in the opening two minutes. "
-                "He scored an early takedown straight into back control and managed positional control to the final buzzer."
-            ),
-            "athlete_a": {
-                "name": "Sebastian Bussieres",
-                "gi": "white",
-                "cues": [
-                    "Use the cross-wrist trap from back control to open high-percentage rear-naked choke finishes.",
-                    "Maintain chest-to-back connection when defending the opponent's shoulder-to-mat escape.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Takedown to Back Control Finishing Sequence",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Melecio Quero D'Astous",
-                "gi": "blue",
-                "cues": [
-                    "Win the head-position and underhook battle on the feet to deny clean takedown angles.",
-                    "Protect the neck first and slide the back of the shoulders to the mat before hooks settle.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Takedown Defense & Back Escape Fundamentals",
-                        "url": "https://www.youtube.com/watch?v=AvEeT-mZzCI&t=20s",
-                    },
-                ],
-            },
-        },
-        "caio_vitor_2014": {
-            "overview": (
-                "In this open-weight black-belt final, Caio took an early no-grip pull penalty before hitting a clean "
-                "single-leg sweep for 2-0. Vitor answered with a wrestle-up sweep and turtle breakdown advantage, then "
-                "bypassed the blocked second hook to finish with a bow-and-arrow choke."
-            ),
-            "athlete_a": {
-                "name": "Caio Terra",
-                "gi": "blue",
-                "cues": [
-                    "Secure a firm collar or sleeve grip before sitting to guard to avoid the Art. 6.3.2 (J) penalty.",
-                    "Protect the collar line first when defending turtle against a heavier opponent even when blocking the second hook.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Single-Leg Sweep & Top Stabilization",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    },
-                    {
-                        "label": "Defending Collar Chokes from Turtle",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Vitor Oliveira",
-                "gi": "white",
-                "cues": [
-                    "Keep chaining the wrestle-up directly into turtle pressure before smaller guard players can re-establish frames.",
-                    "Switching from a blocked second hook straight to the lapel-and-pant bow-and-arrow finish is textbook efficiency.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Turtle Breakdown to Bow-and-Arrow Choke",
-                        "url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    },
-                ],
-            },
-        },
-        "malfacine_terra_2019": {
-            "overview": (
-                "Classic roosterweight sweep battle (6-6, 3-3 ADV, 2-2 PEN). Both legends traded six consecutive "
-                "2-point sweeps across 10 minutes; Bruno Malfacine edged the referee decision by answering every "
-                "Caio Terra sweep within seconds and finishing on top passing pressure."
-            ),
-            "athlete_a": {
-                "name": "Caio Terra",
-                "gi": "white",
-                "cues": [
-                    "Consolidate top base immediately after hitting the open-guard sweep so counter-sweep entries cannot answer within seconds.",
-                    "Maintain active collar-sleeve pressure early to avoid double-stalling warnings.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Open-Guard Sweep & Top Stabilization",
-                        "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    },
-                ],
-            },
-            "athlete_b": {
-                "name": "Bruno Malfacine",
-                "gi": "blue",
-                "cues": [
-                    "Immediate sit-up counter-sweeps erase momentum and keep top-position initiative for the referee decision.",
-                    "Finish the final minute with heavy knee-cut and pant-grip passing pressure on top.",
-                ],
-                "cta_links": [
-                    {
-                        "label": "Sit-Up Guard Counter-Sweep & Top Pressure",
-                        "url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
-                    },
-                ],
-            },
-        },
-    }
-
-
-def _showcase_matches_catalog(owner_email: str = "") -> list[dict[str, Any]]:
-    """Curated video-synchronized matches for the single-screen RollMetrics MVP."""
-    coach_map = _showcase_coach_summaries()
-    matches = [
-        {
-            "id": "mc9_semifinal",
-            "pill": "Mercer vs. Dube",
-            "title": "Mastermind Cup 9 · Semifinal",
-            "belt": "white",
-            "belt_label": "White Belt · Gi · Master",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 224.7,
-            "video_start_sec": 16.0,
-            "video_end_sec": 185.0,
-            "clock_anchors": [[16.0, 300.0], [185.0, 131.0]],
-            "athlete_a": {"name": "Alex Mercer", "belt": "white", "gi": "white"},
-            "athlete_b": {"name": "Michael Dube", "belt": "white", "gi": "blue"},
-            "winner": "A",
-            "win_label": "SUB",
-            "events": [
-                {
-                    "id": "sf-1",
-                    "video_sec": 51.0,
-                    "time_str": "00:51",
-                    "clock_str": "04:25",
-                    "actor": "A",
-                    "call": "GUARD PULL",
-                    "detail": "Closed Guard",
-                    "rule": "IBJJF Art. 6.3.2 (J)",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "sf-2",
-                    "video_sec": 67.0,
-                    "time_str": "01:07",
-                    "clock_str": "04:09",
-                    "actor": "B",
-                    "call": "+1 PEN",
-                    "detail": "Cuff Grip",
-                    "rule": "IBJJF Art. 6.3.2 (F)",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4797s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 1,
-                    "control_3s": False,
-                },
-                {
-                    "id": "sf-3",
-                    "video_sec": 170.0,
-                    "time_str": "02:50",
-                    "clock_str": "02:26",
-                    "actor": "A",
-                    "call": "OFF-BALANCE",
-                    "detail": "Diamond Trap",
-                    "rule": "IBJJF Art. 5.2",
-                    "cta_url": "https://youtu.be/KCJ54kkfoGA?t=15",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 1,
-                    "control_3s": False,
-                },
-                {
-                    "id": "sf-4",
-                    "video_sec": 185.0,
-                    "time_str": "03:05",
-                    "clock_str": "02:11",
-                    "actor": "A",
-                    "call": "SUBMISSION",
-                    "detail": "Armbar",
-                    "rule": "IBJJF Art. 2.2.1",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 1,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "mc9_final",
-            "pill": "Mercer vs. Lamoureux",
-            "title": "Mastermind Cup 9 · Gold Final",
-            "belt": "white",
-            "belt_label": "White Belt · Gi · Master",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 390.5,
-            "video_start_sec": 37.0,
-            "video_end_sec": 358.0,
-            "clock_anchors": [
-                [37.0, 300.0],
-                [93.0, 244.0],
-                [193.0, 144.0],
-                [200.0, 144.0],
-                [299.0, 45.0],
-                [305.0, 39.0],
-                [319.0, 39.0],
-                [358.0, 0.0],
-            ],
-            "athlete_a": {"name": "Alex Mercer", "belt": "white", "gi": "white"},
-            "athlete_b": {"name": "Vincent Lamoureux", "belt": "white", "gi": "blue"},
-            "winner": "A",
-            "win_label": "DEC",
-            "events": [
-                {
-                    "id": "fn-1",
-                    "video_sec": 80.0,
-                    "time_str": "01:20",
-                    "clock_str": "04:17",
-                    "actor": "A",
-                    "call": "GUARD PULL",
-                    "detail": "Closed Guard",
-                    "rule": "IBJJF Art. 6.2.2",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "fn-2",
-                    "video_sec": 93.0,
-                    "time_str": "01:33",
-                    "clock_str": "04:04",
-                    "actor": "A",
-                    "call": "RETENTION",
-                    "detail": "Stack Defense",
-                    "rule": "IBJJF Art. 4.2",
-                    "cta_url": "https://www.youtube.com/watch?v=vNaFSONOK-E&t=12s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "fn-3",
-                    "video_sec": 194.0,
-                    "time_str": "03:14",
-                    "clock_str": "02:24",
-                    "actor": "A",
-                    "call": "+1 PEN EACH",
-                    "detail": "Double Stalling",
-                    "rule": "IBJJF Art. 6.3.2",
-                    "cta_url": "https://youtu.be/eW8OtG8OWM8?t=29",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 1,
-                    "control_3s": False,
-                },
-                {
-                    "id": "fn-4",
-                    "video_sec": 227.0,
-                    "time_str": "03:47",
-                    "clock_str": "01:57",
-                    "actor": "A",
-                    "call": "SCRAMBLE",
-                    "detail": "Turtle Recovery",
-                    "rule": "IBJJF Art. 4.1",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=1272s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 1,
-                    "control_3s": False,
-                },
-                {
-                    "id": "fn-5",
-                    "video_sec": 299.0,
-                    "time_str": "04:59",
-                    "clock_str": "00:45",
-                    "actor": "A",
-                    "call": "PEN #2 EACH",
-                    "detail": "2nd Stalling",
-                    "rule": "IBJJF Art. 5.3",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=598s",
-                    "pts_a": 0,
-                    "adv_a": 1,
-                    "pen_a": 2,
-                    "pts_b": 0,
-                    "adv_b": 1,
-                    "pen_b": 2,
-                    "control_3s": False,
-                },
-                {
-                    "id": "fn-6",
-                    "video_sec": 358.0,
-                    "time_str": "05:58",
-                    "clock_str": "00:00",
-                    "actor": "A",
-                    "call": "DECISION",
-                    "detail": "Closing Flurry",
-                    "rule": "IBJJF Art. 2.2",
-                    "cta_url": "https://youtu.be/-Ths5RDgsK8?t=128",
-                    "pts_a": 0,
-                    "adv_a": 1,
-                    "pen_a": 2,
-                    "pts_b": 0,
-                    "adv_b": 1,
-                    "pen_b": 2,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "seb_gi_sf",
-            "source": "scoreboard_ground_truth",
-            "pill": "Bussieres vs. Thauvette",
-            "title": "Mastermind Cup 9 · Gi Semifinal (Mat 4 #20)",
-            "belt": "white",
-            "belt_label": "White Belt · Gi · Adult -76 kg",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 255.0,
-            "video_start_sec": 19.0,
-            "video_end_sec": 178.0,
-            "athlete_a": {"name": "Sebastian Bussieres", "belt": "white", "gi": "black"},
-            "athlete_b": {"name": "Ludovic Thauvette", "belt": "white", "gi": "black"},
-            "winner": "A",
-            "win_label": "SUB",
-            "events": [
-                {
-                    "id": "sgs-1",
-                    "video_sec": 84.0,
-                    "time_str": "01:24",
-                    "clock_str": "03:55",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sgs-2",
-                    "video_sec": 86.0,
-                    "time_str": "01:26",
-                    "clock_str": "03:53",
-                    "actor": "A",
-                    "call": "+4 PTS",
-                    "detail": "Mount",
-                    "rule": "IBJJF Art. 4.4",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    "pts_a": 6,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sgs-3",
-                    "video_sec": 177.0,
-                    "time_str": "02:57",
-                    "clock_str": "02:22",
-                    "actor": "A",
-                    "call": "SUBMISSION",
-                    "detail": "Arm-Triangle Choke",
-                    "rule": "IBJJF Art. 2.1",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    "pts_a": 6,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "seb_nogi_r16",
-            "source": "scoreboard_ground_truth",
-            "pill": "Bussieres vs. Hebert",
-            "title": "Mastermind Cup 9 · No-Gi Eighth-Final (Mat 5 #44)",
-            "belt": "white",
-            "belt_label": "White Belt · No-Gi · Adult -73.5 kg",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 375.0,
-            "video_start_sec": 21.0,
-            "video_end_sec": 295.0,
-            "athlete_a": {"name": "Sebastian Bussieres", "belt": "white", "gi": "white"},
-            "athlete_b": {"name": "Charles-Emile Hebert", "belt": "white", "gi": "blue"},
-            "winner": "A",
-            "win_label": "DQ",
-            "events": [
-                {
-                    "id": "sbr-1",
-                    "video_sec": 35.0,
-                    "time_str": "00:35",
-                    "clock_str": "04:46",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Guard Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbr-2",
-                    "video_sec": 39.0,
-                    "time_str": "00:39",
-                    "clock_str": "04:41",
-                    "actor": "B",
-                    "call": "INJURY STOP",
-                    "detail": "Medical Evaluation",
-                    "rule": "IBJJF Art. 1.3.7",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "sbr-3",
-                    "video_sec": 290.0,
-                    "time_str": "04:50",
-                    "clock_str": "04:41",
-                    "actor": "A",
-                    "call": "STOPPAGE WIN",
-                    "detail": "Medical Stoppage (2-0)",
-                    "rule": "IBJJF Art. 2.4",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "seb_nogi_qf",
-            "source": "scoreboard_ground_truth",
-            "pill": "Bussieres vs. Wu",
-            "title": "Mastermind Cup 9 · No-Gi Quarterfinal (Mat 5 #49)",
-            "belt": "white",
-            "belt_label": "White Belt · No-Gi · Adult -73.5 kg",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 380.0,
-            "video_start_sec": 22.0,
-            "video_end_sec": 340.0,
-            "athlete_a": {"name": "Sebastian Bussieres", "belt": "white", "gi": "white"},
-            "athlete_b": {"name": "Simon Wu", "belt": "white", "gi": "blue"},
-            "winner": "A",
-            "win_label": "PTS 18-0",
-            "events": [
-                {
-                    "id": "sbq-1",
-                    "video_sec": 75.0,
-                    "time_str": "01:15",
-                    "clock_str": "04:11",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbq-2",
-                    "video_sec": 78.0,
-                    "time_str": "01:18",
-                    "clock_str": "04:08",
-                    "actor": "A",
-                    "call": "+3 PTS",
-                    "detail": "Guard Pass",
-                    "rule": "IBJJF Art. 4.2",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=1200s",
-                    "pts_a": 5,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbq-3",
-                    "video_sec": 187.0,
-                    "time_str": "03:07",
-                    "clock_str": "02:19",
-                    "actor": "A",
-                    "call": "+3 PTS",
-                    "detail": "Guard Pass",
-                    "rule": "IBJJF Art. 4.2",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=1200s",
-                    "pts_a": 8,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbq-4",
-                    "video_sec": 193.0,
-                    "time_str": "03:13",
-                    "clock_str": "02:13",
-                    "actor": "A",
-                    "call": "+3 PTS",
-                    "detail": "Side Control Pass",
-                    "rule": "IBJJF Art. 4.2",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=1200s",
-                    "pts_a": 11,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbq-5",
-                    "video_sec": 291.0,
-                    "time_str": "04:51",
-                    "clock_str": "00:50",
-                    "actor": "A",
-                    "call": "+4 PTS",
-                    "detail": "Mount",
-                    "rule": "IBJJF Art. 4.4",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    "pts_a": 15,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbq-6",
-                    "video_sec": 296.0,
-                    "time_str": "04:56",
-                    "clock_str": "00:45",
-                    "actor": "A",
-                    "call": "+3 PTS",
-                    "detail": "Guard Pass (18-0)",
-                    "rule": "IBJJF Art. 4.2",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=1200s",
-                    "pts_a": 18,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "seb_nogi_sf",
-            "source": "scoreboard_ground_truth",
-            "pill": "Bussieres vs. Granger",
-            "title": "Mastermind Cup 9 · No-Gi Semifinal (Mat 5 #51)",
-            "belt": "white",
-            "belt_label": "White Belt · No-Gi · Adult -73.5 kg",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 215.0,
-            "video_start_sec": 9.0,
-            "video_end_sec": 195.0,
-            "athlete_a": {"name": "Sebastian Bussieres", "belt": "white", "gi": "white"},
-            "athlete_b": {"name": "Etienne Granger", "belt": "white", "gi": "blue"},
-            "winner": "A",
-            "win_label": "DQ",
-            "events": [
-                {
-                    "id": "sbs-1",
-                    "video_sec": 99.0,
-                    "time_str": "01:39",
-                    "clock_str": "03:34",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=4468s",
-                    "pts_a": 2,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbs-2",
-                    "video_sec": 109.0,
-                    "time_str": "01:49",
-                    "clock_str": "03:24",
-                    "actor": "A",
-                    "call": "+4 PTS",
-                    "detail": "Mount",
-                    "rule": "IBJJF Art. 4.4",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=3100s",
-                    "pts_a": 6,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbs-3",
-                    "video_sec": 168.0,
-                    "time_str": "02:48",
-                    "clock_str": "02:25",
-                    "actor": "B",
-                    "call": "DQ FOUL",
-                    "detail": "Illegal Leg Lock",
-                    "rule": "IBJJF Art. 6.2.3 (K/M) Head Table DQ Overturn",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    "pts_a": 6,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 4,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "seb_nogi_final",
-            "source": "scoreboard_ground_truth",
-            "pill": "Bussieres vs. Quero D'Astous",
-            "title": "Mastermind Cup 9 · No-Gi Gold Final (Mat 5 #39)",
-            "belt": "white",
-            "belt_label": "White Belt · No-Gi · Adult -73.5 kg",
-            "regulation_sec": 300.0,
-            "video_duration_sec": 370.0,
-            "video_start_sec": 23.0,
-            "video_end_sec": 340.0,
-            "athlete_a": {"name": "Sebastian Bussieres", "belt": "white", "gi": "white"},
-            "athlete_b": {"name": "Melecio Quero D'Astous", "belt": "white", "gi": "blue"},
-            "winner": "A",
-            "win_label": "PTS 6-0",
-            "events": [
-                {
-                    "id": "sbf-1",
-                    "video_sec": 77.0,
-                    "time_str": "01:17",
-                    "clock_str": "04:09",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Takedown",
-                    "rule": "IBJJF Art. 4.1",
-                    "cta_url": "https://www.youtube.com/watch?v=AvEeT-mZzCI&t=20s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbf-2",
-                    "video_sec": 81.0,
-                    "time_str": "01:21",
-                    "clock_str": "04:05",
-                    "actor": "A",
-                    "call": "+4 PTS",
-                    "detail": "Back Control",
-                    "rule": "IBJJF Art. 4.5",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    "pts_a": 6,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "sbf-3",
-                    "video_sec": 340.0,
-                    "time_str": "05:40",
-                    "clock_str": "00:00",
-                    "actor": "A",
-                    "call": "GOLD · 6-0",
-                    "detail": "Points Victory",
-                    "rule": "IBJJF Art. 2.2",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    "pts_a": 6,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "caio_vitor_2014",
-            "pill": "Terra vs. Oliveira",
-            "title": "2014 Chicago Open · Absolute Final",
-            "belt": "black",
-            "belt_label": "Black Belt · Gi · Adult",
-            "regulation_sec": 600.0,
-            "video_duration_sec": 137.3,
-            "video_start_sec": 5.5,
-            "video_end_sec": 114.0,
-            "clock_anchors": [
-                [5.5, 600.0],
-                [15.0, 590.5],
-                [22.0, 590.5],
-                [114.0, 498.5],
-            ],
-            "athlete_a": {"name": "Caio Terra", "belt": "black", "gi": "blue"},
-            "athlete_b": {"name": "Vitor Oliveira", "belt": "black", "gi": "white"},
-            "winner": "B",
-            "win_label": "SUB",
-            "events": [
-                {
-                    "id": "ct-1",
-                    "video_sec": 17.0,
-                    "time_str": "00:17",
-                    "clock_str": "09:48",
-                    "actor": "A",
-                    "call": "+1 PEN",
-                    "detail": "No-Grip Pull",
-                    "rule": "IBJJF Art. 6.3.2 (J)",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "ct-2",
-                    "video_sec": 70.0,
-                    "time_str": "01:10",
-                    "clock_str": "08:55",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Single-Leg Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 0,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "ct-3",
-                    "video_sec": 78.0,
-                    "time_str": "01:18",
-                    "clock_str": "08:47",
-                    "actor": "B",
-                    "call": "+2 PTS",
-                    "detail": "Wrestle-Up Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 2,
-                    "adv_b": 0,
-                    "pen_b": 0,
-                    "control_3s": True,
-                },
-                {
-                    "id": "ct-4",
-                    "video_sec": 82.5,
-                    "time_str": "01:22",
-                    "clock_str": "08:43",
-                    "actor": "B",
-                    "call": "+1 ADV",
-                    "detail": "Turtle Breakdown",
-                    "rule": "IBJJF Art. 5.2",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=1272s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 2,
-                    "adv_b": 1,
-                    "pen_b": 0,
-                    "control_3s": False,
-                    "hold_sec": 1.8,
-                },
-                {
-                    "id": "ct-5",
-                    "video_sec": 93.0,
-                    "time_str": "01:33",
-                    "clock_str": "08:32",
-                    "actor": "B",
-                    "call": "BACK ATTACK",
-                    "detail": "1-Hook Seatbelt",
-                    "rule": "IBJJF Art. 4.5 (2nd hook blocked)",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 2,
-                    "adv_b": 1,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "ct-6",
-                    "video_sec": 114.0,
-                    "time_str": "01:54",
-                    "clock_str": "08:11",
-                    "actor": "B",
-                    "call": "SUBMISSION",
-                    "detail": "Bow-and-Arrow Choke",
-                    "rule": "IBJJF Art. 2.2.1",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    "pts_a": 2,
-                    "adv_a": 0,
-                    "pen_a": 1,
-                    "pts_b": 2,
-                    "adv_b": 1,
-                    "pen_b": 0,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-        {
-            "id": "malfacine_terra_2019",
-            "pill": "Worlds 2019 · Black",
-            "title": "Caio Terra vs Bruno Malfacine · 2019 IBJJF Worlds Rooster QF",
-            "belt": "black",
-            "belt_label": "Black Belt · Gi · Adult",
-            "regulation_sec": 600.0,
-            "video_duration_sec": 770.94,
-            "video_start_sec": 13.0,
-            "video_end_sec": 698.0,
-            "clock_anchors": [
-                [13.0, 600.0],
-                [63.0, 540.0],
-                [112.0, 540.0],
-                [248.0, 408.0],
-                [322.0, 345.0],
-                [400.0, 268.0],
-                [462.0, 219.0],
-                [482.0, 219.0],
-                [698.0, 0.0],
-            ],
-            "athlete_a": {"name": "Caio Terra", "belt": "black", "gi": "white"},
-            "athlete_b": {"name": "Bruno Malfacine", "belt": "black", "gi": "blue"},
-            "winner": "B",
-            "win_label": "DEC",
-            "events": [
-                {
-                    "id": "mt-1",
-                    "video_sec": 58.0,
-                    "time_str": "00:58",
-                    "clock_str": "09:05",
-                    "actor": "B",
-                    "call": "+1 ADV",
-                    "detail": "Near Sweep",
-                    "rule": "IBJJF Art. 5.2",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    "pts_a": 0,
-                    "adv_a": 0,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 1,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "mt-2",
-                    "video_sec": 178.0,
-                    "time_str": "02:58",
-                    "clock_str": "07:48",
-                    "actor": "A",
-                    "call": "+1 ADV",
-                    "detail": "Near Sweep / Guard Elevation",
-                    "rule": "IBJJF Art. 5.2",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=1272s",
-                    "pts_a": 0,
-                    "adv_a": 1,
-                    "pen_a": 0,
-                    "pts_b": 0,
-                    "adv_b": 1,
-                    "pen_b": 0,
-                    "control_3s": False,
-                },
-                {
-                    "id": "mt-3",
-                    "video_sec": 250.0,
-                    "time_str": "04:10",
-                    "clock_str": "06:48",
-                    "actor": "A",
-                    "call": "+1 PEN",
-                    "detail": "Double Stalling Warning",
-                    "rule": "IBJJF Art. 6.3.2 (F)",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    "pts_a": 0,
-                    "adv_a": 1,
-                    "pen_a": 1,
-                    "pts_b": 0,
-                    "adv_b": 1,
-                    "pen_b": 1,
-                    "control_3s": False,
-                },
-                {
-                    "id": "mt-4",
-                    "video_sec": 322.0,
-                    "time_str": "05:22",
-                    "clock_str": "05:45",
-                    "actor": "B",
-                    "call": "+1 PEN",
-                    "detail": "2nd Double Stalling (+1 ADV Each)",
-                    "rule": "IBJJF Art. 6.2.2",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
-                    "pts_a": 0,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 0,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": False,
-                },
-                {
-                    "id": "mt-5",
-                    "video_sec": 370.0,
-                    "time_str": "06:10",
-                    "clock_str": "04:57",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Open-Guard Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    "pts_a": 2,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 0,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": True,
-                },
-                {
-                    "id": "mt-6",
-                    "video_sec": 400.0,
-                    "time_str": "06:40",
-                    "clock_str": "04:28",
-                    "actor": "B",
-                    "call": "+2 PTS",
-                    "detail": "Counter Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
-                    "pts_a": 2,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 2,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": True,
-                },
-                {
-                    "id": "mt-7",
-                    "video_sec": 550.0,
-                    "time_str": "09:10",
-                    "clock_str": "02:28",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "De La Riva / Open-Guard Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    "pts_a": 4,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 2,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": True,
-                },
-                {
-                    "id": "mt-8",
-                    "video_sec": 579.0,
-                    "time_str": "09:39",
-                    "clock_str": "01:59",
-                    "actor": "B",
-                    "call": "+2 PTS",
-                    "detail": "Sit-Up Sweep to Top",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
-                    "pts_a": 4,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 4,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": True,
-                },
-                {
-                    "id": "mt-9",
-                    "video_sec": 627.3,
-                    "time_str": "10:27",
-                    "clock_str": "01:11",
-                    "actor": "A",
-                    "call": "+2 PTS",
-                    "detail": "Double-Guard Come-Up Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
-                    "pts_a": 6,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 4,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": True,
-                },
-                {
-                    "id": "mt-10",
-                    "video_sec": 648.0,
-                    "time_str": "10:48",
-                    "clock_str": "00:50",
-                    "actor": "B",
-                    "call": "+2 PTS",
-                    "detail": "Single-Leg Wrestle-Up Sweep",
-                    "rule": "IBJJF Art. 4.6",
-                    "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
-                    "pts_a": 6,
-                    "adv_a": 2,
-                    "pen_a": 2,
-                    "pts_b": 6,
-                    "adv_b": 2,
-                    "pen_b": 2,
-                    "control_3s": True,
-                },
-                {
-                    "id": "mt-11",
-                    "video_sec": 698.0,
-                    "time_str": "11:38",
-                    "clock_str": "00:00",
-                    "actor": "B",
-                    "call": "DECISION",
-                    "detail": "Referee Decision (6-6, 3-3 ADV, 2-2 PEN)",
-                    "rule": "IBJJF Art. 2.5",
-                    "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
-                    "pts_a": 6,
-                    "adv_a": 3,
-                    "pen_a": 2,
-                    "pts_b": 6,
-                    "adv_b": 3,
-                    "pen_b": 2,
-                    "control_3s": False,
-                    "is_finish": True,
-                },
-            ],
-        },
-    ]
-    resolved_owner = owner_email.strip().lower()
-    for item in matches:
-        mid = str(item.get("id") or "")
-        if mid in ("mc9_semifinal", "mc9_final") and resolved_owner:
-            item["bucket"] = "my_matches"
-            item["owner_email"] = resolved_owner
-        else:
-            item["bucket"] = "film_study"
-            item["owner_email"] = ""
-        if mid in coach_map:
-            item["coach_summary"] = coach_map[mid]
-    return matches
 
 
 def _load_user_bucket_overrides(settings: Settings) -> dict[str, dict[str, str]]:
@@ -2781,28 +1229,7 @@ def _apply_curriculum_to_match(
         m["coach_summary"] = next_cs
 
 
-DEMO_SEBASTIAN_MY_MATCH_IDS = (
-    "seb_gi_sf",
-    "seb_nogi_r16",
-    "seb_nogi_qf",
-    "seb_nogi_sf",
-    "seb_nogi_final",
-)
-DEMO_SEBASTIAN_FILM_STUDY_IDS = ("malfacine_terra_2019",)
-_DEMO_SEBASTIAN_ALLOWED_IDS = frozenset((*DEMO_SEBASTIAN_MY_MATCH_IDS, *DEMO_SEBASTIAN_FILM_STUDY_IDS))
-_SHOWCASE_MATCH_IDS = frozenset(
-    (
-        "mc9_semifinal",
-        "mc9_final",
-        "seb_gi_sf",
-        "seb_nogi_r16",
-        "seb_nogi_qf",
-        "seb_nogi_sf",
-        "seb_nogi_final",
-        "caio_vitor_2014",
-        "malfacine_terra_2019",
-    )
-)
+DEMO_MATCH_ID = "malfacine_terra_2019"
 
 
 def _resolve_owner_email(app_cfg: Settings, fallback_email: str = "") -> str:
@@ -2833,19 +1260,16 @@ def _assert_user_can_access_match(
                 parsed = json.loads(local_meta_path.read_text(encoding="utf-8"))
                 if isinstance(parsed, dict):
                     stored_meta = parsed
+    if is_demo:
+        if match_id == DEMO_MATCH_ID or (isinstance(stored_meta, dict) and bool(stored_meta.get("demo_public"))):
+            return
+        raise HTTPException(status_code=403, detail="Match is not available in the demo sandbox.")
     if stored_meta is not None:
         match_owner = str(stored_meta.get("owner_email") or "").strip().lower()
         if not req_email or req_email != match_owner:
             raise HTTPException(status_code=403, detail="Private match is restricted to its owner.")
-        return
-    if match_id in _SHOWCASE_MATCH_IDS:
-        if is_demo:
-            if match_id not in _DEMO_SEBASTIAN_ALLOWED_IDS:
-                raise HTTPException(status_code=403, detail="Match is not available in the demo sandbox.")
-            return
-        owner_cfg = _resolve_owner_email(app_cfg, fallback_email=req_email)
-        if not req_email or req_email != owner_cfg:
-            raise HTTPException(status_code=403, detail="Private match is restricted to its owner.")
+    elif not is_admin_user(user, app_cfg):
+        raise HTTPException(status_code=403, detail="Private match is restricted to its owner.")
 
 
 def _is_demo_session(user: dict[str, Any]) -> bool:
@@ -2865,6 +1289,28 @@ def _require_non_demo_upload(user: dict[str, Any]) -> None:
         )
 
 
+def _load_all_stored_matches(app_cfg: Settings) -> list[dict[str, Any]]:
+    """Load persisted match records from local runtime_dir and GCS RuntimeStateStore."""
+    matches: list[dict[str, Any]] = []
+    known_ids: set[str] = set()
+    extra_dir = app_cfg.runtime_dir / "matches"
+    if extra_dir.is_dir():
+        for jf in sorted(extra_dir.glob("*.json")):
+            with contextlib.suppress(OSError, json.JSONDecodeError):
+                entry = json.loads(jf.read_text(encoding="utf-8"))
+                if isinstance(entry, dict) and entry.get("id") and str(entry["id"]) not in known_ids:
+                    matches.append(dict(entry))
+                    known_ids.add(str(entry["id"]))
+    from rollmetrics.storage import RuntimeStateStore
+
+    for stored in RuntimeStateStore(app_cfg).list_records("matches"):
+        if not isinstance(stored, dict) or not stored.get("id") or str(stored["id"]) in known_ids:
+            continue
+        matches.append(dict(stored))
+        known_ids.add(str(stored["id"]))
+    return matches
+
+
 def _resolve_matches_for_user(
     app_cfg: Settings,
     user_email: str,
@@ -2880,11 +1326,9 @@ def _resolve_matches_for_user(
     from rollmetrics.knowledge.schema import normalize_academy_slug
 
     email = user_email.strip().lower()
-    is_demo_seb = email == DEMO_SEBASTIAN_EMAIL
-    owner_cfg = _resolve_owner_email(app_cfg, fallback_email=email)
-    is_owner = bool(email) and email == owner_cfg
+    is_demo = email == DEMO_SEBASTIAN_EMAIL
 
-    if force_open_source or is_demo_seb:
+    if force_open_source or is_demo:
         acad_id = "ibjjf-adult-gi"
         allow_cta = False
     else:
@@ -2899,39 +1343,27 @@ def _resolve_matches_for_user(
             acad_id = DEFAULT_PUBLIC_ACADEMY_ID
         allow_cta = acad_id == "cta" and can_access_academy(email, "cta", app_cfg)
 
-    if is_demo_seb:
-        by_id = {str(m.get("id") or ""): m for m in _showcase_matches_catalog(owner_email=owner_cfg)}
-        allowed_demo_order = [*DEMO_SEBASTIAN_MY_MATCH_IDS, *DEMO_SEBASTIAN_FILM_STUDY_IDS]
-        matches = [by_id[mid] for mid in allowed_demo_order if mid in by_id]
+    all_stored = _load_all_stored_matches(app_cfg)
+    matches: list[dict[str, Any]] = []
+    if is_demo:
+        for entry in all_stored:
+            mid = str(entry.get("id") or "")
+            if bool(entry.get("demo_public")) or mid == DEMO_MATCH_ID:
+                demo_entry = dict(entry)
+                demo_entry["bucket"] = "film_study"
+                demo_entry["owner_email"] = ""
+                matches.append(demo_entry)
+                break
     else:
-        matches = _showcase_matches_catalog(owner_email=owner_cfg) if is_owner else []
-        known_ids = {str(m["id"]) for m in matches}
-        extra_dir = app_cfg.runtime_dir / "matches"
-        if extra_dir.is_dir():
-            for jf in sorted(extra_dir.glob("*.json")):
-                with contextlib.suppress(OSError, json.JSONDecodeError):
-                    entry = json.loads(jf.read_text(encoding="utf-8"))
-                    if isinstance(entry, dict) and entry.get("id") and str(entry["id"]) not in known_ids:
-                        if str(entry.get("owner_email") or "").strip().lower() != email:
-                            continue
-                        entry.setdefault("bucket", "film_study")
-                        entry["private_to_owner"] = True
-                        matches.append(entry)
-                        known_ids.add(str(entry["id"]))
-        from rollmetrics.storage import RuntimeStateStore
-
-        for stored in RuntimeStateStore(app_cfg).list_records("matches"):
-            if not isinstance(stored, dict) or not stored.get("id") or str(stored["id"]) in known_ids:
+        for entry in all_stored:
+            if str(entry.get("owner_email") or "").strip().lower() != email:
                 continue
-            if str(stored.get("owner_email") or "").strip().lower() != email:
-                continue
-            entry = dict(stored)
-            entry.setdefault("bucket", "film_study")
-            entry["private_to_owner"] = True
-            matches.append(entry)
-            known_ids.add(str(entry["id"]))
+            user_entry = dict(entry)
+            user_entry.setdefault("bucket", "film_study")
+            user_entry["private_to_owner"] = True
+            matches.append(user_entry)
 
-    overrides = {} if is_demo_seb else _load_user_bucket_overrides(app_cfg).get(email, {})
+    overrides = {} if is_demo else _load_user_bucket_overrides(app_cfg).get(email, {})
     visible_matches: list[dict[str, Any]] = []
     for m in matches:
         mid = str(m.get("id") or "")
@@ -2941,13 +1373,6 @@ def _resolve_matches_for_user(
             m["bucket"] = overrides[mid]
             if overrides[mid] == "my_matches":
                 m["owner_email"] = email
-        elif is_demo_seb:
-            if mid in DEMO_SEBASTIAN_MY_MATCH_IDS:
-                m["bucket"] = "my_matches"
-                m["owner_email"] = DEMO_SEBASTIAN_EMAIL
-            else:
-                m["bucket"] = "film_study"
-                m["owner_email"] = ""
         _apply_curriculum_to_match(
             m,
             app_cfg,
@@ -3135,19 +1560,7 @@ def _build_collection_scouting_summary(
                 )
 
     record_label = f"{wins}-{losses}" + (f"-{draws}" if draws else "")
-    if "bussieres" in resolved_name.lower() and len(selected) >= 5 and wins == 5:
-        record_label = "5-0 Double Gold"
-        summary_text = (
-            f"{resolved_name} went 5-0 across Gi and No-Gi for Double Gold, outscoring opponents "
-            f"{pts_for}-{pts_against} with zero points conceded. Dominant sweep-to-mount and back-control "
-            "chains controlled every bout from the opening exchanges."
-        )
-    elif "caio" in resolved_name.lower() and selected:
-        summary_text = (
-            f"{resolved_name} scored {pts_for} points with a clean single-leg sweep against a much heavier "
-            "open-weight opponent before defending a 1-hook back attack and getting caught in a bow-and-arrow choke."
-        )
-    elif selected:
+    if selected:
         summary_text = (
             f"{resolved_name}: {len(selected)} matches ({record_label}), {pts_for} points scored and "
             f"{pts_against} points allowed across the selected film study bouts."
@@ -3305,7 +1718,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
     if active_user_email:
         all_emails.add(active_user_email.lower())
     users_rows: list[dict[str, Any]] = []
-    team_counts: dict[str, int] = {"Plateau BJJ": 0, "Caio Terra Association": 0}
+    team_counts: dict[str, int] = {}
     for email in sorted(all_emails):
         user_matches = _resolve_matches_for_user(app_cfg, email)
         my_cnt = sum(1 for m in user_matches if m.get("bucket") == "my_matches")
@@ -3317,18 +1730,13 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             if email == DEMO_SEBASTIAN_EMAIL
             else ("admin" if email in allowlist_set or p_row.get("role") == "admin" else "member")
         )
-        default_teams = ["Plateau BJJ", "Caio Terra Association"] if role in ("admin", "demo") else []
-        teams = (
-            p_row.get("teams")
-            if isinstance(p_row.get("teams"), list) and p_row.get("teams")
-            else default_teams
-        )
+        teams = p_row.get("teams") if isinstance(p_row.get("teams"), list) else []
         for tm in teams:
             team_counts[tm] = team_counts.get(tm, 0) + 1
         display_name = str(
             p_row.get("name")
             or (
-                "Sebastian Bussieres"
+                "Demo Athlete"
                 if email == DEMO_SEBASTIAN_EMAIL
                 else email.split("@")[0].replace(".", " ").title()
             )
@@ -3384,8 +1792,8 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             "member_count": cnt,
             "default_coach": "Caio Terra" if "caio" in tm.lower() else "Head Coach",
             "default_curriculum": "Caio Terra Association"
-            if "plateau" in tm.lower() or "caio" in tm.lower()
-            else "Open Source Jiu-Jitsu & Roadmap",
+            if "caio" in tm.lower()
+            else "IBJJF Gi Curriculum",
             "default_ruleset": "IBJJF v6.1",
         }
         for tm, cnt in sorted(team_counts.items())
@@ -3805,6 +2213,16 @@ def _classify_analysis_error(exc: Exception) -> tuple[int, str]:
             status.HTTP_429_TOO_MANY_REQUESTS,
             "AI analysis is busy right now. Please wait a minute and try again.",
         )
+    if (
+        "permission_denied" in low
+        or "permissiondeniederror" in low
+        or "does not have permission" in low
+        or getattr(exc, "status_code", None) == 403
+    ):
+        return (
+            422,
+            "This YouTube video appears to be Unlisted or Private. Set its visibility to Public on YouTube to import by link, or upload the video file directly.",
+        )
     if "not a bot" in low or ("sign in" in low and "youtube" in low):
         return (
             422,
@@ -4016,15 +2434,6 @@ def _persist_analyzed_match(
 
 
 def _resolve_match_by_id_unscoped(app_cfg: Settings, match_id: str) -> dict[str, Any] | None:
-    for m in _showcase_matches_catalog():
-        if m.get("id") == match_id:
-            _apply_curriculum_to_match(
-                m,
-                app_cfg,
-                academy_id="ibjjf-adult-gi",
-                allow_private_cta=False,
-            )
-            return m
     candidate = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
     if candidate.is_file():
         with contextlib.suppress(OSError, json.JSONDecodeError):
@@ -4055,24 +2464,6 @@ def _resolve_match_by_id_unscoped(app_cfg: Settings, match_id: str) -> dict[str,
 def _local_showcase_candidates(match_id: str, settings: Settings) -> list[Path]:
     cached = settings.runtime_dir / "matches" / f"{match_id}.mp4"
     repo_runtime_mp4 = REPO_ROOT / "data" / "runtime" / "matches" / f"{match_id}.mp4"
-    if match_id == "mc9_semifinal":
-        return [
-            LOCAL_DRIVE_BJJ_DIR / "01_Semifinal_Alex_Mercer_vs_Michael_Dube_Mat2_Match25.mp4",
-            cached,
-        ]
-    if match_id == "mc9_final":
-        return [
-            LOCAL_DRIVE_BJJ_DIR / "02_Final_Alex_Mercer_vs_Vincent_Lamoureux_Mat2_Match30.mp4",
-            cached,
-        ]
-    if match_id == "caio_vitor_2014":
-        dl_dir = REPO_ROOT / "data" / "runtime" / "showcase_caio_vitor" / "downloads"
-        dl_mp4s = sorted(dl_dir.glob("*.mp4")) if dl_dir.is_dir() else []
-        return [*dl_mp4s, cached]
-    if match_id == "malfacine_terra_2019":
-        mt_dir = REPO_ROOT / "data" / "runtime" / "showcase_malfacine_terra_2019"
-        mt_mp4s = sorted(mt_dir.glob("*.mp4")) if mt_dir.is_dir() else []
-        return [*mt_mp4s, cached, repo_runtime_mp4]
     if settings.environment == "test":
         return [cached, settings.runtime_dir / "uploads" / match_id]
     return [cached, repo_runtime_mp4, settings.runtime_dir / "uploads" / match_id]
@@ -4772,16 +3163,20 @@ def _resolve_media_video_path(
     settings: Settings,
     match_id: str | None = None,
 ) -> Path:
-    known_match_ids = {m["id"] for m in _showcase_matches_catalog()}
-    runtime_matches_dir = REPO_ROOT / "data" / "runtime" / "matches"
-    if runtime_matches_dir.is_dir():
-        for jf in runtime_matches_dir.glob("*.json"):
-            known_match_ids.add(jf.stem)
     if match_id:
         return _resolve_showcase_video_path(match_id, settings)
-    if not raw_video_path or raw_video_path in known_match_ids:
-        target_id = raw_video_path if raw_video_path in known_match_ids else "mc9_semifinal"
-        return _resolve_showcase_video_path(target_id, settings)
+    known_match_ids: set[str] = set()
+    for matches_dir in (settings.runtime_dir / "matches", REPO_ROOT / "data" / "runtime" / "matches"):
+        if matches_dir.is_dir():
+            for jf in matches_dir.glob("*.json"):
+                known_match_ids.add(jf.stem)
+    if raw_video_path and raw_video_path in known_match_ids:
+        return _resolve_showcase_video_path(raw_video_path, settings)
+    if not raw_video_path:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Source video file was not specified.",
+        )
 
     candidate = Path(raw_video_path)
     if not candidate.is_absolute():
@@ -5070,16 +3465,16 @@ class _HttpPolicyAndCacheMiddleware:
 
 
 def _prewarm_cloud_state(app_cfg: Settings) -> None:
-    """Pre-warm GCS auth, KnowledgeRetriever, academy SQLite, and showcase caches on startup."""
+    """Pre-warm GCS auth, KnowledgeRetriever, academy SQLite, and stored match caches on startup."""
     with contextlib.suppress(Exception):
         _get_gcs_bearer_token()
     with contextlib.suppress(Exception):
-        showcase = _showcase_matches_catalog()
-        _attach_direct_video_urls(showcase, app_cfg)
+        stored_matches = _load_all_stored_matches(app_cfg)
+        _attach_direct_video_urls(stored_matches, app_cfg)
         retriever = _get_retriever(app_cfg)
         if retriever is not None and hasattr(retriever, "_ensure_loaded"):
             retriever._ensure_loaded()
-        for match in showcase:
+        for match in stored_matches:
             for ev in match.get("events") or []:
                 if isinstance(ev, dict):
                     if ev.get("rule"):
@@ -6822,10 +5217,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if target is None:
             target = store.get_record("matches", match_id)
         if target is None:
-            builtin_ids = {str(m.get("id") or "") for m in _showcase_matches_catalog()}
-            if match_id in builtin_ids:
-                _save_user_bucket_override(app_cfg, email, match_id, "hidden")
-                return {"ok": True, "match_id": match_id, "hidden": True}
             raise HTTPException(status_code=404, detail="Custom match not found.")
         if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
             raise HTTPException(

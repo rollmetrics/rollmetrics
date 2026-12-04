@@ -584,14 +584,17 @@ def test_analyze_url_async_mode_completes_via_job_poll(
     assert job_body["match"] is not None
     assert job_body["match"]["title"] == "Async YouTube Roll"
 
-    # Error path in async URL import
+    # Error path in async URL import (including 403 Unlisted/Private YouTube error classification)
+    class _PermissionDeniedError(Exception):
+        status_code = 403
+
     async def _fake_yt_fail(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
-        raise RuntimeError("yt timeout")
+        raise _PermissionDeniedError("permission_denied: The caller does not have permission")
 
     monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_yt_fail)
     resp_err = client.post(
         "/api/analyze/url",
-        json={"url": "https://youtu.be/p0fmhGiY_Hw", "profile": "local", "async_mode": True},
+        json={"url": "https://youtu.be/iOMAif1ALmE", "profile": "local", "async_mode": True},
     )
     assert resp_err.status_code == 200
     err_job_id = resp_err.json()["job_id"]
@@ -603,5 +606,6 @@ def test_analyze_url_async_mode_completes_via_job_poll(
             break
         _time.sleep(0.05)
     assert err_body["status"] == "failed"
+    assert "Unlisted or Private" in err_body["error"]
 
 
