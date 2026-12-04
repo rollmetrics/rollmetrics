@@ -50,6 +50,7 @@ jobs:
               ("cloud-run-hash", re.compile(r"REDACTED_CR_HASH" + r"fsq")),
               ("google-api-key", re.compile(r"AIza[0-9A-Za-z_-]{30,}")),
               ("google-oauth-secret", re.compile(r"GOCSPX-[0-9A-Za-z_-]{20,}")),
+              ("personal-name", re.compile(r"\b(ko" + r"ry|mathe" + r"wson|kory" + r"math)\b", re.I)),
           ]
           owner_email = os.environ.get("ROLLMETRICS_OWNER_EMAIL", "").strip()
           if owner_email:

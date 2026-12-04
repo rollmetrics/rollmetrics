@@ -41,7 +41,7 @@ def _parse_markdown_drop(md_path: Path) -> list[KnowledgeDocument]:
                     timestamp_sec=None,
                     tags=["cta", "private curriculum", md_path.stem.lower()],
                     metadata={
-                        "instructor": "Caio Terra Online / Academy Notes",
+                        "instructor": "Private Academy Notes",
                         "min_belt": "white",
                         "coaching_cue": cleaned[:220],
                         "source_kind": "private_markdown",
@@ -72,7 +72,7 @@ def _parse_markdown_drop(md_path: Path) -> list[KnowledgeDocument]:
                 timestamp_sec=None,
                 tags=["cta", "private curriculum", heading.lower()],
                 metadata={
-                    "instructor": "Caio Terra Online / Academy Notes",
+                    "instructor": "Private Academy Notes",
                     "min_belt": "white",
                     "coaching_cue": body[:220],
                     "source_kind": "private_markdown",
@@ -120,7 +120,9 @@ def _parse_json_or_jsonl_drop(path: Path) -> list[KnowledgeDocument]:
 
     for idx, rec in enumerate(records):
         title = str(rec.get("title") or rec.get("label") or f"{path.stem} #{idx + 1}")
-        body = str(rec.get("text") or rec.get("transcript") or rec.get("cue") or rec.get("summary") or title)
+        body = str(
+            rec.get("text") or rec.get("transcript") or rec.get("cue") or rec.get("summary") or title
+        )
         pos = canonicalize_position(str(rec.get("position") or title))
         belt = str(rec.get("belt") or rec.get("section_or_belt") or "white").lower()
         t_sec_raw = rec.get("timestamp_sec", rec.get("sec"))
@@ -139,7 +141,7 @@ def _parse_json_or_jsonl_drop(path: Path) -> list[KnowledgeDocument]:
                 timestamp_sec=t_sec,
                 tags=["cta", "private curriculum", *[str(t) for t in rec.get("tags", [])]],
                 metadata={
-                    "instructor": str(rec.get("instructor") or "Caio Terra Online"),
+                    "instructor": str(rec.get("instructor") or "Private Academy Curriculum"),
                     "min_belt": belt if belt in ("white", "blue", "purple", "brown", "black") else "white",
                     "coaching_cue": str(rec.get("cue") or sanitize_text(body)[:220]),
                     "source_kind": "private_json",
@@ -178,7 +180,7 @@ def _parse_subtitle_or_mp4_drop(path: Path) -> list[KnowledgeDocument]:
                 timestamp_sec=0,
                 tags=["cta", "private curriculum", "video transcript"],
                 metadata={
-                    "instructor": "Caio Terra Online",
+                    "instructor": "Private Academy Curriculum",
                     "min_belt": "white",
                     "coaching_cue": cleaned[:220],
                     "source_kind": "private_transcript",
@@ -205,7 +207,7 @@ def _parse_subtitle_or_mp4_drop(path: Path) -> list[KnowledgeDocument]:
             timestamp_sec=0,
             tags=["cta", "private curriculum", "mp4"],
             metadata={
-                "instructor": "Caio Terra Online",
+                "instructor": "Private Academy Curriculum",
                 "min_belt": "white",
                 "coaching_cue": title_clean,
                 "source_kind": "private_mp4",

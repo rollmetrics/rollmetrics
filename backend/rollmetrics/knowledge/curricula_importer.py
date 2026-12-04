@@ -109,7 +109,7 @@ def _build_ibjjf_technique_doc(belt: str, tech: dict[str, Any]) -> KnowledgeDocu
 
 
 def _load_cta_manifest_order(curricula_repo: Path) -> dict[str, dict[str, Any]]:
-    """Load section/lesson/video ordering from Caio Terra Online manifest.json when present."""
+    """Load section/lesson/video ordering from Private Academy Curriculum manifest.json when present."""
     manifest_path = Path(curricula_repo) / "curricula" / "caio-terra-online" / "data" / "manifest.json"
     if not manifest_path.is_file():
         return {}
@@ -282,7 +282,7 @@ def _build_cta_video_doc(
         tags=tags,
         metadata={
             "academy_id": DEFAULT_SEEDED_ACADEMY_ID,
-            "academy_name": "Caio Terra Association",
+            "academy_name": "Private Academy Curriculum",
             "instructor": "Caio Terra",
             "min_belt": min_belt,
             "coaching_cue": cue,
@@ -384,13 +384,13 @@ def import_caio_terra_private(
     embed_cloud: bool = False,
     push_gcs: bool = False,
 ) -> dict[str, Any]:
-    """Imports extracted Caio Terra Online videos + transcripts into runtime cta.jsonl & cta_index.sqlite."""
+    """Imports extracted Private Academy Curriculum videos + transcripts into runtime cta.jsonl & cta_index.sqlite."""
     cfg = settings or get_settings()
     videos_dir = Path(curricula_repo) / "curricula" / "caio-terra-online" / "data" / "videos"
     if not videos_dir.is_dir():
         raise FileNotFoundError(f"Caio Terra videos directory not found: {videos_dir}")
 
-    upsert_academy(cfg, academy_name="Caio Terra Association", academy_id=DEFAULT_SEEDED_ACADEMY_ID)
+    upsert_academy(cfg, academy_name="Private Academy Curriculum", academy_id=DEFAULT_SEEDED_ACADEMY_ID)
     existing = list_academy_references(cfg, DEFAULT_SEEDED_ACADEMY_ID)
     by_id: dict[str, KnowledgeDocument] = {
         d.doc_id: d for d in existing if not d.doc_id.startswith("cta-online-")

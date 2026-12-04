@@ -19,14 +19,18 @@ from rollmetrics.video.analyzer import MatchAnalyzer
 from rollmetrics.video.global_var_scorer import IdentityAnchorCard
 
 
-def _make_sample_jpeg(color: tuple[int, int, int] = (30, 60, 120), size: tuple[int, int] = (640, 360)) -> bytes:
+def _make_sample_jpeg(
+    color: tuple[int, int, int] = (30, 60, 120), size: tuple[int, int] = (640, 360)
+) -> bytes:
     img = Image.new("RGB", size, color)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=85)
     return buf.getvalue()
 
 
-def test_identity_grounder_primitives_and_composite_card(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_identity_grounder_primitives_and_composite_card(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     p = ig.AthleteVisualPassport(
         label="person_1",
         uniform_color="White Gi",
@@ -61,7 +65,7 @@ def test_identity_grounder_primitives_and_composite_card(tmp_path: Path, monkeyp
     composite = ig.build_composite_identity_card(
         crop_a,
         crop_b,
-        name_a="Kory Mathewson",
+        name_a="Jordan Silva",
         name_b="Radu",
         markers_a="White Gi, white belt, short dark hair, wrist tape on right hand",
         markers_b="Blue Gi, blue belt, beard",
@@ -208,12 +212,12 @@ def test_recalculate_match_after_swap_modes() -> None:
         "id": "m_swap_1",
         "ruleset": "ibjjf_v6",
         "identity_needs_confirm": True,
-        "athlete_a": {"name": "Kory", "belt": "white", "gi": "white", "crop_asset_key": "k_a"},
+        "athlete_a": {"name": "Jordan", "belt": "white", "gi": "white", "crop_asset_key": "k_a"},
         "athlete_b": {"name": "Radu", "belt": "white", "gi": "blue", "crop_asset_key": "k_b"},
         "winner": "A",
         "coach_summary": {
             "overview": "summary",
-            "athlete_a": {"name": "Kory", "gi": "white", "cues": ["a cue"], "cta_links": []},
+            "athlete_a": {"name": "Jordan", "gi": "white", "cues": ["a cue"], "cta_links": []},
             "athlete_b": {"name": "Radu", "gi": "blue", "cues": ["b cue"], "cta_links": []},
         },
         "events": [
@@ -227,7 +231,7 @@ def test_recalculate_match_after_swap_modes() -> None:
     swapped = ig.recalculate_match_after_swap(base_match, mode="whole_match", confirm_identity=True)
     assert swapped["identity_needs_confirm"] is False
     assert swapped["athlete_a"]["name"] == "Radu"
-    assert swapped["athlete_b"]["name"] == "Kory"
+    assert swapped["athlete_b"]["name"] == "Jordan"
     assert swapped["athlete_a"]["avatar_url"] == "/api/matches/m_swap_1/athlete-crop/a"
     assert swapped["events"][0]["actor"] == "B"
     assert swapped["events"][1]["actor"] == "A"
@@ -239,10 +243,10 @@ def test_recalculate_match_after_swap_modes() -> None:
         base_match,
         mode="from_timestamp",
         from_timestamp_sec=80.0,
-        athlete_a_name="Kory M",
+        athlete_a_name="Jordan S",
         athlete_b_name="Radu D",
     )
-    assert mid["athlete_a"]["name"] == "Kory M"
+    assert mid["athlete_a"]["name"] == "Jordan S"
     assert mid["events"][0]["actor"] == "A"
     assert mid["events"][1]["actor"] == "A"
     assert mid["events"][2]["actor"] == "B"
@@ -354,7 +358,7 @@ def test_identity_confirm_rediscover_crop_swap_repick_api_e2e(
         f"/api/uploads/jobs/{job_id}/confirm-identity",
         json={
             "athlete_a_person": "person_2",
-            "athlete_a_name": "Kory Mathewson",
+            "athlete_a_name": "Jordan Silva",
             "athlete_b_name": "Radu",
             "uniform": "gi",
             "belt": "white",
@@ -372,7 +376,7 @@ def test_identity_confirm_rediscover_crop_swap_repick_api_e2e(
     assert job_state["status"] == "completed"
     match = job_state["match"]
     match_id = match["id"]
-    assert match["athlete_a"]["name"] == "Kory Mathewson"
+    assert match["athlete_a"]["name"] == "Jordan Silva"
     assert match["identity_needs_confirm"] is True
     assert match["events"][0]["identity_confidence"] == "low"
 
@@ -519,4 +523,3 @@ def test_extract_frame_jpeg_and_windowed_reanchor_scoring(
     assert len(out.events) >= 1
     assert out.events[0].identity_evidence == "white gi with beard (left panel)"
     assert out.events[0].identity_confidence == "high"
-

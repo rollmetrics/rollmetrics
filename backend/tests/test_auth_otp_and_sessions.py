@@ -408,7 +408,7 @@ def test_demo_quota_exclusion_and_user_hydration(tmp_path: Path) -> None:
 
     # User hydration from RuntimeStateStore after users.json is removed (cold start)
     auth_mod.upsert_user_profile(settings, {"email": "alice@example.com", "name": "Alice"})
-    auth_mod.update_user_academy(settings, "alice@example.com", "cta", "Caio Terra Association")
+    auth_mod.update_user_academy(settings, "alice@example.com", "cta", "Private Academy Curriculum")
     auth_mod.update_user_profile(settings, "alice@example.com", belt="purple", coach="Caio")
 
     users_json = settings.runtime_dir / "users.json"

@@ -7,7 +7,7 @@ describe("AdminCurriculaView", () => {
     vi.restoreAllMocks();
   });
 
-  it("switches exclusively between Caio Terra Online hierarchy + transcript and IBJJF Gi text", async () => {
+  it("switches exclusively between Private Academy Curriculum hierarchy + transcript and IBJJF Gi text", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/admin/curricula/cta-001")) {
@@ -15,7 +15,7 @@ describe("AdminCurriculaView", () => {
           JSON.stringify({
             doc_id: "cta-001",
             curriculum_id: "cta",
-            curriculum_label: "Caio Terra Online",
+            curriculum_label: "Private Academy Curriculum",
             visibility: "private",
             title: "50/50 Back Take vs Standing Partner",
             section_slug: "50-50",
@@ -127,7 +127,7 @@ describe("AdminCurriculaView", () => {
               {
                 doc_id: "cta-001",
                 curriculum_id: "cta",
-                curriculum_label: "Caio Terra Online",
+                curriculum_label: "Private Academy Curriculum",
                 visibility: "private",
                 title: "50/50 Back Take vs Standing Partner",
                 section_slug: "50-50",

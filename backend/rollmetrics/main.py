@@ -976,7 +976,7 @@ def _resolve_cta_info(
     retriever = _get_retriever(app_cfg)
 
     if effective_cta:
-        # 1) Prefer owner's private CTA Online video library (gs://cta-sr -> /api/academies/cta/videos/...)
+        # 1) Prefer owner's private academy video library (/api/academies/cta/videos/...)
         with contextlib.suppress(*RECOVERABLE_SUBSYSTEM_ERRORS):
             priv_hits = search_academy_references(
                 app_cfg,
@@ -4578,7 +4578,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             total_cta = 0
             total_ibjjf = 0
 
-            # 1) Owner-only private Caio Terra Online Curriculum
+            # 1) Owner-only private Private Academy Curriculum Curriculum
             if allow_cta:
                 for ref in list_academy_references(app_cfg, "cta"):
                     doc_id = str(ref.doc_id or "")
@@ -5195,7 +5195,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     _cb(32, "Finding athletes on keyframe")
                     norm_gcs = (
                         _upload_match_mp4_to_gcs(work_path, job_id, app_cfg)
-                        if (app_cfg.gcs_bucket.strip() and work_path.is_file() and work_path.stat().st_size > 0)
+                        if (
+                            app_cfg.gcs_bucket.strip()
+                            and work_path.is_file()
+                            and work_path.stat().st_size > 0
+                        )
                         else ""
                     )
                     from rollmetrics.video.identity_grounder import discover_match_identities
@@ -5214,7 +5218,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             "stage": "Confirm athletes",
                             "discovery": _attach_discovery_urls(job_id, disc.model_dump(mode="json")),
                             "normalized_gcs_object": norm_gcs,
-                            "normalized_local_path": "" if (norm_gcs and app_cfg.environment == "cloud") else str(work_path),
+                            "normalized_local_path": ""
+                            if (norm_gcs and app_cfg.environment == "cloud")
+                            else str(work_path),
                             "raw_gcs_object": gcs_object,
                             "chosen_profile": chosen_profile,
                             "reserved_cost_usd": reserved_cost_usd,
@@ -5300,7 +5306,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     async for chunk in dl_resp.aiter_bytes(chunk_size=1024 * 1024):
                         written += len(chunk)
                         if written > max_bytes:
-                            raise HTTPException(status_code=413, detail="Uploaded video exceeds maximum size.")
+                            raise HTTPException(
+                                status_code=413, detail="Uploaded video exceeds maximum size."
+                            )
                         fh.write(chunk)
                 if written > 0:
                     tmp_dl.replace(dest_path)
@@ -5357,7 +5365,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         jpg = load_identity_asset(app_cfg, key_map[slot])
         if not jpg:
             raise HTTPException(status_code=404, detail="Identity asset not found.")
-        return Response(content=jpg, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
+        return Response(
+            content=jpg, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"}
+        )
 
     @application.post("/api/uploads/jobs/{job_id}/rediscover")
     async def rediscover_upload_job_identity(
@@ -5381,7 +5391,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Upload job belongs to another user.")
 
         local_str = str(record.get("normalized_local_path") or "")
-        work_path = Path(local_str) if local_str else (app_cfg.runtime_dir / "uploads" / f"{job_id}_work.mp4")
+        work_path = (
+            Path(local_str) if local_str else (app_cfg.runtime_dir / "uploads" / f"{job_id}_work.mp4")
+        )
         norm_gcs = str(record.get("normalized_gcs_object") or "")
         if not work_path.is_file() and norm_gcs:
             work_path = await _ensure_local_video_from_gcs(work_path, norm_gcs, app_cfg)
@@ -5391,7 +5403,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         target_sec = (
             payload.frame_sec
             if payload.frame_sec is not None
-            else (float(disc_prev.get("keyframe_sec")) if tap_pts and disc_prev.get("keyframe_sec") is not None else None)
+            else (
+                float(disc_prev.get("keyframe_sec"))
+                if tap_pts and disc_prev.get("keyframe_sec") is not None
+                else None
+            )
         )
         disc = await asyncio.to_thread(
             discover_match_identities,
@@ -5438,12 +5454,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         disc = record.get("discovery") if isinstance(record.get("discovery"), dict) else {}
         p1_raw = disc.get("person_1") if isinstance(disc.get("person_1"), dict) else {}
         p2_raw = disc.get("person_2") if isinstance(disc.get("person_2"), dict) else {}
-        p_a_dict, p_b_dict = (p2_raw, p1_raw) if payload.athlete_a_person == "person_2" else (p1_raw, p2_raw)
+        p_a_dict, p_b_dict = (
+            (p2_raw, p1_raw) if payload.athlete_a_person == "person_2" else (p1_raw, p2_raw)
+        )
         p_a = AthleteVisualPassport.model_validate({**p_a_dict, "label": "A"})
         p_b = AthleteVisualPassport.model_validate({**p_b_dict, "label": "B"})
 
         meta = dict(record.get("meta") or {})
-        name_a = payload.athlete_a_name.strip() or str(meta.get("athlete_a_name") or user.get("name") or "Athlete A")
+        name_a = payload.athlete_a_name.strip() or str(
+            meta.get("athlete_a_name") or user.get("name") or "Athlete A"
+        )
         name_b = payload.athlete_b_name.strip() or str(meta.get("athlete_b_name") or "Opponent")
         markers_a = p_a.summary_text()
         markers_b = p_b.summary_text()
@@ -5470,8 +5490,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             user_confirmed=not payload.auto_proceeded,
         )
 
-        match_crop_a_key = save_identity_asset(app_cfg, f"{job_id}_crop_a", crop_a_bytes) if crop_a_bytes else ""
-        match_crop_b_key = save_identity_asset(app_cfg, f"{job_id}_crop_b", crop_b_bytes) if crop_b_bytes else ""
+        match_crop_a_key = (
+            save_identity_asset(app_cfg, f"{job_id}_crop_a", crop_a_bytes) if crop_a_bytes else ""
+        )
+        match_crop_b_key = (
+            save_identity_asset(app_cfg, f"{job_id}_crop_b", crop_b_bytes) if crop_b_bytes else ""
+        )
 
         running_job = {
             **record,
@@ -5486,7 +5510,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             bg_store = RuntimeStateStore(app_cfg)
             local_str = str(record.get("normalized_local_path") or "")
-            work_path = Path(local_str) if local_str else (app_cfg.runtime_dir / "uploads" / f"{job_id}_confirm.mp4")
+            work_path = (
+                Path(local_str)
+                if local_str
+                else (app_cfg.runtime_dir / "uploads" / f"{job_id}_confirm.mp4")
+            )
             norm_gcs = str(record.get("normalized_gcs_object") or "")
             raw_gcs = str(record.get("raw_gcs_object") or "")
             reserved_cost = float(record.get("reserved_cost_usd") or 0.0)
@@ -5499,7 +5527,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 try:
                     if not active_path.is_file() and norm_gcs:
                         active_path = await _ensure_local_video_from_gcs(active_path, norm_gcs, app_cfg)
-                    if (payload.trim_start_sec is not None or payload.trim_end_sec is not None) and active_path.is_file():
+                    if (
+                        payload.trim_start_sec is not None or payload.trim_end_sec is not None
+                    ) and active_path.is_file():
                         bg_store.put_record(
                             "upload_jobs",
                             job_id,
@@ -5525,7 +5555,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     from rollmetrics.video.analyzer import MatchAnalyzer
 
                     analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
-                    analysis_res: dict[str, Any] = {"snapshot": {"division": div.model_dump(), "timeline": []}}
+                    analysis_res: dict[str, Any] = {
+                        "snapshot": {"division": div.model_dump(), "timeline": []}
+                    }
                     if active_path.is_file() and active_path.stat().st_size > 0:
                         analysis_res = await analyzer.analyze_video(
                             active_path,
@@ -5549,9 +5581,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
                     _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
                     _record_usage_event(app_cfg, email, counter_field="analyses_run")
-                    match_title = payload.title.strip() or str(meta.get("title") or f"{name_a} vs. {name_b}")
-                    a_gi = "blue" if "blue" in markers_a.lower() else ("black" if "black" in markers_a.lower() else "white")
-                    b_gi = "white" if "white" in markers_b.lower() else ("black" if "black" in markers_b.lower() else "blue")
+                    match_title = payload.title.strip() or str(
+                        meta.get("title") or f"{name_a} vs. {name_b}"
+                    )
+                    a_gi = (
+                        "blue"
+                        if "blue" in markers_a.lower()
+                        else ("black" if "black" in markers_a.lower() else "white")
+                    )
+                    b_gi = (
+                        "white"
+                        if "white" in markers_b.lower()
+                        else ("black" if "black" in markers_b.lower() else "blue")
+                    )
                     match_entry = _persist_analyzed_match(
                         app_cfg,
                         analysis_res,
@@ -5591,7 +5633,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     return match_entry
                 except Exception:
                     if reserved_cost > 0:
-                        reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost, actual_cost_usd=0.0)
+                        reconcile_daily_cloud_spend(
+                            app_cfg, reserved_cost_usd=reserved_cost, actual_cost_usd=0.0
+                        )
                     raise
                 finally:
                     if app_cfg.environment == "cloud":
@@ -5915,13 +5959,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             try:
                 if payload.pause_for_identity:
                     _cb(15, "Downloading video from Google Photos")
-                    _asyncio.run(download_google_photos_video(payload.access_token, payload.base_url, saved_path))
+                    _asyncio.run(
+                        download_google_photos_video(payload.access_token, payload.base_url, saved_path)
+                    )
                     _cb(28, "Normalizing video to 720p MP4")
                     work_path = _normalize_uploaded_video_720p(saved_path, app_cfg)
                     _cb(34, "Finding athletes on keyframe")
                     norm_gcs = (
                         _upload_match_mp4_to_gcs(work_path, job_id, app_cfg)
-                        if (app_cfg.gcs_bucket.strip() and work_path.is_file() and work_path.stat().st_size > 0)
+                        if (
+                            app_cfg.gcs_bucket.strip()
+                            and work_path.is_file()
+                            and work_path.stat().st_size > 0
+                        )
                         else ""
                     )
                     from rollmetrics.video.identity_grounder import discover_match_identities
@@ -5940,7 +5990,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             "stage": "Confirm athletes",
                             "discovery": _attach_discovery_urls(job_id, disc.model_dump(mode="json")),
                             "normalized_gcs_object": norm_gcs,
-                            "normalized_local_path": "" if (norm_gcs and app_cfg.environment == "cloud") else str(work_path),
+                            "normalized_local_path": ""
+                            if (norm_gcs and app_cfg.environment == "cloud")
+                            else str(work_path),
                             "raw_gcs_object": "",
                             "chosen_profile": chosen_profile,
                             "reserved_cost_usd": reserved_cost_usd,
@@ -6155,7 +6207,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if target is None:
             raise HTTPException(status_code=404, detail="Custom match not found.")
         if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
-            raise HTTPException(status_code=403, detail="Only the match owner or an admin can edit this match.")
+            raise HTTPException(
+                status_code=403, detail="Only the match owner or an admin can edit this match."
+            )
 
         updated = recalculate_match_after_swap(
             target,
@@ -6188,11 +6242,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not target:
             raise HTTPException(status_code=404, detail="Match not found.")
         if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
-            raise HTTPException(status_code=403, detail="Only the match owner or an admin can re-analyze this match.")
+            raise HTTPException(
+                status_code=403, detail="Only the match owner or an admin can re-analyze this match."
+            )
 
         job_id = f"rp_{uuid.uuid4().hex[:12]}"
         gcs_obj = str(target.get("gcs_object") or "")
-        local_vid = Path(str(target.get("video_path") or "")) if target.get("video_path") else (app_cfg.runtime_dir / "matches" / f"{match_id}.mp4")
+        local_vid = (
+            Path(str(target.get("video_path") or ""))
+            if target.get("video_path")
+            else (app_cfg.runtime_dir / "matches" / f"{match_id}.mp4")
+        )
         if not local_vid.is_file() and gcs_obj:
             local_vid = await _ensure_local_video_from_gcs(
                 app_cfg.runtime_dir / "uploads" / f"{job_id}_repick.mp4",
@@ -6200,7 +6260,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app_cfg,
             )
         if not local_vid.is_file():
-            raise HTTPException(status_code=400, detail="Match video file is not available for re-picking athletes.")
+            raise HTTPException(
+                status_code=400, detail="Match video file is not available for re-picking athletes."
+            )
 
         disc = await asyncio.to_thread(discover_match_identities, local_vid, app_cfg, job_id)
         if gcs_obj and app_cfg.environment == "cloud":

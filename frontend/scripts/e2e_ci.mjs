@@ -244,7 +244,7 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     if (serverIsCloud) {
       const settingsText = (await desk.locator(".config-modal").textContent()) || "";
       assert(!settingsText.includes("Ollama"), "Cloud Settings must not expose Ollama");
-      assert(!settingsText.includes("Caio Terra Association"), "Demo non-owner must not see CTA curriculum option");
+      assert(!settingsText.includes("Private Academy Curriculum"), "Demo non-owner must not see CTA curriculum option");
       assert(!settingsText.includes("Private Academy Curriculum"), "Demo non-owner must not see private curriculum option");
     }
 

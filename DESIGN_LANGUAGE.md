@@ -4,7 +4,7 @@ RollMetrics is an arena timing and film-telemetry instrument for Brazilian Jiu-J
 
 ## 1. Design Philosophy: Tatami Geometry & Swiss Timing
 
-- **Single-Focus Stage**: Match footage, the synchronized IBJJF scoreboard strip, and timestamped Caio Terra Association (CTA) cues live on one calm, breathing canvas. Engineering internals (index dimensions, database counts, codec labels) never appear in the interface.
+- **Single-Focus Stage**: Match footage, the synchronized IBJJF scoreboard strip, and timestamped Private Academy Curriculum cues live on one calm, breathing canvas. Engineering internals (index dimensions, database counts, codec labels) never appear in the interface.
 - **Pure Wordmark**: Always render the brand name as `RollMetrics` without domain suffixes.
 - **Instrument Contrast**: Matte obsidian tatami surfaces recede behind live match footage while tabular numerals and stitched Jiu-Jitsu belt indicators provide immediate orientation.
 
