@@ -121,7 +121,10 @@ def test_multi_academy_tenant_isolation_store_and_retriever(tmp_path: Path) -> N
     academies = load_academies(settings)
     assert "cta" in academies
     assert academies["cta"]["academy_name"] == "Caio Terra Association"
-    assert default_academy_for_email("coach@example.com", settings=settings) == ("cta", "Caio Terra Association")
+    assert default_academy_for_email("coach@example.com", settings=settings) == (
+        "cta",
+        "Caio Terra Association",
+    )
     oss_settings = _make_settings(tmp_path, owner_email="", default_academy_id="osjj-roadmap")
     assert default_academy_for_email("newuser@example.com", settings=oss_settings) == (
         "osjj-roadmap",
@@ -173,15 +176,21 @@ def test_multi_academy_tenant_isolation_store_and_retriever(tmp_path: Path) -> N
     assert all(doc_a.doc_id != h.doc_id for h in hits_b_cross)
 
     # KnowledgeRetriever enforces strict tenant isolation (global IBJJF + own academy ONLY)
-    retriever = KnowledgeRetriever(knowledge_dir=settings.knowledge_dir, version="v0.1.0", settings=settings)
+    retriever = KnowledgeRetriever(
+        knowledge_dir=settings.knowledge_dir, version="v0.1.0", settings=settings
+    )
 
     # Academy B querying for Academy A's secret technique NEVER receives Academy A or CTA private docs
-    b_search = retriever.search("Northstar Quantum Lapel Sweep", corpus="all", top_k=10, academy_id="marcelo-academy")
+    b_search = retriever.search(
+        "Northstar Quantum Lapel Sweep", corpus="all", top_k=10, academy_id="marcelo-academy"
+    )
     assert all(h.academy_id in ("global", "marcelo-academy") for h in b_search)
     assert all("Northstar Quantum" not in h.title for h in b_search)
 
     # Academy B querying for IBJJF global rules ALWAYS receives global IBJJF rules
-    b_ibjjf = retriever.search("IBJJF Art. 6.2.3 knee reaping", corpus="ibjjf", top_k=5, academy_id="marcelo-academy")
+    b_ibjjf = retriever.search(
+        "IBJJF Art. 6.2.3 knee reaping", corpus="ibjjf", top_k=5, academy_id="marcelo-academy"
+    )
     assert len(b_ibjjf) >= 1
     assert all(h.corpus == "ibjjf" and h.academy_id == "global" for h in b_ibjjf)
 
@@ -190,7 +199,9 @@ def test_multi_academy_tenant_isolation_store_and_retriever(tmp_path: Path) -> N
     assert any(h.doc_id == doc_b.doc_id and h.academy_id == "marcelo-academy" for h in b_own)
 
     # Owner's seeded CTA academy still receives CTA corpus seamlessly
-    cta_recs = retriever.recommend_cta_for_position("closed_guard", "overhook sweep", belt="white", top_k=3, academy_id="cta")
+    cta_recs = retriever.recommend_cta_for_position(
+        "closed_guard", "overhook sweep", belt="white", top_k=3, academy_id="cta"
+    )
     assert len(cta_recs) >= 1
 
 
@@ -302,10 +313,13 @@ def test_private_importer_and_cli_academy_flag(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (drop_dir / "drill.jsonl").write_text(
-        json.dumps({"title": "Apex Mount Escape", "text": "Bridge and elbow escape.", "position": "mount"}) + "\n",
+        json.dumps({"title": "Apex Mount Escape", "text": "Bridge and elbow escape.", "position": "mount"})
+        + "\n",
         encoding="utf-8",
     )
-    (drop_dir / "clip.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nPin the hip first.\n", encoding="utf-8")
+    (drop_dir / "clip.srt").write_text(
+        "1\n00:00:01,000 --> 00:00:03,000\nPin the hip first.\n", encoding="utf-8"
+    )
     (drop_dir / "standalone_lesson.mp4").write_bytes(b"fake-mp4-stub")
 
     kb_copy = tmp_path / "kb"
@@ -414,22 +428,61 @@ def test_main_api_endpoints_websocket_and_pages(tmp_path: Path, synth_mp4: Path)
     # System status, profile switch, config update, test-connection
     assert client.get("/api/system/status").status_code == 200
     assert client.post("/api/system/profile", json={"profile": "local"}).status_code == 200
-    assert client.post("/api/system/config", json={"profile": "local", "ollama_vision_model": "gemma4:e2b-it-q4_K_M"}).status_code == 200
+    assert (
+        client.post(
+            "/api/system/config", json={"profile": "local", "ollama_vision_model": "gemma4:e2b-it-q4_K_M"}
+        ).status_code
+        == 200
+    )
     assert client.post("/api/system/test-connection", json={"target": "cloud"}).status_code == 200
-    assert client.post("/api/system/test-connection", json={"target": "local", "ollama_base_url": "http://127.0.0.1:1"}).status_code == 200
+    assert (
+        client.post(
+            "/api/system/test-connection", json={"target": "local", "ollama_base_url": "http://127.0.0.1:1"}
+        ).status_code
+        == 200
+    )
 
     # Matches, bucket toggle, summaries, admin overview
+    from rollmetrics.storage import RuntimeStateStore
+
+    store_m = RuntimeStateStore(settings)
+    for mid, bkt, a_name in (
+        ("match_1", "my_matches", "Athlete A"),
+        ("match_2", "film_study", "Athlete B"),
+    ):
+        store_m.put_record(
+            "matches",
+            mid,
+            {
+                "id": mid,
+                "title": f"Test {mid}",
+                "bucket": bkt,
+                "owner_email": "coach@example.com",
+                "athlete_a": {"name": a_name, "belt": "blue", "gi": "white"},
+                "athlete_b": {"name": "Opponent", "belt": "blue", "gi": "blue"},
+                "events": [
+                    {"id": "e1", "video_sec": 10.0, "actor": "A", "pts_a": 2, "pts_b": 0, "detail": "Sweep"}
+                ],
+            },
+        )
     r_matches = client.get("/api/matches")
     assert r_matches.status_code == 200
-    assert len(r_matches.json()["matches"]) >= 6
-    assert client.post("/api/matches/seb_gi_sf/bucket", json={"bucket": "film_study"}).status_code == 200
-    assert client.post("/api/matches/bad%20id!/bucket", json={"bucket": "film_study"}).status_code in (400, 404, 422)
+    assert len(r_matches.json()["matches"]) == 2
+    assert client.post("/api/matches/match_1/bucket", json={"bucket": "film_study"}).status_code == 200
+    assert client.post("/api/matches/bad%20id!/bucket", json={"bucket": "film_study"}).status_code in (
+        400,
+        404,
+        422,
+    )
     assert client.get("/api/me/coaching-summary").status_code == 200
-    assert client.get("/api/film-study/summary?athlete=Sebastian+Bussieres").status_code == 200
-    assert client.post(
-        "/api/collections/summary",
-        json={"match_ids": ["seb_nogi_qf", "seb_gi_sf"], "focus_athlete": "Sebastian Bussieres"},
-    ).status_code == 200
+    assert client.get("/api/film-study/summary?athlete=Athlete+B").status_code == 200
+    assert (
+        client.post(
+            "/api/collections/summary",
+            json={"match_ids": ["match_1", "match_2"], "focus_athlete": "Athlete B"},
+        ).status_code
+        == 200
+    )
     assert client.get("/api/admin/overview").status_code == 200
 
     # Presets, events analysis, legality check, manifest, evals
@@ -449,7 +502,13 @@ def test_main_api_endpoints_websocket_and_pages(tmp_path: Path, synth_mp4: Path)
 
     r_leg = client.post(
         "/api/knowledge/legality-check",
-        json={"technique_slug": "heel_hook", "belt": "white", "uniform": "nogi", "age_division": "adult", "include_matrix": True},
+        json={
+            "technique_slug": "heel_hook",
+            "belt": "white",
+            "uniform": "nogi",
+            "age_division": "adult",
+            "include_matrix": True,
+        },
     )
     assert r_leg.status_code == 200
     assert r_leg.json()["verdict"]["severity"] == "serious_foul_dq"
@@ -457,9 +516,17 @@ def test_main_api_endpoints_websocket_and_pages(tmp_path: Path, synth_mp4: Path)
     assert client.get("/api/evals/latest").status_code == 200
     assert client.post("/api/evals/run", json={"version": "v0.1.0"}).status_code == 200
     assert client.get("/api/evals/models").status_code == 200
-    assert client.post("/api/evals/models/run", json={"live_api": False, "version": "v0.1.0"}).status_code == 200
+    assert (
+        client.post("/api/evals/models/run", json={"live_api": False, "version": "v0.1.0"}).status_code
+        == 200
+    )
     assert client.get("/api/evals/scoreboard").status_code == 200
-    assert client.post("/api/evals/scoreboard/run", json={"split": "calibration", "live_video": False}).status_code == 200
+    assert (
+        client.post(
+            "/api/evals/scoreboard/run", json={"split": "calibration", "live_video": False}
+        ).status_code
+        == 200
+    )
 
     # Video Range / HEAD / poster + upload analysis
     matches_dir = settings.runtime_dir / "matches"
@@ -486,7 +553,13 @@ def test_main_api_endpoints_websocket_and_pages(tmp_path: Path, synth_mp4: Path)
 
     r_slow = client.post(
         "/api/media/slowmo",
-        json={"video_path": str(synth_mp4), "start_sec": 0.5, "duration_sec": 1.5, "speed": 0.5, "caption": "Slowmo"},
+        json={
+            "video_path": str(synth_mp4),
+            "start_sec": 0.5,
+            "duration_sec": 1.5,
+            "speed": 0.5,
+            "caption": "Slowmo",
+        },
     )
     assert r_slow.status_code == 200
     assert client.get(r_slow.json()["url"]).status_code == 200
@@ -494,14 +567,21 @@ def test_main_api_endpoints_websocket_and_pages(tmp_path: Path, synth_mp4: Path)
 
     # Live WebSocket (/ws/live): init -> event -> status -> end
     with client.websocket_connect("/ws/live") as ws:
-        ws.send_json({"type": "init", "division": {"uniform": "gi", "belt": "white", "age_division": "adult"}})
+        ws.send_json(
+            {"type": "init", "division": {"uniform": "gi", "belt": "white", "age_division": "adult"}}
+        )
         init_msg = ws.receive_json()
         assert init_msg["type"] == "hud"
 
         ws.send_json(
             {
                 "type": "event",
-                "event": {"timestamp_sec": 12.0, "actor": "A", "kind": "takedown", "hold_duration_sec": 3.2},
+                "event": {
+                    "timestamp_sec": 12.0,
+                    "actor": "A",
+                    "kind": "takedown",
+                    "hold_duration_sec": 3.2,
+                },
             }
         )
         ev_msg = ws.receive_json()
@@ -515,13 +595,15 @@ def test_main_api_endpoints_websocket_and_pages(tmp_path: Path, synth_mp4: Path)
 def test_provider_schema_and_cli_media_edge_cases(tmp_path: Path, synth_mp4: Path) -> None:
     # parse_json_lenient & coerce helpers
     assert parse_json_lenient("") == {}
-    assert parse_json_lenient("```json\n{\"a\": 1}\n```") == {"a": 1}
-    assert parse_json_lenient("prefix {\"b\": 2} suffix") == {"b": 2}
+    assert parse_json_lenient('```json\n{"a": 1}\n```') == {"a": 1}
+    assert parse_json_lenient('prefix {"b": 2} suffix') == {"b": 2}
     assert parse_json_lenient("not json at all") == {}
     assert coerce_raw_event("not-a-dict") is None  # type: ignore[arg-type]
     ev = coerce_raw_event({"actor": "B", "kind": "unknown_kind", "timestamp_sec": 5.0})
     assert ev is not None and ev.kind == EventKind.POSITION_CHANGE
-    obs = coerce_frame_observation({"stabilizing_scoring_kind": "invalid", "top_or_dominant_actor": "A"}, 10.0, "m1")
+    obs = coerce_frame_observation(
+        {"stabilizing_scoring_kind": "invalid", "top_or_dominant_actor": "A"}, 10.0, "m1"
+    )
     assert isinstance(obs, FrameObservation) and obs.stabilizing_scoring_kind is None
     assert VideoVisionResult(model_used="m1").model_id == "m1"
 
@@ -542,8 +624,14 @@ def test_provider_schema_and_cli_media_edge_cases(tmp_path: Path, synth_mp4: Pat
 
     # Ollama model selector edge cases
     assert select_best_ollama_vision_model([], "gemma4:e2b-it-q4_K_M") == "gemma4:e2b-it-q4_K_M"
-    assert select_best_ollama_vision_model(["nomic-embed-text", "qwen2.5vl:7b"], "gemma4:e2b-it-q4_K_M") == "qwen2.5vl:7b"
-    assert select_best_ollama_vision_model(["nomic-embed-text"], "gemma4:e2b-it-q4_K_M") == "gemma4:e2b-it-q4_K_M"
+    assert (
+        select_best_ollama_vision_model(["nomic-embed-text", "qwen2.5vl:7b"], "gemma4:e2b-it-q4_K_M")
+        == "qwen2.5vl:7b"
+    )
+    assert (
+        select_best_ollama_vision_model(["nomic-embed-text"], "gemma4:e2b-it-q4_K_M")
+        == "gemma4:e2b-it-q4_K_M"
+    )
 
     # Ollama agentic fallback when model proposes 0 inspect_windows
     def _empty_windows_handler(request: httpx.Request) -> httpx.Response:
@@ -581,8 +669,29 @@ def test_provider_schema_and_cli_media_edge_cases(tmp_path: Path, synth_mp4: Pat
 
     board_out = tmp_path / "cli_board.png"
     slow_out = tmp_path / "cli_slow.mp4"
-    assert cli_main(["media", "board", "--video", str(synth_mp4), "--timestamp", "2.0", "--output", str(board_out)]) == 0
-    assert cli_main(["media", "slowmo", "--video", str(synth_mp4), "--start", "0.5", "--duration", "1.0", "--output", str(slow_out)]) == 0
+    assert (
+        cli_main(
+            ["media", "board", "--video", str(synth_mp4), "--timestamp", "2.0", "--output", str(board_out)]
+        )
+        == 0
+    )
+    assert (
+        cli_main(
+            [
+                "media",
+                "slowmo",
+                "--video",
+                str(synth_mp4),
+                "--start",
+                "0.5",
+                "--duration",
+                "1.0",
+                "--output",
+                str(slow_out),
+            ]
+        )
+        == 0
+    )
     assert board_out.is_file() and slow_out.is_file()
 
     # Model arena offline deterministic run + mocked cloud embeddings
@@ -656,8 +765,12 @@ def test_scoreboard_bench_runner_and_model_bench_mocked_coverage(tmp_path: Path,
         model_id="gemini-4-hydrogen-agentic",
         division=div,
         raw_events=[
-            RawObservedEvent(timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.SWEEP, hold_duration_sec=3.5),
-            RawObservedEvent(timestamp_sec=20.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=4.0),
+            RawObservedEvent(
+                timestamp_sec=10.0, actor=AthleteId.ATHLETE_A, kind=EventKind.SWEEP, hold_duration_sec=3.5
+            ),
+            RawObservedEvent(
+                timestamp_sec=20.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=4.0
+            ),
         ],
         leakage_verified=True,
         latency_ms=1200.0,
@@ -785,7 +898,9 @@ def test_scoreboard_bench_runner_and_model_bench_mocked_coverage(tmp_path: Path,
     jpeg = _render_fixture_jpeg(fixture)
     assert len(jpeg) > 100
     prompt = _build_fixture_prompt(fixture)
-    parsed_fx, lat_ms, in_tok, out_tok = _call_gemini_fixture(fake_client, "gemini-4-hydrogen", jpeg, prompt)
+    parsed_fx, lat_ms, in_tok, out_tok = _call_gemini_fixture(
+        fake_client, "gemini-4-hydrogen", jpeg, prompt
+    )
     assert isinstance(parsed_fx, dict) and lat_ms >= 0.0
     case_res = _evaluate_fixture_prediction(
         fixture,
@@ -896,14 +1011,33 @@ def test_benchmark_accuracy_upgrades_anchors_cooldown_reconcile_and_local_agenti
     # 1.3 Position-hold 6.0s cooldown deduplication in IBJJFRefereeEngine
     div = MatchDivisionConfig(uniform=UniformType.GI, belt=BeltRank.WHITE, age_division=AgeDivision.ADULT)
     eng = IBJJFRefereeEngine(division=div)
-    a1 = eng.ingest_event(RawObservedEvent(timestamp_sec=20.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5))
-    a2 = eng.ingest_event(RawObservedEvent(timestamp_sec=24.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5))
+    a1 = eng.ingest_event(
+        RawObservedEvent(
+            timestamp_sec=20.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5
+        )
+    )
+    a2 = eng.ingest_event(
+        RawObservedEvent(
+            timestamp_sec=24.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5
+        )
+    )
     assert a1.awarded_points == 4
     assert a2.awarded_points == 0
     assert "Deduplicated" in a2.ruling_reason
     # After position reset, re-scoring mount is allowed
-    eng.ingest_event(RawObservedEvent(timestamp_sec=25.0, actor=AthleteId.ATHLETE_B, kind=EventKind.POSITION_CHANGE, position_after="Half Guard"))
-    a3 = eng.ingest_event(RawObservedEvent(timestamp_sec=30.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5))
+    eng.ingest_event(
+        RawObservedEvent(
+            timestamp_sec=25.0,
+            actor=AthleteId.ATHLETE_B,
+            kind=EventKind.POSITION_CHANGE,
+            position_after="Half Guard",
+        )
+    )
+    a3 = eng.ingest_event(
+        RawObservedEvent(
+            timestamp_sec=30.0, actor=AthleteId.ATHLETE_A, kind=EventKind.MOUNT, hold_duration_sec=3.5
+        )
+    )
     assert a3.awarded_points == 4
     assert eng.scores[AthleteId.ATHLETE_A].points == 8
 
@@ -958,17 +1092,39 @@ def test_benchmark_accuracy_upgrades_anchors_cooldown_reconcile_and_local_agenti
         method="points",
     )
 
-    async def _fake_chat_json(self: Any, prompt: str, images_jpeg: Any = None, system: str = "", model: Any = None) -> tuple[dict[str, Any], str]:
+    async def _fake_chat_json(
+        self: Any, prompt: str, images_jpeg: Any = None, system: str = "", model: Any = None
+    ) -> tuple[dict[str, Any], str]:
         del images_jpeg, system, model
-        self.last_telemetry = {"model_id": "gemma4:e2b-it-q4_K_M", "latency_ms": 12.0, "input_tokens": 100, "output_tokens": 30}
+        self.last_telemetry = {
+            "model_id": "gemma4:e2b-it-q4_K_M",
+            "latency_ms": 12.0,
+            "input_tokens": 100,
+            "output_tokens": 30,
+        }
         if "STAGE 1 COARSE SCAN" in prompt:
-            return ({"summary": "Coarse", "inspect_windows": [{"start_sec": 0.5, "end_sec": 3.5, "reason": "sweep"}]}, "gemma4:e2b-it-q4_K_M")
+            return (
+                {
+                    "summary": "Coarse",
+                    "inspect_windows": [{"start_sec": 0.5, "end_sec": 3.5, "reason": "sweep"}],
+                },
+                "gemma4:e2b-it-q4_K_M",
+            )
         return (
             {
                 "window_summary": "Verified sweep",
                 "observed_winner": "A",
                 "observed_win_method": "points",
-                "events": [{"timestamp_sec": 2.0, "actor": "A", "kind": "sweep", "hold_duration_sec": 3.4, "in_bounds": True, "confidence": 0.9}],
+                "events": [
+                    {
+                        "timestamp_sec": 2.0,
+                        "actor": "A",
+                        "kind": "sweep",
+                        "hold_duration_sec": 3.4,
+                        "in_bounds": True,
+                        "confidence": 0.9,
+                    }
+                ],
             },
             "gemma4:e2b-it-q4_K_M",
         )
@@ -985,4 +1141,3 @@ def test_benchmark_accuracy_upgrades_anchors_cooldown_reconcile_and_local_agenti
     assert local_pred.winner == "A"
     assert local_pred.final_score_a.points == 2
     assert local_pred.leakage_verified is True
-

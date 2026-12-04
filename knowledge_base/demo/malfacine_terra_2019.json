@@ -1,0 +1,295 @@
+{
+  "athlete_a": {
+    "belt": "black",
+    "gi": "white",
+    "name": "Caio Terra"
+  },
+  "athlete_b": {
+    "belt": "black",
+    "gi": "blue",
+    "name": "Bruno Malfacine"
+  },
+  "belt": "black",
+  "belt_label": "Black Belt \u00b7 Gi \u00b7 Adult",
+  "bucket": "film_study",
+  "clock_anchors": [
+    [
+      13.0,
+      600.0
+    ],
+    [
+      63.0,
+      540.0
+    ],
+    [
+      112.0,
+      540.0
+    ],
+    [
+      248.0,
+      408.0
+    ],
+    [
+      322.0,
+      345.0
+    ],
+    [
+      400.0,
+      268.0
+    ],
+    [
+      462.0,
+      219.0
+    ],
+    [
+      482.0,
+      219.0
+    ],
+    [
+      698.0,
+      0.0
+    ]
+  ],
+  "coach_summary": {
+    "athlete_a": {
+      "cta_links": [
+        {
+          "label": "Open-Guard Sweep & Top Stabilization",
+          "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s"
+        }
+      ],
+      "cues": [
+        "Consolidate top base immediately after hitting the open-guard sweep so counter-sweep entries cannot answer within seconds.",
+        "Maintain active collar-sleeve pressure early to avoid double-stalling warnings."
+      ],
+      "gi": "white",
+      "name": "Caio Terra"
+    },
+    "athlete_b": {
+      "cta_links": [
+        {
+          "label": "Sit-Up Guard Counter-Sweep & Top Pressure",
+          "url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s"
+        }
+      ],
+      "cues": [
+        "Immediate sit-up counter-sweeps erase momentum and keep top-position initiative for the referee decision.",
+        "Finish the final minute with heavy knee-cut and pant-grip passing pressure on top."
+      ],
+      "gi": "blue",
+      "name": "Bruno Malfacine"
+    },
+    "overview": "Classic roosterweight sweep battle (6-6, 3-3 ADV, 2-2 PEN). Both legends traded six consecutive 2-point sweeps across 10 minutes; Bruno Malfacine edged the referee decision by answering every Caio Terra sweep within seconds and finishing on top passing pressure."
+  },
+  "demo_public": true,
+  "events": [
+    {
+      "actor": "B",
+      "adv_a": 0,
+      "adv_b": 1,
+      "call": "+1 ADV",
+      "clock_str": "09:05",
+      "control_3s": false,
+      "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
+      "detail": "Near Sweep",
+      "id": "mt-1",
+      "pen_a": 0,
+      "pen_b": 0,
+      "pts_a": 0,
+      "pts_b": 0,
+      "rule": "IBJJF Art. 5.2",
+      "time_str": "00:58",
+      "video_sec": 58.0
+    },
+    {
+      "actor": "A",
+      "adv_a": 1,
+      "adv_b": 1,
+      "call": "+1 ADV",
+      "clock_str": "07:48",
+      "control_3s": false,
+      "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=1272s",
+      "detail": "Near Sweep / Guard Elevation",
+      "id": "mt-2",
+      "pen_a": 0,
+      "pen_b": 0,
+      "pts_a": 0,
+      "pts_b": 0,
+      "rule": "IBJJF Art. 5.2",
+      "time_str": "02:58",
+      "video_sec": 178.0
+    },
+    {
+      "actor": "A",
+      "adv_a": 1,
+      "adv_b": 1,
+      "call": "+1 PEN",
+      "clock_str": "06:48",
+      "control_3s": false,
+      "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
+      "detail": "Double Stalling Warning",
+      "id": "mt-3",
+      "pen_a": 1,
+      "pen_b": 1,
+      "pts_a": 0,
+      "pts_b": 0,
+      "rule": "IBJJF Art. 6.3.2 (F)",
+      "time_str": "04:10",
+      "video_sec": 250.0
+    },
+    {
+      "actor": "B",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+1 PEN",
+      "clock_str": "05:45",
+      "control_3s": false,
+      "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2967s",
+      "detail": "2nd Double Stalling (+1 ADV Each)",
+      "id": "mt-4",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 0,
+      "pts_b": 0,
+      "rule": "IBJJF Art. 6.2.2",
+      "time_str": "05:22",
+      "video_sec": 322.0
+    },
+    {
+      "actor": "A",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+2 PTS",
+      "clock_str": "04:57",
+      "control_3s": true,
+      "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
+      "detail": "Open-Guard Sweep",
+      "id": "mt-5",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 2,
+      "pts_b": 0,
+      "rule": "IBJJF Art. 4.6",
+      "time_str": "06:10",
+      "video_sec": 370.0
+    },
+    {
+      "actor": "B",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+2 PTS",
+      "clock_str": "04:28",
+      "control_3s": true,
+      "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
+      "detail": "Counter Sweep",
+      "id": "mt-6",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 2,
+      "pts_b": 2,
+      "rule": "IBJJF Art. 4.6",
+      "time_str": "06:40",
+      "video_sec": 400.0
+    },
+    {
+      "actor": "A",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+2 PTS",
+      "clock_str": "02:28",
+      "control_3s": true,
+      "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
+      "detail": "De La Riva / Open-Guard Sweep",
+      "id": "mt-7",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 4,
+      "pts_b": 2,
+      "rule": "IBJJF Art. 4.6",
+      "time_str": "09:10",
+      "video_sec": 550.0
+    },
+    {
+      "actor": "B",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+2 PTS",
+      "clock_str": "01:59",
+      "control_3s": true,
+      "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
+      "detail": "Sit-Up Sweep to Top",
+      "id": "mt-8",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 4,
+      "pts_b": 4,
+      "rule": "IBJJF Art. 4.6",
+      "time_str": "09:39",
+      "video_sec": 579.0
+    },
+    {
+      "actor": "A",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+2 PTS",
+      "clock_str": "01:11",
+      "control_3s": true,
+      "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=3242s",
+      "detail": "Double-Guard Come-Up Sweep",
+      "id": "mt-9",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 6,
+      "pts_b": 4,
+      "rule": "IBJJF Art. 4.6",
+      "time_str": "10:27",
+      "video_sec": 627.3
+    },
+    {
+      "actor": "B",
+      "adv_a": 2,
+      "adv_b": 2,
+      "call": "+2 PTS",
+      "clock_str": "00:50",
+      "control_3s": true,
+      "cta_url": "https://www.youtube.com/watch?v=VWzT1iUMvEc&t=2423s",
+      "detail": "Single-Leg Wrestle-Up Sweep",
+      "id": "mt-10",
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 6,
+      "pts_b": 6,
+      "rule": "IBJJF Art. 4.6",
+      "time_str": "10:48",
+      "video_sec": 648.0
+    },
+    {
+      "actor": "B",
+      "adv_a": 3,
+      "adv_b": 3,
+      "call": "DECISION",
+      "clock_str": "00:00",
+      "control_3s": false,
+      "cta_url": "https://www.youtube.com/watch?v=xp6xTVThYAo&t=2150s",
+      "detail": "Referee Decision (6-6, 3-3 ADV, 2-2 PEN)",
+      "id": "mt-11",
+      "is_finish": true,
+      "pen_a": 2,
+      "pen_b": 2,
+      "pts_a": 6,
+      "pts_b": 6,
+      "rule": "IBJJF Art. 2.5",
+      "time_str": "11:38",
+      "video_sec": 698.0
+    }
+  ],
+  "id": "malfacine_terra_2019",
+  "pill": "Worlds 2019 \u00b7 Black",
+  "regulation_sec": 600.0,
+  "title": "Caio Terra vs Bruno Malfacine \u00b7 2019 IBJJF Worlds Rooster QF",
+  "video_duration_sec": 770.94,
+  "video_end_sec": 698.0,
+  "video_start_sec": 13.0,
+  "win_label": "DEC",
+  "winner": "B"
+}

@@ -57,22 +57,31 @@ def _make_tiny_mp4(dest: Path) -> Path:
 
 def test_range_parsing_drive_ids_and_showcase_candidates(tmp_path: Path) -> None:
     assert _parse_bounded_range("bytes=0-100", file_size=500) == (0, 100)
-    assert _parse_bounded_range("bytes=0-", file_size=20 * 1024 * 1024) == (0, main_mod.MAX_RANGE_CHUNK_BYTES - 1)
+    assert _parse_bounded_range("bytes=0-", file_size=20 * 1024 * 1024) == (
+        0,
+        main_mod.MAX_RANGE_CHUNK_BYTES - 1,
+    )
     assert _parse_bounded_range("bytes=abc-def", file_size=500) == (0, 499)
     assert _parse_bounded_range("bytes=0-10", file_size=0) == (0, 0)
-    assert _parse_bounded_range("bytes=100-", file_size=None) == (100, 100 + main_mod.MAX_RANGE_CHUNK_BYTES - 1)
+    assert _parse_bounded_range("bytes=100-", file_size=None) == (
+        100,
+        100 + main_mod.MAX_RANGE_CHUNK_BYTES - 1,
+    )
     assert _parse_bounded_range("bytes=100-500", file_size=None) == (100, 500)
 
-    assert _extract_google_drive_file_id("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view") == "1AbCdEfGhIjKlMnOpQr"
-    assert _extract_google_drive_file_id("https://drive.google.com/uc?id=1AbCdEfGhIjKlMnOpQr") == "1AbCdEfGhIjKlMnOpQr"
+    assert (
+        _extract_google_drive_file_id("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view")
+        == "1AbCdEfGhIjKlMnOpQr"
+    )
+    assert (
+        _extract_google_drive_file_id("https://drive.google.com/uc?id=1AbCdEfGhIjKlMnOpQr")
+        == "1AbCdEfGhIjKlMnOpQr"
+    )
     assert _extract_google_drive_file_id("1AbCdEfGhIjKlMnOpQr") == "1AbCdEfGhIjKlMnOpQr"
     assert _extract_google_drive_file_id("bad") == ""
 
     s_local = Settings(environment="local", runtime_dir=tmp_path / "rt")
     s_test = Settings(environment="test", runtime_dir=tmp_path / "rt")
-    assert len(_local_showcase_candidates("mc9_semifinal", s_local)) == 2
-    assert len(_local_showcase_candidates("mc9_final", s_local)) == 2
-    assert len(_local_showcase_candidates("caio_vitor_2014", s_local)) >= 1
     assert len(_local_showcase_candidates("custom_id", s_local)) == 3
     assert len(_local_showcase_candidates("custom_id", s_test)) == 2
 
@@ -152,7 +161,9 @@ async def test_proxy_gcs_video_range_head_get_and_errors(
     monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "tok")
 
     class _FakeResp:
-        def __init__(self, status_code: int, content: bytes = b"", headers: dict[str, str] | None = None) -> None:
+        def __init__(
+            self, status_code: int, content: bytes = b"", headers: dict[str, str] | None = None
+        ) -> None:
             self.status_code = status_code
             self.content = content
             self.headers = headers or {}
@@ -213,7 +224,9 @@ async def test_fallback_media_and_live_session_and_persist_match(tmp_path: Path)
     st1 = await sess.process_frame(b"", elapsed_sec=5.0, audio_transcript="closed guard")
     assert st1["stalling_watch_sec"]["A"] > 0
     st2 = sess.ingest_manual_or_detected_event(
-        RawObservedEvent(actor=AthleteId("A"), kind=EventKind.GUARD_PASS, timestamp_sec=10.0, hold_duration_sec=3.5)
+        RawObservedEvent(
+            actor=AthleteId("A"), kind=EventKind.GUARD_PASS, timestamp_sec=10.0, hold_duration_sec=3.5
+        )
     )
     assert st2["active_stabilization"]["kind"] == "guard_pass"
 
@@ -226,8 +239,19 @@ async def test_fallback_media_and_live_session_and_persist_match(tmp_path: Path)
                 "win_method": "submission",
                 "timeline": [
                     {"actor": "A", "raw_kind": "guard_pass", "timestamp_sec": 12.0, "awarded_points": 3},
-                    {"actor": "B", "raw_kind": "near_sweep", "timestamp_sec": 25.0, "awarded_advantages": 1},
-                    {"actor": "A", "raw_kind": "stalling", "timestamp_sec": 40.0, "awarded_penalties": 1, "opponent_bonus_advantages": 1},
+                    {
+                        "actor": "B",
+                        "raw_kind": "near_sweep",
+                        "timestamp_sec": 25.0,
+                        "awarded_advantages": 1,
+                    },
+                    {
+                        "actor": "A",
+                        "raw_kind": "stalling",
+                        "timestamp_sec": 40.0,
+                        "awarded_penalties": 1,
+                        "opponent_bonus_advantages": 1,
+                    },
                     {"actor": "B", "raw_kind": "armbar", "timestamp_sec": 55.0, "ended_match": True},
                 ],
             }
@@ -246,7 +270,6 @@ async def test_fallback_media_and_live_session_and_persist_match(tmp_path: Path)
     )
     assert persisted["win_label"] == "SUB"
     assert _resolve_match_by_id_unscoped(settings, persisted["id"]) is not None
-    assert _resolve_match_by_id_unscoped(settings, "mc9_semifinal") is not None
     assert _resolve_match_by_id_unscoped(settings, "missing_match_id") is None
 
 
@@ -280,7 +303,9 @@ def test_main_api_error_branches_system_config_and_ws_edge_cases(
     assert r_loc.status_code == 200
     assert r_loc.json()["ok"] is False
 
-    s_nokey = Settings(environment="test", allow_local_dev_bypass=True, gemini_api_key="", runtime_dir=tmp_path / "rt2")
+    s_nokey = Settings(
+        environment="test", allow_local_dev_bypass=True, gemini_api_key="", runtime_dir=tmp_path / "rt2"
+    )
     c_nokey = TestClient(create_app(s_nokey))
     r_cld = c_nokey.post("/api/system/test-connection", json={"target": "cloud"})
     assert r_cld.status_code == 200
@@ -288,13 +313,18 @@ def test_main_api_error_branches_system_config_and_ws_edge_cases(
 
     # Validation / 400 / 404 routes across matches, uploads, shares, local, media, SPA
     assert client.post("/api/matches/bad..id/bucket", json={"bucket": "my_matches"}).status_code == 400
-    assert client.post("/api/matches/mc9_semifinal/bucket", json={"bucket": "my_matches"}).status_code == 200
+    assert (
+        client.post("/api/matches/mc9_semifinal/bucket", json={"bucket": "my_matches"}).status_code == 200
+    )
     assert client.get("/api/matches/bad..id/video").status_code == 400
     assert client.get("/api/matches/bad..id/poster").status_code == 400
     assert client.post("/api/uploads/init", json={"filename": "notes.txt"}).status_code == 400
     assert client.post("/api/uploads/complete", json={"upload_id": "missing_upl"}).status_code == 404
     assert client.post("/api/uploads/google-drive", json={"drive_url": "bad!!url"}).status_code == 400
-    assert client.post("/api/uploads/google-drive", json={"drive_url": "1AbCdEfGhIjKlMnOpQr"}).status_code == 502
+    assert (
+        client.post("/api/uploads/google-drive", json={"drive_url": "1AbCdEfGhIjKlMnOpQr"}).status_code
+        == 502
+    )
     assert client.post("/api/matches/bad..id/share").status_code == 400
     assert client.post("/api/matches/nonexistent_id/share").status_code == 404
     assert client.get("/api/share/missing_tok/video").status_code == 404
@@ -304,12 +334,23 @@ def test_main_api_error_branches_system_config_and_ws_edge_cases(
     assert client.get("/api/share/missing_tok/media/nope.mp4").status_code == 404
     assert client.get("/api/media/files/bad..mp4").status_code == 400
     assert client.get("/api/media/files/nope.mp4").status_code == 404
-    assert client.post("/api/local/folder/scan", json={"folder_path": "/nonexistent/xyz/dir"}).status_code == 404
-    assert client.post("/api/local/folder/analyze", json={"video_path": "/nonexistent/xyz.mp4"}).status_code == 404
+    assert (
+        client.post("/api/local/folder/scan", json={"folder_path": "/nonexistent/xyz/dir"}).status_code
+        == 404
+    )
+    assert (
+        client.post("/api/local/folder/analyze", json={"video_path": "/nonexistent/xyz.mp4"}).status_code
+        == 404
+    )
     bad_ext = tmp_path / "readme.txt"
     bad_ext.write_text("hi", encoding="utf-8")
     assert client.post("/api/local/folder/analyze", json={"video_path": str(bad_ext)}).status_code == 400
-    assert client.post("/api/local/academy/import-folder", json={"folder_path": "/nonexistent/dir"}).status_code == 404
+    assert (
+        client.post(
+            "/api/local/academy/import-folder", json={"folder_path": "/nonexistent/dir"}
+        ).status_code
+        == 404
+    )
     assert client.get("/api/nonexistent_route_xyz").status_code == 404
     assert client.get("/api/evals/latest").status_code == 200
     assert client.get("/api/evals/scoreboard?split=calibration").status_code == 200
@@ -382,7 +423,10 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
         outputs = (type("O", (), {"type": "text", "text": '{"ok": true}'})(),)
 
     assert _extract_gemini_usage(_FakeInter()) == (100, 50)
-    assert _extract_gemini_usage({"usage": {"total_input_tokens": 12, "total_output_tokens": 8}}) in ((12, 8), (0, 0))
+    assert _extract_gemini_usage({"usage": {"total_input_tokens": 12, "total_output_tokens": 8}}) in (
+        (12, 8),
+        (0, 0),
+    )
     assert _extract_gemini_usage(object()) == (0, 0)
     assert '{"ok": true}' in _extract_gemini_text(_FakeInter())
     assert isinstance(_extract_gemini_text({"outputs": [{"text": "hello"}]}), str)
@@ -400,7 +444,9 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     assert isinstance(extract_interaction_text({"outputs": [{"type": "text", "text": "hello"}]}), str)
     assert isinstance(extract_interaction_text(type("I", (), {"text": "abc"})()), str)
     assert isinstance(
-        extract_interaction_text(type("I", (), {"outputs": [type("O", (), {"type": "text", "text": "nested"})()]})()),
+        extract_interaction_text(
+            type("I", (), {"outputs": [type("O", (), {"type": "text", "text": "nested"})()]})()
+        ),
         str,
     )
     assert extract_interaction_text(object()) == ""
@@ -418,7 +464,9 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
 
     assert _extract_json3_transcript("not json") == ""
     assert (
-        _extract_json3_transcript(json.dumps({"events": ["skip", {"segs": [{"utf8": "hello"}, {"utf8": "world"}]}]}))
+        _extract_json3_transcript(
+            json.dumps({"events": ["skip", {"segs": [{"utf8": "hello"}, {"utf8": "world"}]}]})
+        )
         == "hello world"
     )
 
@@ -426,17 +474,51 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     assert "models" in arena or "results" in arena
 
     # Cover main.py _fallback_analyze_events + _load_presets + scouting & coaching summary branches
-    settings = Settings(environment="test", allow_local_dev_bypass=True, gemini_api_key="AIzaFakeKey123456", runtime_dir=tmp_path / "rt3")
-    ev = RawObservedEvent(actor=AthleteId("A"), kind=EventKind.SWEEP, timestamp_sec=15.0, hold_duration_sec=3.5)
+    settings = Settings(
+        environment="test",
+        allow_local_dev_bypass=True,
+        gemini_api_key="AIzaFakeKey123456",
+        runtime_dir=tmp_path / "rt3",
+    )
+    ev = RawObservedEvent(
+        actor=AthleteId("A"), kind=EventKind.SWEEP, timestamp_sec=15.0, hold_duration_sec=3.5
+    )
     fb = main_mod._fallback_analyze_events([ev], MatchDivisionConfig(), settings=settings)
     assert fb["snapshot"]["athlete_a"]["points"] == 2
     assert len(main_mod._load_presets(settings)) >= 2
 
-    catalog = main_mod._showcase_matches_catalog()
-    assert main_mod._build_collection_scouting_summary(catalog, focus_athlete="Caio Terra")["match_count"] >= 2
+    sample_matches = [
+        {
+            "id": "m1",
+            "bucket": "film_study",
+            "winner": "A",
+            "athlete_a": {"name": "Caio Terra"},
+            "athlete_b": {"name": "Opponent 1"},
+            "events": [{"pts_a": 2, "pts_b": 0, "detail": "Sweep"}],
+        },
+        {
+            "id": "m2",
+            "bucket": "film_study",
+            "winner": "A",
+            "athlete_a": {"name": "Caio Terra"},
+            "athlete_b": {"name": "Opponent 2"},
+            "events": [{"pts_a": 4, "pts_b": 0, "detail": "Mount"}],
+        },
+    ]
+    assert (
+        main_mod._build_collection_scouting_summary(sample_matches, focus_athlete="Caio Terra")[
+            "match_count"
+        ]
+        >= 2
+    )
     assert main_mod._build_collection_scouting_summary([], focus_athlete="Nobody")["match_count"] == 0
     loss_draw = [
-        {"bucket": "my_matches", "winner": "B", "win_label": "PTS", "events": [{"pts_a": 0, "pts_b": 2, "detail": "Sweep"}]},
+        {
+            "bucket": "my_matches",
+            "winner": "B",
+            "win_label": "PTS",
+            "events": [{"pts_a": 0, "pts_b": 2, "detail": "Sweep"}],
+        },
         {"bucket": "my_matches", "winner": "draw", "win_label": "DRAW", "events": []},
     ]
     ps = main_mod._build_personal_coaching_summary(loss_draw, "coach@example.com")
@@ -477,7 +559,10 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
 
     # Cover /api/analyze/events unknown preset (404), empty upload (400), retriever=None fallbacks
     assert client.post("/api/analyze/events", json={"preset_id": "unknown_preset_xyz"}).status_code == 404
-    assert client.post("/api/analyze/upload", files={"file": ("empty.mp4", b"", "video/mp4")}).status_code == 400
+    assert (
+        client.post("/api/analyze/upload", files={"file": ("empty.mp4", b"", "video/mp4")}).status_code
+        == 400
+    )
     monkeypatch.setattr(main_mod, "_get_retriever", lambda *_a, **_kw: None)
     assert client.get("/api/knowledge/search?q=armbar").json()["hits"] == []
     assert "version" in client.get("/api/knowledge/manifest").json()
@@ -487,6 +572,18 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     cached_mp4 = settings.runtime_dir / "matches" / "mc9_semifinal.mp4"
     cached_mp4.parent.mkdir(parents=True, exist_ok=True)
     cached_mp4.write_bytes(sample_mp4.read_bytes())
+    (settings.runtime_dir / "matches" / "mc9_semifinal.json").write_text(
+        json.dumps(
+            {
+                "id": "mc9_semifinal",
+                "title": "Share Test Match",
+                "bucket": "my_matches",
+                "owner_email": "coach@example.com",
+                "events": [],
+            }
+        ),
+        encoding="utf-8",
+    )
 
     r_s1 = client.post("/api/matches/mc9_semifinal/share")
     r_s2 = client.post("/api/matches/mc9_semifinal/share")
@@ -496,10 +593,18 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     assert client.head(f"/api/share/{tok}/video").status_code == 200
     assert client.get("/api/matches/mc9_semifinal/poster").status_code == 200
     assert client.head("/api/matches/mc9_semifinal/video").status_code == 200
-    assert client.post("/api/evals/scoreboard/run", json={"split": "calibration", "live_video": False, "max_matches": 2}).status_code == 200
+    assert (
+        client.post(
+            "/api/evals/scoreboard/run",
+            json={"split": "calibration", "live_video": False, "max_matches": 2},
+        ).status_code
+        == 200
+    )
 
     # Cloud signed PUT URL branch in /api/uploads/init (mock GCS bearer token for ADC-free Linux CI)
-    monkeypatch.setattr(main_mod, "_try_mint_gcs_signed_put_url", lambda *_a: "https://storage.googleapis.com/signed")
+    monkeypatch.setattr(
+        main_mod, "_try_mint_gcs_signed_put_url", lambda *_a: "https://storage.googleapis.com/signed"
+    )
     import rollmetrics.auth as auth_mod
     import rollmetrics.storage as storage_mod
 
@@ -534,7 +639,9 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     monkeypatch.setattr(
         main_mod,
         "_try_mint_gcs_resumable_session_url",
-        lambda *_a, **_kw: "https://storage.googleapis.com/upload/storage/v1/b/example-media-bucket/o?uploadType=resumable&upload_id=sess123",
+        lambda *_a, **_kw: (
+            "https://storage.googleapis.com/upload/storage/v1/b/example-media-bucket/o?uploadType=resumable&upload_id=sess123"
+        ),
     )
     r_resumable = c_cloud.post(
         "/api/uploads/init",
@@ -581,12 +688,9 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     )
     assert res_url == "https://storage.googleapis.com/upload/resumable/xyz"
 
-    # Hide a built-in showcase match via DELETE /api/matches/{id}
-    del_builtin = c_cloud.delete("/api/matches/mc9_semifinal", headers={"Authorization": "Bearer tok"})
-    assert del_builtin.status_code == 200
-    assert del_builtin.json().get("hidden") is True
-    m_after = c_cloud.get("/api/matches", headers={"Authorization": "Bearer tok"}).json()["matches"]
-    assert all(m["id"] != "mc9_semifinal" for m in m_after)
+    # Deleting a non-existent match returns 404 (no hardcoded built-in matches)
+    del_missing = c_cloud.delete("/api/matches/mc9_semifinal", headers={"Authorization": "Bearer tok"})
+    assert del_missing.status_code == 404
 
 
 def test_push_backend_over_95_percent(
@@ -608,9 +712,32 @@ def test_push_backend_over_95_percent(
     sample_mp4 = _make_tiny_mp4(tmp_path / "cli_sample.mp4")
     board_out = tmp_path / "cli_board.png"
     slow_out = tmp_path / "cli_slow.mp4"
-    assert cli_mod.main(["media", "board", "--video", str(sample_mp4), "--timestamp", "1.0", "--output", str(board_out)]) == 0
+    assert (
+        cli_mod.main(
+            ["media", "board", "--video", str(sample_mp4), "--timestamp", "1.0", "--output", str(board_out)]
+        )
+        == 0
+    )
     assert board_out.is_file()
-    assert cli_mod.main(["media", "slowmo", "--video", str(sample_mp4), "--start", "0.0", "--duration", "1.0", "--speed", "0.5", "--output", str(slow_out)]) == 0
+    assert (
+        cli_mod.main(
+            [
+                "media",
+                "slowmo",
+                "--video",
+                str(sample_mp4),
+                "--start",
+                "0.0",
+                "--duration",
+                "1.0",
+                "--speed",
+                "0.5",
+                "--output",
+                str(slow_out),
+            ]
+        )
+        == 0
+    )
     assert slow_out.is_file()
 
     # 2. video.ingest normalize_video_720p + download_video_url (mocked yt-dlp)
@@ -662,14 +789,22 @@ def test_push_backend_over_95_percent(
 
     import rollmetrics.evals.scoreboard_bench as sb_mod
 
-    monkeypatch.setattr(sb_mod, "run_scoreboard_bench", lambda **_kw: (_ for _ in ()).throw(HoldoutContaminationError("leak")))
+    monkeypatch.setattr(
+        sb_mod,
+        "run_scoreboard_bench",
+        lambda **_kw: (_ for _ in ()).throw(HoldoutContaminationError("leak")),
+    )
     assert client.get("/api/evals/scoreboard?split=heldout").status_code == 409
     assert client.post("/api/evals/scoreboard/run", json={"split": "heldout"}).status_code == 409
 
-    monkeypatch.setattr(sb_mod, "run_scoreboard_bench", lambda **_kw: (_ for _ in ()).throw(ScoreboardLeakageError("px")))
+    monkeypatch.setattr(
+        sb_mod, "run_scoreboard_bench", lambda **_kw: (_ for _ in ()).throw(ScoreboardLeakageError("px"))
+    )
     assert client.post("/api/evals/scoreboard/run", json={"split": "calibration"}).status_code == 422
 
-    monkeypatch.setattr(sb_mod, "run_scoreboard_bench", lambda **_kw: (_ for _ in ()).throw(FileNotFoundError("no file")))
+    monkeypatch.setattr(
+        sb_mod, "run_scoreboard_bench", lambda **_kw: (_ for _ in ()).throw(FileNotFoundError("no file"))
+    )
     assert client.get("/api/evals/scoreboard?split=calibration").status_code == 404
     assert client.post("/api/evals/scoreboard/run", json={"split": "calibration"}).status_code == 404
 
@@ -742,7 +877,9 @@ def test_final_95_percent_backend_sprint(
             return None
 
     monkeypatch.setattr(httpx, "get", lambda *a, **kw: _PdfResp())
-    fetched = ib_mod._load_or_fetch_rulebook_pdf_bytes(fetch_online=True, pdf_path=tmp_path / "missing2.pdf")
+    fetched = ib_mod._load_or_fetch_rulebook_pdf_bytes(
+        fetch_online=True, pdf_path=tmp_path / "missing2.pdf"
+    )
     assert fetched is not None and fetched.startswith(b"%PDF")
 
     # 2. model_bench live_api=True (mocked _call_gemini_fixture + _call_ollama_fixture)
@@ -811,7 +948,12 @@ def test_final_95_percent_backend_sprint(
 
     monkeypatch.setattr(an_mod.MatchAnalyzer, "analyze_video", _fake_an)
     sample_mp4 = _make_tiny_mp4(tmp_path / "cli_an.mp4")
-    assert cli_mod.main(["analyze", str(sample_mp4), "--belt", "white", "--uniform", "gi", "--profile", "local"]) == 0
+    assert (
+        cli_mod.main(
+            ["analyze", str(sample_mp4), "--belt", "white", "--uniform", "gi", "--profile", "local"]
+        )
+        == 0
+    )
     assert cli_mod.main(["desktop", "--dry-run", "--no-browser"]) == 0
 
     # 6. video.ingest download_video_url invalid URL ValueError
@@ -838,7 +980,9 @@ def test_cross_95_percent_backend_threshold(
 
     # 1. ibjjf_sources online discovery + download (lines 614-636)
     monkeypatch.setattr(ib_mod, "SCRATCH_CACHED_PDF", tmp_path / "no_cached.pdf")
-    assert ib_mod._load_or_fetch_rulebook_pdf_bytes(fetch_online=False, pdf_path=tmp_path / "no2.pdf") is None
+    assert (
+        ib_mod._load_or_fetch_rulebook_pdf_bytes(fetch_online=False, pdf_path=tmp_path / "no2.pdf") is None
+    )
 
     call_n = {"n": 0}
 
@@ -869,7 +1013,9 @@ def test_cross_95_percent_backend_threshold(
         raise OSError("network down")
 
     monkeypatch.setattr(urllib.request, "urlopen", _boom_urlopen)
-    assert ib_mod._load_or_fetch_rulebook_pdf_bytes(fetch_online=True, pdf_path=tmp_path / "no4.pdf") is None
+    assert (
+        ib_mod._load_or_fetch_rulebook_pdf_bytes(fetch_online=True, pdf_path=tmp_path / "no4.pdf") is None
+    )
 
     # 2. indexer compute_cloud_embeddings resize + per-doc concurrent fallback (lines 121-150)
     class _SingleFallbackClient:
@@ -891,13 +1037,17 @@ def test_cross_95_percent_backend_threshold(
 
     analyzer = MatchAnalyzer(settings=Settings(environment="test", runtime_dir=tmp_path / "rt_an"))
     div = MatchDivisionConfig(belt=BeltRank.WHITE, locked_athlete=AthleteId("A"))
-    ev_opp = RawObservedEvent(actor=AthleteId("B"), kind=EventKind.GUARD_PASS, timestamp_sec=40.0, hold_duration_sec=3.5)
+    ev_opp = RawObservedEvent(
+        actor=AthleteId("B"), kind=EventKind.GUARD_PASS, timestamp_sec=40.0, hold_duration_sec=3.5
+    )
     eng = IBJJFRefereeEngine(division=div)
     eng.ingest_event(ev_opp)
     cards = analyzer._build_coaching_summary(
         eng.snapshot(),
         AthleteId("A"),
-        extra_vision_notes=[{"headline": "Frame the near hip early", "position": "closed_guard", "timestamp_sec": 38.0}],
+        extra_vision_notes=[
+            {"headline": "Frame the near hip early", "position": "closed_guard", "timestamp_sec": 38.0}
+        ],
     )
     assert any(c.get("category") == "Defensive Frame & Retention Priority" for c in cards)
     assert any(c.get("category") == "Video Technical Note" for c in cards)
@@ -915,10 +1065,16 @@ def test_cross_95_percent_backend_threshold(
     r_cfg = Settings(environment="test", profile="cloud", gemini_api_key="AIzaFake")
     retr = ret_mod.KnowledgeRetriever(knowledge_dir=r_cfg.knowledge_dir, version="v0.1.0", settings=r_cfg)
     retr._index_backend = "gemini-embedding-2"
-    monkeypatch.setattr(ret_mod, "compute_cloud_embeddings", lambda *_a, **_kw: [np.ones(768, dtype=np.float32)])
+    monkeypatch.setattr(
+        ret_mod, "compute_cloud_embeddings", lambda *_a, **_kw: [np.ones(768, dtype=np.float32)]
+    )
     vec_ok, used_cloud = retr._embed_query("closed guard armbar")
     assert used_cloud is True and vec_ok.shape == (768,)
-    monkeypatch.setattr(ret_mod, "compute_cloud_embeddings", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("api err")))
+    monkeypatch.setattr(
+        ret_mod,
+        "compute_cloud_embeddings",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("api err")),
+    )
     vec_fb, used_cloud_fb = retr._embed_query("closed guard armbar")
     assert used_cloud_fb is False and vec_fb.shape == (768,)
 
@@ -974,7 +1130,12 @@ def test_cross_95_percent_backend_threshold(
     monkeypatch.setattr(GeminiCloudProvider, "query_gemma_api", _boom_gemma)
     c_err = TestClient(
         create_app(
-            Settings(environment="test", allow_local_dev_bypass=True, gemini_api_key="AIzaFakeKey", runtime_dir=tmp_path / "rt_err")
+            Settings(
+                environment="test",
+                allow_local_dev_bypass=True,
+                gemini_api_key="AIzaFakeKey",
+                runtime_dir=tmp_path / "rt_err",
+            )
         )
     )
     r_cld_err = c_err.post("/api/system/test-connection", json={"target": "cloud"})
@@ -989,8 +1150,14 @@ def test_cross_95_percent_backend_threshold(
 
     # 10. indexer embed_cloud fallback branch (lines 362-374) + happy cloud embed + reuse_existing_jsonl (lines 334-335)
     monkeypatch.undo()
-    monkeypatch.setattr(idx_mod, "get_settings", lambda: Settings(environment="test", gemini_api_key="AIzaFakeKey"))
-    monkeypatch.setattr(idx_mod, "compute_cloud_embeddings", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("embed fail")))
+    monkeypatch.setattr(
+        idx_mod, "get_settings", lambda: Settings(environment="test", gemini_api_key="AIzaFakeKey")
+    )
+    monkeypatch.setattr(
+        idx_mod,
+        "compute_cloud_embeddings",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("embed fail")),
+    )
     man_fb = idx_mod.build_knowledge_index(
         version="v0.9.9",
         knowledge_dir=tmp_path / "kb_test",
@@ -1034,7 +1201,9 @@ def test_cross_95_percent_backend_threshold(
     monkeypatch.setattr(
         desk_mod.subprocess,
         "run",
-        lambda cmd, **_kw: type("P", (), {"returncode": 0, "stdout": "17179869184" if "hw.memsize" in cmd else "Apple M3"})(),
+        lambda cmd, **_kw: type(
+            "P", (), {"returncode": 0, "stdout": "17179869184" if "hw.memsize" in cmd else "Apple M3"}
+        )(),
     )
     assert desk_mod._detect_total_ram_gb() == 16.0
     assert desk_mod._detect_cpu_label() == "Apple M3"
@@ -1045,7 +1214,9 @@ def test_cross_95_percent_backend_threshold(
     # 13. video.ingest download_video_url FileNotFoundError -> yt_dlp module fallback (lines 168-186)
     from rollmetrics.video import ingest as ing_mod
 
-    monkeypatch.setattr(ing_mod.subprocess, "run", lambda *_a, **_kw: (_ for _ in ()).throw(FileNotFoundError("no yt-dlp")))
+    monkeypatch.setattr(
+        ing_mod.subprocess, "run", lambda *_a, **_kw: (_ for _ in ()).throw(FileNotFoundError("no yt-dlp"))
+    )
 
     class _FakeYDL:
         def __init__(self, opts: dict[str, Any]) -> None:

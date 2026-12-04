@@ -45,14 +45,16 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setenv("ROLLMETRICS_BUILD_SHA", "abcdef123456")
     assert main_mod._resolve_build_sha() == "abcdef1"
     monkeypatch.delenv("ROLLMETRICS_BUILD_SHA", raising=False)
-    monkeypatch.setattr(main_mod.subprocess, "run", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("no git")))
+    monkeypatch.setattr(
+        main_mod.subprocess, "run", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("no git"))
+    )
     assert main_mod._resolve_build_sha() == "local"
     monkeypatch.undo()
 
-    # 2. _load_presets invalid item continue (L501) + builtin merge (L528) + missing file (L530)
+    # 2. _load_presets invalid item continue + missing file -> []
     kb_empty = tmp_path / "kb_empty"
     s_empty = Settings(environment="test", knowledge_dir=kb_empty, runtime_dir=tmp_path / "rt_p")
-    assert len(main_mod._load_presets(s_empty)) >= 2
+    assert main_mod._load_presets(s_empty) == []
 
     eval_dir = kb_empty / "evals"
     eval_dir.mkdir(parents=True, exist_ok=True)
@@ -72,14 +74,18 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
 
     monkeypatch.setattr(ret_mod, "KnowledgeRetriever", _NoSettingsRet)
     assert main_mod._get_retriever(s_empty) is not None
-    monkeypatch.setattr(ret_mod, "KnowledgeRetriever", lambda **_kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(
+        ret_mod, "KnowledgeRetriever", lambda **_kw: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
     assert main_mod._get_retriever(s_empty) is None
     monkeypatch.undo()
 
     # 4. _resolve_ffmpeg_bin fallback loop (L588-592)
     import rollmetrics.video.ingest as ing_mod
 
-    monkeypatch.setattr(ing_mod, "resolve_binary", lambda *_a: (_ for _ in ()).throw(FileNotFoundError("no bin")))
+    monkeypatch.setattr(
+        ing_mod, "resolve_binary", lambda *_a: (_ for _ in ()).throw(FileNotFoundError("no bin"))
+    )
     res_ff = main_mod._resolve_ffmpeg_bin()
     assert "ffmpeg" in res_ff
     monkeypatch.setattr(main_mod.Path, "is_file", lambda _self: False)
@@ -139,7 +145,9 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
         source_url="https://youtu.be/dQw4w9WgXcQ",
     )
     adm_payload = main_mod._load_admin_overview_payload(s_adm, "coach@example.com")
-    assert any(c["id"] == "ibjjf-adult-gi" and c["visibility"] == "public" for c in adm_payload["curricula"])
+    assert any(
+        c["id"] == "ibjjf-adult-gi" and c["visibility"] == "public" for c in adm_payload["curricula"]
+    )
     assert any(c["id"] == "cta" and c["visibility"] == "private" for c in adm_payload["curricula"])
 
     # 9. _try_mint_gcs_signed_put_url edge cases (L2473, L2509)
@@ -249,10 +257,18 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
     assert resolved_unscoped is not None and resolved_unscoped["id"] == "cloud_shared_1"
 
     # 10. _get_gcs_bearer_token refresh (L2695) + error (L2697-2698)
-    main_mod._GCS_ADC_CREDS = type("C", (), {"valid": False, "token": "t2", "refresh": lambda self, _r: None})()
+    main_mod._GCS_ADC_CREDS = type(
+        "C", (), {"valid": False, "token": "t2", "refresh": lambda self, _r: None}
+    )()
     assert main_mod._get_gcs_bearer_token() == "t2"
     main_mod._GCS_ADC_CREDS = type(
-        "C", (), {"valid": False, "token": "", "refresh": lambda self, _r: (_ for _ in ()).throw(RuntimeError("err"))}
+        "C",
+        (),
+        {
+            "valid": False,
+            "token": "",
+            "refresh": lambda self, _r: (_ for _ in ()).throw(RuntimeError("err")),
+        },
     )()
     assert main_mod._get_gcs_bearer_token() is None
     main_mod._GCS_ADC_CREDS = None
@@ -275,7 +291,14 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
     fake_cached.write_bytes(b"mp4")
     monkeypatch.setattr(main_mod, "_download_gcs_match_to_cache", lambda *_a: fake_cached)
     assert main_mod._resolve_showcase_video_path("mc9_semifinal", s_gcs) == fake_cached
-    assert main_mod._resolve_media_video_path(None, s_gcs) == fake_cached
+    (s_gcs.runtime_dir / "matches").mkdir(parents=True, exist_ok=True)
+    (s_gcs.runtime_dir / "matches" / "mc9_semifinal.json").write_text(
+        '{"id":"mc9_semifinal"}', encoding="utf-8"
+    )
+    assert main_mod._resolve_media_video_path("mc9_semifinal", s_gcs) == fake_cached
+    with pytest.raises(HTTPException) as exc_none_404:
+        main_mod._resolve_media_video_path(None, s_gcs)
+    assert exc_none_404.value.status_code == 404
 
     # _stream_file_with_range early EOF break (L2809)
     class _EarlyEofPath:
@@ -360,7 +383,22 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
 
     monkeypatch.setattr(main_mod, "_find_local_showcase_video", lambda *_a: None)
     monkeypatch.setattr(main_mod, "_proxy_gcs_video_range", _fake_proxy)
-    s_cloud_vid = Settings(environment="test", allow_local_dev_bypass=True, gcs_bucket="bkt", runtime_dir=tmp_path / "rt_cv")
+    s_cloud_vid = Settings(
+        environment="test", allow_local_dev_bypass=True, gcs_bucket="bkt", runtime_dir=tmp_path / "rt_cv"
+    )
+    (s_cloud_vid.runtime_dir / "matches").mkdir(parents=True, exist_ok=True)
+    (s_cloud_vid.runtime_dir / "matches" / "mc9_semifinal.json").write_text(
+        json.dumps(
+            {
+                "id": "mc9_semifinal",
+                "title": "Test Cloud Match",
+                "bucket": "my_matches",
+                "owner_email": "coach@example.com",
+                "events": [],
+            }
+        ),
+        encoding="utf-8",
+    )
     c_cv = TestClient(create_app(s_cloud_vid))
     assert c_cv.get("/api/matches/mc9_semifinal/video").status_code == 200
     monkeypatch.setattr(main_mod, "_download_gcs_match_to_cache", lambda *_a: None)
@@ -376,7 +414,10 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
         return type("R", (), {"content": b"", "raise_for_status": lambda self: None})()
 
     monkeypatch.setattr(httpx.AsyncClient, "get", _empty_get)
-    r_gd = client.post("/api/uploads/google-drive", json={"drive_url": "https://drive.google.com/file/d/12345678901234567890/view"})
+    r_gd = client.post(
+        "/api/uploads/google-drive",
+        json={"drive_url": "https://drive.google.com/file/d/12345678901234567890/view"},
+    )
     assert r_gd.status_code == 400
     monkeypatch.undo()
 
@@ -407,7 +448,16 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
         runtime_dir=tmp_path / "rt_mem",
     )
     c_mem = TestClient(create_app(s_mem))
-    main_mod._save_shares(s_mem, {"tok_other": {"token": "tok_other", "match_id": "mc9_semifinal", "owner_email": "admin@example.com"}})
+    main_mod._save_shares(
+        s_mem,
+        {
+            "tok_other": {
+                "token": "tok_other",
+                "match_id": "mc9_semifinal",
+                "owner_email": "admin@example.com",
+            }
+        },
+    )
     (s_mem.runtime_dir / "custom_matches.json").write_text(
         json.dumps([{"id": "custom_owned", "title": "Admin Match", "owner_email": "admin@example.com"}]),
         encoding="utf-8",
@@ -416,9 +466,23 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     assert c_mem.delete("/api/share/tok_other", headers=hdr).status_code == 403
     assert c_mem.delete("/api/matches/custom_owned", headers=hdr).status_code == 403
     assert c_mem.get("/api/team/roster", headers=hdr).json()["roster"] == []
-    assert c_mem.post("/api/matches/mc9_semifinal/review", headers=hdr, json={"review_status": "reviewed"}).status_code == 403
+    assert (
+        c_mem.post(
+            "/api/matches/mc9_semifinal/review", headers=hdr, json={"review_status": "reviewed"}
+        ).status_code
+        == 403
+    )
     # Orphan share pointing to deleted match -> 404 (L4123)
-    main_mod._save_shares(s_mem, {"tok_orphan": {"token": "tok_orphan", "match_id": "deleted_match_99", "owner_email": "admin@example.com"}})
+    main_mod._save_shares(
+        s_mem,
+        {
+            "tok_orphan": {
+                "token": "tok_orphan",
+                "match_id": "deleted_match_99",
+                "owner_email": "admin@example.com",
+            }
+        },
+    )
     assert c_mem.get("/api/share/tok_orphan").status_code == 404
     monkeypatch.undo()
 
@@ -429,6 +493,18 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     cached_m = s.runtime_dir / "matches" / "mc9_semifinal.mp4"
     cached_m.parent.mkdir(parents=True, exist_ok=True)
     cached_m.write_bytes(sample_mp4.read_bytes())
+    (s.runtime_dir / "matches" / "mc9_semifinal.json").write_text(
+        json.dumps(
+            {
+                "id": "mc9_semifinal",
+                "title": "Fallback Share Match",
+                "bucket": "my_matches",
+                "owner_email": "coach@example.com",
+                "events": [],
+            }
+        ),
+        encoding="utf-8",
+    )
     tok_fb = client.post("/api/matches/mc9_semifinal/share").json()["token"]
 
     orig_import = builtins.__import__
@@ -444,11 +520,34 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
         return orig_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", _block_import)
-    assert client.post(f"/api/share/{tok_fb}/highlight", json={"start_sec": 0.0, "duration_sec": 1.0, "speed": 0.4}).status_code == 200
-    assert client.post("/api/media/board", json={"video_path": str(sample_mp4), "center_timestamp_sec": 0.1}).status_code == 200
-    assert client.post("/api/media/slowmo", json={"video_path": str(sample_mp4), "start_sec": 0.0, "duration_sec": 1.0}).status_code == 200
+    assert (
+        client.post(
+            f"/api/share/{tok_fb}/highlight", json={"start_sec": 0.0, "duration_sec": 1.0, "speed": 0.4}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/media/board", json={"video_path": str(sample_mp4), "center_timestamp_sec": 0.1}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/media/slowmo", json={"video_path": str(sample_mp4), "start_sec": 0.0, "duration_sec": 1.0}
+        ).status_code
+        == 200
+    )
     assert client.get("/api/local/hardware").status_code == 200
-    assert client.post("/api/analyze/events", json={"events": [{"actor": "A", "kind": "sweep", "timestamp_sec": 10.0, "hold_duration_sec": 3.5}]}).status_code == 200
+    assert (
+        client.post(
+            "/api/analyze/events",
+            json={
+                "events": [{"actor": "A", "kind": "sweep", "timestamp_sec": 10.0, "hold_duration_sec": 3.5}]
+            },
+        ).status_code
+        == 200
+    )
 
     # WS /ws/live with _FallbackLiveSession + data-URI frame + blank message + lock_athlete + finalize (L5207-5208, L5225, L5251-5254, L5270, L5302-5306)
     with client.websocket_connect("/ws/live") as ws:
@@ -466,16 +565,35 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     # test-connection overrides (L3295, L3301)
     r_tc = client.post(
         "/api/system/test-connection",
-        json={"target": "local", "ollama_base_url": "http://127.0.0.1:1", "ollama_vision_model": "gemma4:e2b", "gemini_api_key": "AIzaKey"},
+        json={
+            "target": "local",
+            "ollama_base_url": "http://127.0.0.1:1",
+            "ollama_vision_model": "gemma4:e2b",
+            "gemini_api_key": "AIzaKey",
+        },
     )
     assert r_tc.status_code == 200
 
     # Poster 404 on /api/matches/{id}/poster and /api/share/{tok}/poster when ffmpeg produces no file (L3582, L4209)
-    s_p404 = Settings(environment="test", allow_local_dev_bypass=True, gcs_bucket="", runtime_dir=tmp_path / "rt_p404")
+    s_p404 = Settings(
+        environment="test", allow_local_dev_bypass=True, gcs_bucket="", runtime_dir=tmp_path / "rt_p404"
+    )
     c_p404 = TestClient(create_app(s_p404))
     p404_vid = s_p404.runtime_dir / "matches" / "mc9_semifinal.mp4"
     p404_vid.parent.mkdir(parents=True, exist_ok=True)
     p404_vid.write_bytes(b"0" * 2048)
+    (s_p404.runtime_dir / "matches" / "mc9_semifinal.json").write_text(
+        json.dumps(
+            {
+                "id": "mc9_semifinal",
+                "title": "Poster 404 Match",
+                "bucket": "my_matches",
+                "owner_email": "coach@example.com",
+                "events": [],
+            }
+        ),
+        encoding="utf-8",
+    )
     tok_p404 = c_p404.post("/api/matches/mc9_semifinal/share").json()["token"]
     monkeypatch.setattr(main_mod.subprocess, "run", lambda *_a, **_kw: None)
     assert c_p404.get("/api/matches/mc9_semifinal/poster").status_code == 404
@@ -485,7 +603,14 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     # Shared media file missing on disk despite being in allowed_renders -> 404 (L4282)
     main_mod._save_shares(
         s,
-        {"tok_miss_file": {"token": "tok_miss_file", "match_id": "mc9_semifinal", "owner_email": "coach@example.com", "allowed_renders": ["ghost.mp4"]}},
+        {
+            "tok_miss_file": {
+                "token": "tok_miss_file",
+                "match_id": "mc9_semifinal",
+                "owner_email": "coach@example.com",
+                "allowed_renders": ["ghost.mp4"],
+            }
+        },
     )
     assert client.get("/api/share/tok_miss_file/media/ghost.mp4").status_code == 404
 
@@ -513,12 +638,20 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
 
     monkeypatch.setattr(desk_mod, "get_local_hardware_status", _async_hw)
     assert client.get("/api/local/hardware").json()["offline_ready"] is True
-    monkeypatch.setattr(desk_mod, "scan_local_video_folder", lambda folder: [{"path": f"{folder}/a.mp4", "filename": "a.mp4"}])
+    monkeypatch.setattr(
+        desk_mod,
+        "scan_local_video_folder",
+        lambda folder: [{"path": f"{folder}/a.mp4", "filename": "a.mp4"}],
+    )
     scan_dir = tmp_path / "scan_dir"
     scan_dir.mkdir(exist_ok=True)
     r_sc = client.post("/api/local/folder/scan", json={"folder_path": str(scan_dir)})
     assert r_sc.status_code == 200 and r_sc.json()["count"] == 1
-    monkeypatch.setattr(desk_mod, "import_local_academy_folder", lambda folder, aid, aname: {"imported": 1, "academy_id": aid})
+    monkeypatch.setattr(
+        desk_mod,
+        "import_local_academy_folder",
+        lambda folder, aid, aname: {"imported": 1, "academy_id": aid},
+    )
     r_imp = client.post("/api/local/academy/import-folder", json={"folder_path": str(scan_dir)})
     assert r_imp.status_code == 200 and r_imp.json()["imported"] == 1
     monkeypatch.undo()
@@ -526,8 +659,12 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     # /api/academies/me/references ValueError -> 422 (L4806-4807)
     import rollmetrics.knowledge.academies as acad_mod
 
-    monkeypatch.setattr(acad_mod, "add_academy_reference", lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("bad ref")))
-    assert client.post("/api/academies/me/references", json={"title": "T", "text": "Body"}).status_code == 422
+    monkeypatch.setattr(
+        acad_mod, "add_academy_reference", lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("bad ref"))
+    )
+    assert (
+        client.post("/api/academies/me/references", json={"title": "T", "text": "Body"}).status_code == 422
+    )
     monkeypatch.undo()
 
     # Knowledge manifest unavailable for nonexistent version (L4860) + curricula endpoint (#268)
@@ -539,10 +676,25 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     kb_cur = tmp_path / "kb_cur"
     (kb_cur / "versions" / "v0.1.0").mkdir(parents=True, exist_ok=True)
     (kb_cur / "versions" / "v0.1.0" / "documents.jsonl").write_text(
-        "\n" + json.dumps({"corpus": "ibjjf", "title": "Rule"}) + "\n" + json.dumps({"corpus": "cta", "doc_id": "d1", "title": "Sweep", "position": "guard", "text": "Hip bump"}) + "\n",
+        "\n"
+        + json.dumps({"corpus": "ibjjf", "title": "Rule"})
+        + "\n"
+        + json.dumps(
+            {"corpus": "cta", "doc_id": "d1", "title": "Sweep", "position": "guard", "text": "Hip bump"}
+        )
+        + "\n",
         encoding="utf-8",
     )
-    c_cur = TestClient(create_app(Settings(environment="test", allow_local_dev_bypass=True, knowledge_dir=kb_cur, runtime_dir=tmp_path / "rt_cur")))
+    c_cur = TestClient(
+        create_app(
+            Settings(
+                environment="test",
+                allow_local_dev_bypass=True,
+                knowledge_dir=kb_cur,
+                runtime_dir=tmp_path / "rt_cur",
+            )
+        )
+    )
     assert c_cur.get("/api/knowledge/curricula?q=sweep").json()["count"] == 1
     assert c_cur.get("/api/knowledge/curricula?q=nomatch").json()["count"] == 0
     assert main_mod._local_showcase_candidates("malfacine_terra_2019", s)
@@ -610,7 +762,14 @@ def test_main_100_endpoints_errors_and_websocket(tmp_path: Path, monkeypatch: py
     local_priv_dir = s_priv.runtime_dir / "matches"
     local_priv_dir.mkdir(parents=True, exist_ok=True)
     (local_priv_dir / "locPriv0001.json").write_text(
-        json.dumps({"id": "locPriv0001", "title": "Local Private", "owner_email": "owner@example.com", "private_to_owner": True}),
+        json.dumps(
+            {
+                "id": "locPriv0001",
+                "title": "Local Private",
+                "owner_email": "owner@example.com",
+                "private_to_owner": True,
+            }
+        ),
         encoding="utf-8",
     )
     # Durable state/matches private match + invalid record
@@ -766,13 +925,21 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
     fake_assets = fake_dist / "assets"
     fake_assets.mkdir(parents=True, exist_ok=True)
     (fake_dist / "index.html").write_text(
-        "<!doctype html><html><head><title>RollMetrics</title></head><body>" + ("A" * 700) + "</body></html>",
+        "<!doctype html><html><head><title>RollMetrics</title></head><body>"
+        + ("A" * 700)
+        + "</body></html>",
         encoding="utf-8",
     )
     (fake_assets / "index-bundle123.js").write_text("console.log('rollmetrics');" * 80, encoding="utf-8")
-    (fake_assets / "styles-bundle123.css").write_text(".arena-stage{background:#0B0E13;}" * 60, encoding="utf-8")
-    (fake_dist / "logo-mark.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'>" + ("<g/>" * 200) + "</svg>", encoding="utf-8")
-    (fake_dist / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><circle r='4'/></svg>", encoding="utf-8")
+    (fake_assets / "styles-bundle123.css").write_text(
+        ".arena-stage{background:#0B0E13;}" * 60, encoding="utf-8"
+    )
+    (fake_dist / "logo-mark.svg").write_text(
+        "<svg xmlns='http://www.w3.org/2000/svg'>" + ("<g/>" * 200) + "</svg>", encoding="utf-8"
+    )
+    (fake_dist / "favicon.svg").write_text(
+        "<svg xmlns='http://www.w3.org/2000/svg'><circle r='4'/></svg>", encoding="utf-8"
+    )
     (fake_dist / "landing-preview-poster.jpg").write_bytes(b"\xff\xd8\xff\xe0" + (b"J" * 1024))
     (fake_dist / "landing-preview.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + (b"M" * (600 * 1024)))
 
@@ -828,7 +995,9 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert r_lmp4_head.status_code == 200
         assert r_lmp4_head.headers.get("cache-control") == "public, max-age=86400"
 
-        r_lmp4 = c_http.get("/landing-preview.mp4", headers={"Accept-Encoding": "gzip", "Range": "bytes=0-"})
+        r_lmp4 = c_http.get(
+            "/landing-preview.mp4", headers={"Accept-Encoding": "gzip", "Range": "bytes=0-"}
+        )
         assert r_lmp4.status_code == 206
         assert len(r_lmp4.content) == main_mod.LANDING_PREVIEW_MAX_CHUNK_BYTES
         assert "content-encoding" not in r_lmp4.headers
@@ -845,6 +1014,31 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
             assert r_html.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
 
         # JSON APIs: gzipped; 206 video range stream: unbuffered without gzip + max-age=3600 (4 MiB cap intact)
+        (s_http.runtime_dir / "matches").mkdir(parents=True, exist_ok=True)
+        (s_http.runtime_dir / "matches" / "mc9_semifinal.json").write_text(
+            json.dumps(
+                {
+                    "id": "mc9_semifinal",
+                    "title": "Gzip Test Match " + ("x" * 600),
+                    "bucket": "my_matches",
+                    "owner_email": "coach@example.com",
+                    "events": [{"id": "e1", "video_sec": 10.0, "detail": "Sweep from Closed Guard"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (s_http.runtime_dir / "matches" / "z_match_2.json").write_text(
+            json.dumps(
+                {
+                    "id": "z_match_2",
+                    "title": "Gzip Test Match 2",
+                    "bucket": "film_study",
+                    "owner_email": "coach@example.com",
+                    "events": [],
+                }
+            ),
+            encoding="utf-8",
+        )
         r_matches = c_http.get("/api/matches", headers={"Accept-Encoding": "gzip"})
         assert r_matches.status_code == 200
         assert r_matches.headers.get("content-encoding") == "gzip"
@@ -892,17 +1086,32 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         assert r_boot_304.content == b""
         assert r_boot_304.headers.get("etag") == etag
 
-        # Demo session on /api/bootstrap resolves seb_gi_sf default
+        # Demo session on /api/bootstrap resolves single Terra demo match from store
+        (s_http.runtime_dir / "matches" / "malfacine_terra_2019.json").write_text(
+            json.dumps(
+                {
+                    "id": "malfacine_terra_2019",
+                    "title": "IBJJF Worlds 2019 · Bruno Malfacine vs. Caio Terra",
+                    "bucket": "film_study",
+                    "owner_email": "coach@example.com",
+                    "demo_public": True,
+                    "events": [],
+                }
+            ),
+            encoding="utf-8",
+        )
         demo_tok = c_http.post("/api/auth/demo-login").json()["token"]
         r_demo_boot = c_http.get("/api/bootstrap", headers={"Authorization": f"Bearer {demo_tok}"})
         assert r_demo_boot.status_code == 200
-        assert r_demo_boot.json()["default_match_id"] == "seb_gi_sf"
+        assert r_demo_boot.json()["default_match_id"] == "malfacine_terra_2019"
     monkeypatch.undo()
 
     # 5. Auth fast_read users.json disk-write throttle: writes on first sight, skips within same minute
     import rollmetrics.auth as auth_mod
 
-    s_throttle = Settings(environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_throttle")
+    s_throttle = Settings(
+        environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_throttle"
+    )
     users_file = s_throttle.runtime_dir / "users.json"
     assert not users_file.exists()
     u1 = auth_mod.upsert_user_profile(
@@ -932,6 +1141,24 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
         allow_local_dev_bypass=False,
         allowlist_emails="admin@example.com",
         runtime_dir=tmp_path / "rt_warm",
+    )
+    (s_cloud_warm.runtime_dir / "matches").mkdir(parents=True, exist_ok=True)
+    (s_cloud_warm.runtime_dir / "matches" / "warm_1.json").write_text(
+        json.dumps(
+            {
+                "id": "warm_1",
+                "owner_email": "admin@example.com",
+                "events": [
+                    {
+                        "id": "e1",
+                        "rule": "IBJJF Art. 4.1",
+                        "detail": "Scissor Sweep",
+                        "cta_url": "https://example.com/cta/sweep",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
     )
     with TestClient(create_app(s_cloud_warm)) as c_warm:
         assert c_warm.get("/healthz").status_code == 200

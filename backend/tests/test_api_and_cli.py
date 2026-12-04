@@ -381,7 +381,27 @@ def test_presets_event_analysis_legality_knowledge_and_evals(tmp_path: Path) -> 
     )
     assert r_models_run.status_code == 200
 
-    # Showcase match events include IBJJF rule_info + CTA cta_info with embedded video metadata (#146, #215)
+    # Stored match events include IBJJF rule_info + curriculum cta_info
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record(
+        "matches",
+        "test_curriculum_match",
+        {
+            "id": "test_curriculum_match",
+            "title": "Test Curriculum Match",
+            "bucket": "my_matches",
+            "owner_email": "coach@example.com",
+            "events": [
+                {
+                    "id": "e1",
+                    "video_sec": 30.0,
+                    "detail": "Scissor Sweep from Closed Guard",
+                    "rule": "IBJJF Art. 4.1",
+                }
+            ],
+        },
+    )
     r_matches = client.get("/api/matches")
     assert r_matches.status_code == 200
     sf_events = r_matches.json()["matches"][0]["events"]
@@ -487,11 +507,23 @@ def test_open_signup_persists_isolated_user_profile(
     admin_body = r_admin.json()
     admin_emails = {u["email"] for u in admin_body["users_and_usage"]}
     assert "newgrappler@example.com" in admin_emails
-    assert len(admin_body["teams"]) >= 2
+    assert isinstance(admin_body["teams"], list)
     assert len(admin_body["curricula"]) >= 2
     assert len(admin_body["rulesets"]) >= 2
 
-    # ML Admin endpoint (/api/ml-admin/overview) + Sandboxed Sebastian Demo Login
+    # ML Admin endpoint (/api/ml-admin/overview) + Sandboxed Demo Login (single Terra match from store)
+    RuntimeStateStore(settings).put_record(
+        "matches",
+        "malfacine_terra_2019",
+        {
+            "id": "malfacine_terra_2019",
+            "title": "IBJJF Worlds 2019 · Bruno Malfacine vs. Caio Terra",
+            "bucket": "film_study",
+            "owner_email": "coach@example.com",
+            "demo_public": True,
+            "events": [],
+        },
+    )
     r_ml = client.get("/api/ml-admin/overview", headers=admin_headers)
     assert r_ml.status_code == 200
     assert len(r_ml.json()["engine_versions"]) >= 3
@@ -509,13 +541,7 @@ def test_open_signup_persists_isolated_user_profile(
     all_demo = r_demo_matches.json()["matches"]
     demo_my = [m for m in all_demo if m["bucket"] == "my_matches"]
     demo_fs = [m for m in all_demo if m["bucket"] == "film_study"]
-    assert [m["id"] for m in demo_my] == [
-        "seb_gi_sf",
-        "seb_nogi_r16",
-        "seb_nogi_qf",
-        "seb_nogi_sf",
-        "seb_nogi_final",
-    ]
+    assert demo_my == []
     assert [m["id"] for m in demo_fs] == ["malfacine_terra_2019"]
     assert client.get("/api/matches/mc9_semifinal/video", headers=demo_headers).status_code == 403
     assert (
@@ -707,7 +733,9 @@ def test_local_desktop_hardware_scan_analyze_and_import_endpoints(
     # 3. Import local academy notes folder
     notes_dir = tmp_path / "academy_notes"
     notes_dir.mkdir()
-    (notes_dir / "armbar_details.md").write_text("Pin the wrist to the chest and pinch knees.", encoding="utf-8")
+    (notes_dir / "armbar_details.md").write_text(
+        "Pin the wrist to the chest and pinch knees.", encoding="utf-8"
+    )
 
     r_imp = client.post(
         "/api/local/academy/import-folder",
@@ -814,28 +842,48 @@ def test_multipart_upload_url_and_media_studio_endpoints(
     assert client.get("/api/media/files/..bad").status_code == 400
     assert client.get("/api/media/files/nonexistent_file.mp4").status_code == 404
 
-    # Showcase matches catalog + My Matches / Film Study buckets + Personal Coaching Summary (#119)
+    # Stored matches + My Matches / Film Study buckets + Personal Coaching Summary
+    from rollmetrics.storage import RuntimeStateStore
+
+    store_s = RuntimeStateStore(settings)
+    for mid, bkt, win_lbl in (
+        ("mc9_semifinal", "my_matches", "SUB"),
+        ("mc9_final", "my_matches", "PTS"),
+        ("film_study_1", "film_study", "PTS"),
+    ):
+        store_s.put_record(
+            "matches",
+            mid,
+            {
+                "id": mid,
+                "title": f"Match {mid}",
+                "bucket": bkt,
+                "winner": "A",
+                "win_label": win_lbl,
+                "owner_email": "coach@example.com",
+                "athlete_a": {"name": "Study Athlete", "belt": "blue", "gi": "white"},
+                "athlete_b": {"name": "Opponent", "belt": "blue", "gi": "blue"},
+                "events": [
+                    {"id": "e1", "video_sec": 12.0, "actor": "A", "pts_a": 2, "pts_b": 0, "detail": "Sweep"}
+                ],
+                "coach_summary": {
+                    "athlete_a": {
+                        "cta_links": [
+                            {"label": f"{mid} Priority 1", "url": f"local://bjj-curricula/{mid}_1"},
+                            {"label": f"{mid} Priority 2", "url": f"local://bjj-curricula/{mid}_2"},
+                            {"label": f"{mid} Priority 3", "url": f"local://bjj-curricula/{mid}_3"},
+                        ]
+                    }
+                },
+            },
+        )
     r_matches = client.get("/api/matches")
     assert r_matches.status_code == 200
-    assert r_matches.json()["default_match_id"] == "mc9_semifinal"
     matches_by_id = {m["id"]: m for m in r_matches.json()["matches"]}
-    for expected_id in (
-        "mc9_semifinal",
-        "mc9_final",
-        "seb_gi_sf",
-        "seb_nogi_r16",
-        "seb_nogi_qf",
-        "seb_nogi_sf",
-        "seb_nogi_final",
-        "caio_vitor_2014",
-    ):
-        assert expected_id in matches_by_id
+    assert r_matches.json()["default_match_id"] in matches_by_id
     assert matches_by_id["mc9_semifinal"]["bucket"] == "my_matches"
     assert matches_by_id["mc9_final"]["bucket"] == "my_matches"
-    assert matches_by_id["seb_gi_sf"]["bucket"] == "film_study"
-    assert matches_by_id["seb_nogi_r16"]["bucket"] == "film_study"
-    assert matches_by_id["caio_vitor_2014"]["bucket"] == "film_study"
-    assert matches_by_id["seb_nogi_qf"]["bucket"] == "film_study"
+    assert matches_by_id["film_study_1"]["bucket"] == "film_study"
 
     r_gameplan = client.get("/api/me/coaching-summary")
     assert r_gameplan.status_code == 200
@@ -845,23 +893,22 @@ def test_multipart_upload_url_and_media_studio_endpoints(
     assert gp["record"]["wins"] == 2
     assert len(gp["top_cta_priorities"]) == 3
 
-    r_bucket = client.post("/api/matches/caio_vitor_2014/bucket", json={"bucket": "my_matches"})
+    r_bucket = client.post("/api/matches/film_study_1/bucket", json={"bucket": "my_matches"})
     assert r_bucket.status_code == 200
     assert client.get("/api/me/coaching-summary").json()["match_count"] == 3
-    client.post("/api/matches/caio_vitor_2014/bucket", json={"bucket": "film_study"})
+    client.post("/api/matches/film_study_1/bucket", json={"bucket": "film_study"})
 
-    # Film Study athlete scouting summary + Collections summary + Admin ML Overview (#144)
-    r_fs = client.get("/api/film-study/summary?athlete=Sebastian+Bussieres")
+    # Film Study athlete scouting summary + Collections summary + Admin ML Overview
+    r_fs = client.get("/api/film-study/summary?athlete=Study+Athlete")
     assert r_fs.status_code == 200
     fs_data = r_fs.json()
-    assert fs_data["match_count"] == 5
-    assert fs_data["combined_points_for"] == 38
+    assert fs_data["match_count"] == 1
+    assert fs_data["combined_points_for"] == 2
     assert fs_data["combined_points_against"] == 0
-    assert "Double Gold" in fs_data["record_label"]
 
     r_coll = client.post(
         "/api/collections/summary",
-        json={"match_ids": ["caio_vitor_2014"], "focus_athlete": "Caio Terra"},
+        json={"match_ids": ["film_study_1"], "focus_athlete": "Study Athlete"},
     )
     assert r_coll.status_code == 200
     assert r_coll.json()["match_count"] == 1
@@ -880,9 +927,6 @@ def test_multipart_upload_url_and_media_studio_endpoints(
     cached_match.write_bytes(sample_mp4.read_bytes())
     (tmp_path / "runtime" / "matches" / "seb_nogi_final.mp4").write_bytes(sample_mp4.read_bytes())
 
-    import rollmetrics.main as main_mod
-
-    monkeypatch.setattr(main_mod, "LOCAL_DRIVE_BJJ_DIR", tmp_path / "no_local_drive")
     # HEAD probe + iOS WebKit 2-byte Range probe + bounded <=4 MiB open-ended Range (#108, #131)
     r_head = client.head("/api/matches/mc9_semifinal/video")
     assert r_head.status_code == 200
@@ -1063,8 +1107,7 @@ def test_cli_subcommands_including_eval_and_model_comparison(
     )
     out_analysis = tmp_path / "analysis_out.json"
     assert (
-        cli_mod.main(["analyze", str(events_json), "--belt", "white", "--output", str(out_analysis)])
-        == 0
+        cli_mod.main(["analyze", str(events_json), "--belt", "white", "--output", str(out_analysis)]) == 0
     )
     assert json.loads(out_analysis.read_text(encoding="utf-8"))["athlete_a"]["points"] == 4
 
@@ -1189,13 +1232,25 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
     client = TestClient(create_app(settings))
 
     # 1. Quota & Cloud Spend Circuit Breaker
-    open_member = {"email": "newbie@example.com", "role": "member", "teams": [], "auth_mode": "google_id_token"}
-    coach_user = {"email": "coach@example.com", "role": "coach", "teams": [], "auth_mode": "google_id_token"}
+    open_member = {
+        "email": "newbie@example.com",
+        "role": "member",
+        "teams": [],
+        "auth_mode": "google_id_token",
+    }
+    coach_user = {
+        "email": "coach@example.com",
+        "role": "coach",
+        "teams": [],
+        "auth_mode": "google_id_token",
+    }
     assert has_unlimited_quota(open_member, settings) is False
     assert has_unlimited_quota(coach_user, settings) is True
 
     for i in range(5):
-        q = check_and_record_daily_quota(settings, open_member, estimated_cost_usd=0.01, max_daily_uploads=5)
+        q = check_and_record_daily_quota(
+            settings, open_member, estimated_cost_usd=0.01, max_daily_uploads=5
+        )
         assert q["user_count"] == i + 1
     with pytest.raises(HTTPException) as exc_quota:
         check_and_record_daily_quota(settings, open_member, estimated_cost_usd=0.01, max_daily_uploads=5)
@@ -1228,10 +1283,25 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
     r_adm = client.get("/api/admin/overview")
     assert r_adm.status_code == 200
     adm_json = r_adm.json()
-    assert any(j["filename"] == "adcc_trial.mov" and j["ruleset"] == "adcc" for j in adm_json["upload_jobs"])
+    assert any(
+        j["filename"] == "adcc_trial.mov" and j["ruleset"] == "adcc" for j in adm_json["upload_jobs"]
+    )
     assert adm_json["id_lock_eval"]["id_lock_pct"] == 1.0
 
-    # 3. Share create + revoke
+    # 3. Share create + revoke (seed stored match first)
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record(
+        "matches",
+        "mc9_semifinal",
+        {
+            "id": "mc9_semifinal",
+            "title": "Test Share Match",
+            "bucket": "my_matches",
+            "owner_email": "coach@example.com",
+            "events": [],
+        },
+    )
     r_share = client.post("/api/matches/mc9_semifinal/share")
     assert r_share.status_code == 200
     tok = r_share.json()["token"]
@@ -1246,7 +1316,14 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
             "ruleset": "adcc",
             "opt_in_feedback": True,
             "events": [
-                {"id": "e1", "video_sec": 10, "actor": "A", "call": "+2 PTS", "detail": "Takedown", "coach_note": "Clean level change"},
+                {
+                    "id": "e1",
+                    "video_sec": 10,
+                    "actor": "A",
+                    "call": "+2 PTS",
+                    "detail": "Takedown",
+                    "coach_note": "Clean level change",
+                },
                 {"id": "e2", "video_sec": 25, "actor": "B", "call": "+1 PEN", "detail": "Guard pull"},
             ],
         },
@@ -1275,7 +1352,11 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
         "/api/matches/mc9_semifinal/review",
         json={
             "review_status": "reviewed",
-            "pin_drill": {"title": "Knee Cut Drill", "url": "https://youtu.be/dQw4w9WgXcQ", "note": "Keep underhook"},
+            "pin_drill": {
+                "title": "Knee Cut Drill",
+                "url": "https://youtu.be/dQw4w9WgXcQ",
+                "note": "Keep underhook",
+            },
         },
     )
     assert r_review.status_code == 200
@@ -1285,7 +1366,11 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
     # 7. Auto-Tag Academy Reference
     r_tag = client.post(
         "/api/academies/me/references/auto-tag",
-        json={"url": "https://youtu.be/dQw4w9WgXcQ", "title": "Knee Cut Pass Details", "notes": "Underhook pressure"},
+        json={
+            "url": "https://youtu.be/dQw4w9WgXcQ",
+            "title": "Knee Cut Pass Details",
+            "notes": "Underhook pressure",
+        },
     )
     assert r_tag.status_code == 200
     assert r_tag.json()["position"] == "guard_passing"
@@ -1471,7 +1556,9 @@ def test_upload_720p_normalization_gcs_cleanup_and_spend_reconciliation(
     assert tok_cost is not None and tok_cost > 0.0
     assert main_mod._extract_analysis_cost_usd({"source_meta": {}}, "cloud") is None
 
-    no_norm_cfg = Settings(environment="test", normalize_uploads_720p=False, runtime_dir=tmp_path / "rt_nonorm")
+    no_norm_cfg = Settings(
+        environment="test", normalize_uploads_720p=False, runtime_dir=tmp_path / "rt_nonorm"
+    )
     assert main_mod._normalize_uploaded_video_720p(hd_mov, no_norm_cfg) == hd_mov
 
     # Already <=720p H.264 mp4 returns unchanged without re-encoding

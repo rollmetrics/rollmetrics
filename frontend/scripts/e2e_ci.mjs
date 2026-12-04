@@ -225,7 +225,7 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       );
       const myCount = await desk.locator('[data-testid="home-my-matches"] .match-library-card').count();
       const fsCount = await desk.locator('[data-testid="home-film-study"] .match-library-card').count();
-      assert(myCount === 5, `Expected 5 Seb matches in Demo My Matches, got ${myCount}`);
+      assert(myCount === 0, `Expected 0 matches in Demo My Matches, got ${myCount}`);
       assert(fsCount === 1, `Expected 1 Caio Terra match in Demo Film Study, got ${fsCount}`);
     }
     await assertNoHorizontalOverflow(desk, "+ Add Match modal (desktop)");
