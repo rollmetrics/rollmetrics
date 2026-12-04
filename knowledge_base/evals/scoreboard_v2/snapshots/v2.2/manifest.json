@@ -1,0 +1,70 @@
+{
+  "circuit_breaker_gates": {
+    "heldout_overlap_allowed": 0,
+    "max_illegal_score_rate": 0.0,
+    "max_leakage_rate": 0.0,
+    "min_bouts_per_template": 25,
+    "min_timeline_consistency_rate": 0.98,
+    "min_web_agreement_rate": 0.9
+  },
+  "counts_by_template": {
+    "cbjj_hud": 130,
+    "ibjjf_hud": 130,
+    "smoothcomp_pbjjf": 130,
+    "smoothcomp_sauevents": 130
+  },
+  "created_at": "2026-12-04T04:45:53.046658+00:00",
+  "files": {
+    "dataset.jsonl": "530b0b64d29fbd7be4ff12771ddfe0540c438a5ada51088445ac3c0b01df4dfc",
+    "splits.json": "cee272883c8542cdc10e2abd8f54814ab9d81b6d0d76c1ecf194b8c87c852931"
+  },
+  "immutable": true,
+  "locked_heldout_splits_sha256": "747795c6a9a4ead212ede88164f3a5a60b858c67699c15df03ee47728c261656",
+  "passing_templates": [
+    "cbjj_hud",
+    "ibjjf_hud",
+    "smoothcomp_pbjjf",
+    "smoothcomp_sauevents"
+  ],
+  "qa_sheet": {
+    "path": "benchmarks/scoreboard_v2/factory_v22_qa_sheet.png",
+    "sha256": "02e19678e5a3c9118ca5b477c9713cdf15ea2003d16b18dfd87cb068d8ef361a"
+  },
+  "schema_version": "rollmetrics_factory_snapshot_manifest_1.0",
+  "snapshot_version": "v2.2",
+  "template_verdicts": {
+    "cbjj_hud": {
+      "illegal_score_rate": 0.0,
+      "leakage_rate": 0.0,
+      "timeline_consistency_rate": 1.0,
+      "total_bouts": 130,
+      "verdict": "PASS",
+      "web_agreement_rate": 0.923077
+    },
+    "ibjjf_hud": {
+      "illegal_score_rate": 0.0,
+      "leakage_rate": 0.0,
+      "timeline_consistency_rate": 1.0,
+      "total_bouts": 130,
+      "verdict": "PASS",
+      "web_agreement_rate": 0.9375
+    },
+    "smoothcomp_pbjjf": {
+      "illegal_score_rate": 0.0,
+      "leakage_rate": 0.0,
+      "timeline_consistency_rate": 1.0,
+      "total_bouts": 130,
+      "verdict": "PASS",
+      "web_agreement_rate": 0.916667
+    },
+    "smoothcomp_sauevents": {
+      "illegal_score_rate": 0.0,
+      "leakage_rate": 0.0,
+      "timeline_consistency_rate": 1.0,
+      "total_bouts": 130,
+      "verdict": "PASS",
+      "web_agreement_rate": 0.909091
+    }
+  },
+  "total_promoted_bouts": 520
+}
