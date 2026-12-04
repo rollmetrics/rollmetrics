@@ -71,7 +71,11 @@ def test_session_token_create_verify_tamper_and_expiry(
 
     # Malformed base64 / JSON / non-dict payload / missing email claim (signed with real secret)
     secret = auth_mod._derive_session_secret(settings)
-    for raw_payload in (b"\xff\xfe", b'["list-not-dict"]', json.dumps({"exp": int(time.time()) + 300}).encode()):
+    for raw_payload in (
+        b"\xff\xfe",
+        b'["list-not-dict"]',
+        json.dumps({"exp": int(time.time()) + 300}).encode(),
+    ):
         payload_b64 = auth_mod._b64url_encode(raw_payload)
         sig_b64 = auth_mod._b64url_encode(
             hmac.new(secret, payload_b64.encode("ascii"), hashlib.sha256).digest()
@@ -382,17 +386,25 @@ def test_otp_delivery_resend_smtp_and_cloud_unconfigured(
 def test_demo_quota_exclusion_and_user_hydration(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path, environment="cloud", allow_open_signup=True)
 
-    # Demo user MUST NOT receive unlimited quota even though teams is populated
+    # Demo user MUST NOT receive unlimited quota even if teams is populated
     demo_user = auth_mod.authenticate_token_or_bypass(auth_mod.DEMO_SEBASTIAN_TOKEN, settings)
     assert demo_user["role"] == "demo"
-    assert len(demo_user["teams"]) > 0
-    assert auth_mod.has_unlimited_quota(demo_user, settings) is False
+    assert demo_user["teams"] == []
+    assert auth_mod.has_unlimited_quota({**demo_user, "teams": ["Demo Team"]}, settings) is False
 
     # Admin, coach, and non-demo team member still get unlimited quota
     assert auth_mod.has_unlimited_quota({"email": "coach@example.com", "role": "admin"}, settings) is True
     assert auth_mod.has_unlimited_quota({"email": "c@example.com", "role": "coach"}, settings) is True
-    assert auth_mod.has_unlimited_quota({"email": "m@example.com", "role": "member", "teams": ["CTA"]}, settings) is True
-    assert auth_mod.has_unlimited_quota({"email": "m@example.com", "role": "member", "teams": []}, settings) is False
+    assert (
+        auth_mod.has_unlimited_quota(
+            {"email": "m@example.com", "role": "member", "teams": ["CTA"]}, settings
+        )
+        is True
+    )
+    assert (
+        auth_mod.has_unlimited_quota({"email": "m@example.com", "role": "member", "teams": []}, settings)
+        is False
+    )
 
     # User hydration from RuntimeStateStore after users.json is removed (cold start)
     auth_mod.upsert_user_profile(settings, {"email": "alice@example.com", "name": "Alice"})
@@ -630,7 +642,6 @@ def test_cloud_quota_enforced_on_analyze_upload_and_url(
     assert url_blocked.status_code == 429
 
 
-
 def test_magic_link_auth_and_async_streaming_upload_job(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -780,7 +791,10 @@ def test_smtp_html_magic_link_and_gcs_streaming_upload_paths(
         smtp_password="pw",
         runtime_dir=tmp_path / "smtp_rt",
     )
-    assert send_otp_email(smtp_cfg, "user@example.com", "123456", magic_link="https://rollmetrics.ca/m") == "smtp"
+    assert (
+        send_otp_email(smtp_cfg, "user@example.com", "123456", magic_link="https://rollmetrics.ca/m")
+        == "smtp"
+    )
     assert len(sent_msgs) == 1
     assert sent_msgs[0].is_multipart()
 

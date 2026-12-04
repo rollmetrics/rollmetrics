@@ -666,24 +666,31 @@ def load_user_profiles(settings: Settings) -> dict[str, dict[str, Any]]:
     return profiles
 
 
-DEMO_SEBASTIAN_TOKEN = "demo-sebastian-bussieres"
-DEMO_SEBASTIAN_EMAIL = "sebastian.demo@rollmetrics.local"
-DEMO_SEBASTIAN_NAME = "Sebastian Bussieres"
+DEMO_USER_TOKEN = "demo-rollmetrics"
+DEMO_USER_EMAIL = "demo@rollmetrics.ca"
+DEMO_USER_NAME = "Demo Athlete"
+# Backwards-compatible aliases
+DEMO_SEBASTIAN_TOKEN = DEMO_USER_TOKEN
+DEMO_SEBASTIAN_EMAIL = DEMO_USER_EMAIL
+DEMO_SEBASTIAN_NAME = DEMO_USER_NAME
 
 
-def build_demo_sebastian_user() -> dict[str, Any]:
-    """Return the sandboxed non-admin Sebastian Bussieres demo athlete user."""
+def build_demo_user() -> dict[str, Any]:
+    """Return the sandboxed non-admin demo user."""
     return {
-        "email": DEMO_SEBASTIAN_EMAIL,
-        "name": DEMO_SEBASTIAN_NAME,
+        "email": DEMO_USER_EMAIL,
+        "name": DEMO_USER_NAME,
         "picture": "",
         "auth_mode": "demo_session",
         "role": "demo",
-        "teams": ["Plateau BJJ"],
-        "academy_id": "osjj-roadmap",
+        "teams": [],
+        "academy_id": "ibjjf-adult-gi",
         "academy_name": "IBJJF Gi Curriculum",
         "is_admin": False,
     }
+
+
+build_demo_sebastian_user = build_demo_user
 
 
 def is_admin_user(user: dict[str, Any], settings: Settings) -> bool:
@@ -725,14 +732,10 @@ def upsert_user_profile(
     is_admin_flag = is_admin_user({**user, "email": email}, settings)
     role = (
         "demo"
-        if user.get("auth_mode") == "demo_session" or email == DEMO_SEBASTIAN_EMAIL
+        if user.get("auth_mode") == "demo_session" or email == DEMO_USER_EMAIL
         else ("admin" if is_admin_flag else "member")
     )
-    default_teams: list[str] = (
-        ["Plateau BJJ", "Caio Terra Association"]
-        if is_admin_flag
-        else (["Plateau BJJ"] if role == "demo" else [])
-    )
+    default_teams: list[str] = []
     resolved_teams: list[str] = list(default_teams)
     profiles: dict[str, dict[str, Any]] = {}
     with contextlib.suppress(OSError):

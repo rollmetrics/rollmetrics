@@ -36,7 +36,9 @@ from rollmetrics.video.highlight_reel import (
 from rollmetrics.video.ingest import validate_video_file
 
 
-def _make_test_mp4(dest: Path, *, duration: float = 8.0, with_audio: bool = True, size: str = "640x360") -> Path:
+def _make_test_mp4(
+    dest: Path, *, duration: float = 8.0, with_audio: bool = True, size: str = "640x360"
+) -> Path:
     env_path = f"/opt/homebrew/bin:/usr/local/bin:{os.environ.get('PATH', '')}"
     ffmpeg = shutil.which("ffmpeg", path=env_path)
     assert ffmpeg is not None, "ffmpeg is required for highlight reel tests"
@@ -70,7 +72,15 @@ def test_select_highlight_clips_ranks_merges_and_filters() -> None:
         {"id": "e2", "video_sec": 22.0, "actor": "A", "call": "TAKEDOWN (+2)", "pts_a": 2, "pts_b": 0},
         {"id": "e3", "video_sec": 24.5, "actor": "A", "call": "GUARD PASS (+3)", "pts_a": 5, "pts_b": 0},
         {"id": "e4", "video_sec": 50.0, "actor": "B", "call": "SWEEP (+2)", "pts_a": 5, "pts_b": 2},
-        {"id": "e5", "video_sec": 85.0, "actor": "X", "call": "SUBMISSION (RNC)", "is_finish": True, "pts_a": 5, "pts_b": 2},
+        {
+            "id": "e5",
+            "video_sec": 85.0,
+            "actor": "X",
+            "call": "SUBMISSION (RNC)",
+            "is_finish": True,
+            "pts_a": 5,
+            "pts_b": 2,
+        },
     ]
 
     clips = select_highlight_clips(
@@ -86,7 +96,9 @@ def test_select_highlight_clips_ranks_merges_and_filters() -> None:
     assert clips[-1].priority == 100
     assert clips[0].start_sec < clips[1].start_sec < clips[2].start_sec
 
-    only_b = select_highlight_clips(events, video_duration_sec=100.0, athlete_filter="B", athlete_b_name="Opponent")
+    only_b = select_highlight_clips(
+        events, video_duration_sec=100.0, athlete_filter="B", athlete_b_name="Opponent"
+    )
     assert len(only_b) == 1
     assert only_b[0].actor == "B"
 
@@ -95,7 +107,9 @@ def test_select_highlight_clips_ranks_merges_and_filters() -> None:
     assert len(capped) == 1
 
     # Invalid timestamp falls back to 0.0 and tiny duration expands cleanly
-    bad_ts = select_highlight_clips([{"id": "b1", "video_sec": "bad", "call": "MOUNT (+4)"}], video_duration_sec=1.5)
+    bad_ts = select_highlight_clips(
+        [{"id": "b1", "video_sec": "bad", "call": "MOUNT (+4)"}], video_duration_sec=1.5
+    )
     assert len(bad_ts) == 1
 
     all_clips = select_highlight_clips(events, video_duration_sec=100.0, include_all=True)
@@ -148,7 +162,9 @@ def test_compute_crop_rect_trajectory_and_cache_key() -> None:
         smart_crop=True,
         keep_audio=True,
         show_overlays=True,
-        clips=[{"start_sec": 1.0, "end_sec": 5.0, "actor_name": "A", "call": "Pass", "score_label": "3 - 0"}],
+        clips=[
+            {"start_sec": 1.0, "end_sec": 5.0, "actor_name": "A", "call": "Pass", "score_label": "3 - 0"}
+        ],
     )
     k2 = build_reel_cache_key(
         "m1",
@@ -156,7 +172,9 @@ def test_compute_crop_rect_trajectory_and_cache_key() -> None:
         smart_crop=True,
         keep_audio=True,
         show_overlays=True,
-        clips=[{"start_sec": 1.0, "end_sec": 5.0, "actor_name": "A", "call": "Pass", "score_label": "3 - 0"}],
+        clips=[
+            {"start_sec": 1.0, "end_sec": 5.0, "actor_name": "A", "call": "Pass", "score_label": "3 - 0"}
+        ],
     )
     assert len(k1) == 16 and k1 != k2
 
@@ -165,7 +183,12 @@ def test_render_highlight_reel_vertical_landscape_and_validation(tmp_path: Path)
     with pytest.raises(ValueError, match="At least one"):
         render_highlight_reel(tmp_path / "x.mp4", clips=[], output_path=tmp_path / "o.mp4")
     with pytest.raises(ValueError, match="Unsupported aspect"):
-        render_highlight_reel(tmp_path / "x.mp4", clips=[{"start_sec": 0, "end_sec": 2}], output_path=tmp_path / "o.mp4", aspect_ratio="4:3")
+        render_highlight_reel(
+            tmp_path / "x.mp4",
+            clips=[{"start_sec": 0, "end_sec": 2}],
+            output_path=tmp_path / "o.mp4",
+            aspect_ratio="4:3",
+        )
 
     src_audio = _make_test_mp4(tmp_path / "with_audio.mp4", duration=7.0, with_audio=True)
     assert _probe_has_audio(src_audio) is True
@@ -174,8 +197,22 @@ def test_render_highlight_reel_vertical_landscape_and_validation(tmp_path: Path)
     res_916 = render_highlight_reel(
         src_audio,
         clips=[
-            {"start_sec": 0.5, "end_sec": 2.5, "actor_name": "Alex", "call": "SWEEP (+2)", "detail": "Scissor", "score_label": "2 - 0"},
-            {"start_sec": 4.0, "end_sec": 6.0, "actor_name": "Alex", "call": "GUARD PASS (+3)", "detail": "", "score_label": "5 - 0"},
+            {
+                "start_sec": 0.5,
+                "end_sec": 2.5,
+                "actor_name": "Alex",
+                "call": "SWEEP (+2)",
+                "detail": "Scissor",
+                "score_label": "2 - 0",
+            },
+            {
+                "start_sec": 4.0,
+                "end_sec": 6.0,
+                "actor_name": "Alex",
+                "call": "GUARD PASS (+3)",
+                "detail": "",
+                "score_label": "5 - 0",
+            },
         ],
         output_path=tmp_path / "reel_916.mp4",
         aspect_ratio="9:16",
@@ -195,7 +232,15 @@ def test_render_highlight_reel_vertical_landscape_and_validation(tmp_path: Path)
     assert _probe_has_audio(src_silent) is False
     res_169 = render_highlight_reel(
         src_silent,
-        clips=[{"start_sec": 0.5, "end_sec": 2.5, "actor_name": "A", "call": "TAKEDOWN (+2)", "score_label": "0 - 0"}],
+        clips=[
+            {
+                "start_sec": 0.5,
+                "end_sec": 2.5,
+                "actor_name": "A",
+                "call": "TAKEDOWN (+2)",
+                "score_label": "0 - 0",
+            }
+        ],
         output_path=tmp_path / "reel_169.mp4",
         aspect_ratio="16:9",
         smart_crop=False,
@@ -208,7 +253,15 @@ def test_render_highlight_reel_vertical_landscape_and_validation(tmp_path: Path)
 
     res_169_ov = render_highlight_reel(
         src_silent,
-        clips=[{"start_sec": 0.5, "end_sec": 2.5, "actor_name": "A", "call": "TAKEDOWN (+2)", "score_label": "2 - 0"}],
+        clips=[
+            {
+                "start_sec": 0.5,
+                "end_sec": 2.5,
+                "actor_name": "A",
+                "call": "TAKEDOWN (+2)",
+                "score_label": "2 - 0",
+            }
+        ],
         output_path=tmp_path / "reel_169_ov.mp4",
         aspect_ratio="16:9",
         smart_crop=False,
@@ -287,6 +340,41 @@ def test_highlight_reel_api_plan_async_render_cache_and_errors(tmp_path: Path) -
         runtime_dir=runtime_dir,
         gcs_bucket="",
     )
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(cfg).put_record(
+        "matches",
+        "mc9_semifinal",
+        {
+            "id": "mc9_semifinal",
+            "title": "Highlight Reel Test Match",
+            "bucket": "my_matches",
+            "owner_email": "coach@example.com",
+            "duration_sec": 6.0,
+            "athlete_a": {"name": "Athlete A", "belt": "blue", "gi": "white"},
+            "athlete_b": {"name": "Athlete B", "belt": "blue", "gi": "blue"},
+            "events": [
+                {
+                    "id": "e1",
+                    "video_sec": 2.0,
+                    "actor": "A",
+                    "call": "+2 PTS",
+                    "detail": "Scissor Sweep",
+                    "pts_a": 2,
+                    "pts_b": 0,
+                },
+                {
+                    "id": "e2",
+                    "video_sec": 4.5,
+                    "actor": "A",
+                    "call": "SUB",
+                    "detail": "Armbar",
+                    "pts_a": 2,
+                    "pts_b": 0,
+                },
+            ],
+        },
+    )
     app = create_app(settings=cfg)
     client = TestClient(app)
 
@@ -300,7 +388,12 @@ def test_highlight_reel_api_plan_async_render_cache_and_errors(tmp_path: Path) -
     # Validation on create & jobs & reels
     assert client.post("/api/media/highlight-reel", json={"match_id": "bad$id"}).status_code == 400
     assert client.post("/api/media/highlight-reel", json={"match_id": "missing_id"}).status_code == 404
-    assert client.post("/api/media/highlight-reel", json={"match_id": "mc9_semifinal", "clips": []}).status_code == 400
+    assert (
+        client.post(
+            "/api/media/highlight-reel", json={"match_id": "mc9_semifinal", "clips": []}
+        ).status_code
+        == 400
+    )
     assert client.get("/api/media/highlight-reel/jobs/bad$id").status_code == 400
     assert client.get("/api/media/highlight-reel/jobs/missing_job").status_code == 404
     assert client.get("/api/media/reels/bad.txt").status_code == 400
@@ -383,7 +476,10 @@ def test_highlight_reel_auto_clips_failure_and_edge_branches(
     assert merged[0].score_label == "2 - 0"
 
     # _probe_has_audio FileNotFoundError fallback
-    monkeypatch.setattr("rollmetrics.video.highlight_reel.resolve_binary", lambda _b: (_ for _ in ()).throw(FileNotFoundError("no ffprobe")))
+    monkeypatch.setattr(
+        "rollmetrics.video.highlight_reel.resolve_binary",
+        lambda _b: (_ for _ in ()).throw(FileNotFoundError("no ffprobe")),
+    )
     assert _probe_has_audio(tmp_path / "none.mp4") is False
     monkeypatch.undo()
 
@@ -394,14 +490,17 @@ def test_highlight_reel_auto_clips_failure_and_edge_branches(
         stderr = "err"
 
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FailProc())
-    assert _detect_mat_action_trajectory(
-        tmp_path / "x.mp4",
-        start_sec=0.0,
-        dur_sec=2.0,
-        ffmpeg_bin="ffmpeg",
-        tmp_dir=tmp_path,
-        clip_idx=1,
-    ) is None
+    assert (
+        _detect_mat_action_trajectory(
+            tmp_path / "x.mp4",
+            start_sec=0.0,
+            dur_sec=2.0,
+            ffmpeg_bin="ffmpeg",
+            tmp_dir=tmp_path,
+            clip_idx=1,
+        )
+        is None
+    )
     monkeypatch.undo()
 
     # API: auto-selected clips (payload.clips=None), GCS upload on completion, and failed render branch
@@ -411,13 +510,41 @@ def test_highlight_reel_auto_clips_failure_and_edge_branches(
 
     uploaded: list[str] = []
     monkeypatch.setattr("rollmetrics.main._gcs_reel_exists", lambda *a, **kw: False)
-    monkeypatch.setattr("rollmetrics.main._upload_reel_to_gcs", lambda _p, fn, _s: uploaded.append(fn) or True)
+    monkeypatch.setattr(
+        "rollmetrics.main._upload_reel_to_gcs", lambda _p, fn, _s: uploaded.append(fn) or True
+    )
 
     cfg = Settings(
         environment="local",
         allow_local_dev_bypass=True,
         runtime_dir=runtime_dir,
         gcs_bucket="mock-bucket",
+    )
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(cfg).put_record(
+        "matches",
+        "mc9_semifinal",
+        {
+            "id": "mc9_semifinal",
+            "title": "Highlight Reel Auto Test Match",
+            "bucket": "my_matches",
+            "owner_email": "coach@example.com",
+            "duration_sec": 6.0,
+            "athlete_a": {"name": "Athlete A", "belt": "blue", "gi": "white"},
+            "athlete_b": {"name": "Athlete B", "belt": "blue", "gi": "blue"},
+            "events": [
+                {
+                    "id": "e1",
+                    "video_sec": 2.0,
+                    "actor": "A",
+                    "call": "+2 PTS",
+                    "detail": "Scissor Sweep",
+                    "pts_a": 2,
+                    "pts_b": 0,
+                },
+            ],
+        },
     )
     app = create_app(settings=cfg)
     client = TestClient(app)
@@ -592,28 +719,48 @@ def test_detect_action_trajectory_edge_cases(monkeypatch: pytest.MonkeyPatch, tm
     d1 = tmp_path / "d1"
     d1.mkdir()
     Image.new("RGB", (64, 64), (10, 10, 10)).save(d1 / "track_00_001.jpg")
-    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d1, clip_idx=0) is None
+    assert (
+        hr._detect_mat_action_trajectory(
+            vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d1, clip_idx=0
+        )
+        is None
+    )
 
     # 2. Tiny frames (<16px) -> None
     d2 = tmp_path / "d2"
     d2.mkdir()
     Image.new("RGB", (8, 8), (10, 10, 10)).save(d2 / "track_00_001.jpg")
     Image.new("RGB", (8, 8), (20, 20, 20)).save(d2 / "track_00_002.jpg")
-    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d2, clip_idx=0) is None
+    assert (
+        hr._detect_mat_action_trajectory(
+            vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d2, clip_idx=0
+        )
+        is None
+    )
 
     # 3. Mismatched shapes -> empty pair_diffs -> None
     d3 = tmp_path / "d3"
     d3.mkdir()
     Image.new("RGB", (64, 64), (10, 10, 10)).save(d3 / "track_00_001.jpg")
     Image.new("RGB", (80, 64), (20, 20, 20)).save(d3 / "track_00_002.jpg")
-    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d3, clip_idx=0) is None
+    assert (
+        hr._detect_mat_action_trajectory(
+            vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d3, clip_idx=0
+        )
+        is None
+    )
 
     # 4. Static frames -> overall cluster is None -> None
     d4 = tmp_path / "d4"
     d4.mkdir()
     Image.new("RGB", (64, 64), (50, 50, 50)).save(d4 / "track_00_001.jpg")
     Image.new("RGB", (64, 64), (50, 50, 50)).save(d4 / "track_00_002.jpg")
-    assert hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d4, clip_idx=0) is None
+    assert (
+        hr._detect_mat_action_trajectory(
+            vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d4, clip_idx=0
+        )
+        is None
+    )
 
     # 5. Moving pair followed by static pair -> exercises fallback prev_cx/prev_cy
     d5 = tmp_path / "d5"
@@ -626,7 +773,9 @@ def test_detect_action_trajectory_edge_cases(monkeypatch: pytest.MonkeyPatch, tm
     im1.save(d5 / "track_00_001.jpg")
     im2.save(d5 / "track_00_002.jpg")
     im2.save(d5 / "track_00_003.jpg")
-    traj = hr._detect_mat_action_trajectory(vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d5, clip_idx=0)
+    traj = hr._detect_mat_action_trajectory(
+        vid, start_sec=0.0, dur_sec=2.0, ffmpeg_bin="ffmpeg", tmp_dir=d5, clip_idx=0
+    )
     assert traj is not None
     overall_box, smoothed = traj
     assert len(overall_box) == 4

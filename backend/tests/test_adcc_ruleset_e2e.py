@@ -263,6 +263,23 @@ def test_api_rulesets_moments_adcc_and_ws_overtime(tmp_path: Path) -> None:
     ids = {r["id"] for r in res.json()["rulesets"]}
     assert {"ibjjf", "adcc", "sparring"} <= ids
 
+    # Seed a stored match for the local dev user
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(cfg).put_record(
+        "matches",
+        "adcc_test_match_1",
+        {
+            "id": "adcc_test_match_1",
+            "title": "ADCC Test Match",
+            "bucket": "my_matches",
+            "owner_email": "coach@example.com",
+            "athlete_a": {"name": "Athlete A", "belt": "black", "gi": "nogi"},
+            "athlete_b": {"name": "Athlete B", "belt": "black", "gi": "nogi"},
+            "events": [],
+        },
+    )
+
     # Switch a match to ADCC via PUT /api/matches/{id}/moments:
     # advantages are zeroed and penalties deduct -1 point
     matches_res = client.get("/api/matches")

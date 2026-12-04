@@ -951,6 +951,38 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
     assert all("4-7AYrBCOvQ" not in item["url"] for item in r_fs_open.json()["cta_links"])
 
     # 2. Owner with CTA active: gets signed private CTA video stream URLs (/api/academies/cta/videos/...)
+    RuntimeStateStore(cfg).put_record(
+        "matches",
+        "owner_cta_1",
+        {
+            "id": "owner_cta_1",
+            "title": "Owner CTA Match",
+            "owner_email": TEST_OWNER_EMAIL,
+            "bucket": "my_matches",
+            "athlete_a": {"name": "Owner", "belt": "blue", "gi": "white"},
+            "athlete_b": {"name": "Opponent", "belt": "blue", "gi": "blue"},
+            "events": [
+                {
+                    "id": "e1",
+                    "video_sec": 30.0,
+                    "detail": "50/50 Guard Inside Control",
+                    "rule": "IBJJF Art. 4.1",
+                    "cta_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+                }
+            ],
+            "coach_summary": {
+                "athlete_a": {
+                    "cta_links": [
+                        {
+                            "label": "50/50 Guard Inside Control",
+                            "url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=122s",
+                        }
+                    ]
+                },
+                "athlete_b": {"cta_links": []},
+            },
+        },
+    )
     app.dependency_overrides[require_user] = lambda: {
         "email": TEST_OWNER_EMAIL,
         "academy_id": "cta",
@@ -958,7 +990,7 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
     }
     r_cta = client.get("/api/matches")
     assert r_cta.status_code == 200
-    sf_cta = next(m for m in r_cta.json()["matches"] if m["id"] == "mc9_semifinal")
+    sf_cta = next(m for m in r_cta.json()["matches"] if m["id"] == "owner_cta_1")
     ev0 = sf_cta["events"][0]
     assert ev0["cta_info"]["source_kind"] == "hosted_mp4"
     assert ev0["cta_info"]["video_url"].startswith("/api/academies/cta/videos/50-50/intro.mp4?sig=")
@@ -969,7 +1001,7 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
     # 3. Owner toggling ?curriculum=open (View as User) or switching academy_id to osjj-roadmap gets IBJJF text curriculum
     r_preview = client.get("/api/matches?curriculum=open")
     assert r_preview.status_code == 200
-    sf_prev = next(m for m in r_preview.json()["matches"] if m["id"] == "mc9_semifinal")
+    sf_prev = next(m for m in r_preview.json()["matches"] if m["id"] == "owner_cta_1")
     assert sf_prev["events"][-1]["cta_info"]["source_kind"] == "text"
     assert sf_prev["events"][-1]["cta_info"]["start_sec"] == 0
 
@@ -979,7 +1011,7 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
         "academy_name": "IBJJF Gi Curriculum",
     }
     r_owner_open = client.get("/api/matches")
-    sf_owner_open = next(m for m in r_owner_open.json()["matches"] if m["id"] == "mc9_semifinal")
+    sf_owner_open = next(m for m in r_owner_open.json()["matches"] if m["id"] == "owner_cta_1")
     assert sf_owner_open["events"][-1]["cta_info"]["source_kind"] == "text"
     assert sf_owner_open["events"][-1]["cta_info"]["video_url"] == ""
 

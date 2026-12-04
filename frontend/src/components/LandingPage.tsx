@@ -432,7 +432,7 @@ export function LandingPage({
                       if (!demoLoginBusy) onDemoLogin();
                     }}
                   >
-                    {demoLoginBusy ? "Opening Demo..." : "Try Demo (Sebastian)"}
+                    {demoLoginBusy ? "Opening Demo..." : "Try Live Demo"}
                   </a>
                 </div>
               )}
