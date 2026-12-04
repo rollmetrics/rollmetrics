@@ -713,8 +713,8 @@ def test_match_analyzer_event_stream_and_full_video_telemetry(
 ) -> None:
     analyzer = MatchAnalyzer(settings=Settings())
     div = MatchDivisionConfig(
-        athlete_a_name="Alex Mercer",
-        athlete_b_name="Michael Dube",
+        athlete_a_name="Jordan Silva",
+        athlete_b_name="Marco Reyes",
         locked_athlete=AthleteId.ATHLETE_A,
     )
     events = [
@@ -1133,8 +1133,8 @@ def test_ollama_local_agentic_video_understanding_loop_and_masking(
         uniform=UniformType.GI,
         belt=BeltRank.WHITE,
         age_division=AgeDivision.ADULT,
-        athlete_a_name="Sebastian Bussieres",
-        athlete_b_name="Ludovic Thauvette",
+        athlete_a_name="Diego Santos",
+        athlete_b_name="Ludovic Lima",
     )
 
     res = asyncio.run(

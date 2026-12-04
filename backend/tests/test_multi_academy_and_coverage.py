@@ -236,7 +236,7 @@ def test_multi_academy_rest_endpoints_and_user_isolation(tmp_path: Path) -> None
         r_alice_put = client.put(
             "/api/academies/me",
             headers={"Authorization": "Bearer tok-alice"},
-            json={"academy_name": "Northstar BJJ Montreal", "academy_id": "northstar-mtl"},
+            json={"academy_name": "Northstar BJJ Regional", "academy_id": "northstar-mtl"},
         )
         assert r_alice_put.status_code == 200
         assert r_alice_put.json()["academy_id"] == "northstar-mtl"

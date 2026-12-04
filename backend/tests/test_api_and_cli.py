@@ -311,7 +311,7 @@ def test_presets_event_analysis_legality_knowledge_and_evals(tmp_path: Path) -> 
     assert r_conn_cloud.json()["ok"] is False
     assert r_conn_cloud.json()["status"] == "Missing Key"
 
-    # Presets endpoint includes Mastermind Cup 9 matches
+    # Presets endpoint includes Regional Open matches
     r_presets = client.get("/api/analyze/presets")
     assert r_presets.status_code == 200
     presets = r_presets.json()["presets"]
@@ -428,7 +428,7 @@ def test_open_signup_persists_isolated_user_profile(
         lambda token, _req, audience=None: (
             {
                 "email": "coach@example.com",
-                "name": "Alex Mercer",
+                "name": "Jordan Silva",
                 "picture": "",
                 "email_verified": True,
             }
@@ -606,7 +606,7 @@ def test_direct_uploads_google_drive_and_public_share_links(
             "bucket": "my_matches",
             "uniform": "nogi",
             "belt": "blue",
-            "athlete_a_name": "Alex Mercer",
+            "athlete_a_name": "Jordan Silva",
             "athlete_b_name": "Sparring Partner",
             "athlete_a_gi": "white",
             "athlete_b_gi": "blue",
@@ -651,7 +651,7 @@ def test_direct_uploads_google_drive_and_public_share_links(
             "bucket": "my_matches",
             "uniform": "gi",
             "belt": "white",
-            "athlete_a_name": "Alex Mercer",
+            "athlete_a_name": "Jordan Silva",
             "athlete_b_name": "Drive Opponent",
         },
     )
@@ -779,7 +779,7 @@ def test_multipart_upload_url_and_media_studio_endpoints(
         "uniform": "gi",
         "belt": "blue",
         "age_division": "adult",
-        "athlete_a_name": "Alex Mercer",
+        "athlete_a_name": "Jordan Silva",
         "athlete_b_name": "Opponent",
         "locked_athlete": "A",
     }
@@ -934,7 +934,7 @@ def test_multipart_upload_url_and_media_studio_endpoints(
     r_admin = client.get("/api/admin/overview")
     assert r_admin.status_code == 200
     adm = r_admin.json()
-    assert adm["scoreboard_eval"]["total_matches"] == 122
+    assert adm["scoreboard_eval"]["total_matches"] == 117
     assert len(adm["scoreboard_eval"]["splits"]["heldout"]) >= 1
     assert adm["knowledge_eval"]["total_docs"] >= 200
     assert len(adm["users_and_usage"]) >= 1
@@ -984,7 +984,7 @@ def test_multipart_upload_url_and_media_studio_endpoints(
     assert r_real_board.status_code == 200
     r_seb_board = client.post(
         "/api/media/board",
-        json={"match_id": "seb_nogi_final", "center_timestamp_sec": 2.0, "title": "Bussieres Gold Strip"},
+        json={"match_id": "seb_nogi_final", "center_timestamp_sec": 2.0, "title": "Santos Gold Strip"},
     )
     assert r_seb_board.status_code == 200
 
@@ -1024,7 +1024,7 @@ def test_websocket_live_full_stalling_stabilization_review_and_cta_lifecycle(
                     "uniform": "gi",
                     "belt": "white",
                     "age_division": "master",
-                    "athlete_a_name": "Alex Mercer",
+                    "athlete_a_name": "Jordan Silva",
                     "athlete_b_name": "Opponent",
                     "locked_athlete": "A",
                 },
@@ -1407,7 +1407,7 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
         json={
             "name": "Alex Rivera",
             "belt": "blue",
-            "academy": "Plateau BJJ",
+            "academy": "Northside BJJ",
             "coach": "Chris B",
             "academy_id": "osjj-roadmap",
             "academy_name": "Open Source Curriculum",
@@ -1415,7 +1415,7 @@ def test_v03_pilot_features_quota_moments_roster_export_and_autotag(
     )
     assert r_prof.status_code == 200
     assert r_prof.json()["belt"] == "blue"
-    assert r_prof.json()["academy"] == "Plateau BJJ"
+    assert r_prof.json()["academy"] == "Northside BJJ"
     assert r_prof.json()["coach"] == "Chris B"
 
     # 10. Public On-Site Plaintext IBJJF Rulebook v6.1 (GET /api/rules/ibjjf-v6-1)

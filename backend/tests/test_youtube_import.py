@@ -142,7 +142,7 @@ async def test_analyzer_routes_cloud_youtube_without_ytdlp(
         "rollmetrics.video.analyzer.fetch_youtube_oembed",
         lambda _url: {
             "title": "May 6, 2019",
-            "author_name": "Alex Mercer",
+            "author_name": "Jordan Silva",
             "thumbnail_url": "https://i.ytimg.com/vi/R8atiz8c5qI/hqdefault.jpg",
         },
     )
