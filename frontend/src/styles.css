@@ -4785,10 +4785,38 @@ body {
 
 .match-poster-foot {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0 0.1rem;
+  min-width: 0;
+}
+
+.match-poster-actions {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0 0.1rem;
+}
+
+.match-card-action-btn {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.1rem 0;
+  transition: color 0.14s ease;
+  white-space: nowrap;
+}
+
+.match-card-action-btn:hover,
+.match-card-action-btn:focus-visible {
+  color: var(--text-primary);
+}
+
+.match-card-action-btn.danger:hover,
+.match-card-action-btn.danger:focus-visible {
+  color: #f87171;
 }
 
 .match-poster-title {
