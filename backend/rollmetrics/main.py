@@ -343,6 +343,28 @@ class GoogleDriveUploadRequest(BaseModel):
     athlete_b_anchor: dict[str, float] | None = None
 
 
+class GooglePhotosSessionRequest(BaseModel):
+    access_token: str = Field(..., min_length=10, max_length=4096)
+
+
+class GooglePhotosImportRequest(BaseModel):
+    access_token: str = Field(..., min_length=10, max_length=4096)
+    base_url: str = Field(..., min_length=10, max_length=4096)
+    filename: str = "google_photos_match.mp4"
+    mime_type: str = "video/mp4"
+    title: str = ""
+    bucket: str = Field(default="my_matches", pattern="^(my_matches|film_study)$")
+    uniform: str = Field(default="gi", pattern="^(gi|nogi)$")
+    belt: BeltRank = BeltRank.WHITE
+    ruleset: str = Field(default="ibjjf_v6", pattern="^(ibjjf_v6|adcc|sparring)$")
+    athlete_a_name: str = "Athlete A"
+    athlete_b_name: str = "Opponent"
+    athlete_a_gi: str = Field(default="white", pattern="^(white|blue|black)$")
+    athlete_b_gi: str = Field(default="blue", pattern="^(white|blue|black)$")
+    profile: str | None = Field(default=None, pattern="^(cloud|local)$")
+    async_mode: bool = True
+
+
 class MatchMomentsUpdateRequest(BaseModel):
     events: list[dict[str, Any]] = Field(default_factory=list)
     ruleset: str = Field(default="ibjjf_v6", pattern="^(ibjjf_v6|adcc|sparring)$")
@@ -5134,6 +5156,216 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app_cfg,
         )
         return {"match": match_entry, "snapshot": analysis_res.get("snapshot", analysis_res)}
+
+    @application.post("/api/uploads/google-photos/session")
+    async def create_google_photos_session(
+        payload: GooglePhotosSessionRequest,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        import httpx
+
+        from rollmetrics.video.google_photos import create_picker_session
+
+        try:
+            return await create_picker_session(payload.access_token)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not start Google Photos picker session. Please try signing in again.",
+            ) from exc
+
+    @application.get("/api/uploads/google-photos/session/{session_id}")
+    async def get_google_photos_session(
+        session_id: str,
+        request: Request,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        import httpx
+
+        from rollmetrics.video.google_photos import poll_picker_session
+
+        photos_token = (request.headers.get("x-google-photos-token") or "").strip()
+        if not photos_token:
+            raise HTTPException(status_code=400, detail="Missing X-Google-Photos-Token header.")
+        try:
+            return await poll_picker_session(photos_token, session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not check Google Photos picker status.",
+            ) from exc
+
+    @application.post("/api/uploads/google-photos/import")
+    async def import_from_google_photos(
+        payload: GooglePhotosImportRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.google_photos import (
+            download_google_photos_video,
+            is_valid_google_photos_base_url,
+        )
+
+        if not is_valid_google_photos_base_url(payload.base_url):
+            raise HTTPException(status_code=400, detail="Invalid Google Photos media URL.")
+
+        email = str(user.get("email") or "").strip().lower()
+        quota_info = check_and_record_daily_quota(app_cfg, user)
+        reserved_cost_usd = float(quota_info.get("reserved_cost_usd") or 0.0)
+        chosen_profile = payload.profile or getattr(application.state, "active_profile", app_cfg.profile)
+        orig_name = Path(payload.filename or "google_photos_match.mp4").name
+        suffix = Path(orig_name).suffix.lower()
+        if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
+            suffix = ".mp4"
+        saved_path = app_cfg.runtime_dir / "uploads" / f"gphotos_{uuid.uuid4().hex[:10]}{suffix}"
+        division = MatchDivisionConfig(
+            ruleset=payload.ruleset,
+            uniform=UniformType(payload.uniform),
+            belt=payload.belt,
+            athlete_a_name=payload.athlete_a_name.strip() or "Athlete A",
+            athlete_b_name=payload.athlete_b_name.strip() or "Opponent",
+        )
+
+        async def _execute_photos_import(progress_cb: Any = None) -> dict[str, Any]:
+            active_saved_path = saved_path
+            try:
+                if progress_cb:
+                    progress_cb(15, "Downloading video from Google Photos")
+                await download_google_photos_video(
+                    payload.access_token,
+                    payload.base_url,
+                    saved_path,
+                )
+                if progress_cb:
+                    progress_cb(40, "Normalizing video to 720p MP4")
+                active_saved_path = await asyncio.to_thread(_normalize_uploaded_video_720p, saved_path, app_cfg)
+                if progress_cb:
+                    progress_cb(60, "Analyzing grappling timeline")
+                from rollmetrics.video.analyzer import MatchAnalyzer
+
+                analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
+                analysis_res = await analyzer.analyze_video(
+                    active_saved_path,
+                    division=division,
+                    profile=chosen_profile,
+                    sample_fps=0.5,
+                )
+                measured_cost = _extract_analysis_cost_usd(analysis_res, chosen_profile)
+                if reserved_cost_usd > 0 and measured_cost is not None:
+                    reconcile_daily_cloud_spend(
+                        app_cfg,
+                        reserved_cost_usd=reserved_cost_usd,
+                        actual_cost_usd=measured_cost,
+                    )
+                if progress_cb:
+                    progress_cb(90, "Saving match breakdown")
+                _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
+                _record_usage_event(app_cfg, email, counter_field="analyses_run")
+                clean_title = payload.title.strip() or Path(orig_name).stem
+                match_entry = _persist_analyzed_match(
+                    app_cfg,
+                    analysis_res,
+                    owner_email=email,
+                    bucket=payload.bucket,
+                    title=clean_title,
+                    belt=payload.belt,
+                    uniform=payload.uniform,
+                    athlete_a_name=division.athlete_a_name,
+                    athlete_b_name=division.athlete_b_name,
+                    athlete_a_gi=payload.athlete_a_gi,
+                    athlete_b_gi=payload.athlete_b_gi,
+                    video_path=str(active_saved_path),
+                    video_url=f"/api/media/files/{active_saved_path.name}",
+                )
+                match_entry = await asyncio.to_thread(
+                    _finalize_match_video_storage,
+                    active_saved_path,
+                    match_entry,
+                    app_cfg,
+                )
+                return {"match": match_entry, "snapshot": analysis_res.get("snapshot", analysis_res)}
+            except Exception:
+                if reserved_cost_usd > 0:
+                    reconcile_daily_cloud_spend(
+                        app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                    )
+                raise
+            finally:
+                if app_cfg.environment == "cloud":
+                    saved_path.unlink(missing_ok=True)
+                    if active_saved_path != saved_path:
+                        active_saved_path.unlink(missing_ok=True)
+
+        if not payload.async_mode:
+            return await _execute_photos_import()
+
+        job_id = f"gp_{uuid.uuid4().hex[:12]}"
+        job_store = RuntimeStateStore(app_cfg)
+        initial_job: dict[str, Any] = {
+            "job_id": job_id,
+            "owner_email": email,
+            "status": "queued",
+            "progress": 5,
+            "stage": "Connecting to Google Photos",
+            "match": None,
+            "error": "",
+        }
+        job_store.put_record("upload_jobs", job_id, initial_job)
+
+        def _run_bg_photos_import() -> None:
+            import asyncio as _asyncio
+
+            bg_store = RuntimeStateStore(app_cfg)
+
+            def _cb(pct: int, stage: str) -> None:
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {**initial_job, "status": "analyzing", "progress": pct, "stage": stage},
+                )
+
+            try:
+                done = _asyncio.run(_execute_photos_import(progress_cb=_cb))
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "completed",
+                        "progress": 100,
+                        "stage": "Ready",
+                        "match": done["match"],
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "failed",
+                        "progress": 100,
+                        "stage": "Failed",
+                        "error": str(exc)[:400],
+                    },
+                )
+
+        import threading
+
+        threading.Thread(
+            target=_run_bg_photos_import,
+            daemon=True,
+            name=f"rollmetrics-{job_id}",
+        ).start()
+        return initial_job
 
     @application.post("/api/matches/{match_id}/share")
     async def create_match_share_link(

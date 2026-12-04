@@ -736,6 +736,50 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
+  createGooglePhotosSession: (accessToken: string) =>
+    apiFetch<{
+      session_id: string;
+      picker_uri: string;
+      polling_config?: Record<string, unknown>;
+      expire_time?: string;
+      media_items_set?: boolean;
+    }>("/api/uploads/google-photos/session", {
+      method: "POST",
+      body: JSON.stringify({ access_token: accessToken }),
+    }),
+  pollGooglePhotosSession: (sessionId: string, accessToken: string) =>
+    apiFetch<{
+      session_id: string;
+      media_items_set: boolean;
+      item?: {
+        id: string;
+        type: string;
+        filename: string;
+        mime_type: string;
+        base_url: string;
+      } | null;
+    }>(`/api/uploads/google-photos/session/${encodeURIComponent(sessionId)}`, {
+      headers: { "X-Google-Photos-Token": accessToken },
+    }),
+  importGooglePhotosVideo: (payload: {
+    access_token: string;
+    base_url: string;
+    filename?: string;
+    mime_type?: string;
+    bucket: MatchBucket;
+    profile?: ModelProfile;
+    async_mode?: boolean;
+  }) =>
+    apiFetch<{
+      match?: ShowcaseMatch | null;
+      job_id?: string;
+      status?: string;
+      progress?: number;
+      stage?: string;
+    }>("/api/uploads/google-photos/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   createShareLink: (matchId: string) =>
     apiFetch<ShareLinkResponse>(`/api/matches/${encodeURIComponent(matchId)}/share`, {
       method: "POST",
