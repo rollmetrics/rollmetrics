@@ -1179,3 +1179,25 @@ def test_gcs_client_and_academy_search_edge_coverage(
     monkeypatch.setattr(Path, "unlink", _raise_unlink)
     assert engine._download_from_gcs(lambda: "tok") is None
 
+    # Cover sqlite3.OperationalError fallback + lexical_fallback mode in search()
+    import sqlite3
+
+    import numpy as np
+    from rollmetrics.knowledge.academy_search import EMBED_DIM
+
+    empty_db = tmp_path / "empty.sqlite"
+    sqlite3.connect(empty_db).close()
+    engine._loaded = True
+    engine._db_path = empty_db
+    engine._doc_ids = ["cta:1"]
+    engine._doc_idx = {"cta:1": 0}
+    engine._raw_ids = ["1"]
+    engine._tabs = ["cta"]
+    engine._gem_mat = np.zeros((1, EMBED_DIM), dtype=np.float32)
+    engine._ng_mat = np.ones((1, EMBED_DIM), dtype=np.float32)
+    engine._authority = np.ones(1, dtype=np.float32)
+    res = engine.search("knee cut", api_key="", token_provider=lambda: None)
+    assert res["mode"] == "lexical_fallback"
+    assert isinstance(res["results"], list)
+
+
