@@ -65,7 +65,12 @@ class Settings(BaseSettings):
     runtime_dir: Path = REPO_ROOT / "data" / "runtime"
     local_video_dir: str = ""
     gcs_bucket: str = ""
+    private_curriculum_bucket: str = ""
     cta_gcs_bucket: str = "cta-sr"
+
+    @property
+    def resolved_private_curriculum_bucket(self) -> str:
+        return (self.private_curriculum_bucket or self.cta_gcs_bucket).strip()
 
     def parsed_allowlist(self) -> set[str]:
         return {e.strip().lower() for e in self.allowlist_emails.split(",") if e.strip()}
