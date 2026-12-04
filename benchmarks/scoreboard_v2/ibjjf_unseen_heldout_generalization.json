@@ -1,0 +1,542 @@
+{
+  "frozen_commit": "decf73a",
+  "tuning_applied": false,
+  "total_unseen_bouts": 20,
+  "by_cohort": {
+    "A_unseen_ibjjf_tutorials": {
+      "n": 8,
+      "points_mae": 0.25,
+      "exact_pct": 75.0,
+      "exact_count": "6/8"
+    },
+    "B_open2026_1080p_live": {
+      "n": 4,
+      "points_mae": 0.0,
+      "exact_pct": 50.0,
+      "exact_count": "2/4"
+    },
+    "C_ibjjf_widemat_480p_streams": {
+      "n": 8,
+      "points_mae": 1.812,
+      "exact_pct": 0.0,
+      "exact_count": "0/8"
+    }
+  },
+  "per_item": [
+    {
+      "id": "unseen_tut_fqKb6_pen1",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 134.17,
+          "t_end": 135.0,
+          "duration_sec": 0.83,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "votes": {
+            "penalty_fist": 9
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 24.4
+    },
+    {
+      "id": "unseen_tut_fqKb6_pen2",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 214.08,
+          "t_end": 216.12,
+          "duration_sec": 2.04,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "votes": {
+            "penalty_fist": 7
+          },
+          "wristband_detected": true,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 19.9
+    },
+    {
+      "id": "unseen_tut_nTT_dq1",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": false,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.5,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 35.74,
+          "t_end": 36.7,
+          "duration_sec": 0.97,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 41.01,
+          "t_end": 41.67,
+          "duration_sec": 0.67,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 44.88,
+          "t_end": 46.15,
+          "duration_sec": 1.27,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 28.7
+    },
+    {
+      "id": "unseen_tut_nTT_reap_dq",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 319.29,
+          "t_end": 320.09,
+          "duration_sec": 0.8,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 20.8
+    },
+    {
+      "id": "unseen_tut_nTT_whiteslides",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [],
+      "latency_sec": 2.3
+    },
+    {
+      "id": "unseen_tut_nTT_nogi_legal",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [],
+      "latency_sec": 18.5
+    },
+    {
+      "id": "unseen_venue_OwuW9_full",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": false,
+      "pts_mae_best_side": 2.0,
+      "adv_mae": 0.5,
+      "pen_mae": 0.5,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 14.01,
+          "t_end": 15.01,
+          "duration_sec": 1.0,
+          "kind": "parou_stop",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 33.53,
+          "t_end": 34.7,
+          "duration_sec": 1.17,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 74.24,
+          "t_end": 76.08,
+          "duration_sec": 1.84,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "votes": {
+            "penalty_fist": 5,
+            "two_fingers_vertical": 1,
+            "point_deduction": 3
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 106.44,
+          "t_end": 107.11,
+          "duration_sec": 0.67,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "votes": {
+            "four_fingers_vertical": 4,
+            "point_deduction": 1
+          },
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 43.5
+    },
+    {
+      "id": "unseen_2012_muzio_full",
+      "cohort": "A_unseen_ibjjf_tutorials",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [],
+      "latency_sec": 21.5
+    },
+    {
+      "id": "open26_BC_gi_oob_parou",
+      "cohort": "B_open2026_1080p_live",
+      "exact": false,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.5,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 171.07,
+          "t_end": 173.2,
+          "duration_sec": 2.13,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 13.6
+    },
+    {
+      "id": "open26_BC_blackgi_parou",
+      "cohort": "B_open2026_1080p_live",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 161.17,
+          "t_end": 162.23,
+          "duration_sec": 1.07,
+          "kind": "parou_stop",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 10.7
+    },
+    {
+      "id": "open26_TOR_gi_scramble",
+      "cohort": "B_open2026_1080p_live",
+      "exact": true,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.0,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [],
+      "latency_sec": 11.7
+    },
+    {
+      "id": "open26_BC_nogi_standup",
+      "cohort": "B_open2026_1080p_live",
+      "exact": false,
+      "pts_mae_best_side": 0.0,
+      "adv_mae": 0.5,
+      "pen_mae": 0.0,
+      "dq_ok": true,
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "events": [
+        {
+          "t_start": 73.47,
+          "t_end": 73.87,
+          "duration_sec": 0.4,
+          "kind": "parou_stop",
+          "arm": "both",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        },
+        {
+          "t_start": 86.07,
+          "t_end": 86.47,
+          "duration_sec": 0.4,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "votes": {},
+          "wristband_detected": false,
+          "confidence": 0.85
+        }
+      ],
+      "latency_sec": 32.7
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_00766",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 0.5,
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "ref_visible_pct": 91.3,
+      "latency_sec": 36.1
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_01472",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 4.0,
+      "gt_pts": [
+        12,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "ref_visible_pct": 37.5,
+      "latency_sec": 53.2
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_02782",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 1.0,
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "ref_visible_pct": 77.5,
+      "latency_sec": 51.8
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_02952",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 3.0,
+      "gt_pts": [
+        8,
+        2
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "ref_visible_pct": 65.4,
+      "latency_sec": 77.6
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_03284",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 1.5,
+      "gt_pts": [
+        3,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "ref_visible_pct": 18.8,
+      "latency_sec": 29.5
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_03516",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 2.0,
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "ref_visible_pct": 63.2,
+      "latency_sec": 42.4
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_03760",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 2.0,
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "ref_visible_pct": 17.0,
+      "latency_sec": 23.9
+    },
+    {
+      "id": "fac_ibjjf_hud_1TXZKaNWtHE_03988",
+      "cohort": "C_ibjjf_widemat_480p_streams",
+      "exact": false,
+      "pts_mae_best_side": 0.5,
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "ref_visible_pct": 67.2,
+      "latency_sec": 53.5
+    }
+  ]
+}
