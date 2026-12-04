@@ -44,7 +44,7 @@ rollmetrics/
 2. **Multi-Academy Tenant Isolation**:
    - Global layer (`academy_id = "global"`): Official IBJJF Rulebook v6.1 + official IBJJF YouTube rules videos, shared across all users.
    - Private academy layer (`academy_id` per school in SQLite `documents` + `data/runtime/academies.json`): each school manages its own private coaching notes and reference video links via `/api/academies/me` and `/api/academies/me/references`.
-   - The owner's seeded default academy is `cta` (`Caio Terra Association`).
+   - The owner's seeded default academy is `cta` (`Private Academy Curriculum`).
    - Strict invariant: queries for Academy B must NEVER return Academy A's private reference documents.
 3. **Zero-Leakage Blind-Video Evaluation (`rollmetrics-scoreboard-v1`)**:
    - All scoreboard benchmark frames MUST mask out broadcast scoreboards/HUD overlays before vision inference (`100% zero-pixel` leakage gate).

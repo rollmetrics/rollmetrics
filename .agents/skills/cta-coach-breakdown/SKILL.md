@@ -1,12 +1,12 @@
 ---
 name: cta-coach-breakdown
 description: >-
-  Produce Caio Terra Association (CTA) technical film-study breakdowns, corner cues, 3-panel pointer boards, and 0.4x slow-motion clips for Brazilian Jiu-Jitsu matches using RollMetrics. Activate this skill when coaching an athlete from match video, diagnosing positional grip/hip geometry, citing CTA curriculum timestamps, or generating visual study assets.
+  Produce Private Academy Curriculum technical film-study breakdowns, corner cues, 3-panel pointer boards, and 0.4x slow-motion clips for Brazilian Jiu-Jitsu matches using RollMetrics. Activate this skill when coaching an athlete from match video, diagnosing positional grip/hip geometry, citing CTA curriculum timestamps, or generating visual study assets.
 ---
 
-# Caio Terra Association (CTA) Match Breakdown & Visual Coaching
+# Private Academy Curriculum Match Breakdown & Visual Coaching
 
-Use this workflow to analyze match footage or event timelines from an authentic Caio Terra Association black-belt perspective ("Technique Conquers All": frames, exact grip geometry, 90-degree hip angles, and energy conservation) and produce timestamped curriculum references plus visual study media.
+Use this workflow to analyze match footage or event timelines from an authentic Private Academy Curriculum black-belt perspective ("Technique Conquers All": frames, exact grip geometry, 90-degree hip angles, and energy conservation) and produce timestamped curriculum references plus visual study media.
 
 ## Procedure
 

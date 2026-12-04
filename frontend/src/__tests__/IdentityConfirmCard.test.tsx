@@ -46,7 +46,7 @@ describe("IdentityConfirmCard", () => {
     render(
       <IdentityConfirmCard
         discovery={MOCK_DISCOVERY}
-        defaultMyName="Kory Mathewson"
+        defaultMyName="Jordan Silva"
         resolveAssetUrl={(p) => p}
         autoProceedSec={45}
         onRediscover={onRediscover}
@@ -97,7 +97,7 @@ describe("IdentityConfirmCard", () => {
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({
         athlete_a_person: "person_1",
-        athlete_a_name: "Kory Mathewson",
+        athlete_a_name: "Jordan Silva",
         athlete_b_name: "Radu",
         trim_start_sec: 60,
         trim_end_sec: 360,
@@ -110,7 +110,7 @@ describe("IdentityConfirmCard", () => {
     render(
       <IdentityConfirmCard
         discovery={{ ...MOCK_DISCOVERY, multi_pair_detected: true, num_pairs_visible: 3 }}
-        defaultMyName="Kory"
+        defaultMyName="Jordan"
         resolveAssetUrl={(p) => p}
         onRediscover={vi.fn().mockResolvedValue(undefined)}
         onConfirm={vi.fn().mockResolvedValue(undefined)}

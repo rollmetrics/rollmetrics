@@ -381,7 +381,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
             JSON.stringify({
               folder_path: "/Users/test/Notes",
               academy_id: "cta",
-              academy_name: "Caio Terra Association",
+              academy_name: "Private Academy Curriculum",
               imported_count: 3,
             }),
             { status: 200 },
@@ -466,7 +466,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               academy_id: "cta",
-              academy_name: "Caio Terra Association",
+              academy_name: "Private Academy Curriculum",
               references: [
                 {
                   id: "ref-1",
@@ -492,7 +492,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               academy_id: "cta",
-              academy_name: "Caio Terra Association",
+              academy_name: "Private Academy Curriculum",
               reference_count: 1,
             }),
             { status: 200 },
@@ -1798,7 +1798,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
                 role: "admin",
                 is_admin: true,
                 academy_id: "cta",
-                academy_name: "Caio Terra Association",
+                academy_name: "Private Academy Curriculum",
               },
               default_match_id: "mc9_semifinal",
               matches: MOCK_MATCHES,
@@ -2279,7 +2279,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
               name: "Alex",
               belt: "white",
               academy_id: "cta",
-              academy_name: "Caio Terra Association",
+              academy_name: "Private Academy Curriculum",
               is_admin: true,
               is_owner: true,
             }),
@@ -2399,7 +2399,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
               name: "Alex",
               belt: "white",
               academy_id: "cta",
-              academy_name: "Caio Terra Association",
+              academy_name: "Private Academy Curriculum",
             }),
             { status: 200 },
           );

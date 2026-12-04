@@ -761,7 +761,7 @@ def upsert_user_profile(
             or acad_record.get("academy_name")
             or default_acad_name
         ).strip()
-        if resolved_acad_id != "cta" and raw_acad_name == "Caio Terra Association":
+        if resolved_acad_id != "cta" and raw_acad_name == "Private Academy Curriculum":
             raw_acad_name = str(acad_record.get("academy_name") or default_acad_name).strip()
         resolved_acad_name = raw_acad_name
         raw_teams = user.get("teams") if isinstance(user.get("teams"), list) else existing.get("teams")
@@ -890,6 +890,67 @@ def update_user_academy(
 
     RuntimeStateStore(settings).put_record("users", _email_state_key(clean_email), updated)
     return updated
+
+
+def get_user_watched_videos(settings: Settings, email: str) -> list[dict[str, Any]]:
+    """Return a user's watched study video history (most recently watched first)."""
+    clean_email = (email or "").strip().lower()
+    if not clean_email:
+        return []
+    profiles = load_user_profiles(settings)
+    existing = profiles.get(clean_email)
+    if not isinstance(existing, dict):
+        return []
+    raw = existing.get("watched_videos")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, dict) and str(item.get("url") or "").strip()]
+
+
+def record_user_watched_video(
+    settings: Settings,
+    email: str,
+    url: str,
+    title: str = "",
+) -> list[dict[str, Any]]:
+    """Record a watched study video for a user in users.json and RuntimeStateStore."""
+    clean_email = (email or "").strip().lower()
+    clean_url = (url or "").strip()
+    if not clean_email or not clean_url:
+        return []
+    profiles = load_user_profiles(settings)
+    existing = profiles.get(clean_email, {"email": clean_email, "name": clean_email.split("@")[0]})
+    now_str = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    now_epoch = int(time.time())
+    prev_list = existing.get("watched_videos")
+    history: list[dict[str, Any]] = [
+        dict(item) for item in (prev_list if isinstance(prev_list, list) else []) if isinstance(item, dict)
+    ]
+    prev_entry = next((item for item in history if str(item.get("url") or "").strip() == clean_url), None)
+    remaining = [item for item in history if str(item.get("url") or "").strip() != clean_url]
+    new_entry = {
+        "url": clean_url,
+        "title": (title or (str(prev_entry.get("title") or "") if prev_entry else "")).strip(),
+        "watched_at": now_str,
+        "watched_ts": now_epoch,
+        "watch_count": int((prev_entry or {}).get("watch_count") or 0) + 1,
+    }
+    updated_history = [new_entry, *remaining][:200]
+    updated = {
+        **existing,
+        "email": clean_email,
+        "watched_videos": updated_history,
+        "created_at": str(existing.get("created_at") or now_str),
+        "last_seen": now_str,
+    }
+    profiles[clean_email] = updated
+    out_path = settings.runtime_dir / "users.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(profiles, indent=2), encoding="utf-8")
+    from rollmetrics.storage import RuntimeStateStore
+
+    RuntimeStateStore(settings).put_record("users", _email_state_key(clean_email), updated)
+    return updated_history
 
 
 def authenticate_token_or_bypass(

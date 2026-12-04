@@ -210,7 +210,7 @@ def _render_fixture_jpeg(fixture: dict[str, Any]) -> bytes:
 def _build_fixture_prompt(fixture: dict[str, Any]) -> str:
     div = fixture["division"]
     return (
-        "You are an official IBJJF Black Belt Referee and Caio Terra Association (CTA) coach.\n"
+        "You are an official IBJJF Black Belt Referee and Private Academy Curriculum coach.\n"
         f"Division: {div['age_division'].upper()} {div['belt'].upper()} BELT ({div['uniform'].upper()}).\n"
         f"Mat Exchange: {fixture['scenario']}\n\n"
         "IBJJF Rules Reminder:\n"
@@ -389,9 +389,7 @@ def _evaluate_fixture_prediction(
 
     exp_kind = fixture["expected_kind"]
     # Treat serious_foul or foul-slug-triggered DQ equivalently on DQ fixtures
-    kind_match = raw_kind == exp_kind or (
-        exp_kind == "serious_foul" and adj.caused_dq
-    )
+    kind_match = raw_kind == exp_kind or (exp_kind == "serious_foul" and adj.caused_dq)
     event_ok = raw_actor == fixture["expected_actor"] and kind_match
     foul_ok = pred_sev == fixture["expected_foul_severity"] and (
         engine_verdict.severity == fixture["expected_foul_severity"]
@@ -650,7 +648,9 @@ def run_model_arena(
         if hud_candidates
         else min(evaluated_rows, key=lambda r: r["p50_ms"])["model_id"]
     )
-    best_adjudicator = max(evaluated_rows, key=lambda r: (r["composite_accuracy"], -r["p50_ms"]))["model_id"]
+    best_adjudicator = max(evaluated_rows, key=lambda r: (r["composite_accuracy"], -r["p50_ms"]))[
+        "model_id"
+    ]
 
     report: dict[str, Any] = {
         "version": version,

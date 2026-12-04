@@ -191,7 +191,7 @@ class OllamaLocalProvider(VisionProvider):
         audio_transcript: str = "",
     ) -> FrameObservation:
         system = (
-            "You are an IBJJF Black Belt Referee and Caio Terra Association (CTA) corner coach. "
+            "You are an IBJJF Black Belt Referee and Private Academy Curriculum corner coach. "
             "Respond strictly with a single JSON object."
         )
         audio_line = f"\nReferee/Mat Audio: {audio_transcript}" if audio_transcript else ""
@@ -251,7 +251,9 @@ class OllamaLocalProvider(VisionProvider):
         return bytes(proc.stdout)
 
     @staticmethod
-    def _compute_motion_peaks(frames: list[tuple[float, bytes]], top_k: int = 3) -> list[tuple[float, float]]:
+    def _compute_motion_peaks(
+        frames: list[tuple[float, bytes]], top_k: int = 3
+    ) -> list[tuple[float, float]]:
         if len(frames) < 2:
             return []
         arrays: list[tuple[float, np.ndarray]] = []
@@ -415,9 +417,7 @@ class OllamaLocalProvider(VisionProvider):
 
         motion_peaks = self._compute_motion_peaks(coarse_list, top_k=3)
         motion_hint = (
-            ", ".join(f"{ts:.1f}s (energy={e:.1f})" for ts, e in motion_peaks)
-            if motion_peaks
-            else "none"
+            ", ".join(f"{ts:.1f}s (energy={e:.1f})" for ts, e in motion_peaks) if motion_peaks else "none"
         )
 
         # Stage 2: Autonomous Zoom Requests from Gemma 4
@@ -454,7 +454,9 @@ class OllamaLocalProvider(VisionProvider):
                     "Output valid JSON only."
                 ),
             )
-            total_latency_ms = round(total_latency_ms + float(self.last_telemetry.get("latency_ms", 0.0)), 2)
+            total_latency_ms = round(
+                total_latency_ms + float(self.last_telemetry.get("latency_ms", 0.0)), 2
+            )
             total_in_tok += int(self.last_telemetry.get("input_tokens", 0))
             total_out_tok += int(self.last_telemetry.get("output_tokens", 0))
 
@@ -463,7 +465,7 @@ class OllamaLocalProvider(VisionProvider):
             for win in parsed.get("inspect_windows", []) or []:
                 if isinstance(win, dict):
                     proposed_raw_windows.append(win)
-            for item in (parsed.get("preliminary_events") or parsed.get("events") or []):
+            for item in parsed.get("preliminary_events") or parsed.get("events") or []:
                 ev = coerce_raw_event(item, default_ts=chunk[0][0])
                 if ev is not None:
                     prelim_events.append(ev)
@@ -548,7 +550,9 @@ class OllamaLocalProvider(VisionProvider):
                     "Output valid JSON only."
                 ),
             )
-            total_latency_ms = round(total_latency_ms + float(self.last_telemetry.get("latency_ms", 0.0)), 2)
+            total_latency_ms = round(
+                total_latency_ms + float(self.last_telemetry.get("latency_ms", 0.0)), 2
+            )
             total_in_tok += int(self.last_telemetry.get("input_tokens", 0))
             total_out_tok += int(self.last_telemetry.get("output_tokens", 0))
 
@@ -556,7 +560,14 @@ class OllamaLocalProvider(VisionProvider):
             cand_meth = str(parsed.get("observed_win_method", "") or "").strip().lower()
             if cand_win in ("A", "B"):
                 observed_winner = cand_win
-                if cand_meth in ("points", "advantages", "penalties", "submission", "dq", "referee_decision"):
+                if cand_meth in (
+                    "points",
+                    "advantages",
+                    "penalties",
+                    "submission",
+                    "dq",
+                    "referee_decision",
+                ):
                     observed_win_method = cand_meth
 
             win_events_count = 0
@@ -661,7 +672,7 @@ class OllamaLocalProvider(VisionProvider):
 
         for idx in range(0, len(burst_frames), batch_size):
             chunk = burst_frames[idx : idx + batch_size]
-            ts_labels = ", ".join(f"img#{i+1}={ts:.1f}s" for i, (ts, _) in enumerate(chunk))
+            ts_labels = ", ".join(f"img#{i + 1}={ts:.1f}s" for i, (ts, _) in enumerate(chunk))
             prompt = (
                 f"{build_division_context_prompt(division)}\n"
                 f"Analyze these sequential BJJ match frames ({ts_labels}).\n"
@@ -678,7 +689,9 @@ class OllamaLocalProvider(VisionProvider):
                 images_jpeg=[b for _, b in chunk],
                 system="IBJJF Referee and CTA Professor video analyzer. Output valid JSON only.",
             )
-            total_latency_ms = round(total_latency_ms + float(self.last_telemetry.get("latency_ms", 0.0)), 2)
+            total_latency_ms = round(
+                total_latency_ms + float(self.last_telemetry.get("latency_ms", 0.0)), 2
+            )
             total_in_tok += int(self.last_telemetry.get("input_tokens", 0))
             total_out_tok += int(self.last_telemetry.get("output_tokens", 0))
             for item in parsed.get("events", []) or []:

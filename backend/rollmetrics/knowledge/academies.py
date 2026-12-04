@@ -38,7 +38,7 @@ from rollmetrics.knowledge.schema import (
 from rollmetrics.storage import _get_gcs_bearer_token
 
 DEFAULT_SEEDED_ACADEMY_ID = "cta"
-DEFAULT_SEEDED_ACADEMY_NAME = "Caio Terra Association"
+DEFAULT_SEEDED_ACADEMY_NAME = "Private Academy Curriculum"
 DEFAULT_PUBLIC_ACADEMY_ID = "osjj-roadmap"
 DEFAULT_PUBLIC_ACADEMY_NAME = "Open Source Jiu-Jitsu & Roadmap"
 DEFAULT_FALLBACK_ACADEMY_NAME = "Academy Library"

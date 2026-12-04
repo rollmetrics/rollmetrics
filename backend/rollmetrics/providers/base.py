@@ -25,6 +25,7 @@ class ProviderTelemetry(BaseModel):
     output_tokens: int = 0
     thought_tokens: int = 0
 
+
 EVENT_KIND_VALUES = [e.value for e in EventKind]
 
 RAW_EVENT_ITEM_SCHEMA: dict[str, Any] = {
@@ -340,7 +341,9 @@ def build_division_context_prompt(division: MatchDivisionConfig) -> str:
     if ruleset_key == "adcc":
         ruleset_label = "ADCC Submission Fighting (No-Points first half, -1 guard pull/stalling in points period, 2/3/4-pt scoring, zero advantages)"
     elif ruleset_key == "sparring":
-        ruleset_label = "Sparring Round (Open Mat positional control and submission threats, zero penalties)"
+        ruleset_label = (
+            "Sparring Round (Open Mat positional control and submission threats, zero penalties)"
+        )
     else:
         ruleset_label = "IBJJF v6.1"
     return (
@@ -351,7 +354,7 @@ def build_division_context_prompt(division: MatchDivisionConfig) -> str:
         f"Athlete A: {division.athlete_a_name} ({division.athlete_a_appearance}).\n"
         f"Athlete B: {division.athlete_b_name} ({division.athlete_b_appearance}).\n"
         f"Locked Coaching Target: Athlete {locked} ({locked_name}). "
-        f"Provide concise Caio Terra Association (CTA) technical leverage, frame, grip, and hip-angle cues."
+        f"Provide concise Private Academy Curriculum technical leverage, frame, grip, and hip-angle cues."
     )
 
 

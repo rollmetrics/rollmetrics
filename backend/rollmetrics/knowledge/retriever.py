@@ -73,7 +73,7 @@ _STOPWORDS = frozenset(
 
 
 class KnowledgeRetriever:
-    """Versioned hybrid retriever over IBJJF rules/videos and Caio Terra Association curriculum."""
+    """Versioned hybrid retriever over IBJJF rules/videos and Private Academy Curriculum curriculum."""
 
     def __init__(
         self,
@@ -354,7 +354,12 @@ class KnowledgeRetriever:
             # Curated lesson quality tie-breaker over unedited raw transcript chunks
             if row["corpus"] == "cta":
                 sk = row["metadata"].get("source_kind", "")
-                if sk in ("curated_cta_masterclass", "private_markdown", "private_json", "private_transcript"):
+                if sk in (
+                    "curated_cta_masterclass",
+                    "private_markdown",
+                    "private_json",
+                    "private_transcript",
+                ):
                     hybrid += 0.10
                 elif sk in ("cta_sterling_curriculum", "caio_study_reel"):
                     hybrid += 0.05
@@ -372,7 +377,9 @@ class KnowledgeRetriever:
                 KnowledgeHit(
                     doc_id=row["doc_id"],
                     corpus=row["corpus"],
-                    academy_id=str(row.get("academy_id") or ("global" if row["corpus"] == "ibjjf" else "cta")),
+                    academy_id=str(
+                        row.get("academy_id") or ("global" if row["corpus"] == "ibjjf" else "cta")
+                    ),
                     title=row["title"],
                     section_or_belt=row["section_or_belt"],
                     position=row["position"],
@@ -473,7 +480,11 @@ class KnowledgeRetriever:
         for hit in hits:
             vid_url = str(
                 hit.metadata.get("video_url")
-                or (hit.source_url if "youtube.com" in hit.source_url or "youtu.be" in hit.source_url else "")
+                or (
+                    hit.source_url
+                    if "youtube.com" in hit.source_url or "youtu.be" in hit.source_url
+                    else ""
+                )
             )
             citations.append(
                 {

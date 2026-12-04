@@ -56,7 +56,7 @@ def _make_fake_curricula_repo(tmp_path: Path) -> Path:
     white_path.parent.mkdir(parents=True, exist_ok=True)
     white_path.write_text(json.dumps(white), encoding="utf-8")
 
-    # 2. Minimal Caio Terra Online extracted video JSON
+    # 2. Minimal Private Academy Curriculum extracted video JSON
     cta_video = {
         "video_id": "50-50.intro_to_50_50_test",
         "section_slug": "50-50",
@@ -518,7 +518,7 @@ def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) 
         allow_open_signup=True,
         owner_email=TEST_OWNER_EMAIL,
         session_secret="top-secret-hmac",
-        cta_gcs_bucket="cta-sr",
+        cta_gcs_bucket="private-curriculum-bucket",
         local_video_dir=str(local_dir),
         runtime_dir=tmp_path / "rt_vid",
         knowledge_dir=tmp_path / "kb_vid",
@@ -572,13 +572,15 @@ def test_cta_video_signing_and_private_range_proxy(tmp_path: Path, monkeypatch) 
 
         async def head(self, url: str, headers=None):
             assert (
-                "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+                "storage.googleapis.com/private-curriculum-bucket/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4"
+                in url
             )
             return _FakeResp(200, {"content-length": "1048576"})
 
         async def get(self, url: str, headers=None):
             assert (
-                "storage.googleapis.com/cta-sr/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4" in url
+                "storage.googleapis.com/private-curriculum-bucket/curriculum/videos/50-50/intro_to_50_50_f5baccf8.mp4"
+                in url
             )
             return _FakeResp(206, {"content-range": "bytes 0-69/1048576"}, b"MP4DATA" * 10)
 
@@ -621,7 +623,7 @@ def test_cta_library_video_stream_proxy_security_and_gcs_range(
         allow_open_signup=True,
         owner_email=TEST_OWNER_EMAIL,
         session_secret="top-secret-hmac",
-        cta_gcs_bucket="cta-sr",
+        cta_gcs_bucket="private-curriculum-bucket",
         runtime_dir=tmp_path / "rt_lib",
         knowledge_dir=tmp_path / "kb_lib",
     )
@@ -659,11 +661,17 @@ def test_cta_library_video_stream_proxy_security_and_gcs_range(
             return None
 
         async def head(self, url: str, headers=None):
-            assert "storage.googleapis.com/cta-sr/library/videos/aoki-lock/aoki_lock_1c24e4ba.mp4" in url
+            assert (
+                "storage.googleapis.com/private-curriculum-bucket/library/videos/aoki-lock/aoki_lock_1c24e4ba.mp4"
+                in url
+            )
             return _FakeResp(200, {"content-length": "2048000"})
 
         async def get(self, url: str, headers=None):
-            assert "storage.googleapis.com/cta-sr/library/videos/aoki-lock/aoki_lock_1c24e4ba.mp4" in url
+            assert (
+                "storage.googleapis.com/private-curriculum-bucket/library/videos/aoki-lock/aoki_lock_1c24e4ba.mp4"
+                in url
+            )
             return _FakeResp(206, {"content-range": "bytes 0-69/2048000"}, b"MP4DATA" * 10)
 
     monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
@@ -869,7 +877,10 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
         active_index_version="v-link",
     )
     # Owner defaults to CTA even when default_academy_id is osjj-roadmap for public signups
-    assert default_academy_for_email(TEST_OWNER_EMAIL, settings=cfg) == ("cta", "Caio Terra Association")
+    assert default_academy_for_email(TEST_OWNER_EMAIL, settings=cfg) == (
+        "cta",
+        "Private Academy Curriculum",
+    )
 
     import_ibjjf_adult_gi_global(repo, settings=cfg, version="v-link")
     import_caio_terra_private(repo, settings=cfg)
@@ -986,7 +997,7 @@ def test_matches_curriculum_linking_ibjjf_text_vs_private_cta_video(tmp_path: Pa
     app.dependency_overrides[require_user] = lambda: {
         "email": TEST_OWNER_EMAIL,
         "academy_id": "cta",
-        "academy_name": "Caio Terra Association",
+        "academy_name": "Private Academy Curriculum",
     }
     r_cta = client.get("/api/matches")
     assert r_cta.status_code == 200
@@ -1495,7 +1506,9 @@ def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeyp
         local_db_path=db_path,
         embed_fn=lambda q, _k: _unit(0),
     )
-    monkeypatch.setattr(cta_search, "get_cta_search_engine", lambda gcs_bucket="cta-sr": test_engine)
+    monkeypatch.setattr(
+        cta_search, "get_cta_search_engine", lambda gcs_bucket="private-curriculum-bucket": test_engine
+    )
 
     cfg = Settings(
         environment="cloud",
@@ -1574,7 +1587,7 @@ def test_cta_thumbnail_proxy_security_and_webp(tmp_path: Path, monkeypatch) -> N
         allow_open_signup=True,
         owner_email=TEST_OWNER_EMAIL,
         session_secret="thumb-secret-xyz",
-        cta_gcs_bucket="cta-sr",
+        cta_gcs_bucket="private-curriculum-bucket",
         runtime_dir=tmp_path / "rt_thumbs",
     )
     app = create_app(cfg)

@@ -1,4 +1,4 @@
-"""Public Caio Terra Association (CTA) curriculum corpus builder."""
+"""Public Private Academy Curriculum curriculum corpus builder."""
 
 from __future__ import annotations
 
@@ -73,7 +73,14 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "they step up to stop the sweep, switch collar hand behind their tricep and hook the neck for "
             "an immediate overhook straight armbar."
         ),
-        "tags": ["closed guard", "overhook sweep", "pendulum sweep", "armbar", "underhook leg", "caio terra"],
+        "tags": [
+            "closed guard",
+            "overhook sweep",
+            "pendulum sweep",
+            "armbar",
+            "underhook leg",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-cg-armdrag-to-pendulum-and-back",
@@ -106,7 +113,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "your bottom knee shields across the hip line. This breaks spine alignment, prevents stacking, "
             "and chains directly into side-scissor sweeps, inside-triangle armbars, and omoplatas."
         ),
-        "tags": ["closed guard", "shoulder clamp", "clamp guard", "anti stack", "tripod", "triangle", "omoplata"],
+        "tags": [
+            "closed guard",
+            "shoulder clamp",
+            "clamp guard",
+            "anti stack",
+            "tripod",
+            "triangle",
+            "omoplata",
+        ],
     },
     {
         "doc_id": "cta-cg-standing-double-ankle-sweep",
@@ -123,7 +138,14 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "Hold their heels after they fall so they cannot scramble up, post one elbow and rear hand with "
             "shoulder turned down, and technical-stand into top position or Mount (+2 sweep + +4 mount)."
         ),
-        "tags": ["closed guard", "double ankle sweep", "dummy sweep", "standing break", "mount", "caio terra"],
+        "tags": [
+            "closed guard",
+            "double ankle sweep",
+            "dummy sweep",
+            "standing break",
+            "mount",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-cg-standing-underhook-sweep-to-mount",
@@ -173,7 +195,14 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "ankles on classic armbar, or finish the Inside-Triangle Straight Armbar (Sankaku Juji-Gatame) "
             "with head still trapped inside the diamond by curling the top hamstring downward onto the neck."
         ),
-        "tags": ["closed guard", "armbar", "straight armbar", "inside triangle armbar", "thumb up", "caio terra"],
+        "tags": [
+            "closed guard",
+            "armbar",
+            "straight armbar",
+            "inside triangle armbar",
+            "thumb up",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-cg-triangle-finishing-and-shin-pin",
@@ -207,7 +236,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "backward to flatten their hips, or isolate one sleeve/tricep as they reach under to thread the "
             "opposite leg free and snap directly into a Closed Guard Triangle Choke."
         ),
-        "tags": ["closed guard", "double under", "stack defense", "stack pass", "collar frame", "triangle", "caio terra"],
+        "tags": [
+            "closed guard",
+            "double under",
+            "stack defense",
+            "stack pass",
+            "collar frame",
+            "triangle",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-cg-guillotine-hipbump-kimura-trifecta",
@@ -224,7 +261,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "if they fight your choking wrist (t=4167s), hip-escape wide to that same side and throw your "
             "free leg over their defending shoulder into a clean Triangle."
         ),
-        "tags": ["closed guard", "hip bump", "catucada", "guillotine", "triangle", "trifecta", "caio terra"],
+        "tags": [
+            "closed guard",
+            "hip bump",
+            "catucada",
+            "guillotine",
+            "triangle",
+            "trifecta",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-cg-omoplata-modified-overhook",
@@ -322,7 +367,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "their throat/clavicle. Bridge onto one shoulder to create a wedge, hip-escape (shrimp) away, "
             "thread your bottom knee across the belt line, and square back to Closed Guard."
         ),
-        "tags": ["side control", "side control escape", "shrimp", "hip escape", "frames", "guard recovery", "caio terra"],
+        "tags": [
+            "side control",
+            "side control escape",
+            "shrimp",
+            "hip escape",
+            "frames",
+            "guard recovery",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-sc-bottom-north-south-retention-triangle",
@@ -354,7 +407,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "posted for +2 IBJJF points; when the bottom player pushes your knee, scoop the near/far arm into "
             "Kimura control, step over the head, and finish the Kimura or tight top Armlock."
         ),
-        "tags": ["side control", "knee on belly", "kimura", "armbar", "mount", "top control", "cta sterling"],
+        "tags": [
+            "side control",
+            "knee on belly",
+            "kimura",
+            "armbar",
+            "mount",
+            "top control",
+            "cta sterling",
+        ],
     },
     # --- MOUNT (ESCAPES & TOP) ---
     {
@@ -405,7 +466,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "for the Cross-Collar Choke. At t=3576s (and `mhuXWOfEzBM` vs frames), slide into tight S-Mount "
             "keeping weight heavy on chest before stepping delicately over the face for the Armbar."
         ),
-        "tags": ["mount", "high mount", "s-mount", "cross collar choke", "armbar", "top mount", "caio terra"],
+        "tags": [
+            "mount",
+            "high mount",
+            "s-mount",
+            "cross collar choke",
+            "armbar",
+            "top mount",
+            "caio terra",
+        ],
     },
     # --- TURTLE (BOTTOM RECOVERY & TOP BREAKDOWN) ---
     {
@@ -423,7 +492,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "underneath to roll smoothly back into Closed Guard (0 pts / 0 adv conceded), or clamp their body-lock "
             "tricep above the elbow (t=1731s 2006 Worlds reversal) and roll them across your shoulder."
         ),
-        "tags": ["turtle", "bottom turtle", "guard recovery", "granby", "sit out", "front headlock", "caio terra"],
+        "tags": [
+            "turtle",
+            "bottom turtle",
+            "guard recovery",
+            "granby",
+            "sit out",
+            "front headlock",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-tr-top-turtle-breakdown-hooks-and-chokes",
@@ -440,7 +517,16 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "hook and pull them diagonally into your lap to secure the second hook (+4 Back Control), or thread "
             "the Darce Choke (`RUbY8UvTgbA`) / Clock Choke when they shell flat."
         ),
-        "tags": ["turtle", "top turtle", "front headlock", "back take", "seat belt", "clock choke", "darce", "caio terra"],
+        "tags": [
+            "turtle",
+            "top turtle",
+            "front headlock",
+            "back take",
+            "seat belt",
+            "clock choke",
+            "darce",
+            "caio terra",
+        ],
     },
     # --- BACK CONTROL (ATTACKS & ESCAPES) ---
     {
@@ -458,7 +544,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "controlling the far lapel or pant knee for Sliding Collar / Bow-and-Arrow Choke, or peel two-on-one "
             "wrist defense and throw top leg over the face into a Back Armlock (t=4825s)."
         ),
-        "tags": ["back control", "collar choke", "bow and arrow", "rear naked choke", "rnc", "armbar", "caio terra"],
+        "tags": [
+            "back control",
+            "collar choke",
+            "bow and arrow",
+            "rear naked choke",
+            "rnc",
+            "armbar",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-bk-back-escapes-shoulder-to-mat",
@@ -474,7 +568,14 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "hand at t=2154s so the choke loses anchor), shift hips over the opponent's bottom hook, put your "
             "head and outside shoulder flat on the mat on the non-choking side, and turn directly into Closed Guard."
         ),
-        "tags": ["back control", "back escape", "collar choke escape", "hand fighting", "closed guard", "caio terra"],
+        "tags": [
+            "back control",
+            "back escape",
+            "collar choke escape",
+            "hand fighting",
+            "closed guard",
+            "caio terra",
+        ],
     },
     # --- BUTTERFLY GUARD ---
     {
@@ -491,7 +592,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "(t=528s), elevate with sticky instep hook while pulling sleeve under you for the classic Hook Sweep "
             "(t=320s), or catch head-down passers in Caio's Unnoticed Loop Choke (t=400s)."
         ),
-        "tags": ["butterfly guard", "hook sweep", "collar drag", "arm drag", "loop choke", "caio terra", "part 3"],
+        "tags": [
+            "butterfly guard",
+            "hook sweep",
+            "collar drag",
+            "arm drag",
+            "loop choke",
+            "caio terra",
+            "part 3",
+        ],
     },
     {
         "doc_id": "cta-bf-butterfly-guard-passing",
@@ -507,7 +616,14 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "to hips. Step/tripod to extract one hook, lace under the top leg to pin knees sideways into Side "
             "Control (+3 pts), or counter their deep underhook by slicing your knee straight through the middle."
         ),
-        "tags": ["butterfly guard", "guard pass", "butterfly pass", "leg weave", "side control", "caio terra"],
+        "tags": [
+            "butterfly guard",
+            "guard pass",
+            "butterfly pass",
+            "leg weave",
+            "side control",
+            "caio terra",
+        ],
     },
     # --- OPEN GUARD (RDLR, COLLAR-SLEEVE, STRAIGHT FOOTLOCK) ---
     {
@@ -524,7 +640,16 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "immediately with Tripod/Sickle sweeps (+2 pts), thread Collar-Sleeve Omoplata when they tuck their "
             "elbow in combat base, or spin underneath RDLR to take Back Control (+4 pts)."
         ),
-        "tags": ["open guard", "reverse de la riva", "rdlr", "collar sleeve", "tripod sweep", "omoplata", "back take", "caio terra"],
+        "tags": [
+            "open guard",
+            "reverse de la riva",
+            "rdlr",
+            "collar sleeve",
+            "tripod sweep",
+            "omoplata",
+            "back take",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-og-caio-terra-straight-footlock",
@@ -539,7 +664,14 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "belt ranks including White Belt so long as your outside foot stays cleanly on the hip without reaping "
             "across the centerline and you turn outward toward the attacked foot side (IBJJF Art. 6.2.2 #13)."
         ),
-        "tags": ["open guard", "straight ankle lock", "caio terra footlock", "de la riva", "leglock", "white belt legal"],
+        "tags": [
+            "open guard",
+            "straight ankle lock",
+            "caio terra footlock",
+            "de la riva",
+            "leglock",
+            "white belt legal",
+        ],
     },
     # --- STANDING PASSES ---
     {
@@ -556,7 +688,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "push the ankle across into Leg-Drag when they follow (t=1069s), drive elbow-knee connected Knee-Cut "
             "when grips get stripped (t=1150s), or convert stalled Double-Unders by shucking legs sideways (t=1321s)."
         ),
-        "tags": ["standing pass", "guard pass", "toreando", "leg drag", "knee cut", "double under", "caio terra"],
+        "tags": [
+            "standing pass",
+            "guard pass",
+            "toreando",
+            "leg drag",
+            "knee cut",
+            "double under",
+            "caio terra",
+        ],
     },
     # --- TAKEDOWNS, GUARD PULLS & WRESTLE-UPS ---
     {
@@ -575,7 +715,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "kuzushi, sit smoothly under your heel (zero mid-air hop, avoiding White Belt Art. 6.2.2 #5 DQ), "
             "and close guard immediately while breaking posture."
         ),
-        "tags": ["takedowns", "guard pull", "foot on hip", "closed guard pull", "white belt", "sleeve hip", "caio terra"],
+        "tags": [
+            "takedowns",
+            "guard pull",
+            "foot on hip",
+            "closed guard pull",
+            "white belt",
+            "sleeve hip",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-td-single-leg-head-inside-and-wrestle-up",
@@ -592,7 +740,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "When wrestling up from Seated/Open Guard, grip the ankle or pant cuff below the knee FIRST with "
             "forehead glued inside so the top player cannot sprawl onto a front headlock over your turtle."
         ),
-        "tags": ["takedowns", "single leg", "head inside", "wrestle up", "ankle pick", "white belt", "caio terra"],
+        "tags": [
+            "takedowns",
+            "single leg",
+            "head inside",
+            "wrestle up",
+            "ankle pick",
+            "white belt",
+            "caio terra",
+        ],
     },
     {
         "doc_id": "cta-td-sprawl-defense-osoto-and-collar-drag",
@@ -609,7 +765,15 @@ CORE_CTA_CHAPTERS: list[dict[str, Any]] = [
             "grip; and attack upright opponents with thumb-in lapel Osoto-Gari (t=2700s), Osoto-to-Ankle-Pick "
             "(t=2810s), Tomoe-Nage (t=2900s), or Double-Leg to High-C Rear Bodylock (`AvEeT-mZzCI` t=20s)."
         ),
-        "tags": ["takedowns", "sprawl", "double leg defense", "single leg defense", "osoto gari", "tomoe nage", "caio terra"],
+        "tags": [
+            "takedowns",
+            "sprawl",
+            "double leg defense",
+            "single leg defense",
+            "osoto gari",
+            "tomoe nage",
+            "caio terra",
+        ],
     },
 ]
 
@@ -637,7 +801,12 @@ def _infer_sterling_position(title: str) -> str:
         return "half_guard"
     if "side control" in low or "knee on belly" in low or "north south" in low:
         return "side_control"
-    if "back attack" in low or "back escape" in low or "back defense" in low or "collar choke escape" in low:
+    if (
+        "back attack" in low
+        or "back escape" in low
+        or "back defense" in low
+        or "collar choke escape" in low
+    ):
         return "back_control"
     if "turtle" in low or "darce" in low:
         return "turtle"
@@ -705,7 +874,12 @@ def _parse_json3_transcript_chapters() -> tuple[list[KnowledgeDocument], int]:
     part_specs = [
         ("4-7AYrBCOvQ.en.json3", "4-7AYrBCOvQ", "Part 1: Closed Guard", "closed_guard"),
         ("xp6xTVThYAo.en.json3", "xp6xTVThYAo", "Part 2: Mount, Turtle & Back", "mount"),
-        ("VWzT1iUMvEc.en.json3", "VWzT1iUMvEc", "Part 3: Butterfly, Standing Passes & Takedowns", "butterfly_guard"),
+        (
+            "VWzT1iUMvEc.en.json3",
+            "VWzT1iUMvEc",
+            "Part 3: Butterfly, Standing Passes & Takedowns",
+            "butterfly_guard",
+        ),
     ]
 
     extracted: list[KnowledgeDocument] = []
@@ -829,7 +1003,7 @@ def _parse_caio_study_reel_chapters() -> list[KnowledgeDocument]:
 
 
 def build_cta_corpus() -> tuple[list[KnowledgeDocument], dict[str, Any]]:
-    """Builds the complete public Caio Terra Association (CTA) curriculum corpus."""
+    """Builds the complete public Private Academy Curriculum curriculum corpus."""
     docs: list[KnowledgeDocument] = []
     seen_sterling_ids: set[str] = set()
 

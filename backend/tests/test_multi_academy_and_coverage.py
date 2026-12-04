@@ -120,10 +120,10 @@ def test_multi_academy_tenant_isolation_store_and_retriever(tmp_path: Path) -> N
     # Seeded CTA academy exists automatically
     academies = load_academies(settings)
     assert "cta" in academies
-    assert academies["cta"]["academy_name"] == "Caio Terra Association"
+    assert academies["cta"]["academy_name"] == "Private Academy Curriculum"
     assert default_academy_for_email("coach@example.com", settings=settings) == (
         "cta",
-        "Caio Terra Association",
+        "Private Academy Curriculum",
     )
     oss_settings = _make_settings(tmp_path, owner_email="", default_academy_id="osjj-roadmap")
     assert default_academy_for_email("newuser@example.com", settings=oss_settings) == (
@@ -225,7 +225,7 @@ def test_multi_academy_rest_endpoints_and_user_isolation(tmp_path: Path) -> None
         r_owner_me = client.get("/api/auth/me", headers={"Authorization": "Bearer tok-owner"})
         assert r_owner_me.status_code == 200
         assert r_owner_me.json()["academy_id"] == "cta"
-        assert r_owner_me.json()["academy_name"] == "Caio Terra Association"
+        assert r_owner_me.json()["academy_name"] == "Private Academy Curriculum"
 
         r_owner_acad = client.get("/api/academies/me", headers={"Authorization": "Bearer tok-owner"})
         assert r_owner_acad.status_code == 200

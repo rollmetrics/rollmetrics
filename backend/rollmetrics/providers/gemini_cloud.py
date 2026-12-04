@@ -46,17 +46,9 @@ def extract_interaction_text(interaction: Any) -> str:
     if outputs:
         parts = []
         for block in outputs:
-            b_type = (
-                block.get("type")
-                if isinstance(block, dict)
-                else getattr(block, "type", None)
-            )
+            b_type = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
             if b_type == "text":
-                b_text = (
-                    block.get("text")
-                    if isinstance(block, dict)
-                    else getattr(block, "text", None)
-                )
+                b_text = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
                 if b_text:
                     parts.append(str(b_text))
         if parts:
@@ -74,9 +66,7 @@ def extract_interaction_usage(interaction: Any) -> tuple[int, int, int]:
     if interaction is None:
         return 0, 0, 0
     usage = (
-        interaction.get("usage")
-        if isinstance(interaction, dict)
-        else getattr(interaction, "usage", None)
+        interaction.get("usage") if isinstance(interaction, dict) else getattr(interaction, "usage", None)
     )
     if usage is None:
         return 0, 0, 0
@@ -97,11 +87,7 @@ def extract_interaction_usage(interaction: Any) -> tuple[int, int, int]:
 
 
 def _file_state_str(file_obj: Any) -> str:
-    state = (
-        file_obj.get("state")
-        if isinstance(file_obj, dict)
-        else getattr(file_obj, "state", None)
-    )
+    state = file_obj.get("state") if isinstance(file_obj, dict) else getattr(file_obj, "state", None)
     if state is None:
         return "ACTIVE"
     for attr in ("name", "value"):
@@ -312,11 +298,7 @@ class GeminiCloudProvider(VisionProvider):
                 name = getattr(current, "name", None) or "uploaded_video"
                 raise TimeoutError(f"Timed out waiting for Gemini File {name} to become ACTIVE.")
             await asyncio.sleep(self.poll_interval_sec)
-            file_name = (
-                current.get("name")
-                if isinstance(current, dict)
-                else getattr(current, "name", None)
-            )
+            file_name = current.get("name") if isinstance(current, dict) else getattr(current, "name", None)
             current = await asyncio.to_thread(self.client.files.get, name=file_name)
 
     async def analyze_live_frame(
@@ -516,7 +498,12 @@ class GeminiCloudProvider(VisionProvider):
                             inter, tel = await self._create_interaction(
                                 model=tracker_model,
                                 input_items=[
-                                    {"type": "video", "uri": uri, "mime_type": "video/mp4", "processing": "agentic"},
+                                    {
+                                        "type": "video",
+                                        "uri": uri,
+                                        "mime_type": "video/mp4",
+                                        "processing": "agentic",
+                                    },
                                     {"type": "text", "text": c_prompt},
                                 ],
                                 thinking_level="medium",
@@ -529,10 +516,17 @@ class GeminiCloudProvider(VisionProvider):
                                 ev = coerce_raw_event(item)
                                 if ev is not None:
                                     c_evs.append(
-                                        ev.model_copy(update={"timestamp_sec": round(ws + ev.timestamp_sec, 1)})
+                                        ev.model_copy(
+                                            update={"timestamp_sec": round(ws + ev.timestamp_sec, 1)}
+                                        )
                                     )
                             c_notes = [
-                                {**n, "timestamp_sec": round(ws + float(n.get("timestamp_sec", 0.0) or 0.0), 1)}
+                                {
+                                    **n,
+                                    "timestamp_sec": round(
+                                        ws + float(n.get("timestamp_sec", 0.0) or 0.0), 1
+                                    ),
+                                }
                                 for n in (c_parsed.get("coaching_notes") or [])
                                 if isinstance(n, dict)
                             ]
@@ -576,9 +570,7 @@ class GeminiCloudProvider(VisionProvider):
             uploaded = await asyncio.to_thread(self.client.files.upload, file=str(video_path))
             active_file = await self._wait_for_file_active(uploaded)
             file_uri = (
-                active_file.get("uri")
-                if isinstance(active_file, dict)
-                else getattr(active_file, "uri", "")
+                active_file.get("uri") if isinstance(active_file, dict) else getattr(active_file, "uri", "")
             )
 
             prompt = (
@@ -613,9 +605,7 @@ class GeminiCloudProvider(VisionProvider):
                 if ev is not None:
                     events.append(ev)
 
-            coaching_notes = [
-                n for n in (parsed.get("coaching_notes") or []) if isinstance(n, dict)
-            ]
+            coaching_notes = [n for n in (parsed.get("coaching_notes") or []) if isinstance(n, dict)]
             total_latency_ms = float(tracker_tel["latency_ms"])
             total_in_tok = int(tracker_tel["input_tokens"])
             total_out_tok = int(tracker_tel["output_tokens"])
@@ -694,7 +684,9 @@ class GeminiCloudProvider(VisionProvider):
             "flex_fallbacks_count": flex_fallbacks_count,
             "estimated_cost_usd": round(total_cost_usd, 6),
             "sliding_windows_count": len(windows) if len(windows) >= 2 else 1,
-            "sliding_window_mode": f"{int(chunk_sec)}s_{int(overlap_sec)}s_overlap" if len(windows) >= 2 else "single_pass",
+            "sliding_window_mode": f"{int(chunk_sec)}s_{int(overlap_sec)}s_overlap"
+            if len(windows) >= 2
+            else "single_pass",
         }
         self.last_telemetry = dict(combined_tel)
         return VideoVisionResult(
@@ -844,11 +836,7 @@ class GeminiCloudProvider(VisionProvider):
         from rollmetrics.video.motion_pause_scorer import score_video_motion_pause_me
 
         adjudicator_model = self._adjudicator_model_id()
-        chunk_model = (
-            self._tracker_model_id()
-            if strategy == "motion_pause_hybrid"
-            else adjudicator_model
-        )
+        chunk_model = self._tracker_model_id() if strategy == "motion_pause_hybrid" else adjudicator_model
         mp_out = await asyncio.to_thread(
             score_video_motion_pause_me,
             video_path,
@@ -958,7 +946,7 @@ class GeminiCloudProvider(VisionProvider):
         serialized = [e.model_dump(mode="json") for e in events]
         prompt = (
             f"{build_division_context_prompt(division)}\n"
-            "You are the IBJJF Head Referee Adjudicator and Senior Caio Terra Association (CTA) "
+            "You are the IBJJF Head Referee Adjudicator and Senior Private Academy Curriculum "
             "Black Belt Professor.\n"
             f"Observed Match Events: {serialized}\n"
             f"Ambiguous / Boundary Indices to Adjudicate: {ambiguous_indices or []}\n"

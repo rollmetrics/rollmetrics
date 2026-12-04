@@ -1,4 +1,4 @@
-"""RollMetrics versioned IBJJF & Caio Terra Association (CTA) knowledge base package."""
+"""RollMetrics versioned IBJJF & Private Academy Curriculum knowledge base package."""
 
 from __future__ import annotations
 
