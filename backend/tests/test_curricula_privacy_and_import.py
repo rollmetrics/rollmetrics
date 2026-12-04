@@ -1425,7 +1425,7 @@ def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeyp
 
     import numpy as np
     from rollmetrics.auth import create_session_token
-    from rollmetrics.knowledge import cta_search
+    from rollmetrics.knowledge import academy_search as cta_search
     from rollmetrics.knowledge.academies import sign_cta_search_token, verify_cta_search_signature
 
     sig = sign_cta_search_token("search-secret-123")
@@ -1507,7 +1507,7 @@ def test_cta_hybrid_semantic_search_security_and_ranking(tmp_path: Path, monkeyp
         embed_fn=lambda q, _k: _unit(0),
     )
     monkeypatch.setattr(
-        cta_search, "get_cta_search_engine", lambda gcs_bucket="private-curriculum-bucket": test_engine
+        cta_search, "get_academy_search_engine", lambda gcs_bucket="private-curriculum-bucket": test_engine
     )
 
     cfg = Settings(
@@ -1918,3 +1918,26 @@ def test_resend_inbound_email_webhook_and_forwarding(tmp_path: Path, monkeypatch
         ).status_code
         == 200
     )
+
+
+def test_private_academy_routes_and_bucket_resolution(tmp_path: Path) -> None:
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=False,
+        owner_email=TEST_OWNER_EMAIL,
+        session_secret="priv-route-secret",
+        private_curriculum_bucket="my-private-academy-bkt",
+        cta_gcs_bucket="legacy-bkt",
+        runtime_dir=tmp_path / "rt_priv_routes",
+    )
+    assert cfg.resolved_private_curriculum_bucket == "my-private-academy-bkt"
+    cfg_fallback = cfg.model_copy(update={"private_curriculum_bucket": ""})
+    assert cfg_fallback.resolved_private_curriculum_bucket == "legacy-bkt"
+
+    client = TestClient(create_app(cfg))
+    # Verify all 4 generic /api/academies/private/* routes are mounted and enforce auth (401/400)
+    assert client.get("/api/academies/private/videos/50-50/intro.mp4").status_code == 401
+    assert client.get("/api/academies/private/library/arm-drag/clip.mp4").status_code == 401
+    assert client.get("/api/academies/private/thumbs/library/arm-drag/clip.webp").status_code == 401
+    assert client.get("/api/academies/private/search?q=armbar").status_code == 401
+    assert client.get("/api/academies/private/videos/bad..sec/intro.mp4").status_code == 400

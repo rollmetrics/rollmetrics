@@ -3559,6 +3559,9 @@ _GZIP_BYPASS_SUFFIXES = (
 _GZIP_BYPASS_PREFIXES = (
     "/api/media/reels/",
     "/api/media/files/",
+    "/api/academies/private/videos/",
+    "/api/academies/private/library/",
+    "/api/academies/private/thumbs/",
     "/api/academies/cta/videos/",
     "/api/academies/cta/library/",
     "/api/academies/cta/thumbs/",
@@ -7813,11 +7816,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         raise HTTPException(status_code=404, detail=f"Media file '{filename}' not found.")
 
     @application.api_route(
+        "/api/academies/private/videos/{section}/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    @application.api_route(
         "/api/academies/cta/videos/{section}/{filename}",
         methods=["GET", "HEAD"],
         response_model=None,
     )
-    async def stream_cta_curriculum_video(
+    async def stream_private_curriculum_video(
         section: str,
         filename: str,
         request: Request,
@@ -7831,7 +7839,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             or ".." in filename
             or not filename.lower().endswith(".mp4")
         ):
-            raise HTTPException(status_code=400, detail="Invalid CTA video path.")
+            raise HTTPException(status_code=400, detail="Invalid private academy video path.")
 
         from rollmetrics.knowledge.academies import can_access_academy, verify_cta_video_signature
 
@@ -7856,7 +7864,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return resp
 
         return await _proxy_gcs_object_range(
-            bucket=app_cfg.cta_gcs_bucket.strip(),
+            bucket=app_cfg.resolved_private_curriculum_bucket,
             object_name=f"curriculum/videos/{section}/{filename}",
             label=f"{section}/{filename}",
             range_header=request.headers.get("range"),
@@ -7865,11 +7873,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @application.api_route(
+        "/api/academies/private/library/{lesson_dir}/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    @application.api_route(
         "/api/academies/cta/library/{lesson_dir}/{filename}",
         methods=["GET", "HEAD"],
         response_model=None,
     )
-    async def stream_cta_library_video(
+    async def stream_private_library_video(
         lesson_dir: str,
         filename: str,
         request: Request,
@@ -7883,7 +7896,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             or ".." in filename
             or not filename.lower().endswith(".mp4")
         ):
-            raise HTTPException(status_code=400, detail="Invalid CTA library video path.")
+            raise HTTPException(status_code=400, detail="Invalid private academy library video path.")
 
         from rollmetrics.knowledge.academies import can_access_academy, verify_cta_library_signature
 
@@ -7897,7 +7910,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         head_only = request.method.upper() == "HEAD"
         return await _proxy_gcs_object_range(
-            bucket=app_cfg.cta_gcs_bucket.strip(),
+            bucket=app_cfg.resolved_private_curriculum_bucket,
             object_name=f"library/videos/{lesson_dir}/{filename}",
             label=f"library/{lesson_dir}/{filename}",
             range_header=request.headers.get("range"),
@@ -7906,11 +7919,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @application.api_route(
+        "/api/academies/private/thumbs/{kind}/{folder}/{filename}",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    @application.api_route(
         "/api/academies/cta/thumbs/{kind}/{folder}/{filename}",
         methods=["GET", "HEAD"],
         response_model=None,
     )
-    async def get_cta_video_thumbnail(
+    async def get_private_video_thumbnail(
         kind: str,
         folder: str,
         filename: str,
@@ -7926,7 +7944,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             or ".." in filename
             or not filename.lower().endswith(".webp")
         ):
-            raise HTTPException(status_code=400, detail="Invalid CTA thumbnail path.")
+            raise HTTPException(status_code=400, detail="Invalid private academy thumbnail path.")
 
         from rollmetrics.knowledge.academies import can_access_academy, verify_cta_thumb_signature
 
@@ -7938,10 +7956,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     detail="Private academy thumbnails are restricted to authorized members.",
                 )
 
-        bucket = app_cfg.cta_gcs_bucket.strip()
+        bucket = app_cfg.resolved_private_curriculum_bucket
         token = _get_gcs_bearer_token()
         if not bucket or not token:
-            raise HTTPException(status_code=404, detail="CTA thumbnail storage unavailable.")
+            raise HTTPException(status_code=404, detail="Private academy thumbnail storage unavailable.")
 
         url = f"https://storage.googleapis.com/{bucket}/thumbnails/{kind}/{folder}/{filename}"
         headers = {"Authorization": f"Bearer {token}"}
@@ -7952,7 +7970,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 r = await client.get(url, headers=headers)
 
         if r.status_code != 200:
-            raise HTTPException(status_code=404, detail="CTA thumbnail not found.")
+            raise HTTPException(status_code=404, detail="Private academy thumbnail not found.")
 
         resp_headers = {
             "Cache-Control": "public, max-age=31536000, immutable",
@@ -7964,8 +7982,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return Response(status_code=200, media_type="image/webp", headers=resp_headers)
         return Response(content=r.content, status_code=200, media_type="image/webp", headers=resp_headers)
 
+    @application.get("/api/academies/private/search", response_model=None)
     @application.get("/api/academies/cta/search", response_model=None)
-    async def search_cta_compendium(
+    async def search_private_academy_compendium(
         request: Request,
         app_cfg: SettingsDep,
         q: str = Query(default="", max_length=300),
@@ -7974,7 +7993,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sig: str = Query(default=""),
     ) -> JSONResponse:
         from rollmetrics.knowledge.academies import can_access_academy, verify_cta_search_signature
-        from rollmetrics.knowledge.cta_search import get_cta_search_engine
+        from rollmetrics.knowledge.academy_search import get_academy_search_engine
 
         if not verify_cta_search_signature(sig, app_cfg.session_secret):
             user = await require_user(request, app_cfg)
@@ -7984,7 +8003,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     detail="Private academy search is restricted to authorized members.",
                 )
 
-        engine = get_cta_search_engine(gcs_bucket=app_cfg.cta_gcs_bucket.strip())
+        engine = get_academy_search_engine(gcs_bucket=app_cfg.resolved_private_curriculum_bucket)
         payload = await asyncio.to_thread(
             engine.search,
             q,
