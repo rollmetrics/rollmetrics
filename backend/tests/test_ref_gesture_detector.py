@@ -289,6 +289,20 @@ def test_classify_ref_arm_posture_all_states() -> None:
     )
     assert h_both.posture == "horizontal_extend"
     assert h_both.signaling_arm == "both"
+    assert h_both.gesture_hint == RefGestureKind.PAROU_STOP
+
+    # IBJJF Rulebook pp.10-11: 90-degree bent-elbow scoring raise (COCO-17 layout)
+    coco_bent_right = [_Lm(0.50, 0.50) for _ in range(17)]
+    coco_bent_right[5] = _Lm(0.58, 0.40)  # left shoulder
+    coco_bent_right[6] = _Lm(0.42, 0.40)  # right shoulder
+    coco_bent_right[7] = _Lm(0.60, 0.54)  # left elbow relaxed
+    coco_bent_right[8] = _Lm(0.28, 0.41)  # right elbow out at shoulder height
+    coco_bent_right[9] = _Lm(0.60, 0.65)  # left wrist relaxed
+    coco_bent_right[10] = _Lm(0.29, 0.28)  # right wrist vertical above elbow (90-deg bend)
+    bent_res = classify_ref_arm_posture(coco_bent_right, layout="coco17")
+    assert bent_res.posture == "vertical_raise"
+    assert bent_res.signaling_arm == "right"
+    assert bent_res.wrist_box_norm is not None
 
 
 def test_detect_green_yellow_wristband_hsv() -> None:
