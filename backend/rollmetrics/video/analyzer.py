@@ -452,45 +452,58 @@ class MatchAnalyzer:
         provider = get_vision_provider(profile=active_profile, settings=self.settings)
 
         yt_canonical = canonical_youtube_url(source)
+        yt_fallback_from_403 = False
         if yt_canonical and active_profile == "cloud" and hasattr(provider, "analyze_youtube_url"):
-            vision_res = await provider.analyze_youtube_url(
-                youtube_url=yt_canonical,
-                division=div,
-            )
-            oembed = fetch_youtube_oembed(yt_canonical)
-            max_event_ts = max((float(ev.timestamp_sec) for ev in vision_res.events), default=0.0)
-            source_meta: dict[str, Any] = {
-                "provider_profile": active_profile,
-                "model_used": vision_res.model_used,
-                "model_id": vision_res.model_id,
-                "adjudicator_model_used": vision_res.adjudicator_model_used,
-                "latency_ms": vision_res.latency_ms,
-                "input_tokens": vision_res.input_tokens,
-                "output_tokens": vision_res.output_tokens,
-                "telemetry": vision_res.telemetry,
-                "agentic_windows_inspected": vision_res.telemetry.get("agentic_windows_inspected", []),
-                "vision_summary": vision_res.summary,
-                "dispute_rulings": vision_res.dispute_rulings,
-                "vision_coaching_notes": vision_res.coaching_notes,
-                "video_path": "",
-                "youtube_url": yt_canonical,
-                "youtube_title": str(oembed.get("title") or ""),
-                "youtube_author": str(oembed.get("author_name") or ""),
-                "poster_url": str(oembed.get("thumbnail_url") or ""),
-                "video_metadata": {
-                    "duration_sec": max(float(div.duration_sec or 300.0), max_event_ts + 5.0),
-                    "source_kind": "url",
-                    "original_source": yt_canonical,
-                },
-            }
-            return self.analyze_event_stream(
-                events=vision_res.events,
-                division=div,
-                source_meta=source_meta,
-            )
+            try:
+                vision_res = await provider.analyze_youtube_url(
+                    youtube_url=yt_canonical,
+                    division=div,
+                )
+                oembed = fetch_youtube_oembed(yt_canonical)
+                max_event_ts = max((float(ev.timestamp_sec) for ev in vision_res.events), default=0.0)
+                source_meta: dict[str, Any] = {
+                    "provider_profile": active_profile,
+                    "model_used": vision_res.model_used,
+                    "model_id": vision_res.model_id,
+                    "adjudicator_model_used": vision_res.adjudicator_model_used,
+                    "latency_ms": vision_res.latency_ms,
+                    "input_tokens": vision_res.input_tokens,
+                    "output_tokens": vision_res.output_tokens,
+                    "telemetry": vision_res.telemetry,
+                    "agentic_windows_inspected": vision_res.telemetry.get("agentic_windows_inspected", []),
+                    "vision_summary": vision_res.summary,
+                    "dispute_rulings": vision_res.dispute_rulings,
+                    "vision_coaching_notes": vision_res.coaching_notes,
+                    "video_path": "",
+                    "youtube_url": yt_canonical,
+                    "youtube_title": str(oembed.get("title") or ""),
+                    "youtube_author": str(oembed.get("author_name") or ""),
+                    "poster_url": str(oembed.get("thumbnail_url") or ""),
+                    "video_metadata": {
+                        "duration_sec": max(float(div.duration_sec or 300.0), max_event_ts + 5.0),
+                        "source_kind": "url",
+                        "original_source": yt_canonical,
+                    },
+                }
+                return self.analyze_event_stream(
+                    events=vision_res.events,
+                    division=div,
+                    source_meta=source_meta,
+                )
+            except Exception as yt_exc:
+                err_low = f"{type(yt_exc).__name__}: {yt_exc}".lower()
+                is_perm_denied = (
+                    "permission_denied" in err_low
+                    or "permissiondeniederror" in err_low
+                    or "does not have permission" in err_low
+                    or getattr(yt_exc, "status_code", None) == 403
+                )
+                if not is_perm_denied:
+                    raise
+                yt_fallback_from_403 = True
 
         ingest_dir = self.settings.runtime_dir / "ingest"
-        meta = ingest_video_source(source, work_dir=ingest_dir, normalize=True)
+        meta = ingest_video_source(yt_canonical or source, work_dir=ingest_dir, normalize=True)
         if active_profile == "local" and hasattr(provider, "analyze_video_agentic"):
             vision_res = await provider.analyze_video(
                 video_path=meta.path,
@@ -542,6 +555,14 @@ class MatchAnalyzer:
             "video_path": str(meta.path),
             "video_metadata": meta.model_dump(mode="json"),
         }
+        if yt_canonical:
+            oembed = fetch_youtube_oembed(yt_canonical)
+            source_meta["youtube_url"] = yt_canonical
+            source_meta["youtube_title"] = str(oembed.get("title") or "")
+            source_meta["youtube_author"] = str(oembed.get("author_name") or "")
+            source_meta["poster_url"] = str(oembed.get("thumbnail_url") or "")
+            if yt_fallback_from_403:
+                source_meta["unlisted_youtube_fallback"] = True
         return self.analyze_event_stream(
             events=vision_res.events,
             division=div,

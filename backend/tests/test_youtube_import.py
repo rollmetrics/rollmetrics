@@ -609,3 +609,79 @@ def test_analyze_url_async_mode_completes_via_job_poll(
     assert "Unlisted or Private" in err_body["error"]
 
 
+@pytest.mark.asyncio
+async def test_unlisted_youtube_403_falls_back_to_ytdlp_and_files_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rollmetrics.providers.base import VideoVisionResult
+    from rollmetrics.video import analyzer as analyzer_mod
+    from rollmetrics.video.ingest import VideoMetadata
+
+    fake_mp4 = tmp_path / "unlisted.mp4"
+    fake_mp4.write_bytes(b"fake-mp4-data")
+
+    class _PermDenied(Exception):
+        status_code = 403
+
+    class _FakeCloudProvider:
+        async def analyze_youtube_url(self, **_kw: Any) -> VideoVisionResult:
+            raise _PermDenied("permission_denied: The caller does not have permission")
+
+        async def analyze_video(self, **_kw: Any) -> VideoVisionResult:
+            return VideoVisionResult(
+                model_used="gemini-4-neon",
+                model_id="gemini-4-neon",
+                events=[],
+                summary="Unlisted fallback ok",
+            )
+
+    monkeypatch.setattr(analyzer_mod, "get_vision_provider", lambda **_kw: _FakeCloudProvider())
+    monkeypatch.setattr(
+        analyzer_mod,
+        "ingest_video_source",
+        lambda *_a, **_kw: VideoMetadata(
+            path=fake_mp4,
+            duration_sec=120.0,
+            width=640,
+            height=360,
+            fps=30.0,
+            codec="h264",
+            size_bytes=1234,
+            source_kind="url",
+            original_source="https://www.youtube.com/watch?v=iOMAif1ALmE",
+        ),
+    )
+    monkeypatch.setattr(
+        analyzer_mod,
+        "fetch_youtube_oembed",
+        lambda _url: {
+            "title": "December 3, 2026",
+            "author_name": "Kory Mathewson",
+            "thumbnail_url": "https://i.ytimg.com/vi/iOMAif1ALmE/hqdefault.jpg",
+        },
+    )
+
+    cfg = Settings(environment="cloud", profile="cloud", runtime_dir=tmp_path)
+    ma = MatchAnalyzer(settings=cfg, retriever=None)
+    res = await ma.analyze_video(
+        "https://youtu.be/iOMAif1ALmE?si=abc",
+        division=MatchDivisionConfig(),
+        profile="cloud",
+    )
+    meta = res["source_meta"]
+    assert meta["unlisted_youtube_fallback"] is True
+    assert meta["youtube_url"] == "https://www.youtube.com/watch?v=iOMAif1ALmE"
+    assert meta["youtube_title"] == "December 3, 2026"
+    assert meta["poster_url"] == "https://i.ytimg.com/vi/iOMAif1ALmE/hqdefault.jpg"
+
+    # Non-403 errors still propagate directly without downloading
+    class _OtherErrProvider:
+        async def analyze_youtube_url(self, **_kw: Any) -> VideoVisionResult:
+            raise ValueError("bad url")
+
+    monkeypatch.setattr(analyzer_mod, "get_vision_provider", lambda **_kw: _OtherErrProvider())
+    with pytest.raises(ValueError, match="bad url"):
+        await ma.analyze_video("https://youtu.be/iOMAif1ALmE", division=MatchDivisionConfig(), profile="cloud")
+
+
+
