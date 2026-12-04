@@ -1232,16 +1232,6 @@ def _apply_curriculum_to_match(
 DEMO_MATCH_ID = "malfacine_terra_2019"
 
 
-def _resolve_owner_email(app_cfg: Settings, fallback_email: str = "") -> str:
-    owner_cfg = app_cfg.owner_email.strip().lower()
-    if owner_cfg:
-        return owner_cfg
-    allow = sorted(app_cfg.parsed_allowlist())
-    if allow:
-        return allow[0]
-    return fallback_email.strip().lower() if app_cfg.environment in ("local", "test") else ""
-
-
 def _assert_user_can_access_match(
     match_id: str,
     user: dict[str, Any],
