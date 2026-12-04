@@ -2913,7 +2913,7 @@ export function App() {
       : null;
   const activeYoutubeEmbedUrl =
     activeYoutubeMedia?.kind === "youtube" && activeYoutubeMedia.embedUrl
-      ? `${activeYoutubeMedia.embedUrl}&enablejsapi=1`
+      ? `${activeYoutubeMedia.embedUrl}&enablejsapi=1&playsinline=1${typeof window !== "undefined" && window.location?.origin ? `&origin=${encodeURIComponent(window.location.origin)}` : ""}`
       : "";
 
   const fallbackProxyVideoSrc = activeMatch.video_url
@@ -3769,7 +3769,8 @@ export function App() {
                 src={activeYoutubeEmbedUrl}
                 title={activeMatch.title || "Match video"}
                 data-testid="match-youtube-player"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
                 style={{ width: "100%", height: "100%", border: 0 }}
               />
