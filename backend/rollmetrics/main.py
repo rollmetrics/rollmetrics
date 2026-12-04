@@ -5276,6 +5276,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         out["person_2"] = p2
         return out
 
+    def _build_gcs_media_source(gcs_obj: str, app_cfg: Settings) -> tuple[str, str]:
+        if not gcs_obj or not app_cfg.gcs_bucket.strip():
+            return "", ""
+        token = _get_gcs_bearer_token()
+        if not token:
+            return "", ""
+        from urllib.parse import quote
+
+        url = (
+            f"https://storage.googleapis.com/storage/v1/b/{quote(app_cfg.gcs_bucket.strip(), safe='')}"
+            f"/o/{quote(gcs_obj, safe='')}?alt=media"
+        )
+        return url, f"Authorization: Bearer {token}\r\n"
+
     async def _ensure_local_video_from_gcs(
         dest_path: Path,
         gcs_obj: str,
@@ -5398,11 +5412,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Path(local_str) if local_str else (app_cfg.runtime_dir / "uploads" / f"{job_id}_work.mp4")
         )
         norm_gcs = str(record.get("normalized_gcs_object") or "")
+        remote_url, remote_hdrs = ("", "")
         if not work_path.is_file() and norm_gcs:
-            work_path = await _ensure_local_video_from_gcs(work_path, norm_gcs, app_cfg)
+            remote_url, remote_hdrs = _build_gcs_media_source(norm_gcs, app_cfg)
 
         tap_pts = (payload.point_a, payload.point_b) if (payload.point_a and payload.point_b) else None
         disc_prev = record.get("discovery") if isinstance(record.get("discovery"), dict) else {}
+        known_dur = float(disc_prev.get("video_duration_sec") or 0.0) or None
         target_sec = (
             payload.frame_sec
             if payload.frame_sec is not None
@@ -5419,9 +5435,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             job_id,
             explicit_sec=target_sec,
             tap_points=tap_pts,
+            remote_video_url=remote_url,
+            remote_headers=remote_hdrs,
+            known_duration_sec=known_dur,
         )
-        if norm_gcs and app_cfg.environment == "cloud":
-            work_path.unlink(missing_ok=True)
         updated_disc = _attach_discovery_urls(job_id, disc.model_dump(mode="json"))
         updated_rec = {**record, "discovery": updated_disc}
         store.put_record("upload_jobs", job_id, updated_rec)
@@ -6256,20 +6273,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if target.get("video_path")
             else (app_cfg.runtime_dir / "matches" / f"{match_id}.mp4")
         )
+        remote_url, remote_hdrs = ("", "")
         if not local_vid.is_file() and gcs_obj:
-            local_vid = await _ensure_local_video_from_gcs(
-                app_cfg.runtime_dir / "uploads" / f"{job_id}_repick.mp4",
-                gcs_obj,
-                app_cfg,
-            )
-        if not local_vid.is_file():
+            remote_url, remote_hdrs = _build_gcs_media_source(gcs_obj, app_cfg)
+        if not local_vid.is_file() and not remote_url:
             raise HTTPException(
                 status_code=400, detail="Match video file is not available for re-picking athletes."
             )
 
-        disc = await asyncio.to_thread(discover_match_identities, local_vid, app_cfg, job_id)
-        if gcs_obj and app_cfg.environment == "cloud":
-            local_vid.unlink(missing_ok=True)
+        known_dur = float(target.get("video_duration_sec") or 0.0) or None
+        disc = await asyncio.to_thread(
+            discover_match_identities,
+            local_vid,
+            app_cfg,
+            job_id,
+            remote_video_url=remote_url,
+            remote_headers=remote_hdrs,
+            known_duration_sec=known_dur,
+        )
         disc_with_urls = _attach_discovery_urls(job_id, disc.model_dump(mode="json"))
         job_rec: dict[str, Any] = {
             "job_id": job_id,

@@ -17,6 +17,7 @@ export interface IdentityConfirmValues {
 interface IdentityConfirmCardProps {
   discovery: IdentityDiscoveryPayload;
   defaultMyName: string;
+  defaultOpponentName?: string;
   resolveAssetUrl: (path: string) => string;
   busy?: boolean;
   autoProceedSec?: number;
@@ -54,6 +55,7 @@ function parseMmSs(raw: string): number | undefined {
 export function IdentityConfirmCard({
   discovery,
   defaultMyName,
+  defaultOpponentName = "",
   resolveAssetUrl,
   busy = false,
   autoProceedSec = 45,
@@ -62,7 +64,7 @@ export function IdentityConfirmCard({
 }: IdentityConfirmCardProps) {
   const [athleteAPerson, setAthleteAPerson] = useState<"person_1" | "person_2">("person_1");
   const [nameA, setNameA] = useState<string>(defaultMyName || "Athlete A");
-  const [nameB, setNameB] = useState<string>("Opponent");
+  const [nameB, setNameB] = useState<string>(defaultOpponentName || "Opponent");
   const [uniform, setUniform] = useState<"gi" | "nogi">(discovery.detected_uniform || "gi");
   const [belt, setBelt] = useState<BeltRank>(discovery.detected_belt || "white");
   const [ruleset, setRuleset] = useState<RulesetId>("ibjjf_v6");

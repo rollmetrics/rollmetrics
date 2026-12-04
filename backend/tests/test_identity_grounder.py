@@ -545,11 +545,44 @@ def test_identity_endpoints_gcs_helper_and_watch_history_coverage(
     )
     assert auth_mod.get_user_watched_videos(cfg_auth, "bad@example.com") == []
 
-    # 2. Remaining small helpers in identity_grounder.py
+    # 2. Remaining small helpers in identity_grounder.py (missing file, corrupt file, remote HTTPS headers, no ffmpeg)
     assert ig.extract_frame_jpeg(tmp_path / "missing.mp4", 1.0) is None
     bad_mp4 = tmp_path / "corrupt.mp4"
     bad_mp4.write_bytes(b"not-a-real-mp4")
     assert ig.extract_frame_jpeg(bad_mp4, 1.0) is None
+    with monkeypatch.context() as mp:
+        mp.setattr(ig, "find_media_binary", lambda _name: None)
+        assert ig.extract_frame_jpeg(bad_mp4, 1.0) is None
+    with monkeypatch.context() as mp:
+        seen_cmds: list[list[str]] = []
+
+        def _fake_run(cmd: list[str], **_kw: Any) -> Any:
+            seen_cmds.append(cmd)
+            out_path = Path(cmd[-1])
+            out_path.write_bytes(_make_sample_jpeg())
+
+            class _Proc:
+                returncode = 0
+
+            return _Proc()
+
+        mp.setattr(ig.subprocess, "run", _fake_run)
+        remote_jpg = ig.extract_frame_jpeg(
+            "https://storage.googleapis.com/storage/v1/b/bkt/o/v.mp4?alt=media",
+            12.0,
+            http_headers="Authorization: Bearer tok\r\n",
+        )
+        assert remote_jpg is not None and len(remote_jpg) > 200
+        assert "-headers" in seen_cmds[0]
+        disc_remote = ig.discover_match_identities(
+            tmp_path / "absent.mp4",
+            Settings(environment="test", gemini_api_key="", runtime_dir=tmp_path / "rt_remote"),
+            "rem_pref",
+            remote_video_url="https://storage.googleapis.com/storage/v1/b/bkt/o/v.mp4?alt=media",
+            remote_headers="Authorization: Bearer tok\r\n",
+            known_duration_sec=500.0,
+        )
+        assert disc_remote.video_duration_sec == 500.0
     fallback_p = ig._parse_person_dict("invalid", (10.0, 20.0, 30.0, 40.0), "person_1")
     assert fallback_p.bbox_norm == (10.0, 20.0, 30.0, 40.0)
 

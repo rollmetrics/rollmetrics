@@ -566,8 +566,11 @@ export function App() {
   const [pendingIdentityJob, setPendingIdentityJob] = useState<{
     jobId: string;
     discovery: IdentityDiscoveryPayload;
+    defaultNameA?: string;
+    defaultNameB?: string;
   } | null>(null);
   const [identityActionBusy, setIdentityActionBusy] = useState<boolean>(false);
+  const [repickLoading, setRepickLoading] = useState<boolean>(false);
   const [pendingRemoveMatch, setPendingRemoveMatch] = useState<ShowcaseMatch | null>(null);
   const [removeBusy, setRemoveBusy] = useState<boolean>(false);
   const uploadDiagRef = useRef<{
@@ -2239,18 +2242,27 @@ export function App() {
   const handleRepickActiveMatchIdentity = async () => {
     if (!activeMatch?.id || shareToken || isDemoUser) return;
     setIdentityActionBusy(true);
+    setRepickLoading(true);
+    setPendingIdentityJob(null);
     setUploadError("");
+    setUploadModalOpen(true);
     try {
       const res = await api.repickMatchIdentity(activeMatch.id);
       if (res.job_id && res.discovery) {
-        setPendingIdentityJob({ jobId: res.job_id, discovery: res.discovery });
-        setUploadModalOpen(true);
+        setPendingIdentityJob({
+          jobId: res.job_id,
+          discovery: res.discovery,
+          defaultNameA: activeMatch.athlete_a?.name || user?.name || "Athlete A",
+          defaultNameB: activeMatch.athlete_b?.name || "Opponent",
+        });
+      } else {
+        setUploadError("Could not detect athletes in this match video.");
       }
     } catch (err) {
       const typed = err as Error;
       setUploadError(typed?.message || "Could not open athlete picker for this match.");
-      setUploadModalOpen(true);
     } finally {
+      setRepickLoading(false);
       setIdentityActionBusy(false);
     }
   };
@@ -4325,7 +4337,7 @@ export function App() {
                       disabled={identityActionBusy}
                       onClick={() => void handleRepickActiveMatchIdentity()}
                     >
-                      Re-pick Athletes
+                      {repickLoading ? "Finding athletes..." : "Re-pick Athletes"}
                     </button>
                   </div>
                 )}
@@ -5124,12 +5136,15 @@ export function App() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem" }}>
-                + Add Match
+                {repickLoading || pendingIdentityJob ? "Who's Who?" : "+ Add Match"}
               </strong>
               <button
                 type="button"
                 className="mini-btn"
-                onClick={() => setUploadModalOpen(false)}
+                onClick={() => {
+                  setRepickLoading(false);
+                  setUploadModalOpen(false);
+                }}
               >
                 Close
               </button>
@@ -5162,15 +5177,30 @@ export function App() {
                   </button>
                 </div>
               </div>
+            ) : repickLoading ? (
+              <div className="repick-loading-card" data-testid="repick-loading-state">
+                <div className="repick-loading-title">Scanning match video for athletes...</div>
+                <p className="repick-loading-sub">
+                  Extracting clear frames and locating both grapplers (usually 5 to 10 seconds).
+                </p>
+                <div className="repick-progress-track" role="progressbar" aria-label="Finding athletes">
+                  <div className="repick-progress-bar" />
+                </div>
+              </div>
             ) : pendingIdentityJob ? (
               <IdentityConfirmCard
                 discovery={pendingIdentityJob.discovery}
-                defaultMyName={user?.name || "Athlete A"}
+                defaultMyName={pendingIdentityJob.defaultNameA || user?.name || "Athlete A"}
+                defaultOpponentName={pendingIdentityJob.defaultNameB || ""}
                 resolveAssetUrl={(p) => withAuthUrl(p)}
                 busy={identityActionBusy}
                 onRediscover={async (opts) => {
                   const res = await api.rediscoverUploadIdentity(pendingIdentityJob.jobId, opts);
-                  setPendingIdentityJob({ jobId: res.job_id, discovery: res.discovery });
+                  setPendingIdentityJob((prev) =>
+                    prev
+                      ? { ...prev, jobId: res.job_id, discovery: res.discovery }
+                      : { jobId: res.job_id, discovery: res.discovery },
+                  );
                 }}
                 onConfirm={handleConfirmPendingIdentity}
               />

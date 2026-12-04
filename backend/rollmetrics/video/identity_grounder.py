@@ -245,28 +245,40 @@ def compute_candidate_timestamps(total_dur: float, explicit_sec: float | None = 
     return out or [round(min(2.0, dur * 0.5), 2)]
 
 
-def extract_frame_jpeg(video_path: Path, timestamp_sec: float) -> bytes | None:
-    """Extract a single 720p-width JPEG frame at timestamp_sec via ffmpeg."""
+def extract_frame_jpeg(
+    video_path: Path | str,
+    timestamp_sec: float,
+    *,
+    http_headers: str = "",
+) -> bytes | None:
+    """Extract a single 720p-width JPEG frame at timestamp_sec via ffmpeg (local file or HTTPS range URL)."""
     ffmpeg = find_media_binary("ffmpeg")
-    if not ffmpeg or not video_path.is_file():
+    if not ffmpeg:
+        return None
+    src_str = str(video_path)
+    is_remote = src_str.startswith(("http://", "https://"))
+    if not is_remote and not Path(src_str).is_file():
         return None
     with tempfile.TemporaryDirectory(prefix="rm_id_frame_") as td:
         out_jpg = Path(td) / "frame.jpg"
-        cmd = [
-            ffmpeg,
-            "-y",
-            "-ss",
-            f"{max(0.1, timestamp_sec):.2f}",
-            "-i",
-            str(video_path),
-            "-frames:v",
-            "1",
-            "-vf",
-            "scale='min(960,iw)':-2",
-            "-q:v",
-            "4",
-            str(out_jpg),
-        ]
+        cmd = [ffmpeg, "-y"]
+        if is_remote and http_headers:
+            cmd.extend(["-headers", http_headers])
+        cmd.extend(
+            [
+                "-ss",
+                f"{max(0.1, timestamp_sec):.2f}",
+                "-i",
+                src_str,
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale='min(960,iw)':-2",
+                "-q:v",
+                "4",
+                str(out_jpg),
+            ]
+        )
         proc = subprocess.run(cmd, capture_output=True, check=False, timeout=20)
         if proc.returncode == 0 and out_jpg.is_file() and out_jpg.stat().st_size > 200:
             return out_jpg.read_bytes()
@@ -466,16 +478,36 @@ def discover_match_identities(
     explicit_sec: float | None = None,
     tap_points: tuple[tuple[float, float], tuple[float, float]] | None = None,
     client: Any = None,
+    remote_video_url: str = "",
+    remote_headers: str = "",
+    known_duration_sec: float | None = None,
 ) -> IdentityDiscoveryResult:
     """Extract keyframe(s), detect the two foreground athletes, crop portraits, and persist assets."""
-    total_dur = max(2.0, float(probe_video_duration(video_path) or 300.0))
+    use_remote = (not video_path.is_file()) and bool(remote_video_url)
+    if known_duration_sec and known_duration_sec > 2.0:
+        total_dur = float(known_duration_sec)
+    else:
+        total_dur = max(2.0, float(probe_video_duration(video_path) or 300.0))
     candidate_ts = compute_candidate_timestamps(total_dur, explicit_sec=explicit_sec)
 
+    frame_src: Path | str = remote_video_url if use_remote else video_path
+    frame_hdrs = remote_headers if use_remote else ""
+    def _grab_one(ts: float) -> tuple[float, bytes | None]:
+        jpg = extract_frame_jpeg(frame_src, ts, http_headers=frame_hdrs) if frame_hdrs else extract_frame_jpeg(frame_src, ts)
+        return ts, jpg
+
     extracted: list[tuple[float, bytes]] = []
-    for ts in candidate_ts:
-        jpg = extract_frame_jpeg(video_path, ts)
-        if jpg:
-            extracted.append((ts, jpg))
+    if len(candidate_ts) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(3, len(candidate_ts))) as pool:
+            results = list(pool.map(_grab_one, candidate_ts))
+        extracted = [(ts, jpg) for ts, jpg in results if jpg]
+    else:
+        for ts in candidate_ts:
+            _t, jpg = _grab_one(ts)
+            if jpg:
+                extracted.append((ts, jpg))
 
     if not extracted:
         # Synthetic dark fallback frame if ffmpeg cannot read a tiny test file
@@ -515,7 +547,7 @@ def discover_match_identities(
                 c2 = crop_athlete_portrait(jpg0, b2)
                 card = build_composite_identity_card(c1, c2, name_a="Person 1", name_b="Person 2")
                 resp = active_client.interactions.create(
-                    model=settings.adjudicator_model or "gemini-4-neon",
+                    model=settings.tracker_model or "gemini-4-hydrogen",
                     input=[
                         {"type": "image", "data": base64.b64encode(card).decode("ascii"), "mime_type": "image/jpeg"},
                         {
@@ -529,6 +561,7 @@ def discover_match_identities(
                             ),
                         },
                     ],
+                    generation_config={"thinking_level": "low"},
                     response_format={
                         "type": "text",
                         "mime_type": "application/json",
@@ -572,8 +605,9 @@ def discover_match_identities(
                 }
             )
             resp = active_client.interactions.create(
-                model=settings.adjudicator_model or "gemini-4-neon",
+                model=settings.tracker_model or "gemini-4-hydrogen",
                 input=items,
+                generation_config={"thinking_level": "low"},
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
