@@ -517,9 +517,15 @@ describe("Wave 3 100% Frontend Coverage", () => {
     fireEvent.click(screen.getByTestId("import-drive-btn"));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    // Keyboard Enter on Delete custom match + delete match error catch
+    // Keyboard Enter on Delete custom match -> opens confirm modal -> confirm delete error catch
     const delBtn = screen.getByTestId("delete-match-custom_100");
     fireEvent.keyDown(delBtn, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("confirm-remove-match-modal")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("cancel-remove-match-btn"));
+    await waitFor(() => expect(screen.queryByTestId("confirm-remove-match-modal")).not.toBeInTheDocument());
+    fireEvent.keyDown(delBtn, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("confirm-remove-match-btn")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("confirm-remove-match-btn"));
   }, 20000);
 
   it("covers remaining App.tsx branches: clock anchors, webkitRequestFullscreen, local desktop errors, revoke error, upload error, and scrubber pin button", async () => {
@@ -663,6 +669,8 @@ describe("Wave 3 100% Frontend Coverage", () => {
     await waitFor(() => expect(screen.getByTestId("overview-home")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("film-study-filter-second-fighter"));
     fireEvent.click(screen.getByTestId("delete-match-custom_anchor_1"));
+    await waitFor(() => expect(screen.getByTestId("confirm-remove-match-btn")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("confirm-remove-match-btn"));
   }, 20000);
 
   it("closes final remaining App.tsx lines for literal 100.0% line coverage", async () => {
@@ -912,6 +920,8 @@ describe("Wave 3 100% Frontend Coverage", () => {
     fireEvent.click(screen.getByTestId("brand-home-btn"));
     await waitFor(() => expect(screen.getByTestId("delete-match-custom_empty_ev_1")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("delete-match-custom_empty_ev_1"));
+    await waitFor(() => expect(screen.getByTestId("confirm-remove-match-btn")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("confirm-remove-match-btn"));
     await new Promise((r) => setTimeout(r, 50));
     unmountDel();
 
