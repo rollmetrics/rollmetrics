@@ -50,6 +50,14 @@ declare global {
           renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
           disableAutoSelect?: () => void;
         };
+        oauth2?: {
+          initTokenClient: (cfg: {
+            client_id: string;
+            scope: string;
+            callback: (resp: { access_token?: string; error?: string; error_description?: string }) => void;
+            error_callback?: (err: { type?: string; message?: string }) => void;
+          }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
+        };
       };
     };
   }
@@ -635,6 +643,8 @@ export function App() {
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStageLabel, setUploadStageLabel] = useState<string>("");
+  const [photosPickerUri, setPhotosPickerUri] = useState<string>("");
+  const photosCancelRef = useRef<boolean>(false);
   const [pendingRemoveMatch, setPendingRemoveMatch] = useState<ShowcaseMatch | null>(null);
   const [removeBusy, setRemoveBusy] = useState<boolean>(false);
   const uploadDiagRef = useRef<{
@@ -2231,6 +2241,146 @@ export function App() {
           throw err;
         }
       }
+    }
+  };
+
+  const requestGooglePhotosAccessToken = (clientId: string): Promise<string> => {
+    const ensureGsi = async (): Promise<void> => {
+      if (window.google?.accounts?.oauth2?.initTokenClient) return;
+      await new Promise<void>((resolve, reject) => {
+        const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+        if (existing) {
+          existing.addEventListener("load", () => resolve(), { once: true });
+          window.setTimeout(() => resolve(), 1500);
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Could not load Google sign-in script."));
+        document.head.appendChild(script);
+      });
+    };
+
+    return ensureGsi().then(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          const oauth2 = window.google?.accounts?.oauth2;
+          if (!oauth2?.initTokenClient) {
+            reject(new Error("Google Photos sign-in is not available in this browser."));
+            return;
+          }
+          const client = oauth2.initTokenClient({
+            client_id: clientId,
+            scope: "https://www.googleapis.com/auth/photospicker.mediaitems.readonly",
+            callback: (resp) => {
+              if (resp?.access_token) {
+                resolve(resp.access_token);
+              } else {
+                reject(new Error(resp?.error_description || resp?.error || "Google Photos permission was not granted."));
+              }
+            },
+            error_callback: (err) => {
+              reject(new Error(err?.message || "Google Photos sign-in was cancelled."));
+            },
+          });
+          client.requestAccessToken();
+        }),
+    );
+  };
+
+  const handleGooglePhotosImport = async () => {
+    const clientId = authConfig?.google_client_id?.trim() || "";
+    if (!clientId) {
+      setUploadError("Google Photos import is not configured on this server.");
+      return;
+    }
+    photosCancelRef.current = false;
+    uploadMetaDirtyRef.current = false;
+    setIngestBusy(true);
+    setUploadError("");
+    setUploadErrorId("");
+    setFeedbackReportState("idle");
+    setUploadProgress(0);
+    setUploadStageLabel("Connecting to Google Photos...");
+    setPhotosPickerUri("");
+    const releaseWakeLock = acquireUploadWakeLock(recordUploadBreadcrumb);
+    try {
+      const accessToken = await requestGooglePhotosAccessToken(clientId);
+      const session = await api.createGooglePhotosSession(accessToken);
+      if (!session.session_id || !session.picker_uri) {
+        throw new Error("Google Photos did not return a picker session.");
+      }
+      setPhotosPickerUri(session.picker_uri);
+      setUploadStageLabel("Select a video in Google Photos, then return here.");
+      window.open(session.picker_uri, "_blank", "noopener,noreferrer");
+
+      const deadline = Date.now() + 10 * 60 * 1000;
+      let pickedItem: { id: string; type: string; filename: string; mime_type: string; base_url: string } | null = null;
+      while (!photosCancelRef.current && Date.now() < deadline) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(() => {
+            document.removeEventListener("visibilitychange", onVis);
+            resolve();
+          }, 2500);
+          const onVis = () => {
+            if (document.visibilityState === "visible") {
+              window.clearTimeout(timer);
+              document.removeEventListener("visibilitychange", onVis);
+              resolve();
+            }
+          };
+          document.addEventListener("visibilitychange", onVis);
+        });
+        if (photosCancelRef.current) return;
+        const poll = await api.pollGooglePhotosSession(session.session_id, accessToken);
+        if (poll.media_items_set && poll.item?.base_url) {
+          pickedItem = poll.item;
+          break;
+        }
+      }
+      setPhotosPickerUri("");
+      if (photosCancelRef.current) return;
+      if (!pickedItem) {
+        throw new Error("Timed out waiting for a video selection in Google Photos.");
+      }
+      setUploadStageLabel(`Importing ${pickedItem.filename} from Google Photos...`);
+      setUploadProgress(5);
+      const started = await api.importGooglePhotosVideo({
+        access_token: accessToken,
+        base_url: pickedItem.base_url,
+        filename: pickedItem.filename,
+        mime_type: pickedItem.mime_type,
+        bucket: uploadBucket,
+        profile,
+        async_mode: true,
+      });
+      let newMatch: ShowcaseMatch | null | undefined = started.match;
+      if (!newMatch && started.job_id) {
+        const jobRes = await pollAsyncJob(started.job_id, "Importing from Google Photos");
+        newMatch = jobRes.match;
+      }
+      if (!newMatch) {
+        throw new Error("Google Photos import completed without match data.");
+      }
+      setUploadProgress(100);
+      clearBootstrapCache();
+      setMatches((prev) => [newMatch!, ...prev]);
+      setActiveMatchId(newMatch.id);
+      navigateViewMode("player");
+      setUploadModalOpen(false);
+    } catch (err) {
+      const typed = err as Error & { errorId?: string };
+      setUploadError(typed?.message || "Google Photos import failed.");
+      setUploadErrorId(typed?.errorId || "");
+      setFeedbackReportState("idle");
+    } finally {
+      releaseWakeLock();
+      setPhotosPickerUri("");
+      setIngestBusy(false);
+      setUploadProgress(0);
     }
   };
 
@@ -5020,6 +5170,18 @@ export function App() {
                     }}
                   />
                 </label>
+                {authConfig?.google_client_id && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    data-testid="google-photos-import-btn"
+                    disabled={ingestBusy}
+                    style={{ padding: "0.65rem", justifyContent: "center" }}
+                    onClick={() => void handleGooglePhotosImport()}
+                  >
+                    Import from Google Photos
+                  </button>
+                )}
               </>
             )}
 
@@ -5066,6 +5228,31 @@ export function App() {
                           ? "Uploading video..."
                           : "Importing video...")}
                     </div>
+                    {photosPickerUri && (
+                      <div style={{ marginTop: "0.45rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <a
+                          href={photosPickerUri}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mini-btn"
+                          data-testid="open-google-photos-picker-link"
+                          style={{ textDecoration: "none" }}
+                        >
+                          Open Google Photos Picker
+                        </a>
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => {
+                            photosCancelRef.current = true;
+                            setPhotosPickerUri("");
+                            setIngestBusy(false);
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                     <div
                       className="upload-progress-track"
                       data-testid="upload-progress-bar"
