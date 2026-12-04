@@ -588,7 +588,12 @@ def detect_green_yellow_wristband_hsv(
     yellow_ratio = float(yellow_mask.sum()) / total_px
     green_ratio = float(green_mask.sum()) / total_px
     combined_ratio = min(1.0, yellow_ratio + green_ratio)
-    detected = combined_ratio >= min_green_yellow_ratio
+    # Require both green and yellow hues so solid yellow IBJJF mat borders never false-positive
+    detected = (
+        combined_ratio >= min_green_yellow_ratio
+        and green_ratio >= 0.015
+        and yellow_ratio >= 0.015
+    )
     conf = min(0.98, combined_ratio / max(min_green_yellow_ratio, 1e-4) * 0.55) if detected else 0.0
 
     return WristbandHsvResult(
@@ -603,6 +608,40 @@ def detect_green_yellow_wristband_hsv(
 def is_mediapipe_available() -> bool:
     """Returns True when the optional `mediapipe` package is importable."""
     return importlib.util.find_spec("mediapipe") is not None
+
+
+def _select_standing_referee_pose(pose_list: Sequence[Sequence[Any]]) -> Sequence[Any] | None:
+    """Picks the most upright standing person (foreground referee) among multi-person poses."""
+    if not pose_list:
+        return None
+    best_pose: Sequence[Any] | None = None
+    best_score = -1.0
+    for lms in pose_list:
+        if len(lms) <= 24:
+            continue
+        sh_y = 0.5 * (float(lms[11].y) + float(lms[12].y))
+        hip_y = 0.5 * (float(lms[23].y) + float(lms[24].y))
+        sh_x = 0.5 * (float(lms[11].x) + float(lms[12].x))
+        hip_x = 0.5 * (float(lms[23].x) + float(lms[24].x))
+        dy = hip_y - sh_y
+        dx = abs(hip_x - sh_x)
+        if dy <= 0.03:
+            continue
+        upright_ratio = dy / max(0.02, dx + 0.02)
+        score = dy * min(4.0, upright_ratio) + max(0.0, 0.5 - sh_y) * 0.25
+        if score > best_score:
+            best_score = score
+            best_pose = lms
+    return best_pose or pose_list[0]
+
+
+def _default_mediapipe_model_paths() -> tuple[Path | None, Path | None]:
+    """Auto-discovers downloaded MediaPipe PoseLandmarker and HandLandmarker .task bundles."""
+    repo_root = Path(__file__).resolve().parents[3]
+    mp_dir = repo_root / "data" / "runtime" / "models" / "mediapipe"
+    pose_p = mp_dir / "pose_landmarker_full.task"
+    hand_p = mp_dir / "hand_landmarker.task"
+    return (pose_p if pose_p.is_file() else None, hand_p if hand_p.is_file() else None)
 
 
 def create_mediapipe_ref_detectors(
@@ -624,32 +663,45 @@ def create_mediapipe_ref_detectors(
     from mediapipe.tasks import python as mp_python  # type: ignore[import-not-found]
     from mediapipe.tasks.python import vision as mp_vision  # type: ignore[import-not-found]
 
+    default_pose, default_hand = _default_mediapipe_model_paths()
+    resolved_pose = pose_model_path if pose_model_path is not None else default_pose
+    resolved_hand = hand_model_path if hand_model_path is not None else default_hand
+
     pose_fn: Callable[[np.ndarray], Sequence[Any] | None] | None = None
     hand_fn: Callable[[np.ndarray], Sequence[Any] | None] | None = None
 
-    if pose_model_path is not None and pose_model_path.is_file():
+    if resolved_pose is not None and resolved_pose.is_file():
         pose_opts = mp_vision.PoseLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(pose_model_path)),
-            num_poses=1,
+            base_options=mp_python.BaseOptions(model_asset_path=str(resolved_pose)),
+            num_poses=4,
+            min_pose_detection_confidence=0.35,
+            min_pose_presence_confidence=0.35,
         )
         pose_landmarker = mp_vision.PoseLandmarker.create_from_options(pose_opts)
 
         def _detect_pose(frame_rgb: np.ndarray) -> Sequence[Any] | None:
             mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame_rgb))
             res = pose_landmarker.detect(mp_img)
-            return res.pose_landmarks[0] if res.pose_landmarks else None
+            return _select_standing_referee_pose(res.pose_landmarks) if res.pose_landmarks else None
 
         pose_fn = _detect_pose
 
-    if hand_model_path is not None and hand_model_path.is_file():
+    if resolved_hand is not None and resolved_hand.is_file():
         hand_opts = mp_vision.HandLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(hand_model_path)),
+            base_options=mp_python.BaseOptions(model_asset_path=str(resolved_hand)),
             num_hands=1,
+            min_hand_detection_confidence=0.25,
+            min_hand_presence_confidence=0.25,
         )
         hand_landmarker = mp_vision.HandLandmarker.create_from_options(hand_opts)
 
         def _detect_hand(crop_rgb: np.ndarray) -> Sequence[Any] | None:
-            mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(crop_rgb))
+            # Upscale tiny wide-mat hand crops so MediaPipe HandLandmarker gets crisp finger geometry
+            arr = np.ascontiguousarray(crop_rgb)
+            if arr.ndim == 3 and min(arr.shape[0], arr.shape[1]) < 224 and min(arr.shape[0], arr.shape[1]) > 0:
+                im = Image.fromarray(arr).resize((256, 256), Image.Resampling.BICUBIC)
+                arr = np.ascontiguousarray(np.asarray(im, dtype=np.uint8))
+            mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=arr)
             res = hand_landmarker.detect(mp_img)
             return res.hand_landmarks[0] if res.hand_landmarks else None
 

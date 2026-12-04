@@ -374,8 +374,25 @@ def test_mediapipe_optional_wrapper_absent_and_mocked(
     monkeypatch.setitem(sys.modules, "mediapipe.tasks.python", fake_python)
     monkeypatch.setitem(sys.modules, "mediapipe.tasks.python.vision", fake_vision)
 
-    # Without files -> (None, None)
-    assert create_mediapipe_ref_detectors() == (None, None)
+    # With missing files -> (None, None)
+    assert create_mediapipe_ref_detectors(
+        pose_model_path=tmp_path / "missing_pose.task",
+        hand_model_path=tmp_path / "missing_hand.task",
+    ) == (None, None)
+    # Auto-discovery helper returns (Path|None, Path|None)
+    dp, dh = rgd._default_mediapipe_model_paths()
+    assert dp is None or dp.is_file()
+    assert dh is None or dh.is_file()
+    # Multi-person referee selector picks upright standing person over horizontal grounded athlete
+    assert rgd._select_standing_referee_pose([]) is None
+    grounded = _make_pose_landmarks()
+    for i in (11, 12, 23, 24):
+        grounded[i] = types.SimpleNamespace(x=0.5, y=0.75, visibility=0.9)
+    standing = _make_pose_landmarks()
+    short_lms = [types.SimpleNamespace(x=0.5, y=0.5, visibility=0.9)]
+    picked = rgd._select_standing_referee_pose([short_lms, grounded, standing])
+    assert picked is standing
+    assert rgd._select_standing_referee_pose([grounded]) is grounded
 
     pose_fn, hand_fn = create_mediapipe_ref_detectors(
         pose_model_path=pose_file,
