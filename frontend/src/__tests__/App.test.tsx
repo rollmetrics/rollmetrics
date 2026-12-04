@@ -819,7 +819,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(coachPanel).toHaveTextContent("Overview");
     expect(coachPanel).toHaveTextContent("Alex Mercer");
     expect(coachPanel).toHaveTextContent("Michael Dube");
-    expect(coachPanel).toHaveTextContent("CTA Curriculum ·");
+    expect(coachPanel).toHaveTextContent("Private Curriculum ·");
     fireEvent.click(screen.getByTestId("moments-coach-toggle"));
 
     // Top-left logo -> Overview Home -> My Game Plan + My Matches + Film Study -> click match card (#117, #119)
@@ -915,7 +915,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Warning (1/4)");
     expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Dube");
     // Click Curriculum Peek toggle -> embeds academy reference inline (#215)
-    expect(screen.getByTestId("cta-peek-btn")).toHaveTextContent(/Caio Terra/i);
+    expect(screen.getByTestId("cta-peek-btn")).toHaveTextContent(/Private Academy/i);
     fireEvent.click(screen.getByTestId("cta-peek-btn"));
     expect(screen.getByTestId("cta-peek-box")).toBeInTheDocument();
     expect(screen.getByTestId("cta-peek-video")).toBeInTheDocument();

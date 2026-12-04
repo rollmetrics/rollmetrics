@@ -16,6 +16,12 @@ from urllib.parse import quote
 import httpx
 
 from rollmetrics.config import Settings
+from rollmetrics.gcs_client import (
+    clear_gcs_token_cache as _shared_clear_gcs_token_cache,
+)
+from rollmetrics.gcs_client import (
+    get_gcs_bearer_token as _shared_get_gcs_bearer_token,
+)
 
 SCHEMA_VERSION = 1
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._:@-]{1,160}$")
@@ -23,12 +29,17 @@ _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._:@-]{1,160}$")
 
 def _safe_segment(value: str, label: str) -> str:
     cleaned = (value or "").strip()
-    if not cleaned or ".." in cleaned or "/" in cleaned or "\\" in cleaned or not _SAFE_SEGMENT_RE.match(cleaned):
+    if (
+        not cleaned
+        or ".." in cleaned
+        or "/" in cleaned
+        or "\\" in cleaned
+        or not _SAFE_SEGMENT_RE.match(cleaned)
+    ):
         raise ValueError(f"Invalid {label} identifier: {value!r}")
     return cleaned
 
 
-_GCS_CRED_CACHE: dict[str, Any] = {"default_fn": None, "creds": None}
 _COLLECTION_SYNC_AT: dict[str, float] = {}
 _LIST_SYNC_TTL_SEC = 15.0
 _ORIG_HTTPX_GET = httpx.get
@@ -54,33 +65,13 @@ def _http_delete(url: str, **kwargs: Any) -> Any:
 
 def _clear_gcs_token_cache() -> None:
     """Reset the cached GCS ADC credentials."""
-    _GCS_CRED_CACHE["default_fn"] = None
-    _GCS_CRED_CACHE["creds"] = None
+    _shared_clear_gcs_token_cache()
     _COLLECTION_SYNC_AT.clear()
 
 
 def _get_gcs_bearer_token() -> str | None:
     """Obtain and cache an ADC bearer token for GCS JSON API calls, returning None when unavailable."""
-    try:
-        import google.auth
-        import google.auth.transport.requests as g_requests
-
-        default_fn = google.auth.default
-        creds = _GCS_CRED_CACHE["creds"] if _GCS_CRED_CACHE["default_fn"] is default_fn else None
-        if creds is None:
-            creds, _ = default_fn(scopes=["https://www.googleapis.com/auth/devstorage.read_write"])
-            _GCS_CRED_CACHE["default_fn"] = default_fn
-            _GCS_CRED_CACHE["creds"] = creds
-        if (
-            not getattr(creds, "valid", False)
-            or getattr(creds, "expired", False)
-            or not getattr(creds, "token", None)
-        ):
-            creds.refresh(g_requests.Request())
-        token = getattr(creds, "token", None)
-        return str(token) if token else None
-    except (ImportError, OSError, RuntimeError, ValueError):
-        return None
+    return _shared_get_gcs_bearer_token()
 
 
 class RuntimeStateStore:
@@ -317,10 +308,14 @@ class RuntimeStateStore:
                         if not isinstance(data, dict):
                             continue
                         if clean_owner:
-                            rec_owner = str(data.get("owner_email") or data.get("email") or "").strip().lower()
+                            rec_owner = (
+                                str(data.get("owner_email") or data.get("email") or "").strip().lower()
+                            )
                             if rec_owner != clean_owner:
                                 continue
-                        zf.writestr(f"state/{col}/{fp.name}", json.dumps(envelope, indent=2, sort_keys=True))
+                        zf.writestr(
+                            f"state/{col}/{fp.name}", json.dumps(envelope, indent=2, sort_keys=True)
+                        )
                         col_count += 1
                         exported_count += 1
                 manifest_collections[col] = col_count

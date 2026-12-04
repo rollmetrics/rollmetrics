@@ -418,7 +418,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
           >
             {(totalCta > 0 || selectedCurriculum === "cta") && (
               <option value="cta">
-                Caio Terra Online{totalCta > 0 ? ` (${totalCta})` : ""}
+                Private Academy{totalCta > 0 ? ` (${totalCta})` : ""}
               </option>
             )}
             <option value="ibjjf-adult-gi">

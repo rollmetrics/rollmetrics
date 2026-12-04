@@ -1220,3 +1220,23 @@ def test_demo_fallback_match_loading_and_isolation(tmp_path: Path) -> None:
     )
     assert scouting["record_label"] == "2-1"
     assert scouting["coaching_takeaways"] == ["Keep knees pinched"]
+
+    # Cover GET /api/system/models single-source model registry + gcs_client
+    c_mod = TestClient(create_app(s_default))
+    r_models = c_mod.get("/api/system/models")
+    assert r_models.status_code == 200
+    body_m = r_models.json()
+    assert body_m["defaults"]["tracker_model"] == s_default.tracker_model
+    assert len(body_m["models"]) >= 3
+
+    import google.auth
+    from rollmetrics import gcs_client as gc_mod
+
+    gc_mod.clear_gcs_token_cache()
+    orig_def = google.auth.default
+    google.auth.default = lambda **_kw: (_ for _ in ()).throw(OSError("no adc"))
+    try:
+        assert gc_mod.get_gcs_bearer_token() is None
+    finally:
+        google.auth.default = orig_def
+        gc_mod.clear_gcs_token_cache()
