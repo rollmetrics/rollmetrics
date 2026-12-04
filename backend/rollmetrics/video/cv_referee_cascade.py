@@ -515,6 +515,25 @@ def filter_and_tally_ibjjf_events(
     )
 
 
+def merge_time_windows(
+    intervals: list[tuple[float, float]],
+    merge_gap_sec: float = 0.75,
+) -> list[tuple[float, float]]:
+    """Merges overlapping or closely spaced `[start, end]` timestamp windows."""
+    if not intervals:
+        return []
+    ordered = sorted((float(a), float(b)) for a, b in intervals if b >= a)
+    if not ordered:
+        return []
+    merged: list[list[float]] = [[ordered[0][0], ordered[0][1]]]
+    for start, end in ordered[1:]:
+        if start <= merged[-1][1] + merge_gap_sec:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(round(a, 3), round(b, 3)) for a, b in merged]
+
+
 def _iter_cv2_frames(
     video_path: Path,
     start_sec: float,
@@ -547,6 +566,128 @@ def _iter_cv2_frames(
     cap.release()
 
 
+def _iter_cv2_windows(
+    video_path: Path,
+    windows: list[tuple[float, float]],
+    target_fps: float,
+) -> Iterator[tuple[float, np.ndarray]]:  # pragma: no cover
+    import cv2
+
+    if not windows:
+        return
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return
+    native_fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+    if native_fps <= 0.0:
+        native_fps = 30.0
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 10**9)
+    stride = 1 if target_fps <= 0.0 or native_fps <= target_fps * 1.05 else max(1, round(native_fps / target_fps))
+    for w_start, w_end in windows:
+        start_f = max(0, round(w_start * native_fps))
+        end_f = min(total_frames, max(start_f + 1, round(w_end * native_fps)))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, start_f)
+        fi = start_f
+        while fi < end_f:
+            if not cap.grab():
+                break
+            if (fi - start_f) % stride == 0:
+                ok, f_raw = cap.retrieve()
+                if not ok:
+                    break
+                yield (fi / native_fps, f_raw)
+            fi += 1
+    cap.release()
+
+
+def scout_active_referee_windows(
+    video_path: Path,
+    *,
+    yolo_pose: Any,
+    start_sec: float = 0.0,
+    end_sec: float | None = None,
+    scout_fps: float = 2.0,
+    batch_size: int = 16,
+    device: str = "mps",
+    window_pad_before: float = 1.0,
+    window_pad_after: float = 1.5,
+    merge_gap_sec: float = 0.75,
+    mask_overlays: bool = False,
+    frame_iterator: Callable[[], Iterator[tuple[float, np.ndarray]]] | None = None,
+) -> tuple[list[tuple[float, float]], int, int]:
+    """Pass 1 GPU scout: scans at low FPS (e.g. 2 fps) using Stage 1-3 only to locate active gesture windows."""
+    raw_windows: list[tuple[float, float]] = []
+    prev_center: tuple[float, float] | None = None
+    prev_thumb: np.ndarray | None = None
+    scout_frames = 0
+    scout_ref_visible = 0
+    batch_frames: list[np.ndarray] = []
+    batch_ts: list[float] = []
+
+    def _run_scout_batch() -> None:
+        nonlocal prev_center, prev_thumb, scout_frames, scout_ref_visible
+        if not batch_frames:
+            return
+        y_results = yolo_pose.predict(batch_frames, device=device, imgsz=640, conf=0.30, verbose=False)
+        scout_frames += len(batch_frames)
+        for f_bgr, ts, yres in zip(batch_frames, batch_ts, y_results, strict=False):
+            thumb = _resize_bgr(f_bgr, 160, 90)
+            if prev_thumb is not None:
+                diff = float(np.mean(np.abs(thumb.astype(np.float32) - prev_thumb.astype(np.float32))))
+                if diff > 26.0:
+                    prev_center = None
+            prev_thumb = thumb
+            if is_graphic_slide_frame(thumb):
+                prev_center = None
+                continue
+            h, w = f_bgr.shape[:2]
+            if yres.boxes is None or yres.keypoints is None or len(yres.boxes) == 0:
+                continue
+            picked = isolate_center_referee_coco17(
+                yres.boxes.xyxy.cpu().numpy(),
+                yres.keypoints.xy.cpu().numpy(),
+                yres.keypoints.conf.cpu().numpy(),
+                w,
+                h,
+                prev_center=prev_center,
+                frame_bgr=f_bgr,
+                boxes_conf=yres.boxes.conf.cpu().numpy() if yres.boxes.conf is not None else None,
+            )
+            if picked is None:
+                continue
+            scout_ref_visible += 1
+            _, rbox, kp17 = picked
+            rcx, rcy = 0.5 * (rbox[0] + rbox[2]), 0.5 * (rbox[1] + rbox[3])
+            prev_center = (
+                (rcx, rcy)
+                if prev_center is None
+                else (0.72 * prev_center[0] + 0.28 * rcx, 0.72 * prev_center[1] + 0.28 * rcy)
+            )
+            if is_referee_arm_active(kp17):
+                w0 = max(float(start_sec), float(ts) - window_pad_before)
+                w1 = float(ts) + window_pad_after
+                if end_sec is not None:
+                    w1 = min(float(end_sec), w1)
+                raw_windows.append((w0, w1))
+        batch_frames.clear()
+        batch_ts.clear()
+
+    stream = (
+        frame_iterator()
+        if frame_iterator is not None
+        else _iter_cv2_frames(video_path, start_sec, end_sec, scout_fps)
+    )
+    for ts, f_raw in stream:
+        f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
+        batch_frames.append(f_use)
+        batch_ts.append(ts)
+        if len(batch_frames) >= batch_size:
+            _run_scout_batch()
+    _run_scout_batch()
+
+    return merge_time_windows(raw_windows, merge_gap_sec=merge_gap_sec), scout_frames, scout_ref_visible
+
+
 def run_cascaded_cv_on_clip(
     video_path: Path,
     *,
@@ -562,9 +703,45 @@ def run_cascaded_cv_on_clip(
     device: str = "mps",
     min_burst_sec: float = 0.35,
     mask_overlays: bool = False,
+    coarse_to_fine: bool = False,
+    scout_fps: float = 2.0,
+    window_pad_before: float = 1.0,
+    window_pad_after: float = 1.5,
     frame_iterator: Callable[[], Iterator[tuple[float, np.ndarray]]] | None = None,
+    scout_frame_iterator: Callable[[], Iterator[tuple[float, np.ndarray]]] | None = None,
 ) -> CascadedMatchTally:
-    """Runs the complete 6-stage full-FPS local CV referee scorer on `[start_sec, end_sec]`."""
+    """Runs the complete 6-stage local CV referee scorer on `[start_sec, end_sec]`.
+
+    When `coarse_to_fine=True`, Pass 1 runs GPU-only Stage 1-3 scouting at `scout_fps`
+    (e.g. `2.0 fps`) and Pass 2 runs full `target_fps` (e.g. `24.0 fps`) `RTMW + MediaPipe`
+    strictly inside the merged candidate windows where an active referee arm was observed.
+    """
+    scout_frames = 0
+    scout_ref_visible = 0
+    active_windows: list[tuple[float, float]] | None = None
+    if coarse_to_fine:
+        active_windows, scout_frames, scout_ref_visible = scout_active_referee_windows(
+            video_path,
+            yolo_pose=yolo_pose,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            scout_fps=scout_fps,
+            batch_size=batch_size,
+            device=device,
+            window_pad_before=window_pad_before,
+            window_pad_after=window_pad_after,
+            mask_overlays=mask_overlays,
+            frame_iterator=scout_frame_iterator,
+        )
+        if not active_windows:
+            vis_pct = 100.0 * scout_ref_visible / max(1, scout_frames)
+            return filter_and_tally_ibjjf_events(
+                [],
+                wristband_arm_observed="right",
+                ref_visible_pct=vis_pct,
+                frames_processed=scout_frames,
+                rtmw_calls=0,
+            )
     raw_events: list[CascadedRefEvent] = []
     wb_votes: Counter[str] = Counter()
     prev_center: tuple[float, float] | None = None
@@ -768,11 +945,21 @@ def run_cascaded_cv_on_clip(
         batch_frames.clear()
         batch_ts.clear()
 
-    stream = (
-        frame_iterator()
-        if frame_iterator is not None
-        else _iter_cv2_frames(video_path, start_sec, end_sec, target_fps)
-    )
+    if frame_iterator is not None:
+        raw_stream = frame_iterator()
+        if active_windows is not None:
+            stream = (
+                (ts, f_raw)
+                for ts, f_raw in raw_stream
+                if any(w0 <= ts <= w1 for w0, w1 in active_windows)
+            )
+        else:
+            stream = raw_stream
+    elif active_windows is not None:
+        stream = _iter_cv2_windows(video_path, active_windows, target_fps)
+    else:
+        stream = _iter_cv2_frames(video_path, start_sec, end_sec, target_fps)
+
     for ts, f_raw in stream:
         f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
         batch_frames.append(f_use)
@@ -784,11 +971,16 @@ def run_cascaded_cv_on_clip(
     _flush_burst()
 
     wb_arm = wb_votes.most_common(1)[0][0] if wb_votes else "right"
-    vis_pct = 100.0 * ref_visible_frames / max(1, frames_processed)
+    if coarse_to_fine and scout_frames > 0:
+        vis_pct = 100.0 * scout_ref_visible / max(1, scout_frames)
+        total_frames_processed = scout_frames + frames_processed
+    else:
+        vis_pct = 100.0 * ref_visible_frames / max(1, frames_processed)
+        total_frames_processed = frames_processed
     return filter_and_tally_ibjjf_events(
         raw_events,
         wristband_arm_observed=wb_arm,
         ref_visible_pct=vis_pct,
-        frames_processed=frames_processed,
+        frames_processed=total_frames_processed,
         rtmw_calls=rtmw_calls,
     )

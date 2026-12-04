@@ -421,3 +421,115 @@ def test_run_cascaded_cv_edge_and_posture_branches(tmp_path: Path) -> None:
     assert res.pen_right >= 1
     assert res.parou_count >= 1
     assert res.dq is True
+
+
+def test_coarse_to_fine_window_scouting_and_merging(tmp_path: Path) -> None:
+    """Verifies merge_time_windows, Pass-1 GPU scouting, and early-exit when no active arm is seen."""
+    from rollmetrics.video.cv_referee_cascade import merge_time_windows
+
+    assert merge_time_windows([]) == []
+    assert merge_time_windows([(5.0, 2.0)]) == []
+    assert merge_time_windows([(1.0, 2.0), (2.5, 4.0), (10.0, 12.0)], merge_gap_sec=0.75) == [
+        (1.0, 4.0),
+        (10.0, 12.0),
+    ]
+
+    f_ref = np.full((240, 320, 3), 220, dtype=np.uint8)
+    f_ref[40:210, 130:190] = (18, 18, 18)
+    scout_frames = [(t * 0.5, f_ref.copy()) for t in range(4)]
+
+    class _FT:
+        def __init__(self, arr: np.ndarray) -> None:
+            self._arr = arr
+
+        def cpu(self) -> _FT:
+            return self
+
+        def numpy(self) -> np.ndarray:
+            return self._arr
+
+    class _Box:
+        def __init__(self) -> None:
+            self.xyxy = _FT(np.array([[130.0, 40.0, 190.0, 210.0]], dtype=np.float32))
+            self.conf = _FT(np.array([0.92], dtype=np.float32))
+
+        def __len__(self) -> int:
+            return 1
+
+    class _NeutralYolo:
+        def predict(self, imgs: list[np.ndarray], **kw: Any) -> list[Any]:
+            out = []
+            for _ in imgs:
+                kp = np.zeros((1, 17, 2), dtype=np.float32)
+                kp[0, 5], kp[0, 6] = [172.0, 70.0], [148.0, 70.0]
+                kp[0, 7], kp[0, 8] = [176.0, 105.0], [144.0, 105.0]
+                kp[0, 9], kp[0, 10] = [176.0, 135.0], [144.0, 135.0]  # both arms down
+                kp[0, 11], kp[0, 12] = [170.0, 130.0], [150.0, 130.0]
+                kp[0, 15], kp[0, 16] = [170.0, 200.0], [150.0, 200.0]
+                kpts = types.SimpleNamespace(xy=_FT(kp), conf=_FT(np.ones((1, 17), dtype=np.float32) * 0.9))
+                out.append(types.SimpleNamespace(boxes=_Box(), keypoints=kpts))
+            return out
+
+    class _ActiveYolo:
+        def predict(self, imgs: list[np.ndarray], **kw: Any) -> list[Any]:
+            out = []
+            for _ in imgs:
+                kp = np.zeros((1, 17, 2), dtype=np.float32)
+                kp[0, 5], kp[0, 6] = [172.0, 70.0], [148.0, 70.0]
+                kp[0, 7], kp[0, 8] = [176.0, 100.0], [132.0, 70.0]
+                kp[0, 9], kp[0, 10] = [176.0, 130.0], [132.0, 45.0]  # right wrist raised
+                kp[0, 11], kp[0, 12] = [170.0, 130.0], [150.0, 130.0]
+                kp[0, 15], kp[0, 16] = [170.0, 200.0], [150.0, 200.0]
+                kpts = types.SimpleNamespace(xy=_FT(kp), conf=_FT(np.ones((1, 17), dtype=np.float32) * 0.9))
+                out.append(types.SimpleNamespace(boxes=_Box(), keypoints=kpts))
+            return out
+
+    class _FakeRtmw:
+        def __init__(self) -> None:
+            self.pose_model = self._pose
+
+        def _pose(self, rcrop: np.ndarray, bboxes: list[list[float]]) -> tuple[np.ndarray, np.ndarray]:
+            ch, cw = rcrop.shape[:2]
+            kp = np.zeros((1, 133, 2), dtype=np.float32)
+            sc = np.ones((1, 133), dtype=np.float32) * 0.85
+            kp[0, 5], kp[0, 6] = [cw * 0.56, ch * 0.40], [cw * 0.44, ch * 0.40]
+            kp[0, 7], kp[0, 8] = [cw * 0.58, ch * 0.54], [cw * 0.30, ch * 0.40]
+            kp[0, 9], kp[0, 10] = [cw * 0.58, ch * 0.65], [cw * 0.30, ch * 0.22]
+            for i in range(112, 133):
+                kp[0, i] = [cw * 0.28 + (i - 112) * 1.2, ch * 0.18 + (i - 112) * 1.2]
+            return kp, sc
+
+    class _FakeMpHand:
+        def detect(self, _img: Any) -> Any:
+            return types.SimpleNamespace(hand_landmarks=[_make_hand_21({"index", "middle"}, as_obj=True)])
+
+    # 1. Zero active arm frames -> early return with 0 RTMW calls and 100% ref visibility
+    empty_tally = run_cascaded_cv_on_clip(
+        tmp_path / "neutral.mp4",
+        yolo_pose=_NeutralYolo(),
+        rtmw_wholebody=_FakeRtmw(),
+        mp_hand_landmarker=_FakeMpHand(),
+        mp_image_cls=lambda **kw: kw,
+        mp_srgb_format="srgb",
+        coarse_to_fine=True,
+        scout_frame_iterator=lambda: iter(scout_frames),
+        frame_iterator=lambda: iter(scout_frames),
+    )
+    assert empty_tally.pts_right == 0 and empty_tally.rtmw_calls == 0 and empty_tally.ref_visible_pct == 100.0
+
+    # 2. Active arm frames -> Pass 1 scouts window, Pass 2 scores +2 points cleanly
+    dense_frames = [(t * 0.1, f_ref.copy()) for t in range(12)]
+    active_tally = run_cascaded_cv_on_clip(
+        tmp_path / "active.mp4",
+        yolo_pose=_ActiveYolo(),
+        rtmw_wholebody=_FakeRtmw(),
+        mp_hand_landmarker=_FakeMpHand(),
+        mp_image_cls=lambda **kw: kw,
+        mp_srgb_format="srgb",
+        end_sec=2.0,
+        coarse_to_fine=True,
+        scout_frame_iterator=lambda: iter(scout_frames),
+        frame_iterator=lambda: iter(dense_frames),
+    )
+    assert active_tally.pts_right == 2
+    assert active_tally.frames_processed == len(scout_frames) + len(dense_frames)

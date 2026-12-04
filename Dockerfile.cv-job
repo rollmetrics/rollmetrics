@@ -1,0 +1,55 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    ROLLMETRICS_CV_DEVICE=cpu
+
+# System libs for OpenCV headless, MediaPipe, and gcloud storage CLI
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ffmpeg \
+    gnupg \
+    libgl1 \
+    libglib2.0-0 \
+    && echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+       > /etc/apt/sources.list.d/google-cloud-sdk.list \
+    && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+       | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg \
+    && apt-get update && apt-get install -y --no-install-recommends google-cloud-cli \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install backend + CV vision stack (CPU PyTorch + Ultralytics + RTMW ONNX + MediaPipe)
+COPY backend/pyproject.toml /app/backend/pyproject.toml
+COPY backend/rollmetrics /app/backend/rollmetrics
+RUN pip install --upgrade pip \
+    && pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
+    && pip install /app/backend \
+       "numpy==2.2.6" \
+       opencv-python-headless \
+       ultralytics \
+       onnxruntime \
+       rtmlib \
+       mediapipe
+
+# Bundle dataset manifests and split locks (videos stream from GCS per shard)
+COPY knowledge_base/evals/scoreboard_v2/snapshots/v2.2 /app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2
+COPY knowledge_base/evals/scoreboard_v2/canonical_dataset.jsonl /app/knowledge_base/evals/scoreboard_v2/canonical_dataset.jsonl
+COPY knowledge_base/evals/scoreboard_v2/splits.json /app/knowledge_base/evals/scoreboard_v2/splits.json
+
+# Pre-download YOLO11s-Pose, MediaPipe HandLandmarker, and RTMW-l ONNX into image cache
+RUN mkdir -p /app/models/mediapipe \
+    && curl -fsSL -o /app/models/mediapipe/hand_landmarker.task \
+       https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task \
+    && python -c "from ultralytics import YOLO; YOLO('yolo11s-pose.pt')" \
+    && mv yolo11s-pose.pt /app/models/yolo11s-pose.pt \
+    && python -c "from rtmlib import Wholebody; Wholebody(mode='balanced', backend='onnxruntime', device='cpu')"
+
+ENTRYPOINT ["python", "-m", "rollmetrics.video.cv_batch_job"]
+CMD ["--dataset", "/app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset.jsonl", \
+     "--splits", "/app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2/splits.json", \
+     "--split", "calibration", \
+     "--model-dir", "/app/models", \
+     "--output", "gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_cal"]
