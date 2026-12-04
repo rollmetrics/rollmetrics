@@ -1186,3 +1186,37 @@ def test_demo_fallback_match_loading_and_isolation(tmp_path: Path) -> None:
     )
     assert main_mod._load_demo_fallback_match(s_missing) is None
     assert main_mod._resolve_matches_for_user(s_missing, main_mod.DEMO_SEBASTIAN_EMAIL) == []
+
+    # Cover SUB/DQ/loss and coach_summary cues branches in _build_collection_scouting_summary
+    scouting = main_mod._build_collection_scouting_summary(
+        [
+            {
+                "id": "s1",
+                "athlete_a": {"name": "Focus Athlete"},
+                "athlete_b": {"name": "Opp 1"},
+                "winner": "A",
+                "win_label": "SUB",
+                "events": [{"actor": "A", "pts_a": 2, "pts_b": 0, "detail": "Armbar"}],
+                "coach_summary": {"athlete_a": {"cues": ["Keep knees pinched"]}},
+            },
+            {
+                "id": "s2",
+                "athlete_a": {"name": "Focus Athlete"},
+                "athlete_b": {"name": "Opp 2"},
+                "winner": "A",
+                "win_label": "DQ",
+                "events": [],
+            },
+            {
+                "id": "s3",
+                "athlete_a": {"name": "Focus Athlete"},
+                "athlete_b": {"name": "Opp 3"},
+                "winner": "B",
+                "win_label": "PTS",
+                "events": [],
+            },
+        ],
+        focus_athlete="Focus Athlete",
+    )
+    assert scouting["record_label"] == "2-1"
+    assert scouting["coaching_takeaways"] == ["Keep knees pinched"]
