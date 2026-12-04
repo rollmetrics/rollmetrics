@@ -643,6 +643,8 @@ export function App() {
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStageLabel, setUploadStageLabel] = useState<string>("");
+  const [pendingRemoveMatch, setPendingRemoveMatch] = useState<ShowcaseMatch | null>(null);
+  const [removeBusy, setRemoveBusy] = useState<boolean>(false);
   const uploadDiagRef = useRef<{
     startedAt: number;
     fileName?: string;
@@ -3350,21 +3352,29 @@ export function App() {
                                 <span
                                   role="button"
                                   tabIndex={0}
-                                  className="match-card-action-btn danger"
+                                  aria-label={`Remove ${m.pill}`}
+                                  title="Remove match"
+                                  className="match-card-action-btn match-card-trash-btn danger"
                                   data-testid={`delete-match-${m.id}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void handleDeleteMatch(m.id);
+                                    setPendingRemoveMatch(m);
                                   }}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter" || e.key === " ") {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      void handleDeleteMatch(m.id);
+                                      setPendingRemoveMatch(m);
                                     }
                                   }}
                                 >
-                                  Remove
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                    <path d="M10 11v6" />
+                                    <path d="M14 11v6" />
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                  </svg>
                                 </span>
                               </div>
                             )}
@@ -3522,21 +3532,29 @@ export function App() {
                                 <span
                                   role="button"
                                   tabIndex={0}
-                                  className="match-card-action-btn danger"
+                                  aria-label={`Remove ${m.pill}`}
+                                  title="Remove match"
+                                  className="match-card-action-btn match-card-trash-btn danger"
                                   data-testid={`delete-match-${m.id}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void handleDeleteMatch(m.id);
+                                    setPendingRemoveMatch(m);
                                   }}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter" || e.key === " ") {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      void handleDeleteMatch(m.id);
+                                      setPendingRemoveMatch(m);
                                     }
                                   }}
                                 >
-                                  Remove
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                    <path d="M10 11v6" />
+                                    <path d="M14 11v6" />
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                  </svg>
                                 </span>
                               </div>
                             )}
@@ -5183,6 +5201,59 @@ export function App() {
             }
           />
         </Suspense>
+      )}
+
+      {pendingRemoveMatch && (
+        <div
+          className="overlay-backdrop"
+          onClick={() => {
+            if (!removeBusy) setPendingRemoveMatch(null);
+          }}
+        >
+          <div
+            className="lightbox-card confirm-remove-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm match removal"
+            data-testid="confirm-remove-match-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="lightbox-header">
+              <div className="lightbox-title">Remove match?</div>
+            </div>
+            <p className="confirm-remove-copy">
+              Remove <strong>{pendingRemoveMatch.pill}</strong> from your library?
+            </p>
+            <div className="confirm-remove-actions">
+              <button
+                type="button"
+                className="mini-btn"
+                data-testid="cancel-remove-match-btn"
+                disabled={removeBusy}
+                onClick={() => setPendingRemoveMatch(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="mini-btn confirm-remove-btn"
+                data-testid="confirm-remove-match-btn"
+                disabled={removeBusy}
+                onClick={async () => {
+                  setRemoveBusy(true);
+                  try {
+                    await handleDeleteMatch(pendingRemoveMatch.id);
+                  } finally {
+                    setRemoveBusy(false);
+                    setPendingRemoveMatch(null);
+                  }
+                }}
+              >
+                {removeBusy ? "Removing..." : "Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Shared On-Page Reference Video Modal (Overview Home Gameplan & Film Study Scouting) */}
