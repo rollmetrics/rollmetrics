@@ -1859,7 +1859,27 @@ export function App() {
         return remaining;
       });
     } catch {
-      // Ignore delete error if match is built-in
+      // Ignore delete error if match cannot be removed
+    }
+  };
+
+  const handleMoveMatchBucket = async (matchId: string, targetBucket: MatchBucket) => {
+    try {
+      await api.updateMatchBucket(matchId, targetBucket);
+      clearBootstrapCache();
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.id === matchId
+            ? {
+                ...m,
+                bucket: targetBucket,
+                owner_email: targetBucket === "my_matches" ? user?.email || m.owner_email || "" : m.owner_email || "",
+              }
+            : m,
+        ),
+      );
+    } catch {
+      // Ignore move error if unauthorized
     }
   };
 
@@ -3306,26 +3326,48 @@ export function App() {
                           </div>
                           <div className="match-poster-foot">
                             <span className="match-poster-title">{m.pill}</span>
-                            {m.id.startsWith("custom_") || m.id.startsWith("upload_") ? (
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                className="legal-link-btn"
-                                data-testid={`delete-match-${m.id}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDeleteMatch(m.id);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
+                            {!isDemoUser && (
+                              <div className="match-poster-actions">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  className="match-card-action-btn"
+                                  data-testid={`move-match-${m.id}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleMoveMatchBucket(m.id, "film_study");
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      void handleMoveMatchBucket(m.id, "film_study");
+                                    }
+                                  }}
+                                >
+                                  → Film Study
+                                </span>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  className="match-card-action-btn danger"
+                                  data-testid={`delete-match-${m.id}`}
+                                  onClick={(e) => {
                                     e.stopPropagation();
                                     void handleDeleteMatch(m.id);
-                                  }
-                                }}
-                              >
-                                Delete
-                              </span>
-                            ) : null}
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      void handleDeleteMatch(m.id);
+                                    }
+                                  }}
+                                >
+                                  Remove
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </button>
                       ))
@@ -3456,6 +3498,48 @@ export function App() {
                           </div>
                           <div className="match-poster-foot">
                             <span className="match-poster-title">{m.pill}</span>
+                            {!isDemoUser && (
+                              <div className="match-poster-actions">
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  className="match-card-action-btn"
+                                  data-testid={`move-match-${m.id}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleMoveMatchBucket(m.id, "my_matches");
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      void handleMoveMatchBucket(m.id, "my_matches");
+                                    }
+                                  }}
+                                >
+                                  → My Matches
+                                </span>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  className="match-card-action-btn danger"
+                                  data-testid={`delete-match-${m.id}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleDeleteMatch(m.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      void handleDeleteMatch(m.id);
+                                    }
+                                  }}
+                                >
+                                  Remove
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </button>
                       ))

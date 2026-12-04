@@ -2932,8 +2932,11 @@ def _resolve_matches_for_user(
             known_ids.add(str(entry["id"]))
 
     overrides = {} if is_demo_seb else _load_user_bucket_overrides(app_cfg).get(email, {})
+    visible_matches: list[dict[str, Any]] = []
     for m in matches:
         mid = str(m.get("id") or "")
+        if overrides.get(mid) == "hidden":
+            continue
         if mid in overrides:
             m["bucket"] = overrides[mid]
             if overrides[mid] == "my_matches":
@@ -2951,8 +2954,9 @@ def _resolve_matches_for_user(
             academy_id=acad_id,
             allow_private_cta=allow_cta,
         )
-    _attach_direct_video_urls(matches, app_cfg)
-    return matches
+        visible_matches.append(m)
+    _attach_direct_video_urls(visible_matches, app_cfg)
+    return visible_matches
 
 
 def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: str) -> dict[str, Any]:
@@ -6818,6 +6822,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if target is None:
             target = store.get_record("matches", match_id)
         if target is None:
+            builtin_ids = {str(m.get("id") or "") for m in _showcase_matches_catalog()}
+            if match_id in builtin_ids:
+                _save_user_bucket_override(app_cfg, email, match_id, "hidden")
+                return {"ok": True, "match_id": match_id, "hidden": True}
             raise HTTPException(status_code=404, detail="Custom match not found.")
         if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
             raise HTTPException(
