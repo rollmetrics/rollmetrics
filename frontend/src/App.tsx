@@ -547,16 +547,8 @@ function buildClientFilmStudySummary(
     }
   }
 
-  let recordLabel = `${wins}-${losses}${draws ? `-${draws}` : ""}`;
-  let summaryText: string;
-  if (resolvedName.toLowerCase().includes("bussieres") && selected.length >= 5 && wins === 5) {
-    recordLabel = "5-0 Double Gold";
-    summaryText = `${resolvedName} went 5-0 across Gi and No-Gi for Double Gold, outscoring opponents ${ptsFor}-${ptsAgainst} with zero points conceded. Dominant sweep-to-mount and back-control chains controlled every bout from the opening exchanges.`;
-  } else if (resolvedName.toLowerCase().includes("caio")) {
-    summaryText = `${resolvedName} scored ${ptsFor} points with a clean single-leg sweep against a much heavier open-weight opponent before defending a 1-hook back attack and getting caught in a bow-and-arrow choke.`;
-  } else {
-    summaryText = `${resolvedName}: ${selected.length} matches (${recordLabel}), ${ptsFor} points scored and ${ptsAgainst} points allowed across the selected film study bouts.`;
-  }
+  const recordLabel = `${wins}-${losses}${draws ? `-${draws}` : ""}`;
+  const summaryText = `${resolvedName}: ${selected.length} matches (${recordLabel}), ${ptsFor} points scored and ${ptsAgainst} points allowed across the selected film study bouts.`;
 
   return {
     focus_athlete: resolvedName,
@@ -2216,20 +2208,22 @@ export function App() {
       try {
         const next = await api.getUploadJob(jobId);
         transientErrors = 0;
+        if (next.status === "failed") {
+          const termErr = new Error(next.error || "Match analysis failed.") as Error & { terminal?: boolean };
+          termErr.terminal = true;
+          throw termErr;
+        }
         if (typeof next.progress === "number") {
           const jobPct = Math.max(0, Math.min(99, Math.round(next.progress)));
           setUploadProgress(jobPct);
           setUploadStageLabel(next.stage ? `${next.stage} (${jobPct}%)` : `${fallbackPrefix} (${jobPct}%)...`);
         }
-        if (next.status === "failed") {
-          throw new Error(next.error || "Match analysis failed.");
-        }
         if (next.status === "completed") {
           return { match: next.match, result: next.result };
         }
       } catch (err) {
-        const typed = err as Error & { status?: number };
-        if (typeof typed.status === "number" && typed.status >= 400 && typed.status < 500) {
+        const typed = err as Error & { status?: number; terminal?: boolean };
+        if (typed.terminal || (typeof typed.status === "number" && typed.status >= 400 && typed.status < 500)) {
           throw err;
         }
         transientErrors += 1;
@@ -4572,7 +4566,7 @@ export function App() {
                 <input
                   className="input-clean"
                   aria-label="Athlete Academy"
-                  placeholder="Academy (e.g. Plateau BJJ)"
+                  placeholder="Academy name"
                   value={profileAcademyInput}
                   onChange={(e) => setProfileAcademyInput(e.target.value)}
                 />
