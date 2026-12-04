@@ -1,6 +1,6 @@
 {
   "benchmark_id": "rollmetrics-scoreboard-v1",
-  "calibration_count": 41,
+  "calibration_count": 36,
   "calibration_match_ids": [
     "flo-2025-brasileir-0HxovlPc7eA-m01",
     "flo-2025-brasileir-0HxovlPc7eA-m02",
@@ -37,12 +37,7 @@
     "flo-2026-brasileir-nu0KNGW1v7g",
     "flo-2026-grandprix-4PrsETS-3oc",
     "flo-2026-grandprix-HJaHI9pUZX4",
-    "flo-2026-grandprix-qoCb68kL_ks",
-    "mc9-2026-m2-final",
-    "mc9-2026-m2-semi",
-    "mc9-2026-seb-nogi-final",
-    "mc9-2026-seb-nogi-qf",
-    "mc9-2026-seb-nogi-sf"
+    "flo-2026-grandprix-qoCb68kL_ks"
   ],
   "calibration_ratio_target": 0.3,
   "calibration_video_ids": [
@@ -62,11 +57,6 @@
     "b8ZqtapFtcc",
     "d1g1Yb6J9aQ",
     "h51K0WJmLHw",
-    "mc9-2026-m2-final",
-    "mc9-2026-m2-semi",
-    "mc9-2026-seb-nogi-final",
-    "mc9-2026-seb-nogi-qf",
-    "mc9-2026-seb-nogi-sf",
     "mt96CgXfiKE",
     "nu0KNGW1v7g",
     "qoCb68kL_ks"
@@ -210,6 +200,6 @@
   ],
   "matches_sha256": "642b28188a80642f2f0601b658236838ea3ece9c64cd0f240c00243de445cda2",
   "split_unit": "event_video_source",
-  "splits_content_sha256": "ffa50b24ad98c68d73d7f4c20efcf7fd40d9eb606d92d3c965df6c0a8e30c490",
-  "total_matches": 122
+  "splits_content_sha256": "c4f67bd9ba3ba35c030913f247bd8d8f5527e41af4f38f9f4fbd9a90f977ae7f",
+  "total_matches": 117
 }

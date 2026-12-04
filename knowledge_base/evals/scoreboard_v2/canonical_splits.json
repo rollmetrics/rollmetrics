@@ -1044,8 +1044,6 @@
     "ibjjf-zsBS54grxik",
     "ibjjf-zueyVpBENZQ",
     "ibjjf-zz4IKgLjqmA",
-    "mc9-2026-m2-semi",
-    "mc9-2026-seb-nogi-qf",
     "youtube-colo-1l7MAXNC3rY",
     "youtube-colo-2e4rTCogAII",
     "youtube-colo-2j3INq1Kin0",
@@ -1294,9 +1292,6 @@
     "ibjjf-7HC0sYcwhJY",
     "ibjjf-7ItoeLdOj5U",
     "ibjjf-7KQlHhloYlA",
-    "mc9-2026-m2-final",
-    "mc9-2026-seb-nogi-final",
-    "mc9-2026-seb-nogi-sf",
     "youtube-colo-1AraE8uGHGE",
     "youtube-colo-4oknOi3OFAw",
     "youtube-colo-CFaVnKn9Wjk",
@@ -1305,5 +1300,7 @@
     "youtube-colo-W3-0G0elfqQ",
     "youtube-colo-jJnswwzJQ5I",
     "youtube-colo-v-1nad4odDA"
-  ]
+  ],
+  "calibration_count": 1049,
+  "heldout_count": 223
 }

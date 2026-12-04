@@ -1,6 +1,6 @@
 {
   "benchmark_id": "rollmetrics-scoreboard-v2",
-  "calibration_count": 117,
+  "calibration_count": 115,
   "calibration_match_ids": [
     "flograppling-2nWwLtJQ8YQ",
     "flograppling-729k4AvpAL0",
@@ -116,9 +116,7 @@
     "flo-crown26-3mf7jDcht_8-m03",
     "flo-2026-thecrown-zdxtFxqv3Hs-m01",
     "flo-2026-thecrown-zdxtFxqv3Hs-m02",
-    "flo-2026-thecrown-zdxtFxqv3Hs-m03",
-    "mc9-2026-m2-semi",
-    "mc9-2026-seb-nogi-qf"
+    "flo-2026-thecrown-zdxtFxqv3Hs-m03"
   ],
   "calibration_ratio_target": 0.3,
   "calibration_video_ids": [
@@ -196,8 +194,6 @@
     "hTmPlndNhng",
     "imG7R5oURTY",
     "jROIXF3YmUg",
-    "mc9-2026-m2-semi",
-    "mc9-2026-seb-nogi-qf",
     "nRqPMHLvQz0",
     "nW94UQHU7as",
     "nu0KNGW1v7g",
@@ -217,7 +213,7 @@
     "zdxtFxqv3Hs",
     "zr30_uoS0wM"
   ],
-  "heldout_count": 226,
+  "heldout_count": 223,
   "heldout_match_ids": [
     "flograppling--C5fHqo5LX0",
     "flograppling-1-EUElWDNI8",
@@ -441,10 +437,7 @@
     "flo-2026-euros-uvqDePsY050-m02",
     "flo-2026-euros-uvqDePsY050-m03",
     "flo-2025-brasileir-h51K0WJmLHw-m02",
-    "flo-2025-brasileir-h51K0WJmLHw-m03",
-    "mc9-2026-m2-final",
-    "mc9-2026-seb-nogi-final",
-    "mc9-2026-seb-nogi-sf"
+    "flo-2025-brasileir-h51K0WJmLHw-m03"
   ],
   "heldout_video_ids": [
     "--5QVkV_0VM",
@@ -634,9 +627,6 @@
     "jbznucyvsRY",
     "kDAv7J-49Gs",
     "lSPRiiEsihE",
-    "mc9-2026-m2-final",
-    "mc9-2026-seb-nogi-final",
-    "mc9-2026-seb-nogi-sf",
     "mt96CgXfiKE",
     "pHtIGdmUrQk",
     "qLu_id2RKyE",
@@ -654,6 +644,6 @@
   ],
   "matches_sha256": "75cac33cf744a1474abe59ed9f08dd0662e844a032eae3e080398d976f2f814f",
   "split_unit": "event_video_source",
-  "splits_content_sha256": "e738efc188d826762bba73c0d777f0c32b20c711df1c4a8cea5b72c0a83bba42",
-  "total_matches": 343
+  "splits_content_sha256": "224af8f9c93ee8e9820bb2be60938363416470d4b62db60b0529ad3d875ef606",
+  "total_matches": 338
 }

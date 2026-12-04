@@ -1,11 +1,11 @@
 # RollMetrics Benchmark Metrics & Evaluation Harnesses
 
-This document defines every metric, formula, worked example, and model harness reported on the [RollMetrics Scoreboard v1 Leaderboard](LEADERBOARD.md) and the [122-Bout Dataset Catalog](DATASET_CATALOG.md).
+This document defines every metric, formula, worked example, and model harness reported on the [RollMetrics Scoreboard v1 Leaderboard](LEADERBOARD.md) and the [117-Bout Dataset Catalog](DATASET_CATALOG.md).
 
 ## 1. Benchmark Split & Leakage Guarantees
 
-- **Dataset**: `rollmetrics-scoreboard-v1` (`122` public competition bouts across `2024`-`2026` IBJJF Worlds, Pans, Euros, Brasileiro, The Crown, No-Gi Worlds/Pans/Euros, and Mastermind Cup 9).
-- **Zero-Leakage Split**: `calibration` (`41` bouts) and `heldout` (`81` bouts) share **`0` YouTube `video_id`s** (`splits.json`, enforced in CI). Prompts and code never reference heldout match IDs.
+- **Dataset**: `rollmetrics-scoreboard-v1` (`117` public competition bouts across `2024`-`2026` IBJJF Worlds, Pans, Euros, Brasileiro, The Crown, and No-Gi Worlds/Pans/Euros).
+- **Zero-Leakage Split**: `calibration` (`36` bouts) and `heldout` (`81` bouts) share **`0` YouTube `video_id`s** (`splits.json`, enforced in CI). Prompts and code never reference heldout match IDs.
 - **Pixel-Verified Scoreboard Masking**: Before any video or frame reaches a VLM, every broadcast scoreboard/clock/banner region (`flograppling_lower_bar`, `smoothcomp_lower_left`, `ibjjf_upper_bar`) is blacked out with `ffmpeg drawbox` and verified by `verify_video_masked(...)` (`max_luma <= 20.0` at H.264 480p, `0.0` on lossless PNG frames).
 - **Ground Truth Sanity**: Ground-truth labels (`labels.jsonl`) are extracted exclusively from the masked-out scoreboard crop via Vision OCR + temporal stabilization, with human spot-checks and an IBJJF CI sanity gate (`points != 1`).
 

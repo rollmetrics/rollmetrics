@@ -12,8 +12,8 @@ import type { ShowcaseMatch } from "../types";
 const MOCK_MATCHES: ShowcaseMatch[] = [
   {
     id: "mc9_semifinal",
-    pill: "Mercer vs. Dube",
-    title: "Mastermind Cup 9 · Semifinal",
+    pill: "Silva vs. Reyes",
+    title: "Regional Open · Semifinal",
     belt: "white",
     belt_label: "White Belt · Gi · Master",
     bucket: "my_matches",
@@ -26,8 +26,8 @@ const MOCK_MATCHES: ShowcaseMatch[] = [
       [16, 300],
       [185, 131],
     ],
-    athlete_a: { name: "Alex Mercer", belt: "white", gi: "white" },
-    athlete_b: { name: "Michael Dube", belt: "white", gi: "blue" },
+    athlete_a: { name: "Jordan Silva", belt: "white", gi: "white" },
+    athlete_b: { name: "Marco Reyes", belt: "white", gi: "blue" },
     winner: "A",
     win_label: "SUB",
     events: [
@@ -193,7 +193,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               email: "coach@example.com",
-              name: "Alex Mercer",
+              name: "Jordan Silva",
               picture: "",
               auth_mode: "local_bypass",
               role: "admin",
@@ -233,10 +233,10 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               email: "coach@example.com",
-              name: body.name || "Alex Mercer",
+              name: body.name || "Jordan Silva",
               picture: body.picture || "",
               belt: body.belt || "blue",
-              academy: body.academy || "Plateau BJJ",
+              academy: body.academy || "Northside BJJ",
               coach: body.coach || "Chris B",
               academy_id: body.academy_id || "osjj-roadmap",
               academy_name: body.academy_name || "Open Source Curriculum",
@@ -253,9 +253,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
               roster: [
                 {
                   match_id: "mc9_semifinal",
-                  title: "Mastermind Cup 9 · Semifinal",
+                  title: "Regional Open · Semifinal",
                   owner_email: "coach@example.com",
-                  athlete_name: "Alex Mercer",
+                  athlete_name: "Jordan Silva",
                   belt_label: "White Belt · Gi · Master",
                   ruleset: "ibjjf_v6",
                   review_status: "needs_review",
@@ -484,7 +484,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
             return new Response(
               JSON.stringify({
                 academy_id: "alliance-mtl",
-                academy_name: body.academy_name || "Alliance Montreal",
+                academy_name: body.academy_name || "Alliance Regional",
               }),
               { status: 200 },
             );
@@ -509,7 +509,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
                   belt: "blue",
                   uniform: "gi",
                   duration_sec: 360,
-                  athlete_a_name: "Alex Mercer",
+                  athlete_a_name: "Jordan Silva",
                   athlete_b_name: "Test Opponent",
                 },
                 timeline: [
@@ -610,9 +610,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
               users_and_usage: [
                 {
                   email: "coach@example.com",
-                  name: "Alex Mercer",
+                  name: "Jordan Silva",
                   role: "admin",
-                  teams: ["Plateau BJJ"],
+                  teams: ["Northside BJJ"],
                   academy_name: "Open Source Jiu-Jitsu & Roadmap",
                   my_matches: 2,
                   film_study: 6,
@@ -624,8 +624,8 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
               ],
               teams: [
                 {
-                  id: "plateau-bjj",
-                  name: "Plateau BJJ",
+                  id: "northside-bjj",
+                  name: "Northside BJJ",
                   member_count: 12,
                   default_curriculum: "Open Source Jiu-Jitsu & Roadmap",
                   default_ruleset: "IBJJF v6.1",
@@ -780,16 +780,16 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     const { container } = render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Mercer");
+      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Jordan Silva");
     });
 
     expect(screen.getByAltText("RollMetrics Kamon Lock")).toHaveAttribute("src", "/logo-mark.svg");
     expect(screen.getByText("RollMetrics")).toBeInTheDocument();
     // Division belt chip sits inside the scoreboard header; top-right shows Signed-In User Profile (#53)
     expect(screen.getByTestId("scoreboard-division")).toHaveTextContent("White Belt · Gi · Master");
-    expect(screen.getByTestId("user-profile")).toHaveTextContent("AM");
-    expect(screen.getByTestId("user-profile")).toHaveTextContent("Alex Mercer");
-    expect(screen.getByText("Michael Dube")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile")).toHaveTextContent("JS");
+    expect(screen.getByTestId("user-profile")).toHaveTextContent("Jordan Silva");
+    expect(screen.getByText("Marco Reyes")).toBeInTheDocument();
 
     // Verify single unified transport (no duplicate native video controls) + numbered markers & tooltips (#61)
     const videoEl = container.querySelector("video");
@@ -799,9 +799,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByTestId("transport-time")).toHaveTextContent("00:00 / 03:45");
 
     const pin2 = screen.getByTestId("pin-2");
-    expect(pin2).toHaveAttribute("aria-label", "Jump to #2 Dube +1 PEN");
+    expect(pin2).toHaveAttribute("aria-label", "Jump to #2 Reyes +1 PEN");
     fireEvent.mouseEnter(pin2.parentElement as HTMLElement);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("#2 · Dube · +1 PEN · Cuff Grip");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("#2 · Reyes · +1 PEN · Cuff Grip");
     expect(screen.getByRole("tooltip").textContent).not.toMatch(/\b\d{2}:\d{2}\b/);
     expect(screen.getByTestId("call-row-2").className).toContain("cross-hover");
     fireEvent.mouseLeave(pin2.parentElement as HTMLElement);
@@ -817,8 +817,8 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(screen.getByTestId("moments-coach-toggle"));
     const coachPanel = screen.getByTestId("coach-summary-panel");
     expect(coachPanel).toHaveTextContent("Overview");
-    expect(coachPanel).toHaveTextContent("Alex Mercer");
-    expect(coachPanel).toHaveTextContent("Michael Dube");
+    expect(coachPanel).toHaveTextContent("Jordan Silva");
+    expect(coachPanel).toHaveTextContent("Marco Reyes");
     expect(coachPanel).toHaveTextContent("Private Curriculum ·");
     fireEvent.click(screen.getByTestId("moments-coach-toggle"));
 
@@ -840,7 +840,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "href",
       "https://github.com/rollmetrics/rollmetrics/issues",
     );
-    expect(screen.getByTestId("home-my-matches")).toHaveTextContent("Mercer vs. Dube");
+    expect(screen.getByTestId("home-my-matches")).toHaveTextContent("Silva vs. Reyes");
     expect(screen.getByTestId("home-film-study")).toHaveTextContent("Terra vs. Oliveira");
 
     // Film Study athlete filter chip + Scouting Summary Card (#144)
@@ -856,9 +856,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByLabelText("Match Moments")).toBeInTheDocument();
 
     // Athlete attribution + Gi color dots on call rows (#48)
-    expect(screen.getByTestId("actor-sf-1")).toHaveTextContent("Mercer");
+    expect(screen.getByTestId("actor-sf-1")).toHaveTextContent("Silva");
     expect(screen.getByTestId("actor-sf-1").querySelector(".gi-dot.white")).not.toBeNull();
-    expect(screen.getByTestId("actor-sf-2")).toHaveTextContent("Dube");
+    expect(screen.getByTestId("actor-sf-2")).toHaveTextContent("Reyes");
     expect(screen.getByTestId("actor-sf-2").querySelector(".gi-dot.blue")).not.toBeNull();
 
     // Matching Gi color dots on scoreboard rows
@@ -877,17 +877,17 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Mercer");
+      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Jordan Silva");
     });
 
     expect(screen.getByTestId("match-clock")).toHaveTextContent("05:00");
     expect(screen.getByTestId("pen-b")).toHaveTextContent("0");
 
-    // Click row #2 (+1 PEN · Dube · Cuff Grip) and verify 4-step Penalty Ladder + calibrated 04:09 clock (#63, #64, #75)
+    // Click row #2 (+1 PEN · Reyes · Cuff Grip) and verify 4-step Penalty Ladder + calibrated 04:09 clock (#63, #64, #75)
     fireEvent.click(screen.getByText("Cuff Grip"));
     expect(screen.getByTestId("match-clock")).toHaveTextContent("04:09");
     expect(screen.getByTestId("pen-b")).toHaveTextContent("1");
-    expect(screen.getByText(/Penalty on Dube/i)).toBeInTheDocument();
+    expect(screen.getByText(/Penalty on Reyes/i)).toBeInTheDocument();
     expect(screen.getByTestId("rule-cite-btn")).toHaveTextContent("IBJJF Art. 6.3.2 (F)");
     // Click IBJJF citation -> inline Rule Peek with rulebook excerpt + Official IBJJF Video link (#146)
     fireEvent.click(screen.getByTestId("rule-cite-btn"));
@@ -911,7 +911,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "https://www.youtube-nocookie.com/embed/RAwwWq7cI_o?rel=0&modestbranding=1",
     );
     expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Warning (1/4)");
-    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Dube");
+    expect(screen.getByTestId("penalty-ladder")).toHaveTextContent("Reyes");
     // Click Curriculum Peek toggle -> embeds academy reference inline (#215)
     expect(screen.getByTestId("cta-peek-btn")).toHaveTextContent(/Private Academy/i);
     fireEvent.click(screen.getByTestId("cta-peek-btn"));
@@ -922,7 +922,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(screen.getByText("Armbar"));
     expect(screen.getByTestId("match-clock")).toHaveTextContent("02:11");
     expect(screen.getByText("SUB")).toBeInTheDocument();
-    expect(screen.getByText(/Won by Mercer/i)).toBeInTheDocument();
+    expect(screen.getByText(/Won by Silva/i)).toBeInTheDocument();
     expect(screen.getByTestId("rule-cite-btn")).toHaveTextContent("IBJJF Art. 2.2.1");
   });
 
@@ -1005,7 +1005,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(metaRow).toContainElement(screen.getByLabelText("Athlete Coach"));
     fireEvent.click(screen.getByTestId("belt-option-blue"));
     expect(screen.getByTestId("belt-option-blue")).toHaveAttribute("aria-checked", "true");
-    fireEvent.change(screen.getByLabelText("Athlete Academy"), { target: { value: "Plateau BJJ" } });
+    fireEvent.change(screen.getByLabelText("Athlete Academy"), { target: { value: "Northside BJJ" } });
     fireEvent.change(screen.getByLabelText("Athlete Coach"), { target: { value: "Chris B" } });
     fireEvent.click(screen.getByTestId("save-athlete-profile-btn"));
     await waitFor(() => {
@@ -1106,7 +1106,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     await waitFor(() => {
       expect(screen.getByTestId("shared-breakdown-banner")).toHaveTextContent("Shared Breakdown");
     });
-    expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Mercer");
+    expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Jordan Silva");
     expect(screen.queryByTestId("highlight-btn")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("share-open-app-btn"));
     window.history.pushState({}, "", "/");
@@ -1336,7 +1336,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               email: "coach@example.com",
-              name: "Alex Mercer",
+              name: "Jordan Silva",
               picture: "https://lh3.googleusercontent.com/a/owner-avatar",
               auth_mode: "google_id_token",
             }),
@@ -1418,7 +1418,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     });
     expect(window.location.pathname).toBe("/me");
     const profileBtn = screen.getByTestId("user-profile");
-    expect(profileBtn).toHaveTextContent("Alex Mercer");
+    expect(profileBtn).toHaveTextContent("Jordan Silva");
     expect(profileBtn.querySelector("img.user-avatar")).toHaveAttribute(
       "src",
       "https://lh3.googleusercontent.com/a/owner-avatar",
@@ -1474,7 +1474,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
 
     const { container } = render(<App />);
     await waitFor(() => {
-      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Mercer");
+      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Jordan Silva");
     });
 
     // Verify iOS poster + playsInline + webkit-playsinline + center Play overlay (no crossOrigin breaking iOS Range) (#108, #114)
@@ -1623,16 +1623,16 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     // Verify Coach Tab inline embed + Overview Home Gameplan & Film Study Scouting modals
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Mercer");
+      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Jordan Silva");
     });
 
     // Inline Match Coaching Summary video expand
     fireEvent.click(screen.getByTestId("moments-coach-toggle"));
-    const coachBtn = screen.getByTestId("coach-video-btn-alex-mercer-0");
+    const coachBtn = screen.getByTestId("coach-video-btn-jordan-silva-0");
     fireEvent.click(coachBtn);
-    expect(screen.getByTestId("coach-video-embed-alex-mercer-0")).toBeInTheDocument();
+    expect(screen.getByTestId("coach-video-embed-jordan-silva-0")).toBeInTheDocument();
     fireEvent.click(coachBtn);
-    expect(screen.queryByTestId("coach-video-embed-alex-mercer-0")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("coach-video-embed-jordan-silva-0")).not.toBeInTheDocument();
 
     // Overview Home -> Watch Next suggestion opens shared reference-video-modal and records watch history
     fireEvent.click(screen.getByTestId("brand-home-btn"));
@@ -1659,7 +1659,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
   it("exercises v0.3.0 inline moment editing, share revoke, upload ruleset/trim/tap-to-identify, auto-tag, export zip, and team coach roster", async () => {
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Alex Mercer");
+      expect(screen.getByTestId("row-athlete-a")).toHaveTextContent("Jordan Silva");
     });
 
     // 1. Share + Revoke Share link
@@ -1897,8 +1897,8 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               match_id: "mc9_semifinal",
-              athlete_a_name: "Alex Mercer",
-              athlete_b_name: "Michael Dube",
+              athlete_a_name: "Jordan Silva",
+              athlete_b_name: "Marco Reyes",
               total_duration_sec: 6,
               clips: [],
             }),
@@ -1929,7 +1929,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
 
     // Warm reload on /me paints synchronously from localStorage SWR cache and hits 304 ETag
     const { unmount: unmountWarm } = render(<App />);
-    expect(screen.getByTestId("home-my-matches")).toHaveTextContent("Mercer vs. Dube");
+    expect(screen.getByTestId("home-my-matches")).toHaveTextContent("Silva vs. Reyes");
     await waitFor(() => {
       expect(bootstrapCalls).toBe(2);
     });
@@ -2150,7 +2150,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
           return new Response(
             JSON.stringify({
               email: "coach@example.com",
-              name: "Alex Mercer",
+              name: "Jordan Silva",
               role: "admin",
               is_admin: true,
             }),
@@ -2509,7 +2509,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
               status: "completed",
               match: {
                 id: "custom_xhr_ok",
-                pill: "Mercer vs. Test",
+                pill: "Silva vs. Test",
                 title: "XHR Upload Match",
                 belt: "white",
                 belt_label: "White Belt · Gi",
@@ -2518,7 +2518,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
                 video_duration_sec: 120,
                 video_start_sec: 0,
                 video_end_sec: 120,
-                athlete_a: { name: "Alex Mercer", belt: "white", gi: "white" },
+                athlete_a: { name: "Jordan Silva", belt: "white", gi: "white" },
                 athlete_b: { name: "Opponent", belt: "white", gi: "blue" },
                 winner: "A",
                 win_label: "SUB",

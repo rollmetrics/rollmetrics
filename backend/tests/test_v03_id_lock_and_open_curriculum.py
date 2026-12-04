@@ -231,7 +231,7 @@ def test_scoreboard_v1_labels_ibjjf_points_never_one():
         / "labels.jsonl"
     )
     rows = [json.loads(ln) for ln in labels_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    assert len(rows) == 122
+    assert len(rows) == 117
     for row in rows:
         mid = row["match_id"]
         assert row["final_score_a"]["points"] != 1, f"{mid} has impossible A.points==1"

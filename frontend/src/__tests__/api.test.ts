@@ -157,10 +157,10 @@ describe("RollMetrics API client & snapshot mapper", () => {
     await api.getMe();
     await api.getMatches();
     await api.getPersonalCoachingSummary();
-    await api.getFilmStudySummary("Sebastian Bussieres");
+    await api.getFilmStudySummary("Diego Santos");
     await api.getAdminOverview();
     await api.getMyAcademy();
-    await api.updateMyAcademy({ academy_name: "Alliance Montreal" });
+    await api.updateMyAcademy({ academy_name: "Alliance Regional" });
     await api.getMyAcademyReferences();
     await api.addMyAcademyReference({ title: "Knee Cut", position: "open_guard" });
     await api.updateMatchBucket("mc9_semifinal", "my_matches");
@@ -206,7 +206,7 @@ describe("RollMetrics API client & snapshot mapper", () => {
     await api.importLocalAcademyFolder({ folder_path: "/tmp/notes", academy_id: "cta" });
     await api.demoLogin();
     await api.getIbjjfRulebook();
-    await api.updateMyProfile({ name: "Alex", belt: "blue", academy: "Plateau BJJ", coach: "Chris B" });
+    await api.updateMyProfile({ name: "Alex", belt: "blue", academy: "Northside BJJ", coach: "Chris B" });
     await api.deleteMatch("custom_1");
     await api.revokeShareLink("tok123");
     await api.updateMatchMoments("mc9_semifinal", { events: [], ruleset: "adcc" });
