@@ -20,7 +20,10 @@ def get_gcs_bearer_token(
     try:
         import google.auth
         import google.auth.transport.requests as g_requests
-
+        from google.auth.exceptions import GoogleAuthError
+    except ImportError:
+        return None
+    try:
         default_fn = google.auth.default
         creds = _GCS_CRED_CACHE["creds"] if _GCS_CRED_CACHE["default_fn"] is default_fn else None
         if creds is None:
@@ -35,5 +38,5 @@ def get_gcs_bearer_token(
             creds.refresh(g_requests.Request())
         token = getattr(creds, "token", None)
         return str(token) if token else None
-    except (ImportError, OSError, RuntimeError, ValueError):
+    except (GoogleAuthError, OSError, RuntimeError, ValueError):
         return None
