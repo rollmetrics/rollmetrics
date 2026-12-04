@@ -545,7 +545,13 @@ def test_identity_endpoints_gcs_helper_and_watch_history_coverage(
     )
     assert auth_mod.get_user_watched_videos(cfg_auth, "bad@example.com") == []
 
-    # 2. Remaining small helpers in identity_grounder.py (missing file, corrupt file, remote HTTPS headers, no ffmpeg)
+    # 2. Remaining small helpers in identity_grounder.py + google_photos URL validation
+    from rollmetrics.video.google_photos import is_valid_google_photos_base_url
+
+    assert is_valid_google_photos_base_url("") is False
+    assert is_valid_google_photos_base_url("http://lh3.googleusercontent.com/x") is False
+    assert is_valid_google_photos_base_url("https://evil.example.com/x") is False
+    assert is_valid_google_photos_base_url("https://lh3.googleusercontent.com/abc") is True
     assert ig.extract_frame_jpeg(tmp_path / "missing.mp4", 1.0) is None
     bad_mp4 = tmp_path / "corrupt.mp4"
     bad_mp4.write_bytes(b"not-a-real-mp4")
@@ -1185,3 +1191,51 @@ def test_cloud_identity_cleanup_and_guard_branches(
     r_hr = client.get("/api/media/highlight-reel/plan/m_cloud")
     assert r_hr.status_code == 200
     assert r_hr.json()["saved_reels"] == []
+
+    # Exercise _build_gcs_media_source empty bucket (5281) and _ensure_local_video_from_gcs empty token & 0-byte cleanup
+    monkeypatch.setattr(RuntimeStateStore, "list_records", orig_list_records)
+    cfg_nobkt = Settings(
+        environment="test",
+        allow_local_dev_bypass=True,
+        gemini_api_key="",
+        gcs_bucket="",
+        owner_email="coach@example.com",
+        runtime_dir=tmp_path / "rt_nobkt",
+    )
+    app_nb = main_mod.create_app(cfg_nobkt)
+    RuntimeStateStore(cfg_nobkt).put_record(
+        "matches",
+        "m_nb",
+        {"id": "m_nb", "owner_email": "coach@example.com", "gcs_object": "uploads/x.mp4"},
+    )
+    assert TestClient(app_nb).post("/api/matches/m_nb/repick-identity").status_code == 400
+
+    # Confirm-identity with missing local file + empty GCS token and 0-byte GCS download
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_analyze_ok)
+    store.put_record(
+        "upload_jobs",
+        "job_empty_dl",
+        {
+            "job_id": "job_empty_dl",
+            "owner_email": "coach@example.com",
+            "status": "awaiting_identity",
+            "normalized_local_path": str(tmp_path / "missing_dl.mp4"),
+            "normalized_gcs_object": "uploads/empty.mp4",
+            "discovery": {},
+        },
+    )
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "")
+    assert client.post("/api/uploads/jobs/job_empty_dl/confirm-identity", json={"athlete_a_person": "person_1"}).status_code == 200
+    for _ in range(30):
+        if (store.get_record("upload_jobs", "job_empty_dl") or {}).get("status") in {"completed", "failed"}:
+            break
+        time.sleep(0.05)
+
+    _FakeAsyncClient.chunks = []
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "valid-cloud-tok")
+    assert client.post("/api/uploads/jobs/job_empty_dl/confirm-identity", json={"athlete_a_person": "person_1"}).status_code == 200
+    for _ in range(30):
+        if (store.get_record("upload_jobs", "job_empty_dl") or {}).get("status") in {"completed", "failed"}:
+            break
+        time.sleep(0.05)
+    _FakeAsyncClient.chunks = [b"\x00\x00\x00\x18ftypmp42"]
