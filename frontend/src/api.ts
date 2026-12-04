@@ -9,6 +9,7 @@ import type {
   EncyclopediaMatchRow,
   EncyclopediaStats,
   FilmStudySummary,
+  IdentityDiscoveryPayload,
   LocalAcademyImportResponse,
   LocalFolderScanResponse,
   LocalHardwareStatus,
@@ -436,6 +437,21 @@ export const api = {
         : "/api/me/coaching-summary",
       { skipUnauthorized: true },
     ),
+  recordWatchedVideo: (url: string, title = "", opts?: { curriculum?: string }) =>
+    apiFetch<{
+      watched_count: number;
+      watched_urls: string[];
+      personal_summary: PersonalCoachingSummary;
+    }>(
+      opts?.curriculum
+        ? `/api/me/watch-history?curriculum=${encodeURIComponent(opts.curriculum)}`
+        : "/api/me/watch-history",
+      {
+        method: "POST",
+        body: JSON.stringify({ url, title }),
+        skipUnauthorized: true,
+      },
+    ),
   getFilmStudySummary: (athlete: string, opts?: { curriculum?: string }) => {
     const qs = new URLSearchParams({ athlete });
     if (opts?.curriculum) qs.set("curriculum", opts.curriculum);
@@ -681,6 +697,7 @@ export const api = {
     upload_id: string;
     profile?: ModelProfile;
     async_mode?: boolean;
+    pause_for_identity?: boolean;
     title?: string;
     bucket?: MatchBucket;
     uniform?: "gi" | "nogi";
@@ -698,6 +715,7 @@ export const api = {
       status?: string;
       progress?: number;
       stage?: string;
+      discovery?: IdentityDiscoveryPayload | null;
     }>("/api/uploads/complete", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -705,13 +723,78 @@ export const api = {
   getUploadJob: (jobId: string) =>
     apiFetch<{
       job_id: string;
-      status: "queued" | "analyzing" | "completed" | "failed";
+      status: "queued" | "analyzing" | "awaiting_identity" | "completed" | "failed";
       progress: number;
       stage: string;
       match?: ShowcaseMatch | null;
       result?: Record<string, unknown> | null;
+      discovery?: IdentityDiscoveryPayload | null;
       error?: string;
     }>(`/api/uploads/jobs/${encodeURIComponent(jobId)}`),
+  rediscoverUploadIdentity: (
+    jobId: string,
+    payload: {
+      frame_sec?: number;
+      point_a?: [number, number];
+      point_b?: [number, number];
+    },
+  ) =>
+    apiFetch<{ job_id: string; discovery: IdentityDiscoveryPayload }>(
+      `/api/uploads/jobs/${encodeURIComponent(jobId)}/rediscover`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  confirmUploadIdentity: (
+    jobId: string,
+    payload: {
+      athlete_a_person: "person_1" | "person_2";
+      athlete_a_name: string;
+      athlete_b_name: string;
+      uniform: "gi" | "nogi";
+      belt: string;
+      ruleset: RulesetId;
+      title?: string;
+      trim_start_sec?: number;
+      trim_end_sec?: number;
+      auto_proceeded?: boolean;
+    },
+  ) =>
+    apiFetch<{
+      job_id: string;
+      status: string;
+      progress: number;
+      stage: string;
+    }>(`/api/uploads/jobs/${encodeURIComponent(jobId)}/confirm-identity`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  swapMatchAthletes: (
+    matchId: string,
+    payload: {
+      mode: "whole_match" | "from_timestamp" | "confirm_only";
+      from_timestamp_sec?: number;
+      athlete_a_name?: string;
+      athlete_b_name?: string;
+      confirm_identity?: boolean;
+    },
+  ) =>
+    apiFetch<{ ok: boolean; match: ShowcaseMatch }>(
+      `/api/matches/${encodeURIComponent(matchId)}/swap-athletes`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  repickMatchIdentity: (matchId: string) =>
+    apiFetch<{
+      job_id: string;
+      status: string;
+      discovery: IdentityDiscoveryPayload;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/repick-identity`, {
+      method: "POST",
+    }),
   uploadGoogleDrive: (payload: {
     drive_url: string;
     title?: string;
@@ -769,6 +852,7 @@ export const api = {
     bucket: MatchBucket;
     profile?: ModelProfile;
     async_mode?: boolean;
+    pause_for_identity?: boolean;
   }) =>
     apiFetch<{
       match?: ShowcaseMatch | null;

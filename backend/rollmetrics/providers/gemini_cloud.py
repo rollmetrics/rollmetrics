@@ -897,6 +897,7 @@ class GeminiCloudProvider(VisionProvider):
         self,
         video_path: Path,
         division: MatchDivisionConfig,
+        identity_anchor: Any | None = None,
     ) -> VideoVisionResult:
         """Runs two-pass Dual-Global Proposal + Zoomed Active-Mat Video VAR full-match scoring."""
         from rollmetrics.video.global_var_scorer import score_video_global_var
@@ -913,6 +914,7 @@ class GeminiCloudProvider(VisionProvider):
             prompt_variant="id_locked_v2",
             genai_client=self._client,
             settings=self.settings,
+            precomputed_anchor=identity_anchor,
         )
         tel: dict[str, Any] = {
             "model_id": primary_model,

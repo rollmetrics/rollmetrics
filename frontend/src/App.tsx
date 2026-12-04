@@ -11,6 +11,7 @@ import {
   writeCachedBootstrap,
 } from "./api";
 import { EmbeddedReferenceVideo, parseReferenceMedia } from "./components/EmbeddedReferenceVideo";
+import { IdentityConfirmCard, type IdentityConfirmValues } from "./components/IdentityConfirmCard";
 import { LandingPage } from "./components/LandingPage";
 import {
   acquireUploadWakeLock,
@@ -27,6 +28,7 @@ import type {
   BeltRank,
   ConnectionTestResult,
   FilmStudySummary,
+  IdentityDiscoveryPayload,
   LocalHardwareStatus,
   LocalVideoFile,
   MatchBucket,
@@ -539,7 +541,6 @@ export function App() {
   const [uploadModalOpen, setUploadModalOpen] = useState<boolean>(false);
   const [highlightReelOpen, setHighlightReelOpen] = useState<boolean>(false);
   const [savedReelMatchIds, setSavedReelMatchIds] = useState<Record<string, boolean>>({});
-  const [flowFocusState, setFlowFocusState] = useState<string>("");
   const [uploadTab, setUploadTab] = useState<"file" | "link" | "live">("file");
   const [profileNameInput, setProfileNameInput] = useState<string>("");
   const [profilePictureInput, setProfilePictureInput] = useState<string>("");
@@ -562,6 +563,11 @@ export function App() {
   const [uploadStageLabel, setUploadStageLabel] = useState<string>("");
   const [photosPickerUri, setPhotosPickerUri] = useState<string>("");
   const photosCancelRef = useRef<boolean>(false);
+  const [pendingIdentityJob, setPendingIdentityJob] = useState<{
+    jobId: string;
+    discovery: IdentityDiscoveryPayload;
+  } | null>(null);
+  const [identityActionBusy, setIdentityActionBusy] = useState<boolean>(false);
   const [pendingRemoveMatch, setPendingRemoveMatch] = useState<ShowcaseMatch | null>(null);
   const [removeBusy, setRemoveBusy] = useState<boolean>(false);
   const uploadDiagRef = useRef<{
@@ -2007,6 +2013,7 @@ export function App() {
               upload_id: init.upload_id,
               profile,
               async_mode: true,
+              pause_for_identity: true,
               title: latest.title.trim() || undefined,
               bucket: latest.bucket,
               uniform: latest.uniform,
@@ -2017,12 +2024,16 @@ export function App() {
               athlete_a_gi: latest.giA,
               athlete_b_gi: latest.giB,
             }
-          : { upload_id: init.upload_id, profile, async_mode: true };
+          : { upload_id: init.upload_id, profile, async_mode: true, pause_for_identity: true };
         const done = await api.completeUpload(completePayload);
         if (done.match) {
           newMatch = done.match;
         } else if (done.job_id) {
           const jobResult = await pollAsyncJob(done.job_id, "Analyzing match");
+          if (jobResult.awaitingIdentity && jobResult.discovery) {
+            setPendingIdentityJob({ jobId: done.job_id, discovery: jobResult.discovery });
+            return;
+          }
           if (!jobResult.match) {
             throw new Error("Match analysis completed without match data.");
           }
@@ -2116,7 +2127,12 @@ export function App() {
   const pollAsyncJob = async (
     jobId: string,
     fallbackPrefix: string,
-  ): Promise<{ match?: ShowcaseMatch | null; result?: Record<string, unknown> | null }> => {
+  ): Promise<{
+    match?: ShowcaseMatch | null;
+    result?: Record<string, unknown> | null;
+    awaitingIdentity?: boolean;
+    discovery?: IdentityDiscoveryPayload | null;
+  }> => {
     let transientErrors = 0;
     while (true) {
       await new Promise((r) => window.setTimeout(r, 900));
@@ -2140,6 +2156,9 @@ export function App() {
           termErr.terminal = true;
           throw termErr;
         }
+        if (next.status === "awaiting_identity" && next.discovery) {
+          return { awaitingIdentity: true, discovery: next.discovery };
+        }
         if (typeof next.progress === "number") {
           const jobPct = Math.max(0, Math.min(99, Math.round(next.progress)));
           setUploadProgress(jobPct);
@@ -2158,6 +2177,81 @@ export function App() {
           throw err;
         }
       }
+    }
+  };
+
+  const handleConfirmPendingIdentity = async (values: IdentityConfirmValues) => {
+    if (!pendingIdentityJob) return;
+    const jobId = pendingIdentityJob.jobId;
+    setIdentityActionBusy(true);
+    setIngestBusy(true);
+    setUploadError("");
+    setUploadProgress(50);
+    setUploadStageLabel("Analyzing grappling timeline...");
+    try {
+      await api.confirmUploadIdentity(jobId, values);
+      setPendingIdentityJob(null);
+      const jobRes = await pollAsyncJob(jobId, "Analyzing match");
+      if (!jobRes.match) {
+        throw new Error("Match analysis completed without match data.");
+      }
+      const finalMatch = jobRes.match;
+      setUploadProgress(100);
+      clearBootstrapCache();
+      setMatches((prev) => [finalMatch, ...prev.filter((m) => m.id !== finalMatch.id)]);
+      setActiveMatchId(finalMatch.id);
+      navigateViewMode("player");
+      setUploadModalOpen(false);
+    } catch (err) {
+      const typed = err as Error & { errorId?: string };
+      setUploadError(typed?.message || "Could not complete athlete confirmation.");
+      setUploadErrorId(typed?.errorId || "");
+    } finally {
+      setIdentityActionBusy(false);
+      setIngestBusy(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleSwapMatchAthletes = async (
+    mode: "whole_match" | "from_timestamp" | "confirm_only",
+    fromSec = 0,
+  ) => {
+    if (!activeMatch?.id || shareToken || isDemoUser) return;
+    setIdentityActionBusy(true);
+    try {
+      const res = await api.swapMatchAthletes(activeMatch.id, {
+        mode,
+        from_timestamp_sec: fromSec,
+        confirm_identity: true,
+      });
+      if (res.match) {
+        clearBootstrapCache();
+        setMatches((prev) => prev.map((m) => (m.id === res.match.id ? res.match : m)));
+      }
+    } catch {
+      // Ignore swap error on built-in showcase matches
+    } finally {
+      setIdentityActionBusy(false);
+    }
+  };
+
+  const handleRepickActiveMatchIdentity = async () => {
+    if (!activeMatch?.id || shareToken || isDemoUser) return;
+    setIdentityActionBusy(true);
+    setUploadError("");
+    try {
+      const res = await api.repickMatchIdentity(activeMatch.id);
+      if (res.job_id && res.discovery) {
+        setPendingIdentityJob({ jobId: res.job_id, discovery: res.discovery });
+        setUploadModalOpen(true);
+      }
+    } catch (err) {
+      const typed = err as Error;
+      setUploadError(typed?.message || "Could not open athlete picker for this match.");
+      setUploadModalOpen(true);
+    } finally {
+      setIdentityActionBusy(false);
     }
   };
 
@@ -2273,10 +2367,15 @@ export function App() {
         bucket: uploadBucket,
         profile,
         async_mode: true,
+        pause_for_identity: true,
       });
       let newMatch: ShowcaseMatch | null | undefined = started.match;
       if (!newMatch && started.job_id) {
         const jobRes = await pollAsyncJob(started.job_id, "Importing from Google Photos");
+        if (jobRes.awaitingIdentity && jobRes.discovery) {
+          setPendingIdentityJob({ jobId: started.job_id, discovery: jobRes.discovery });
+          return;
+        }
         newMatch = jobRes.match;
       }
       if (!newMatch) {
@@ -3183,30 +3282,8 @@ export function App() {
         <main className="overview-home" data-testid="overview-home">
           {(() => {
             const myMatches = matches.filter((m) => m.bucket === "my_matches");
-            const rawFlowNodes = Array.from(
-              new Set(
-                myMatches.flatMap((m) => m.transition_graph?.nodes || []),
-              ),
-            );
-            const flowNodes = [
-              ...rawFlowNodes.filter((n) => n !== "submission"),
-              ...(rawFlowNodes.includes("submission") ? ["submission"] : []),
-            ].slice(0, 5);
-            const displayFlowNodes =
-              flowNodes.length > 0
-                ? flowNodes
-                : ["standing", "closed_guard", "mount", "submission"];
-            const allPriorities = personalSummary?.top_cta_priorities || [];
-            const filteredPriorities = flowFocusState
-              ? allPriorities.filter((item) => {
-                  const hay = `${item.title} ${item.cue}`.toLowerCase();
-                  const needle = flowFocusState.replace(/_/g, " ");
-                  return hay.includes(needle);
-                })
-              : allPriorities;
-            const visiblePriorities = (
-              filteredPriorities.length > 0 ? filteredPriorities : allPriorities
-            ).slice(0, 3);
+            const visiblePriorities = (personalSummary?.top_cta_priorities || []).slice(0, 3);
+            const watchedCount = personalSummary?.watched_count ?? 0;
             const recordShort = personalSummary?.record
               ? `${personalSummary.record.wins}-${personalSummary.record.losses}`
               : `${myMatches.length}`;
@@ -3218,11 +3295,21 @@ export function App() {
               m.poster_url
                 ? m.poster_url
                 : withAuthUrl(`/api/matches/${m.id}/poster`);
-            const fmtNode = (s: string) =>
-              s
-                .split("_")
-                .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-                .join(" ");
+            const trackStudyVideoWatch = (url: string, title: string) => {
+              const curriculumOpt = new URLSearchParams(window.location.search).get("curriculum") || "";
+              void api
+                .recordWatchedVideo(
+                  url,
+                  title,
+                  curriculumOpt ? { curriculum: curriculumOpt } : undefined,
+                )
+                .then((res) => {
+                  if (res?.personal_summary) {
+                    setPersonalSummary(res.personal_summary);
+                  }
+                })
+                .catch(() => {});
+            };
 
             return (
               <>
@@ -3268,70 +3355,45 @@ export function App() {
                   </div>
                 </section>
 
-                {personalSummary && personalSummary.match_count > 0 && (
-                  <section className="gameplan-flow-section" data-testid="my-game-plan">
+                {visiblePriorities.length > 0 && (
+                  <section className="watch-next-section" data-testid="watch-next-section">
                     <div className="overview-library-head">
-                      <h2>My Game Plan</h2>
-                    </div>
-                    <div className="gameplan-flow-grid">
-                      <div
-                        className="positional-flow-strip"
-                        data-testid="positional-flow-strip"
-                        role="group"
-                        aria-label="Positional Flow"
-                      >
-                        {displayFlowNodes.map((node, idx) => {
-                          const isSelected = flowFocusState === node;
-                          return (
-                            <div key={node} className="flow-node-segment">
-                              {idx > 0 && <span className="flow-arrow" aria-hidden="true">→</span>}
-                              <button
-                                type="button"
-                                className={`flow-node-btn ${isSelected ? "active" : ""}`}
-                                data-testid={`flow-node-${node}`}
-                                aria-pressed={isSelected}
-                                onClick={() =>
-                                  setFlowFocusState((prev) => (prev === node ? "" : node))
-                                }
-                              >
-                                <span className="flow-diamond" aria-hidden="true" />
-                                <span className="flow-node-label">{fmtNode(node)}</span>
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {visiblePriorities.length > 0 && (
-                        <div className="study-video-list">
-                          {visiblePriorities.map((item, idx) => {
-                            const ts = formatVideoTimestamp(item.url);
-                            const cleanTitle = formatCurriculumTitle(item.title);
-                            return (
-                              <button
-                                key={item.url + item.title}
-                                type="button"
-                                className="study-video-row"
-                                data-testid={`gameplan-video-btn-${idx}`}
-                                onClick={() =>
-                                  setReferenceModal({
-                                    title: cleanTitle,
-                                    subtitle: item.source_kind === "text" ? "IBJJF Gi Curriculum" : item.cue,
-                                    excerpt: item.source_kind === "text" ? item.cue : undefined,
-                                    url: item.url,
-                                  })
-                                }
-                              >
-                                <span className="study-row-play" aria-hidden="true">
-                                  {item.source_kind === "text" ? "§" : "▶"}
-                                </span>
-                                <span className="study-row-title">{cleanTitle}</span>
-                                {ts && <span className="study-row-ts">{ts}</span>}
-                              </button>
-                            );
-                          })}
-                        </div>
+                      <h2>Watch Next</h2>
+                      {watchedCount > 0 && (
+                        <span className="watch-next-meta" data-testid="watch-next-count">
+                          {watchedCount} watched
+                        </span>
                       )}
+                    </div>
+                    <div className="study-video-list">
+                      {visiblePriorities.map((item, idx) => {
+                        const ts = formatVideoTimestamp(item.url);
+                        const cleanTitle = formatCurriculumTitle(item.title);
+                        return (
+                          <button
+                            key={item.url + item.title}
+                            type="button"
+                            className="study-video-row"
+                            data-testid={`watch-next-video-btn-${idx}`}
+                            onClick={() => {
+                              setReferenceModal({
+                                title: cleanTitle,
+                                subtitle: item.source_kind === "text" ? "IBJJF Gi Curriculum" : item.cue,
+                                excerpt: item.source_kind === "text" ? item.cue : undefined,
+                                url: item.url,
+                              });
+                              trackStudyVideoWatch(item.url, cleanTitle);
+                            }}
+                          >
+                            <span className="study-row-play" aria-hidden="true">
+                              {item.source_kind === "text" ? "§" : "▶"}
+                            </span>
+                            <span className="study-row-title">{cleanTitle}</span>
+                            {item.watched && <span className="study-row-watched">Watched</span>}
+                            {ts && <span className="study-row-ts">{ts}</span>}
+                          </button>
+                        );
+                      })}
                     </div>
                   </section>
                 )}
@@ -3514,14 +3576,15 @@ export function App() {
                                 type="button"
                                 className="study-video-row"
                                 data-testid={`scouting-video-btn-${idx}`}
-                                onClick={() =>
+                                onClick={() => {
                                   setReferenceModal({
                                     title: cleanTitle,
                                     subtitle: filmStudySummary.focus_athlete,
                                     excerpt: item.excerpt,
                                     url: item.url,
-                                  })
-                                }
+                                  });
+                                  trackStudyVideoWatch(item.url, cleanTitle);
+                                }}
                               >
                                 <span className="study-row-play" aria-hidden="true">
                                   {item.source_kind === "text" ? "§" : "▶"}
@@ -3694,10 +3757,22 @@ export function App() {
           <div className="scoreboard-strip scoreboard-broadcast-bar" aria-label="IBJJF Scoreboard">
             <div className="broadcast-side broadcast-side-a" data-testid="row-athlete-a">
               <div className="broadcast-athlete">
-                <span
-                  className={`gi-dot ${activeMatch.athlete_a.gi}`}
-                  title={`${activeMatch.athlete_a.gi} gi`}
-                />
+                {activeMatch.athlete_a.avatar_url ? (
+                  <img
+                    src={shareToken ? activeMatch.athlete_a.avatar_url : withAuthUrl(activeMatch.athlete_a.avatar_url)}
+                    alt={activeMatch.athlete_a.name}
+                    className="scoreboard-avatar"
+                    data-testid="avatar-athlete-a"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <span
+                    className={`gi-dot ${activeMatch.athlete_a.gi}`}
+                    title={`${activeMatch.athlete_a.gi} gi`}
+                  />
+                )}
                 <BeltSwatch belt={activeMatch.athlete_a.belt} />
                 <span className="competitor-name">{activeMatch.athlete_a.name}</span>
                 {displayScore.finished && activeMatch.winner === "A" && (
@@ -3753,10 +3828,22 @@ export function App() {
                 )}
                 <span className="competitor-name">{activeMatch.athlete_b.name}</span>
                 <BeltSwatch belt={activeMatch.athlete_b.belt} />
-                <span
-                  className={`gi-dot ${activeMatch.athlete_b.gi}`}
-                  title={`${activeMatch.athlete_b.gi} gi`}
-                />
+                {activeMatch.athlete_b.avatar_url ? (
+                  <img
+                    src={shareToken ? activeMatch.athlete_b.avatar_url : withAuthUrl(activeMatch.athlete_b.avatar_url)}
+                    alt={activeMatch.athlete_b.name}
+                    className="scoreboard-avatar"
+                    data-testid="avatar-athlete-b"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <span
+                    className={`gi-dot ${activeMatch.athlete_b.gi}`}
+                    title={`${activeMatch.athlete_b.gi} gi`}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -4191,8 +4278,57 @@ export function App() {
             )}
           </div>
           <div className="rail-list">
+            {activeMatch.identity_needs_confirm && !shareToken && !isDemoUser && (
+              <div className="identity-player-banner" data-testid="identity-player-confirm-banner">
+                <span>
+                  Confirm athletes: <strong>{labelA}</strong> vs <strong>{labelB}</strong>
+                </span>
+                <div className="identity-player-banner-actions">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    data-testid="identity-confirm-ok-btn"
+                    disabled={identityActionBusy}
+                    onClick={() => void handleSwapMatchAthletes("confirm_only")}
+                  >
+                    Looks right
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    data-testid="identity-quick-swap-btn"
+                    disabled={identityActionBusy}
+                    onClick={() => void handleSwapMatchAthletes("whole_match")}
+                  >
+                    Swap A ↔ B
+                  </button>
+                </div>
+              </div>
+            )}
             {coachExpanded ? (
               <div className="coach-summary-panel" data-testid="coach-summary-panel" style={{ marginBottom: "0.65rem" }}>
+                {!shareToken && !isDemoUser && (
+                  <div className="coach-identity-tools" data-testid="coach-identity-tools">
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      data-testid="swap-whole-match-btn"
+                      disabled={identityActionBusy}
+                      onClick={() => void handleSwapMatchAthletes("whole_match")}
+                    >
+                      Swap A ↔ B (Whole Match)
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      data-testid="repick-identity-btn"
+                      disabled={identityActionBusy}
+                      onClick={() => void handleRepickActiveMatchIdentity()}
+                    >
+                      Re-pick Athletes
+                    </button>
+                  </div>
+                )}
                 <div className="coach-overview-block">
                   <div className="coach-section-label">Overview</div>
                   {activeMatch.transition_graph?.narrative_summary && (
@@ -4289,6 +4425,11 @@ export function App() {
                     </span>
                     <span className={`ev-call ${callToneClass(ev.call)}`}>{ev.call}</span>
                     <span className="ev-detail">{ev.detail}</span>
+                    {ev.identity_confidence === "low" && (
+                      <span className="verify-athlete-pill" data-testid={`verify-athlete-${ev.id}`}>
+                        Verify athlete
+                      </span>
+                    )}
                   </button>
 
                   {isSelected && (
@@ -4489,17 +4630,30 @@ export function App() {
                               ) : (
                                 <span />
                               )}
-                              <button
-                                type="button"
-                                className="legal-link-btn"
-                                data-testid="moment-feedback-btn"
-                                onClick={() => {
-                                  setFeedbackEventId(ev.id);
-                                  setFeedbackNote("");
-                                }}
-                              >
-                                Feedback
-                              </button>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "0.65rem" }}>
+                                {!isDemoUser && (
+                                  <button
+                                    type="button"
+                                    className="legal-link-btn"
+                                    data-testid={`swap-from-moment-btn-${ev.id}`}
+                                    disabled={identityActionBusy}
+                                    onClick={() => void handleSwapMatchAthletes("from_timestamp", ev.video_sec)}
+                                  >
+                                    Swap A ↔ B from here
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="legal-link-btn"
+                                  data-testid="moment-feedback-btn"
+                                  onClick={() => {
+                                    setFeedbackEventId(ev.id);
+                                    setFeedbackNote("");
+                                  }}
+                                >
+                                  Feedback
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -5008,6 +5162,18 @@ export function App() {
                   </button>
                 </div>
               </div>
+            ) : pendingIdentityJob ? (
+              <IdentityConfirmCard
+                discovery={pendingIdentityJob.discovery}
+                defaultMyName={user?.name || "Athlete A"}
+                resolveAssetUrl={(p) => withAuthUrl(p)}
+                busy={identityActionBusy}
+                onRediscover={async (opts) => {
+                  const res = await api.rediscoverUploadIdentity(pendingIdentityJob.jobId, opts);
+                  setPendingIdentityJob({ jobId: res.job_id, discovery: res.discovery });
+                }}
+                onConfirm={handleConfirmPendingIdentity}
+              />
             ) : (
             <>
             <div className="rail-segmented" role="group" aria-label="Save match bucket">

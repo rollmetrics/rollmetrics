@@ -106,12 +106,17 @@ export interface ShowcaseEvent {
   is_finish?: boolean;
   coach_note?: string;
   edited_by?: string;
+  identity_evidence?: string;
+  identity_confidence?: "high" | "medium" | "low";
 }
 
 export interface ShowcaseAthlete {
   name: string;
   belt: BeltRank;
   gi: "white" | "blue" | "black";
+  avatar_url?: string;
+  crop_asset_key?: string;
+  visual_markers?: string;
 }
 
 export interface CoachCtaLink {
@@ -156,7 +161,9 @@ export interface PersonalCoachingSummary {
     cue: string;
     url: string;
     source_kind?: string;
+    watched?: boolean;
   }>;
+  watched_count?: number;
 }
 
 export interface FilmStudySummary {
@@ -302,6 +309,7 @@ export interface ShowcaseMatch {
   ruleset?: RulesetId;
   bucket?: MatchBucket;
   owner_email?: string;
+  identity_needs_confirm?: boolean;
   review_status?: "needs_review" | "reviewed";
   pinned_drills?: PinnedDrill[];
   transition_graph?: MatchTransitionGraph;
@@ -411,6 +419,34 @@ export interface UploadInitResponse {
   headers: Record<string, string>;
   gcs_object: string;
   chunk_size_bytes?: number;
+}
+
+export interface IdentityDiscoveryPerson {
+  label: "person_1" | "person_2" | "A" | "B";
+  bbox_norm: [number, number, number, number];
+  uniform_color: string;
+  belt_color: string;
+  green_yellow_band: boolean;
+  distinctive_markers: string[];
+  crop_asset_key: string;
+  crop_url: string;
+}
+
+export interface IdentityDiscoveryPayload {
+  keyframe_sec: number;
+  video_duration_sec: number;
+  candidate_timestamps: number[];
+  keyframe_asset_key: string;
+  raw_keyframe_asset_key: string;
+  keyframe_url: string;
+  raw_keyframe_url: string;
+  detected_uniform: "gi" | "nogi";
+  detected_belt: BeltRank;
+  is_official_match: boolean;
+  num_pairs_visible: number;
+  multi_pair_detected: boolean;
+  person_1: IdentityDiscoveryPerson;
+  person_2: IdentityDiscoveryPerson;
 }
 
 export interface ShareLinkResponse {

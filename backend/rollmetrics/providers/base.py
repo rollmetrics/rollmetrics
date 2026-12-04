@@ -253,6 +253,9 @@ def coerce_raw_event(item: dict[str, Any], default_ts: float = 0.0) -> RawObserv
     hold = max(0.0, float(item.get("hold_duration_sec", 3.0)))
     conf = min(1.0, max(0.0, float(item.get("confidence", 0.85))))
 
+    id_conf_raw = str(item.get("identity_confidence", "high") or "high").strip().lower()
+    id_conf = id_conf_raw if id_conf_raw in ("high", "medium", "low") else "high"
+
     return RawObservedEvent(
         timestamp_sec=ts,
         match_clock_str=str(item.get("match_clock_str", "") or ""),
@@ -266,6 +269,8 @@ def coerce_raw_event(item: dict[str, Any], default_ts: float = 0.0) -> RawObserv
         occluded=bool(item.get("occluded", False)),
         summary=str(item.get("summary", "") or ""),
         position_after=str(item.get("position_after", "") or ""),
+        identity_evidence=str(item.get("identity_evidence", "") or "")[:240],
+        identity_confidence=id_conf,  # type: ignore[arg-type]
     )
 
 

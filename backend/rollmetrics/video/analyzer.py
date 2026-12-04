@@ -407,7 +407,13 @@ class MatchAnalyzer:
                 top_k=2,
             )
             rule_citations_by_event[adj.event_id] = ibjjf_cites
-            adj_enriched = adj.model_copy(update={"cta_recommendations": cta_recs})
+            adj_enriched = adj.model_copy(
+                update={
+                    "cta_recommendations": cta_recs,
+                    "identity_evidence": ev.identity_evidence,
+                    "identity_confidence": ev.identity_confidence,
+                }
+            )
             enriched_timeline.append(adj_enriched)
 
         engine.timeline = enriched_timeline
@@ -437,6 +443,7 @@ class MatchAnalyzer:
         profile: str | None = None,
         sample_fps: float = 0.5,
         use_agentic_loop: bool = True,
+        identity_anchor: Any | None = None,
     ) -> dict[str, Any]:
         """Ingests a local file or URL, runs the selected vision provider, and scores the match."""
         div = MatchDivisionConfig.model_validate(division) if isinstance(division, dict) else division
@@ -512,6 +519,7 @@ class MatchAnalyzer:
             vision_res = await provider.analyze_video_global_var(
                 video_path=meta.path,
                 division=div,
+                identity_anchor=identity_anchor,
             )
         elif (
             active_profile == "cloud"

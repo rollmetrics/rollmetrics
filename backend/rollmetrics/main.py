@@ -18,7 +18,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import (
@@ -64,9 +64,11 @@ from rollmetrics.auth import (
     forward_resend_inbound_email,
     get_app_settings,
     get_daily_cloud_budget_status,
+    get_user_watched_videos,
     is_admin_user,
     load_user_profiles,
     reconcile_daily_cloud_spend,
+    record_user_watched_video,
     require_user,
     update_user_academy,
     update_user_profile,
@@ -156,6 +158,7 @@ class MatchMetadataUpdateRequest(BaseModel):
     athlete_b_name: str | None = Field(default=None, max_length=120)
     athlete_a_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
     athlete_b_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
+    pause_for_identity: bool = False
 
 
 class BugReportRequest(BaseModel):
@@ -322,6 +325,7 @@ class UploadCompleteRequest(BaseModel):
     athlete_b_name: str | None = Field(default=None, max_length=120)
     athlete_a_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
     athlete_b_gi: str | None = Field(default=None, pattern="^(white|blue|black)$")
+    pause_for_identity: bool = False
 
 
 class GoogleDriveUploadRequest(BaseModel):
@@ -363,6 +367,34 @@ class GooglePhotosImportRequest(BaseModel):
     athlete_b_gi: str = Field(default="blue", pattern="^(white|blue|black)$")
     profile: str | None = Field(default=None, pattern="^(cloud|local)$")
     async_mode: bool = True
+    pause_for_identity: bool = False
+
+
+class IdentityRediscoverRequest(BaseModel):
+    frame_sec: float | None = Field(default=None, ge=0.0)
+    point_a: tuple[float, float] | None = None
+    point_b: tuple[float, float] | None = None
+
+
+class IdentityConfirmRequest(BaseModel):
+    athlete_a_person: Literal["person_1", "person_2"] = "person_1"
+    athlete_a_name: str = Field(default="", max_length=120)
+    athlete_b_name: str = Field(default="", max_length=120)
+    uniform: Literal["gi", "nogi"] = "gi"
+    belt: BeltRank = BeltRank.WHITE
+    ruleset: Literal["ibjjf_v6", "adcc", "sparring"] = "ibjjf_v6"
+    title: str = Field(default="", max_length=200)
+    trim_start_sec: float | None = Field(default=None, ge=0.0)
+    trim_end_sec: float | None = Field(default=None, ge=0.0)
+    auto_proceeded: bool = False
+
+
+class SwapAthletesRequest(BaseModel):
+    mode: Literal["whole_match", "from_timestamp", "confirm_only"] = "whole_match"
+    from_timestamp_sec: float = Field(default=0.0, ge=0.0)
+    athlete_a_name: str | None = Field(default=None, max_length=120)
+    athlete_b_name: str | None = Field(default=None, max_length=120)
+    confirm_identity: bool = False
 
 
 class MatchMomentsUpdateRequest(BaseModel):
@@ -390,6 +422,11 @@ class AthleteProfileUpdateRequest(BaseModel):
     coach: str | None = Field(default=None, max_length=120)
     academy_id: str | None = Field(default=None, max_length=80)
     academy_name: str | None = Field(default=None, max_length=120)
+
+
+class WatchHistoryRecordRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2000)
+    title: str = Field(default="", max_length=240)
 
 
 class ShareHighlightRequest(BaseModel):
@@ -1411,8 +1448,13 @@ def _resolve_matches_for_user(
     return visible_matches
 
 
-def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: str) -> dict[str, Any]:
+def _build_personal_coaching_summary(
+    matches: list[dict[str, Any]],
+    user_email: str,
+    watched_videos: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     my_matches = [m for m in matches if m.get("bucket") == "my_matches"]
+    film_study_matches = [m for m in matches if m.get("bucket") != "my_matches"]
     wins = 0
     losses = 0
     draws = 0
@@ -1421,8 +1463,22 @@ def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: 
     points_scored = 0
     points_allowed = 0
     positions: list[str] = []
-    cta_priorities: list[dict[str, str]] = []
+    candidate_pool: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
+
+    def _add_candidate(link: dict[str, Any], fallback_cue: str = "") -> None:
+        url = str(link.get("url") or "").strip()
+        if not url or url in seen_urls:
+            return
+        seen_urls.add(url)
+        candidate_pool.append(
+            {
+                "title": str(link.get("label") or "Curriculum Reference"),
+                "cue": str(link.get("excerpt") or fallback_cue or ""),
+                "url": url,
+                "source_kind": str(link.get("source_kind") or "reference"),
+            }
+        )
 
     for m in my_matches:
         winner = str(m.get("winner") or "")
@@ -1448,24 +1504,58 @@ def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: 
             if detail and detail not in positions and len(positions) < 5:
                 positions.append(detail)
 
-        cs = m.get("coach_summary") or {}
-        ath_a = cs.get("athlete_a") or {}
-        cues = ath_a.get("cues") or []
-        for idx, link in enumerate(ath_a.get("cta_links") or []):
-            url = str(link.get("url") or "")
-            if url and url not in seen_urls and len(cta_priorities) < 3:
-                seen_urls.add(url)
-                cta_priorities.append(
+        cs = m.get("coach_summary")
+        if isinstance(cs, dict):
+            ath_a = cs.get("athlete_a")
+            if isinstance(ath_a, dict):
+                cues = ath_a.get("cues") if isinstance(ath_a.get("cues"), list) else []
+                for idx, link in enumerate(ath_a.get("cta_links") or []):
+                    if not isinstance(link, dict):
+                        continue
+                    fallback_cue = cues[idx] if idx < len(cues) else (cues[0] if cues else "")
+                    _add_candidate(link, str(fallback_cue or ""))
+        for ev in events:
+            if not isinstance(ev, dict):
+                continue
+            ev_url = str(ev.get("cta_url") or "").strip()
+            if ev_url:
+                _add_candidate(
                     {
-                        "title": str(link.get("label") or "Curriculum Reference"),
-                        "cue": str(
-                            link.get("excerpt")
-                            or (cues[idx] if idx < len(cues) else (cues[0] if cues else ""))
-                        ),
-                        "url": url,
-                        "source_kind": str(link.get("source_kind") or "reference"),
+                        "label": str(ev.get("cta_ref") or ev.get("detail") or "Curriculum Reference"),
+                        "url": ev_url,
+                        "excerpt": str(ev.get("coach_note") or ev.get("detail") or ""),
+                        "source_kind": "reference",
                     }
                 )
+
+    for m in film_study_matches:
+        cs = m.get("coach_summary")
+        if not isinstance(cs, dict):
+            continue
+        for side_key in ("athlete_a", "athlete_b"):
+            ath = cs.get(side_key)
+            if not isinstance(ath, dict):
+                continue
+            cues = ath.get("cues") if isinstance(ath.get("cues"), list) else []
+            for idx, link in enumerate(ath.get("cta_links") or []):
+                if not isinstance(link, dict):
+                    continue
+                fallback_cue = cues[idx] if idx < len(cues) else (cues[0] if cues else "")
+                _add_candidate(link, str(fallback_cue or ""))
+
+    watched_list = watched_videos or []
+    watched_rank: dict[str, int] = {}
+    for idx, entry in enumerate(watched_list):
+        w_url = str(entry.get("url") or "").strip()
+        if w_url and w_url not in watched_rank:
+            watched_rank[w_url] = idx
+
+    unwatched = [{**item, "watched": False} for item in candidate_pool if item["url"] not in watched_rank]
+    watched_items = sorted(
+        [{**item, "watched": True} for item in candidate_pool if item["url"] in watched_rank],
+        key=lambda item: -watched_rank[item["url"]],
+    )
+    cta_priorities = (unwatched + watched_items)[:3]
 
     breakdown_parts = []
     if subs:
@@ -1478,7 +1568,7 @@ def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: 
         f"{len(my_matches)} matches logged ({record_label}), {points_allowed} points allowed. "
         "Closed guard retention and arm-across off-balances are your highest-leverage win drivers."
         if my_matches
-        else "Tag any uploaded or catalog match as My Match to build your personal game plan."
+        else "Tag any uploaded or catalog match as My Match to personalize your watch-next suggestions."
     )
     return {
         "user_email": user_email,
@@ -1496,6 +1586,7 @@ def _build_personal_coaching_summary(matches: list[dict[str, Any]], user_email: 
         "recurring_positions": positions,
         "summary_line": summary_line,
         "top_cta_priorities": cta_priorities,
+        "watched_count": len(watched_rank),
     }
 
 
@@ -2361,6 +2452,11 @@ def _persist_analyzed_match(
     video_url: str,
     gcs_object: str = "",
     poster_url: str = "",
+    ruleset: str = "ibjjf_v6",
+    athlete_a_extra: dict[str, Any] | None = None,
+    athlete_b_extra: dict[str, Any] | None = None,
+    identity_needs_confirm: bool = False,
+    existing_match_id: str = "",
 ) -> dict[str, Any]:
     snap = analysis_res.get("snapshot") if isinstance(analysis_res.get("snapshot"), dict) else analysis_res
     timeline = snap.get("timeline") if isinstance(snap.get("timeline"), list) else []
@@ -2427,15 +2523,34 @@ def _persist_analyzed_match(
                 "pen_b": pen_b,
                 "control_3s": add_pts > 0,
                 "is_finish": bool(ev.get("ended_match")),
+                "identity_evidence": str(ev.get("identity_evidence") or ""),
+                "identity_confidence": str(ev.get("identity_confidence") or "high"),
             }
         )
 
-    match_id = secrets.token_urlsafe(9)[:11]
+    match_id = existing_match_id.strip() or secrets.token_urlsafe(9)[:11]
     clean_title = title.strip() or f"{athlete_a_name} vs. {athlete_b_name}"
     win_method = str(snap.get("win_method") or "").lower()
     win_label = "SUB" if "sub" in win_method else ("DQ" if "dq" in win_method else "WIN")
     uniform_label = "No-Gi" if uniform.lower() == "nogi" else "Gi"
     belt_title = f"{belt.value.capitalize()} Belt · {uniform_label}"
+
+    ath_a_obj: dict[str, Any] = {
+        "name": athlete_a_name,
+        "belt": belt.value,
+        "gi": athlete_a_gi,
+        **(athlete_a_extra or {}),
+    }
+    ath_b_obj: dict[str, Any] = {
+        "name": athlete_b_name,
+        "belt": belt.value,
+        "gi": athlete_b_gi,
+        **(athlete_b_extra or {}),
+    }
+    if ath_a_obj.get("crop_asset_key"):
+        ath_a_obj["avatar_url"] = f"/api/matches/{match_id}/athlete-crop/a"
+    if ath_b_obj.get("crop_asset_key"):
+        ath_b_obj["avatar_url"] = f"/api/matches/{match_id}/athlete-crop/b"
 
     match_entry: dict[str, Any] = {
         "id": match_id,
@@ -2443,15 +2558,17 @@ def _persist_analyzed_match(
         "title": clean_title,
         "belt": belt.value,
         "belt_label": belt_title,
+        "ruleset": ruleset,
         "bucket": bucket,
         "owner_email": owner_email.strip().lower(),
         "private_to_owner": True,
+        "identity_needs_confirm": identity_needs_confirm,
         "regulation_sec": 300.0,
         "video_duration_sec": max(300.0, (events[-1]["video_sec"] + 15.0) if events else 300.0),
         "video_start_sec": 0.0,
         "video_end_sec": 300.0,
-        "athlete_a": {"name": athlete_a_name, "belt": belt.value, "gi": athlete_a_gi},
-        "athlete_b": {"name": athlete_b_name, "belt": belt.value, "gi": athlete_b_gi},
+        "athlete_a": ath_a_obj,
+        "athlete_b": ath_b_obj,
         "winner": "B" if str(snap.get("winner") or "A") == "B" else "A",
         "win_label": win_label,
         "video_path": video_path,
@@ -4054,7 +4171,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "user": user,
             "default_match_id": default_id,
             "matches": matches,
-            "personal_summary": _build_personal_coaching_summary(matches, email),
+            "personal_summary": _build_personal_coaching_summary(
+                matches,
+                email,
+                watched_videos=get_user_watched_videos(app_cfg, email),
+            ),
         }
         return _json_response_with_weak_etag(request, payload)
 
@@ -4109,7 +4230,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             active_academy_id=str(user.get("academy_id") or ""),
             force_open_source=curriculum.strip().lower() == "open",
         )
-        return _build_personal_coaching_summary(matches, email)
+        return _build_personal_coaching_summary(
+            matches,
+            email,
+            watched_videos=get_user_watched_videos(app_cfg, email),
+        )
+
+    @application.post("/api/me/watch-history")
+    async def post_watch_history(
+        payload: WatchHistoryRecordRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+        curriculum: str = Query(default=""),
+    ) -> dict[str, Any]:
+        email = str(user.get("email") or "").strip().lower()
+        clean_url = payload.url.strip()
+        if user.get("is_demo"):
+            existing = get_user_watched_videos(app_cfg, email)
+            watched_history = [{"url": clean_url, "title": payload.title.strip()}, *existing]
+        else:
+            watched_history = record_user_watched_video(app_cfg, email, clean_url, payload.title)
+        matches = _resolve_matches_for_user(
+            app_cfg,
+            email,
+            active_academy_id=str(user.get("academy_id") or ""),
+            force_open_source=curriculum.strip().lower() == "open",
+        )
+        summary = _build_personal_coaching_summary(matches, email, watched_videos=watched_history)
+        return {
+            "watched_count": summary["watched_count"],
+            "watched_urls": [str(item.get("url") or "") for item in watched_history],
+            "personal_summary": summary,
+        }
 
     @application.put("/api/me/profile")
     async def put_my_athlete_profile(
@@ -5029,6 +5181,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
 
             try:
+                if payload.pause_for_identity:
+                    _cb(15, "Preparing video for athlete check")
+                    work_path = _asyncio.run(_ensure_local_video_from_gcs(local_path, gcs_object, app_cfg))
+                    if work_path.is_file() and work_path.stat().st_size > 0:
+                        _cb(25, "Normalizing video to 720p MP4")
+                        work_path = _normalize_uploaded_video_720p(
+                            work_path,
+                            app_cfg,
+                            trim_start_sec=trim_start_sec,
+                            trim_end_sec=trim_end_sec,
+                        )
+                    _cb(32, "Finding athletes on keyframe")
+                    norm_gcs = (
+                        _upload_match_mp4_to_gcs(work_path, job_id, app_cfg)
+                        if (app_cfg.gcs_bucket.strip() and work_path.is_file() and work_path.stat().st_size > 0)
+                        else ""
+                    )
+                    from rollmetrics.video.identity_grounder import discover_match_identities
+
+                    disc = discover_match_identities(work_path, app_cfg, asset_prefix=job_id)
+                    if norm_gcs and app_cfg.environment == "cloud":
+                        local_path.unlink(missing_ok=True)
+                        work_path.unlink(missing_ok=True)
+                    bg_store.put_record(
+                        "upload_jobs",
+                        job_id,
+                        {
+                            **initial_job,
+                            "status": "awaiting_identity",
+                            "progress": 38,
+                            "stage": "Confirm athletes",
+                            "discovery": _attach_discovery_urls(job_id, disc.model_dump(mode="json")),
+                            "normalized_gcs_object": norm_gcs,
+                            "normalized_local_path": "" if (norm_gcs and app_cfg.environment == "cloud") else str(work_path),
+                            "raw_gcs_object": gcs_object,
+                            "chosen_profile": chosen_profile,
+                            "reserved_cost_usd": reserved_cost_usd,
+                            "sample_fps": payload.sample_fps,
+                            "meta": meta,
+                        },
+                    )
+                    return
+
                 done = _asyncio.run(_execute_upload_analysis(progress_cb=_cb))
                 bg_store.put_record(
                     "upload_jobs",
@@ -5059,6 +5254,60 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         threading.Thread(target=_run_bg_upload, daemon=True, name=f"rollmetrics-{job_id}").start()
         return initial_job
 
+    def _attach_discovery_urls(job_id: str, disc_dict: dict[str, Any]) -> dict[str, Any]:
+        stamp = int(time.time() * 1000)
+        out = dict(disc_dict)
+        out["keyframe_url"] = f"/api/uploads/jobs/{job_id}/asset/keyframe?v={stamp}"
+        out["raw_keyframe_url"] = f"/api/uploads/jobs/{job_id}/asset/raw?v={stamp}"
+        p1 = dict(out.get("person_1") or {})
+        p2 = dict(out.get("person_2") or {})
+        p1["crop_url"] = f"/api/uploads/jobs/{job_id}/asset/p1?v={stamp}"
+        p2["crop_url"] = f"/api/uploads/jobs/{job_id}/asset/p2?v={stamp}"
+        out["person_1"] = p1
+        out["person_2"] = p2
+        return out
+
+    async def _ensure_local_video_from_gcs(
+        dest_path: Path,
+        gcs_obj: str,
+        app_cfg: Settings,
+        max_bytes: int = 1500 * 1024 * 1024,
+    ) -> Path:
+        if dest_path.is_file() and dest_path.stat().st_size > 0:
+            return dest_path
+        if not gcs_obj or not app_cfg.gcs_bucket.strip():
+            return dest_path
+        from urllib.parse import quote
+
+        import httpx
+
+        token = _get_gcs_bearer_token()
+        if not token:
+            return dest_path
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        gcs_dl_url = (
+            f"https://storage.googleapis.com/storage/v1/b/{quote(app_cfg.gcs_bucket.strip(), safe='')}"
+            f"/o/{quote(gcs_obj, safe='')}?alt=media"
+        )
+        tmp_dl = dest_path.with_suffix(f".{uuid.uuid4().hex[:6]}.part")
+        written = 0
+        async with (
+            httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client,
+            client.stream("GET", gcs_dl_url, headers={"Authorization": f"Bearer {token}"}) as dl_resp,
+        ):
+            if dl_resp.status_code == 200:
+                with tmp_dl.open("wb") as fh:
+                    async for chunk in dl_resp.aiter_bytes(chunk_size=1024 * 1024):
+                        written += len(chunk)
+                        if written > max_bytes:
+                            raise HTTPException(status_code=413, detail="Uploaded video exceeds maximum size.")
+                        fh.write(chunk)
+                if written > 0:
+                    tmp_dl.replace(dest_path)
+                else:
+                    tmp_dl.unlink(missing_ok=True)
+        return dest_path
+
     @application.get("/api/uploads/jobs/{job_id}")
     async def get_upload_job_status(
         job_id: str,
@@ -5076,6 +5325,314 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if record.get("owner_email") and str(record.get("owner_email")).lower() != req_email:
             raise HTTPException(status_code=403, detail="Upload job belongs to another user.")
         return record
+
+    @application.get("/api/uploads/jobs/{job_id}/asset/{slot}")
+    async def get_upload_job_identity_asset(
+        job_id: str,
+        slot: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> Response:
+        if not SAFE_FILENAME_RE.match(job_id) or ".." in job_id:
+            raise HTTPException(status_code=400, detail="Invalid upload job identifier.")
+        if slot not in {"keyframe", "raw", "p1", "p2"}:
+            raise HTTPException(status_code=400, detail="Invalid identity asset slot.")
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.identity_grounder import load_identity_asset
+
+        record = RuntimeStateStore(app_cfg).get_record("upload_jobs", job_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Upload job not found.")
+        email = str(user.get("email") or "").strip().lower()
+        if str(record.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=403, detail="Upload job belongs to another user.")
+
+        disc = record.get("discovery") if isinstance(record.get("discovery"), dict) else {}
+        key_map = {
+            "keyframe": str(disc.get("keyframe_asset_key") or f"{job_id}_keyframe"),
+            "raw": str(disc.get("raw_keyframe_asset_key") or f"{job_id}_raw"),
+            "p1": str((disc.get("person_1") or {}).get("crop_asset_key") or f"{job_id}_p1"),
+            "p2": str((disc.get("person_2") or {}).get("crop_asset_key") or f"{job_id}_p2"),
+        }
+        jpg = load_identity_asset(app_cfg, key_map[slot])
+        if not jpg:
+            raise HTTPException(status_code=404, detail="Identity asset not found.")
+        return Response(content=jpg, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
+
+    @application.post("/api/uploads/jobs/{job_id}/rediscover")
+    async def rediscover_upload_job_identity(
+        job_id: str,
+        payload: IdentityRediscoverRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        if not SAFE_FILENAME_RE.match(job_id) or ".." in job_id:
+            raise HTTPException(status_code=400, detail="Invalid upload job identifier.")
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.identity_grounder import discover_match_identities
+
+        store = RuntimeStateStore(app_cfg)
+        record = store.get_record("upload_jobs", job_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Upload job not found.")
+        email = str(user.get("email") or "").strip().lower()
+        if str(record.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=403, detail="Upload job belongs to another user.")
+
+        local_str = str(record.get("normalized_local_path") or "")
+        work_path = Path(local_str) if local_str else (app_cfg.runtime_dir / "uploads" / f"{job_id}_work.mp4")
+        norm_gcs = str(record.get("normalized_gcs_object") or "")
+        if not work_path.is_file() and norm_gcs:
+            work_path = await _ensure_local_video_from_gcs(work_path, norm_gcs, app_cfg)
+
+        tap_pts = (payload.point_a, payload.point_b) if (payload.point_a and payload.point_b) else None
+        disc_prev = record.get("discovery") if isinstance(record.get("discovery"), dict) else {}
+        target_sec = (
+            payload.frame_sec
+            if payload.frame_sec is not None
+            else (float(disc_prev.get("keyframe_sec")) if tap_pts and disc_prev.get("keyframe_sec") is not None else None)
+        )
+        disc = await asyncio.to_thread(
+            discover_match_identities,
+            work_path,
+            app_cfg,
+            job_id,
+            explicit_sec=target_sec,
+            tap_points=tap_pts,
+        )
+        if norm_gcs and app_cfg.environment == "cloud":
+            work_path.unlink(missing_ok=True)
+        updated_disc = _attach_discovery_urls(job_id, disc.model_dump(mode="json"))
+        updated_rec = {**record, "discovery": updated_disc}
+        store.put_record("upload_jobs", job_id, updated_rec)
+        return {"job_id": job_id, "discovery": updated_disc}
+
+    @application.post("/api/uploads/jobs/{job_id}/confirm-identity")
+    async def confirm_upload_job_identity(
+        job_id: str,
+        payload: IdentityConfirmRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        if not SAFE_FILENAME_RE.match(job_id) or ".." in job_id:
+            raise HTTPException(status_code=400, detail="Invalid upload job identifier.")
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.global_var_scorer import IdentityAnchorCard
+        from rollmetrics.video.identity_grounder import (
+            AthleteVisualPassport,
+            build_composite_identity_card,
+            load_identity_asset,
+            save_identity_asset,
+        )
+
+        store = RuntimeStateStore(app_cfg)
+        record = store.get_record("upload_jobs", job_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Upload job not found.")
+        email = str(user.get("email") or "").strip().lower()
+        if str(record.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=403, detail="Upload job belongs to another user.")
+
+        disc = record.get("discovery") if isinstance(record.get("discovery"), dict) else {}
+        p1_raw = disc.get("person_1") if isinstance(disc.get("person_1"), dict) else {}
+        p2_raw = disc.get("person_2") if isinstance(disc.get("person_2"), dict) else {}
+        p_a_dict, p_b_dict = (p2_raw, p1_raw) if payload.athlete_a_person == "person_2" else (p1_raw, p2_raw)
+        p_a = AthleteVisualPassport.model_validate({**p_a_dict, "label": "A"})
+        p_b = AthleteVisualPassport.model_validate({**p_b_dict, "label": "B"})
+
+        meta = dict(record.get("meta") or {})
+        name_a = payload.athlete_a_name.strip() or str(meta.get("athlete_a_name") or user.get("name") or "Athlete A")
+        name_b = payload.athlete_b_name.strip() or str(meta.get("athlete_b_name") or "Opponent")
+        markers_a = p_a.summary_text()
+        markers_b = p_b.summary_text()
+
+        crop_a_bytes = load_identity_asset(app_cfg, p_a.crop_asset_key) if p_a.crop_asset_key else None
+        crop_b_bytes = load_identity_asset(app_cfg, p_b.crop_asset_key) if p_b.crop_asset_key else None
+        composite_bytes = b""
+        if crop_a_bytes and crop_b_bytes:
+            composite_bytes = build_composite_identity_card(
+                crop_a_bytes,
+                crop_b_bytes,
+                name_a=name_a,
+                name_b=name_b,
+                markers_a=markers_a,
+                markers_b=markers_b,
+            )
+
+        gy_ath = "A" if p_a.green_yellow_band else ("B" if p_b.green_yellow_band else "none")
+        anchor_card = IdentityAnchorCard(
+            athlete_a_markers=markers_a,
+            athlete_b_markers=markers_b,
+            green_yellow_athlete=gy_ath,
+            composite_card_jpeg=composite_bytes,
+            user_confirmed=not payload.auto_proceeded,
+        )
+
+        match_crop_a_key = save_identity_asset(app_cfg, f"{job_id}_crop_a", crop_a_bytes) if crop_a_bytes else ""
+        match_crop_b_key = save_identity_asset(app_cfg, f"{job_id}_crop_b", crop_b_bytes) if crop_b_bytes else ""
+
+        running_job = {
+            **record,
+            "status": "analyzing",
+            "progress": 50,
+            "stage": "Analyzing grappling timeline",
+        }
+        store.put_record("upload_jobs", job_id, running_job)
+
+        def _run_bg_confirmed_analysis() -> None:
+            import asyncio as _asyncio
+
+            bg_store = RuntimeStateStore(app_cfg)
+            local_str = str(record.get("normalized_local_path") or "")
+            work_path = Path(local_str) if local_str else (app_cfg.runtime_dir / "uploads" / f"{job_id}_confirm.mp4")
+            norm_gcs = str(record.get("normalized_gcs_object") or "")
+            raw_gcs = str(record.get("raw_gcs_object") or "")
+            reserved_cost = float(record.get("reserved_cost_usd") or 0.0)
+            chosen_prof = str(record.get("chosen_profile") or app_cfg.profile)
+            existing_mid = str(record.get("existing_match_id") or "")
+            sample_fps_val = float(record.get("sample_fps") or 0.5)
+
+            async def _exec() -> dict[str, Any]:
+                active_path = work_path
+                try:
+                    if not active_path.is_file() and norm_gcs:
+                        active_path = await _ensure_local_video_from_gcs(active_path, norm_gcs, app_cfg)
+                    if (payload.trim_start_sec is not None or payload.trim_end_sec is not None) and active_path.is_file():
+                        bg_store.put_record(
+                            "upload_jobs",
+                            job_id,
+                            {**running_job, "progress": 56, "stage": "Trimming selected round"},
+                        )
+                        active_path = await asyncio.to_thread(
+                            _normalize_uploaded_video_720p,
+                            active_path,
+                            app_cfg,
+                            trim_start_sec=payload.trim_start_sec,
+                            trim_end_sec=payload.trim_end_sec,
+                        )
+
+                    div = MatchDivisionConfig(
+                        ruleset=payload.ruleset,
+                        uniform=UniformType(payload.uniform),
+                        belt=payload.belt,
+                        athlete_a_name=name_a,
+                        athlete_a_appearance=markers_a,
+                        athlete_b_name=name_b,
+                        athlete_b_appearance=markers_b,
+                    )
+                    from rollmetrics.video.analyzer import MatchAnalyzer
+
+                    analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
+                    analysis_res: dict[str, Any] = {"snapshot": {"division": div.model_dump(), "timeline": []}}
+                    if active_path.is_file() and active_path.stat().st_size > 0:
+                        analysis_res = await analyzer.analyze_video(
+                            active_path,
+                            division=div,
+                            profile=chosen_prof,
+                            sample_fps=sample_fps_val,
+                            identity_anchor=anchor_card,
+                        )
+
+                    measured_cost = _extract_analysis_cost_usd(analysis_res, chosen_prof)
+                    if reserved_cost > 0 and measured_cost is not None:
+                        reconcile_daily_cloud_spend(
+                            app_cfg,
+                            reserved_cost_usd=reserved_cost,
+                            actual_cost_usd=measured_cost,
+                        )
+                    bg_store.put_record(
+                        "upload_jobs",
+                        job_id,
+                        {**running_job, "progress": 90, "stage": "Saving match breakdown"},
+                    )
+                    _record_usage_event(app_cfg, email, counter_field="uploaded_videos")
+                    _record_usage_event(app_cfg, email, counter_field="analyses_run")
+                    match_title = payload.title.strip() or str(meta.get("title") or f"{name_a} vs. {name_b}")
+                    a_gi = "blue" if "blue" in markers_a.lower() else ("black" if "black" in markers_a.lower() else "white")
+                    b_gi = "white" if "white" in markers_b.lower() else ("black" if "black" in markers_b.lower() else "blue")
+                    match_entry = _persist_analyzed_match(
+                        app_cfg,
+                        analysis_res,
+                        owner_email=email,
+                        bucket=str(meta.get("bucket") or "my_matches"),
+                        title=match_title,
+                        belt=payload.belt,
+                        uniform=payload.uniform,
+                        ruleset=payload.ruleset,
+                        athlete_a_name=name_a,
+                        athlete_b_name=name_b,
+                        athlete_a_gi=a_gi,
+                        athlete_b_gi=b_gi,
+                        video_path=str(active_path),
+                        video_url=f"/api/media/files/{active_path.name}",
+                        gcs_object=norm_gcs or raw_gcs,
+                        athlete_a_extra={
+                            "crop_asset_key": match_crop_a_key,
+                            "visual_markers": markers_a,
+                        },
+                        athlete_b_extra={
+                            "crop_asset_key": match_crop_b_key,
+                            "visual_markers": markers_b,
+                        },
+                        identity_needs_confirm=payload.auto_proceeded,
+                        existing_match_id=existing_mid,
+                    )
+                    match_entry = await asyncio.to_thread(
+                        _finalize_match_video_storage,
+                        active_path,
+                        match_entry,
+                        app_cfg,
+                        raw_gcs_object=raw_gcs or norm_gcs,
+                    )
+                    if norm_gcs and norm_gcs != str(match_entry.get("gcs_object") or ""):
+                        _delete_gcs_object(norm_gcs, app_cfg)
+                    return match_entry
+                except Exception:
+                    if reserved_cost > 0:
+                        reconcile_daily_cloud_spend(app_cfg, reserved_cost_usd=reserved_cost, actual_cost_usd=0.0)
+                    raise
+                finally:
+                    if app_cfg.environment == "cloud":
+                        work_path.unlink(missing_ok=True)
+                        if active_path != work_path:
+                            active_path.unlink(missing_ok=True)
+
+            try:
+                match_entry = _asyncio.run(_exec())
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **running_job,
+                        "status": "completed",
+                        "progress": 100,
+                        "stage": "Ready",
+                        "match": match_entry,
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **running_job,
+                        "status": "failed",
+                        "progress": 100,
+                        "stage": "Failed",
+                        "error": str(exc)[:400],
+                    },
+                )
+
+        import threading
+
+        threading.Thread(
+            target=_run_bg_confirmed_analysis,
+            daemon=True,
+            name=f"rollmetrics-confirm-{job_id}",
+        ).start()
+        return running_job
 
     @application.post("/api/uploads/google-drive")
     async def upload_from_google_drive(
@@ -5356,6 +5913,48 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
 
             try:
+                if payload.pause_for_identity:
+                    _cb(15, "Downloading video from Google Photos")
+                    _asyncio.run(download_google_photos_video(payload.access_token, payload.base_url, saved_path))
+                    _cb(28, "Normalizing video to 720p MP4")
+                    work_path = _normalize_uploaded_video_720p(saved_path, app_cfg)
+                    _cb(34, "Finding athletes on keyframe")
+                    norm_gcs = (
+                        _upload_match_mp4_to_gcs(work_path, job_id, app_cfg)
+                        if (app_cfg.gcs_bucket.strip() and work_path.is_file() and work_path.stat().st_size > 0)
+                        else ""
+                    )
+                    from rollmetrics.video.identity_grounder import discover_match_identities
+
+                    disc = discover_match_identities(work_path, app_cfg, asset_prefix=job_id)
+                    if norm_gcs and app_cfg.environment == "cloud":
+                        saved_path.unlink(missing_ok=True)
+                        work_path.unlink(missing_ok=True)
+                    bg_store.put_record(
+                        "upload_jobs",
+                        job_id,
+                        {
+                            **initial_job,
+                            "status": "awaiting_identity",
+                            "progress": 38,
+                            "stage": "Confirm athletes",
+                            "discovery": _attach_discovery_urls(job_id, disc.model_dump(mode="json")),
+                            "normalized_gcs_object": norm_gcs,
+                            "normalized_local_path": "" if (norm_gcs and app_cfg.environment == "cloud") else str(work_path),
+                            "raw_gcs_object": "",
+                            "chosen_profile": chosen_profile,
+                            "reserved_cost_usd": reserved_cost_usd,
+                            "sample_fps": 0.5,
+                            "meta": {
+                                "title": payload.title.strip() or Path(orig_name).stem,
+                                "bucket": payload.bucket,
+                                "athlete_a_name": division.athlete_a_name,
+                                "athlete_b_name": division.athlete_b_name,
+                            },
+                        },
+                    )
+                    return
+
                 done = _asyncio.run(_execute_photos_import(progress_cb=_cb))
                 bg_store.put_record(
                     "upload_jobs",
@@ -5492,8 +6091,146 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         local_match_json = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
         if local_match_json.is_file():
             local_match_json.unlink()
+        from rollmetrics.video.identity_grounder import delete_identity_asset
+
+        for ath_field in ("athlete_a", "athlete_b"):
+            ath_obj = target.get(ath_field)
+            if isinstance(ath_obj, dict) and ath_obj.get("crop_asset_key"):
+                with contextlib.suppress(ValueError):
+                    delete_identity_asset(app_cfg, str(ath_obj["crop_asset_key"]))
         store.delete_record("matches", match_id)
         return {"ok": True, "match_id": match_id}
+
+    @application.get("/api/matches/{match_id}/athlete-crop/{slot}")
+    async def get_match_athlete_crop(
+        match_id: str,
+        slot: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> Response:
+        if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        slot_low = slot.strip().lower()
+        if slot_low not in {"a", "b"}:
+            raise HTTPException(status_code=400, detail="Athlete slot must be 'a' or 'b'.")
+        _assert_user_can_access_match(match_id, user, app_cfg)
+        match = _resolve_match_by_id_unscoped(app_cfg, match_id)
+        ath = (match or {}).get(f"athlete_{slot_low}") if isinstance(match, dict) else None
+        crop_key = str(ath.get("crop_asset_key") or "") if isinstance(ath, dict) else ""
+        if not crop_key:
+            raise HTTPException(status_code=404, detail="Athlete portrait not available.")
+        from rollmetrics.video.identity_grounder import load_identity_asset
+
+        jpg = load_identity_asset(app_cfg, crop_key)
+        if not jpg:
+            raise HTTPException(status_code=404, detail="Athlete portrait not found.")
+        return Response(
+            content=jpg,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+
+    @application.post("/api/matches/{match_id}/swap-athletes")
+    async def swap_match_athletes(
+        match_id: str,
+        payload: SwapAthletesRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        email = str(user.get("email") or "").strip().lower()
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.identity_grounder import recalculate_match_after_swap
+
+        store = RuntimeStateStore(app_cfg)
+        target = store.get_record("matches", match_id)
+        local_match_json = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
+        if target is None and local_match_json.is_file():
+            with contextlib.suppress(OSError, json.JSONDecodeError):
+                loaded = json.loads(local_match_json.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    target = loaded
+        if target is None:
+            raise HTTPException(status_code=404, detail="Custom match not found.")
+        if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=403, detail="Only the match owner or an admin can edit this match.")
+
+        updated = recalculate_match_after_swap(
+            target,
+            mode=payload.mode,
+            from_timestamp_sec=payload.from_timestamp_sec,
+            athlete_a_name=payload.athlete_a_name,
+            athlete_b_name=payload.athlete_b_name,
+            confirm_identity=payload.confirm_identity or payload.mode == "confirm_only",
+        )
+        local_match_json.parent.mkdir(parents=True, exist_ok=True)
+        local_match_json.write_text(json.dumps(updated, indent=2), encoding="utf-8")
+        store.put_record("matches", match_id, updated)
+        return {"ok": True, "match": updated}
+
+    @application.post("/api/matches/{match_id}/repick-identity")
+    async def repick_match_identity(
+        match_id: str,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _require_non_demo_upload(user)
+        if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+            raise HTTPException(status_code=400, detail="Invalid match identifier.")
+        email = str(user.get("email") or "").strip().lower()
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.identity_grounder import discover_match_identities
+
+        store = RuntimeStateStore(app_cfg)
+        target = store.get_record("matches", match_id) or _resolve_match_by_id_unscoped(app_cfg, match_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Match not found.")
+        if str(target.get("owner_email") or "").lower() != email and not is_admin_user(user, app_cfg):
+            raise HTTPException(status_code=403, detail="Only the match owner or an admin can re-analyze this match.")
+
+        job_id = f"rp_{uuid.uuid4().hex[:12]}"
+        gcs_obj = str(target.get("gcs_object") or "")
+        local_vid = Path(str(target.get("video_path") or "")) if target.get("video_path") else (app_cfg.runtime_dir / "matches" / f"{match_id}.mp4")
+        if not local_vid.is_file() and gcs_obj:
+            local_vid = await _ensure_local_video_from_gcs(
+                app_cfg.runtime_dir / "uploads" / f"{job_id}_repick.mp4",
+                gcs_obj,
+                app_cfg,
+            )
+        if not local_vid.is_file():
+            raise HTTPException(status_code=400, detail="Match video file is not available for re-picking athletes.")
+
+        disc = await asyncio.to_thread(discover_match_identities, local_vid, app_cfg, job_id)
+        if gcs_obj and app_cfg.environment == "cloud":
+            local_vid.unlink(missing_ok=True)
+        disc_with_urls = _attach_discovery_urls(job_id, disc.model_dump(mode="json"))
+        job_rec: dict[str, Any] = {
+            "job_id": job_id,
+            "owner_email": email,
+            "status": "awaiting_identity",
+            "progress": 38,
+            "stage": "Confirm athletes",
+            "discovery": disc_with_urls,
+            "normalized_gcs_object": gcs_obj,
+            "normalized_local_path": "" if (gcs_obj and app_cfg.environment == "cloud") else str(local_vid),
+            "raw_gcs_object": "",
+            "chosen_profile": getattr(application.state, "active_profile", app_cfg.profile),
+            "reserved_cost_usd": 0.0,
+            "sample_fps": 0.5,
+            "existing_match_id": match_id,
+            "meta": {
+                "title": str(target.get("title") or ""),
+                "bucket": str(target.get("bucket") or "my_matches"),
+                "athlete_a_name": str((target.get("athlete_a") or {}).get("name") or "Athlete A"),
+                "athlete_b_name": str((target.get("athlete_b") or {}).get("name") or "Opponent"),
+            },
+            "match": None,
+            "error": "",
+        }
+        store.put_record("upload_jobs", job_id, job_rec)
+        return job_rec
 
     @application.patch("/api/matches/{match_id}")
     async def update_match_metadata(
@@ -5836,6 +6573,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "video_url": raw_vurl if is_external_video else f"/api/share/{token}/video",
             "poster_url": raw_purl if is_external_poster else f"/api/share/{token}/poster",
         }
+        for slot_ch in ("a", "b"):
+            ath_k = f"athlete_{slot_ch}"
+            if isinstance(public_match.get(ath_k), dict) and public_match[ath_k].get("crop_asset_key"):
+                public_match[ath_k] = {
+                    **public_match[ath_k],
+                    "avatar_url": f"/api/share/{token}/athlete-crop/{slot_ch}",
+                }
         public_match.pop("video_path", None)
         public_match.pop("owner_email", None)
         return {
@@ -5843,6 +6587,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "academy_name": str(record.get("academy_name") or "Academy Library"),
             "match": public_match,
         }
+
+    @application.get("/api/share/{token}/athlete-crop/{slot}")
+    async def get_shared_match_athlete_crop(
+        token: str,
+        slot: str,
+        app_cfg: SettingsDep,
+    ) -> Response:
+        slot_low = slot.strip().lower()
+        if slot_low not in {"a", "b"}:
+            raise HTTPException(status_code=400, detail="Athlete slot must be 'a' or 'b'.")
+        record = _get_share_record(app_cfg, token)
+        if not record:
+            raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
+        match_id = str(record.get("match_id") or "")
+        match = _resolve_match_by_id_unscoped(app_cfg, match_id)
+        ath = (match or {}).get(f"athlete_{slot_low}") if isinstance(match, dict) else None
+        crop_key = str(ath.get("crop_asset_key") or "") if isinstance(ath, dict) else ""
+        if not crop_key:
+            raise HTTPException(status_code=404, detail="Athlete portrait not available.")
+        from rollmetrics.video.identity_grounder import load_identity_asset
+
+        jpg = load_identity_asset(app_cfg, crop_key)
+        if not jpg:
+            raise HTTPException(status_code=404, detail="Athlete portrait not found.")
+        return Response(
+            content=jpg,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     @application.api_route(
         "/api/share/{token}/video",

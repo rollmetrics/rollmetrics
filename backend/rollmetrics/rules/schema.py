@@ -104,6 +104,8 @@ class RawObservedEvent(BaseModel):
     occluded: bool = False
     summary: str = ""
     position_after: str = ""
+    identity_evidence: str = ""
+    identity_confidence: Literal["high", "medium", "low"] = "high"
 
 
 class AdjudicatedEvent(BaseModel):
@@ -118,6 +120,8 @@ class AdjudicatedEvent(BaseModel):
     opponent_bonus_points: int = 0
     opponent_bonus_advantages: int = 0
     caused_dq: bool = False
+    identity_evidence: str = ""
+    identity_confidence: Literal["high", "medium", "low"] = "high"
     ended_match: bool = False
     needs_review: bool = False
     confidence: float = 0.90
