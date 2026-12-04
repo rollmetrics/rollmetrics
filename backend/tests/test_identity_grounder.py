@@ -874,6 +874,11 @@ def test_cloud_identity_cleanup_and_guard_branches(
         runtime_dir=tmp_path / "rt_cloud",
     )
     app = main_mod.create_app(cfg)
+    monkeypatch.setattr(RuntimeStateStore, "cloud_sync_enabled", property(lambda _self: False))
+    monkeypatch.setattr("rollmetrics.gcs_client.get_gcs_bearer_token", lambda: "")
+    monkeypatch.setattr("rollmetrics.storage._shared_get_gcs_bearer_token", lambda: "")
+    monkeypatch.setattr("rollmetrics.storage._get_gcs_bearer_token", lambda: "")
+    monkeypatch.setattr(ig, "_get_gcs_bearer_token", lambda: "")
     store = RuntimeStateStore(cfg)
 
     fake_user: dict[str, Any] = {
