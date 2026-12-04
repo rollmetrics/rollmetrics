@@ -424,23 +424,23 @@ def default_ibjjf_rule_cases() -> list[dict[str, Any]]:
 
 
 def default_match_timelines() -> list[dict[str, Any]]:
-    """Audited Mastermind Jiu Jitsu Cup 9 matches + 6 IBJJF edge-case match timelines."""
+    """Audited IBJJF Gi competition timelines + 6 IBJJF edge-case match timelines."""
     return [
         {
             "id": "mastermind_cup9_semifinal",
-            "title": "Mastermind Cup 9 Semifinal: Alex Mercer vs. Michael Dube",
-            "subtitle": "Mat 2 #25 - Men Gi White Belt Master 2 (-82.3 kg) - Sub at 2:51 (Inside-Triangle Armbar)",
-            "youtube_url": "https://youtu.be/sH8gkS1eti4?t=51",
+            "title": "IBJJF Gi Semifinal: Athlete A vs. Athlete B (Submission)",
+            "subtitle": "Men Gi White Belt Master 2 (-82.3 kg) - Sub at 2:51 (Inside-Triangle Armbar)",
+            "youtube_url": "",
             "division": {
                 "uniform": "gi",
                 "belt": "white",
                 "age_division": "master",
                 "weight_class": "-82.3 kg (Middle)",
                 "duration_sec": 300,
-                "athlete_a_name": "Alex Mercer (CTA)",
+                "athlete_a_name": "Athlete A",
                 "athlete_a_appearance": "White Gi",
-                "athlete_b_name": "Michael Dube",
-                "athlete_b_appearance": "White Gi (Opponent)",
+                "athlete_b_name": "Athlete B",
+                "athlete_b_appearance": "Blue Gi",
                 "locked_athlete": "A",
             },
             "events": [
@@ -454,7 +454,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "position_after": "Closed Guard",
                     "summary": (
                         "Same-side collar + right-elbow grip guard pull with left foot framing "
-                        "Dube's right hip cleanly into closed guard."
+                        "Athlete B's right hip cleanly into closed guard."
                     ),
                 },
                 {
@@ -467,7 +467,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "confidence": 0.94,
                     "position_after": "Closed Guard",
                     "summary": (
-                        "Referee strips Dube's left fingers hooked inside Owner's right sleeve cuff "
+                        "Referee strips Athlete B's left fingers hooked inside Athlete A's right sleeve cuff "
                         "and awards 1st minor-foul penalty to Athlete B."
                     ),
                 },
@@ -480,8 +480,8 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "confidence": 0.95,
                     "position_after": "Closed Guard",
                     "summary": (
-                        "Arm-across scissor off-balance collapses Dube's tripod onto his right hip; "
-                        "Alex shoots high diamond guard trapping head and right arm."
+                        "Arm-across scissor off-balance collapses Athlete B's tripod onto his right hip; "
+                        "Athlete A shoots high diamond guard trapping head and right arm."
                     ),
                 },
                 {
@@ -493,7 +493,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "confidence": 0.98,
                     "position_after": "Closed Guard",
                     "summary": (
-                        "Inside-triangle straight armbar (Sankaku Juji-Gatame) on Dube's right arm "
+                        "Inside-triangle straight armbar (Sankaku Juji-Gatame) on Athlete B's right arm "
                         "forces the tap at 2:51 elapsed."
                     ),
                 },
@@ -501,24 +501,36 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "expected": {
                 "winner": "A",
                 "win_method_substr": "Submission",
-                "athlete_a": {"points": 0, "advantages": 0, "penalties": 0, "disqualified": False, "submitted_opponent": True},
-                "athlete_b": {"points": 0, "advantages": 0, "penalties": 1, "disqualified": False, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": True,
+                },
+                "athlete_b": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 1,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
             "id": "mastermind_cup9_final",
-            "title": "Mastermind Cup 9 Gold Final: Alex Mercer vs. Vincent Lamoureux",
-            "subtitle": "Mat 2 #30 - Men Gi White Belt Master 2 (-82.3 kg) - Referee Decision 5:00 (0-0 pts, 1-1 adv, 2-2 pen)",
-            "youtube_url": "https://youtu.be/sH8gkS1eti4?t=225",
+            "title": "IBJJF Gi Final: Athlete A vs. Athlete B (Decision)",
+            "subtitle": "Men Gi White Belt Master 2 (-82.3 kg) - Referee Decision 5:00 (0-0 pts, 1-1 adv, 2-2 pen)",
+            "youtube_url": "",
             "division": {
                 "uniform": "gi",
                 "belt": "white",
                 "age_division": "master",
                 "weight_class": "-82.3 kg (Middle)",
                 "duration_sec": 300,
-                "athlete_a_name": "Alex Mercer (CTA)",
+                "athlete_a_name": "Athlete A",
                 "athlete_a_appearance": "White Gi",
-                "athlete_b_name": "Vincent Lamoureux",
+                "athlete_b_name": "Athlete B",
                 "athlete_b_appearance": "Blue Gi",
                 "locked_athlete": "A",
             },
@@ -542,7 +554,7 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "confidence": 0.91,
                     "position_after": "Closed Guard",
                     "summary": (
-                        "Lamoureux swims double-unders into 69s Wave-1 tripod stack; Alex frames and "
+                        "Athlete B swims double-unders into a tripod stack; Athlete A frames and "
                         "squares hips back to closed guard at 02:56 with 0 pts and 0 adv conceded."
                     ),
                 },
@@ -565,8 +577,8 @@ def default_match_timelines() -> list[dict[str, Any]]:
                     "confidence": 0.89,
                     "position_after": "Turtle",
                     "summary": (
-                        "Seated wrestle-up sprawled to bottom turtle (01:49); Lamoureux pulls arm-out "
-                        "gi guillotine (01:46) and Alex pops head free (0 pts, 0 technical adv)."
+                        "Seated wrestle-up sprawled to bottom turtle (01:49); Athlete B pulls arm-out "
+                        "gi guillotine (01:46) and Athlete A pops head free (0 pts, 0 technical adv)."
                     ),
                 },
                 {
@@ -599,8 +611,20 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "expected": {
                 "winner": "referee_decision",
                 "win_method_substr": "Referee Decision",
-                "athlete_a": {"points": 0, "advantages": 1, "penalties": 2, "disqualified": False, "submitted_opponent": False},
-                "athlete_b": {"points": 0, "advantages": 1, "penalties": 2, "disqualified": False, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 0,
+                    "advantages": 1,
+                    "penalties": 2,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
+                "athlete_b": {
+                    "points": 0,
+                    "advantages": 1,
+                    "penalties": 2,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
@@ -610,17 +634,59 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "youtube_url": "https://www.youtube.com/watch?v=NkB3me-Vdqw",
             "division": {"uniform": "gi", "belt": "blue", "age_division": "adult", "duration_sec": 360},
             "events": [
-                {"timestamp_sec": 40.0, "actor": "A", "kind": "sweep", "hold_duration_sec": 3.4, "position_after": "Side Control"},
-                {"timestamp_sec": 85.0, "actor": "B", "kind": "sweep", "hold_duration_sec": 3.5, "position_after": "Closed Guard"},
-                {"timestamp_sec": 130.0, "actor": "B", "kind": "guard_pass", "hold_duration_sec": 2.1, "position_after": "Half Guard"},
-                {"timestamp_sec": 210.0, "actor": "A", "kind": "sweep", "hold_duration_sec": 3.2, "position_after": "Mount"},
-                {"timestamp_sec": 214.0, "actor": "A", "kind": "mount", "hold_duration_sec": 4.2, "position_after": "Mount"},
+                {
+                    "timestamp_sec": 40.0,
+                    "actor": "A",
+                    "kind": "sweep",
+                    "hold_duration_sec": 3.4,
+                    "position_after": "Side Control",
+                },
+                {
+                    "timestamp_sec": 85.0,
+                    "actor": "B",
+                    "kind": "sweep",
+                    "hold_duration_sec": 3.5,
+                    "position_after": "Closed Guard",
+                },
+                {
+                    "timestamp_sec": 130.0,
+                    "actor": "B",
+                    "kind": "guard_pass",
+                    "hold_duration_sec": 2.1,
+                    "position_after": "Half Guard",
+                },
+                {
+                    "timestamp_sec": 210.0,
+                    "actor": "A",
+                    "kind": "sweep",
+                    "hold_duration_sec": 3.2,
+                    "position_after": "Mount",
+                },
+                {
+                    "timestamp_sec": 214.0,
+                    "actor": "A",
+                    "kind": "mount",
+                    "hold_duration_sec": 4.2,
+                    "position_after": "Mount",
+                },
             ],
             "expected": {
                 "winner": "A",
                 "win_method_substr": "Points",
-                "athlete_a": {"points": 8, "advantages": 0, "penalties": 0, "disqualified": False, "submitted_opponent": False},
-                "athlete_b": {"points": 2, "advantages": 1, "penalties": 0, "disqualified": False, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 8,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
+                "athlete_b": {
+                    "points": 2,
+                    "advantages": 1,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
@@ -630,17 +696,44 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "youtube_url": "https://www.youtube.com/watch?v=oKkIEcbUc0g",
             "division": {"uniform": "gi", "belt": "purple", "age_division": "adult", "duration_sec": 420},
             "events": [
-                {"timestamp_sec": 30.0, "actor": "B", "kind": "minor_foul", "technique_slug": "guard_pull_without_grip"},
-                {"timestamp_sec": 95.0, "actor": "B", "kind": "minor_foul", "technique_slug": "fingers_inside_sleeve_or_pant_cuff"},
+                {
+                    "timestamp_sec": 30.0,
+                    "actor": "B",
+                    "kind": "minor_foul",
+                    "technique_slug": "guard_pull_without_grip",
+                },
+                {
+                    "timestamp_sec": 95.0,
+                    "actor": "B",
+                    "kind": "minor_foul",
+                    "technique_slug": "fingers_inside_sleeve_or_pant_cuff",
+                },
                 {"timestamp_sec": 175.0, "actor": "B", "kind": "minor_foul", "technique_slug": "stalling"},
-                {"timestamp_sec": 240.0, "actor": "B", "kind": "minor_foul", "technique_slug": "fleeing_mat_bounds"},
+                {
+                    "timestamp_sec": 240.0,
+                    "actor": "B",
+                    "kind": "minor_foul",
+                    "technique_slug": "fleeing_mat_bounds",
+                },
                 {"timestamp_sec": 260.0, "actor": "B", "kind": "takedown", "hold_duration_sec": 4.0},
             ],
             "expected": {
                 "winner": "A",
                 "win_method_substr": "Disqualification",
-                "athlete_a": {"points": 2, "advantages": 1, "penalties": 0, "disqualified": False, "submitted_opponent": False},
-                "athlete_b": {"points": 0, "advantages": 0, "penalties": 4, "disqualified": True, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 2,
+                    "advantages": 1,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
+                "athlete_b": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 4,
+                    "disqualified": True,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
@@ -653,13 +746,31 @@ def default_match_timelines() -> list[dict[str, Any]]:
                 {"timestamp_sec": 60.0, "actor": "A", "kind": "double_stalling"},
                 {"timestamp_sec": 140.0, "actor": "A", "kind": "double_stalling"},
                 {"timestamp_sec": 220.0, "actor": "A", "kind": "double_stalling"},
-                {"timestamp_sec": 280.0, "actor": "A", "kind": "guard_pass", "hold_duration_sec": 1.6, "in_bounds": False},
+                {
+                    "timestamp_sec": 280.0,
+                    "actor": "A",
+                    "kind": "guard_pass",
+                    "hold_duration_sec": 1.6,
+                    "in_bounds": False,
+                },
             ],
             "expected": {
                 "winner": "A",
                 "win_method_substr": "Advantages",
-                "athlete_a": {"points": 2, "advantages": 2, "penalties": 3, "disqualified": False, "submitted_opponent": False},
-                "athlete_b": {"points": 2, "advantages": 1, "penalties": 3, "disqualified": False, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 2,
+                    "advantages": 2,
+                    "penalties": 3,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
+                "athlete_b": {
+                    "points": 2,
+                    "advantages": 1,
+                    "penalties": 3,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
@@ -669,15 +780,45 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "youtube_url": "https://www.youtube.com/watch?v=nTT-OrtbOwU",
             "division": {"uniform": "nogi", "belt": "black", "age_division": "adult", "duration_sec": 600},
             "events": [
-                {"timestamp_sec": 45.0, "actor": "B", "kind": "takedown", "hold_duration_sec": 3.5, "position_after": "Open Guard"},
-                {"timestamp_sec": 110.0, "actor": "A", "kind": "position_change", "technique_slug": "knee_reap", "position_after": "50/50"},
-                {"timestamp_sec": 128.0, "actor": "A", "kind": "submission", "technique_slug": "heel_hook", "position_after": "50/50"},
+                {
+                    "timestamp_sec": 45.0,
+                    "actor": "B",
+                    "kind": "takedown",
+                    "hold_duration_sec": 3.5,
+                    "position_after": "Open Guard",
+                },
+                {
+                    "timestamp_sec": 110.0,
+                    "actor": "A",
+                    "kind": "position_change",
+                    "technique_slug": "knee_reap",
+                    "position_after": "50/50",
+                },
+                {
+                    "timestamp_sec": 128.0,
+                    "actor": "A",
+                    "kind": "submission",
+                    "technique_slug": "heel_hook",
+                    "position_after": "50/50",
+                },
             ],
             "expected": {
                 "winner": "A",
                 "win_method_substr": "Submission",
-                "athlete_a": {"points": 0, "advantages": 0, "penalties": 0, "disqualified": False, "submitted_opponent": True},
-                "athlete_b": {"points": 2, "advantages": 0, "penalties": 0, "disqualified": False, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": True,
+                },
+                "athlete_b": {
+                    "points": 2,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
@@ -687,15 +828,45 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "youtube_url": "https://www.youtube.com/watch?v=9Bc6FTevca4",
             "division": {"uniform": "gi", "belt": "black", "age_division": "master", "duration_sec": 300},
             "events": [
-                {"timestamp_sec": 35.0, "actor": "A", "kind": "takedown", "hold_duration_sec": 3.3, "position_after": "Half Guard"},
-                {"timestamp_sec": 90.0, "actor": "A", "kind": "guard_pass", "hold_duration_sec": 3.6, "position_after": "Side Control"},
-                {"timestamp_sec": 165.0, "actor": "A", "kind": "sweep", "technique_slug": "knee_reap", "position_after": "Open Guard"},
+                {
+                    "timestamp_sec": 35.0,
+                    "actor": "A",
+                    "kind": "takedown",
+                    "hold_duration_sec": 3.3,
+                    "position_after": "Half Guard",
+                },
+                {
+                    "timestamp_sec": 90.0,
+                    "actor": "A",
+                    "kind": "guard_pass",
+                    "hold_duration_sec": 3.6,
+                    "position_after": "Side Control",
+                },
+                {
+                    "timestamp_sec": 165.0,
+                    "actor": "A",
+                    "kind": "sweep",
+                    "technique_slug": "knee_reap",
+                    "position_after": "Open Guard",
+                },
             ],
             "expected": {
                 "winner": "B",
                 "win_method_substr": "Disqualification",
-                "athlete_a": {"points": 5, "advantages": 0, "penalties": 0, "disqualified": True, "submitted_opponent": False},
-                "athlete_b": {"points": 0, "advantages": 0, "penalties": 0, "disqualified": False, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 5,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": True,
+                    "submitted_opponent": False,
+                },
+                "athlete_b": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
             },
         },
         {
@@ -716,8 +887,20 @@ def default_match_timelines() -> list[dict[str, Any]]:
             "expected": {
                 "winner": "A",
                 "win_method_substr": "Disqualification",
-                "athlete_a": {"points": 0, "advantages": 0, "penalties": 0, "disqualified": False, "submitted_opponent": False},
-                "athlete_b": {"points": 0, "advantages": 0, "penalties": 0, "disqualified": True, "submitted_opponent": False},
+                "athlete_a": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": False,
+                    "submitted_opponent": False,
+                },
+                "athlete_b": {
+                    "points": 0,
+                    "advantages": 0,
+                    "penalties": 0,
+                    "disqualified": True,
+                    "submitted_opponent": False,
+                },
             },
         },
     ]
@@ -738,7 +921,11 @@ def default_cta_coaching_queries() -> list[dict[str, Any]]:
             "position": "closed_guard",
             "situation": "overhook triangle setup when opponent pushes elbow down",
             "belt": "white",
-            "expected_doc_ids": ["cta-cg-overhook-triangle", "cta-sterling-u9wc0sjd8yk", "cta-sterling-eibhbwsEcaw".lower()],
+            "expected_doc_ids": [
+                "cta-cg-overhook-triangle",
+                "cta-sterling-u9wc0sjd8yk",
+                "cta-sterling-eibhbwsEcaw".lower(),
+            ],
         },
         {
             "id": "cta-q03-cg-armdrag-pendulum-mount",
@@ -759,7 +946,11 @@ def default_cta_coaching_queries() -> list[dict[str, Any]]:
             "position": "closed_guard",
             "situation": "opponent stands up in closed guard grab both ankles dummy sweep",
             "belt": "white",
-            "expected_doc_ids": ["cta-cg-standing-double-ankle-sweep", "cta-sterling--ths5rdgsk8", "cta-study-reel-ch05"],
+            "expected_doc_ids": [
+                "cta-cg-standing-double-ankle-sweep",
+                "cta-sterling--ths5rdgsk8",
+                "cta-study-reel-ch05",
+            ],
         },
         {
             "id": "cta-q06-cg-underhook-leg-sweep",
@@ -780,14 +971,21 @@ def default_cta_coaching_queries() -> list[dict[str, Any]]:
             "position": "closed_guard",
             "situation": "highest percentage armbar thumb up and inside triangle straight armbar",
             "belt": "white",
-            "expected_doc_ids": ["cta-cg-highest-pct-armbar-and-inside-triangle-armbar", "cta-study-reel-ch02"],
+            "expected_doc_ids": [
+                "cta-cg-highest-pct-armbar-and-inside-triangle-armbar",
+                "cta-study-reel-ch02",
+            ],
         },
         {
             "id": "cta-q09-cg-triangle-mechanics-shin-pin",
             "position": "closed_guard",
             "situation": "triangle finishing mechanics hamstring bite shin pin vs belt grips",
             "belt": "white",
-            "expected_doc_ids": ["cta-cg-triangle-finishing-and-shin-pin", "cta-study-reel-ch03", "cta-study-reel-ch04"],
+            "expected_doc_ids": [
+                "cta-cg-triangle-finishing-and-shin-pin",
+                "cta-study-reel-ch03",
+                "cta-study-reel-ch04",
+            ],
         },
         {
             "id": "cta-q10-cg-double-under-counter",
@@ -829,21 +1027,31 @@ def default_cta_coaching_queries() -> list[dict[str, Any]]:
             "position": "side_control",
             "situation": "bottom side control forearm hip frame shrimp knee elbow guard recovery",
             "belt": "white",
-            "expected_doc_ids": ["cta-sc-bottom-hip-frame-knee-elbow-escape", "cta-sc-bottom-north-south-retention-triangle"],
+            "expected_doc_ids": [
+                "cta-sc-bottom-hip-frame-knee-elbow-escape",
+                "cta-sc-bottom-north-south-retention-triangle",
+            ],
         },
         {
             "id": "cta-q16-sc-top-kob-kimura",
             "position": "side_control",
             "situation": "top side control knee on belly transition kimura and armlock",
             "belt": "white",
-            "expected_doc_ids": ["cta-sc-top-kob-kimura-armlock", "cta-sterling-iypwhq3i2g0", "cta-sterling-dlo6fohyx_0"],
+            "expected_doc_ids": [
+                "cta-sc-top-kob-kimura-armlock",
+                "cta-sterling-iypwhq3i2g0",
+                "cta-sterling-dlo6fohyx_0",
+            ],
         },
         {
             "id": "cta-q17-mount-bottom-escape",
             "position": "mount",
             "situation": "bottom mount hip frame snake and elbow knee escape to half guard",
             "belt": "white",
-            "expected_doc_ids": ["cta-mt-bottom-hip-frame-elbow-knee-escape", "cta-mt-bottom-upa-and-submission-defense"],
+            "expected_doc_ids": [
+                "cta-mt-bottom-hip-frame-elbow-knee-escape",
+                "cta-mt-bottom-upa-and-submission-defense",
+            ],
         },
         {
             "id": "cta-q18-mount-top-choke-armbar",
@@ -864,7 +1072,10 @@ def default_cta_coaching_queries() -> list[dict[str, Any]]:
             "position": "turtle",
             "situation": "top turtle front headlock hip pin seat belt hook insertion and darce choke",
             "belt": "white",
-            "expected_doc_ids": ["cta-tr-top-turtle-breakdown-hooks-and-chokes", "cta-sterling-rubY8uvtgba".lower()],
+            "expected_doc_ids": [
+                "cta-tr-top-turtle-breakdown-hooks-and-chokes",
+                "cta-sterling-rubY8uvtgba".lower(),
+            ],
         },
         {
             "id": "cta-q21-back-control-chokes-escape",

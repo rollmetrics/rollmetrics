@@ -74,13 +74,15 @@ class CtaHybridSearchEngine:
         self,
         *,
         local_db_path: Path | None = None,
-        gcs_bucket: str = "cta-sr",
+        gcs_bucket: str = "",
         gcs_object: str = "compendium/hybrid_search.sqlite",
         cache_path: Path = DEFAULT_CACHE_PATH,
         embed_fn: Callable[[str, str], np.ndarray] | None = None,
     ) -> None:
+        from rollmetrics.config import get_settings
+
         self._local_db_path = local_db_path
-        self._gcs_bucket = (gcs_bucket or "cta-sr").strip()
+        self._gcs_bucket = (gcs_bucket or get_settings().cta_gcs_bucket).strip()
         self._gcs_object = (gcs_object or "compendium/hybrid_search.sqlite").lstrip("/")
         self._cache_path = cache_path
         self._embed_fn = embed_fn
@@ -350,7 +352,7 @@ _ENGINE_SINGLETON: CtaHybridSearchEngine | None = None
 _ENGINE_LOCK = threading.Lock()
 
 
-def get_cta_search_engine(gcs_bucket: str = "cta-sr") -> CtaHybridSearchEngine:
+def get_cta_search_engine(gcs_bucket: str = "") -> CtaHybridSearchEngine:
     global _ENGINE_SINGLETON
     if _ENGINE_SINGLETON is not None:
         return _ENGINE_SINGLETON

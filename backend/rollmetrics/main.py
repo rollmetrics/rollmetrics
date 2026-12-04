@@ -1812,7 +1812,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             "doc_count": 479,
             "video_backed_count": 479,
             "text_only_count": 0,
-            "status": "Owner-only private (479 gs://cta-sr videos, 29.9h verbatim transcripts + timestamps)",
+            "status": "Owner-only private (479 videos, 29.9h verbatim transcripts + timestamps)",
         },
     ]
 
@@ -5246,7 +5246,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
                 if progress_cb:
                     progress_cb(40, "Normalizing video to 720p MP4")
-                active_saved_path = await asyncio.to_thread(_normalize_uploaded_video_720p, saved_path, app_cfg)
+                active_saved_path = await asyncio.to_thread(
+                    _normalize_uploaded_video_720p, saved_path, app_cfg
+                )
                 if progress_cb:
                     progress_cb(60, "Analyzing grappling timeline")
                 from rollmetrics.video.analyzer import MatchAnalyzer
@@ -6988,7 +6990,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return resp
 
         return await _proxy_gcs_object_range(
-            bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip(),
+            bucket=app_cfg.cta_gcs_bucket.strip(),
             object_name=f"curriculum/videos/{section}/{filename}",
             label=f"{section}/{filename}",
             range_header=request.headers.get("range"),
@@ -7029,7 +7031,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         head_only = request.method.upper() == "HEAD"
         return await _proxy_gcs_object_range(
-            bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip(),
+            bucket=app_cfg.cta_gcs_bucket.strip(),
             object_name=f"library/videos/{lesson_dir}/{filename}",
             label=f"library/{lesson_dir}/{filename}",
             range_header=request.headers.get("range"),
@@ -7070,7 +7072,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     detail="Caio Terra Association thumbnails are restricted to the RollMetrics owner.",
                 )
 
-        bucket = (app_cfg.cta_gcs_bucket or "cta-sr").strip()
+        bucket = app_cfg.cta_gcs_bucket.strip()
         token = _get_gcs_bearer_token()
         if not bucket or not token:
             raise HTTPException(status_code=404, detail="CTA thumbnail storage unavailable.")
@@ -7116,7 +7118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     detail="Caio Terra Association search is restricted to the RollMetrics owner.",
                 )
 
-        engine = get_cta_search_engine(gcs_bucket=(app_cfg.cta_gcs_bucket or "cta-sr").strip())
+        engine = get_cta_search_engine(gcs_bucket=app_cfg.cta_gcs_bucket.strip())
         payload = await asyncio.to_thread(
             engine.search,
             q,
