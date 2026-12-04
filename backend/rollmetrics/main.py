@@ -143,6 +143,7 @@ class AnalyzeUrlRequest(BaseModel):
     athlete_b_name: str | None = None
     athlete_a_gi: str = Field(default="white", pattern="^(white|blue|black)$")
     athlete_b_gi: str = Field(default="blue", pattern="^(white|blue|black)$")
+    async_mode: bool = False
 
 
 class MatchMetadataUpdateRequest(BaseModel):
@@ -298,6 +299,7 @@ class UploadInitRequest(BaseModel):
     athlete_b_name: str = "Athlete B"
     athlete_a_gi: str = Field(default="white", pattern="^(white|blue|black)$")
     athlete_b_gi: str = Field(default="blue", pattern="^(white|blue|black)$")
+    async_mode: bool = False
     title: str = ""
     ruleset: str = Field(default="ibjjf_v6", pattern="^(ibjjf_v6|adcc|sparring)$")
     trim_start_sec: float | None = Field(default=None, ge=0.0)
@@ -332,6 +334,7 @@ class GoogleDriveUploadRequest(BaseModel):
     athlete_b_name: str = "Athlete B"
     athlete_a_gi: str = Field(default="white", pattern="^(white|blue|black)$")
     athlete_b_gi: str = Field(default="blue", pattern="^(white|blue|black)$")
+    async_mode: bool = False
     profile: str | None = Field(default=None, pattern="^(cloud|local)$")
     ruleset: str = Field(default="ibjjf_v6", pattern="^(ibjjf_v6|adcc|sparring)$")
     trim_start_sec: float | None = Field(default=None, ge=0.0)
@@ -3621,6 +3624,55 @@ def _try_mint_gcs_signed_put_url(
     return None
 
 
+def _try_mint_gcs_resumable_session_url(
+    bucket_name: str,
+    object_name: str,
+    content_type: str,
+    size_bytes: int = 0,
+    origin: str = "",
+) -> str | None:
+    """Initiate a 7-day GCS resumable upload session server-side for chunked browser uploads."""
+    if not bucket_name:
+        return None
+    with contextlib.suppress(Exception):
+        from urllib.parse import quote
+
+        import google.auth
+        import httpx
+        from google.auth.transport import requests as google_auth_requests
+
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        creds.refresh(google_auth_requests.Request())
+        if not creds.token:
+            return None
+
+        init_url = (
+            f"https://storage.googleapis.com/upload/storage/v1/b/{quote(bucket_name, safe='')}/o"
+            f"?uploadType=resumable&name={quote(object_name, safe='')}"
+        )
+        headers: dict[str, str] = {
+            "Authorization": f"Bearer {creds.token}",
+            "Content-Type": "application/json; charset=UTF-8",
+            "X-Upload-Content-Type": content_type,
+        }
+        if size_bytes > 0:
+            headers["X-Upload-Content-Length"] = str(int(size_bytes))
+        clean_origin = origin.strip().rstrip("/")
+        if clean_origin:
+            headers["Origin"] = clean_origin
+
+        resp = httpx.post(
+            init_url,
+            headers=headers,
+            json={"contentType": content_type},
+            timeout=10.0,
+        )
+        resp.raise_for_status()
+        location = (resp.headers.get("location") or resp.headers.get("Location") or "").strip()
+        return location or None
+    return None
+
+
 _SIGNED_GET_URL_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
 _SIGNED_GET_CACHE_TTL_SEC = 2700.0
 
@@ -6226,6 +6278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.post("/api/uploads/init")
     async def init_direct_upload(
+        request: Request,
         payload: UploadInitRequest,
         app_cfg: SettingsDep,
         user: UserDep,
@@ -6241,22 +6294,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         upload_id = f"upl_{uuid.uuid4().hex[:12]}"
         user_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:12]
         object_name = f"uploads/{user_hash}/{upload_id}{suffix}"
+        content_type = payload.content_type or "video/mp4"
 
+        resumable_url = None
         signed_url = None
         if app_cfg.environment == "cloud" and app_cfg.gcs_bucket:
-            signed_url = _try_mint_gcs_signed_put_url(
+            req_origin = (request.headers.get("origin") or app_cfg.public_url or "").strip().rstrip("/")
+            resumable_url = _try_mint_gcs_resumable_session_url(
                 app_cfg.gcs_bucket,
                 object_name,
-                payload.content_type or "video/mp4",
+                content_type,
+                size_bytes=payload.size_bytes,
+                origin=req_origin,
             )
+            if not resumable_url:
+                signed_url = _try_mint_gcs_signed_put_url(
+                    app_cfg.gcs_bucket,
+                    object_name,
+                    content_type,
+                )
 
+        has_gcs_upload = bool(resumable_url or signed_url)
         meta_map = _load_uploads_meta(app_cfg)
         meta_record = {
             "upload_id": upload_id,
             "owner_email": email,
             "filename": orig_name,
             "suffix": suffix,
-            "content_type": payload.content_type or "video/mp4",
+            "content_type": content_type,
             "size_bytes": payload.size_bytes,
             "bucket": payload.bucket,
             "uniform": payload.uniform,
@@ -6271,7 +6336,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "athlete_a_gi": payload.athlete_a_gi,
             "athlete_b_gi": payload.athlete_b_gi,
             "title": payload.title.strip() or Path(orig_name).stem,
-            "gcs_object": object_name if signed_url else "",
+            "gcs_object": object_name if has_gcs_upload else "",
             "reserved_cost_usd": float(quota_info.get("reserved_cost_usd") or 0.0),
             "status": "initialized",
             "created_at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
@@ -6282,13 +6347,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         RuntimeStateStore(app_cfg).put_record("uploads_meta", upload_id, meta_record)
 
+        if resumable_url:
+            return {
+                "upload_id": upload_id,
+                "upload_strategy": "gcs_resumable",
+                "upload_url": resumable_url,
+                "method": "PUT",
+                "headers": {"Content-Type": content_type},
+                "gcs_object": object_name,
+                "chunk_size_bytes": 8 * 1024 * 1024,
+            }
         if signed_url:
             return {
                 "upload_id": upload_id,
                 "upload_strategy": "gcs_signed_put",
                 "upload_url": signed_url,
                 "method": "PUT",
-                "headers": {"Content-Type": payload.content_type or "video/mp4"},
+                "headers": {"Content-Type": content_type},
                 "gcs_object": object_name,
             }
         return {
@@ -7599,85 +7674,164 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             div_updates["athlete_b_name"] = payload.athlete_b_name.strip()
         division = payload.division.model_copy(update=div_updates) if div_updates else payload.division
 
-        from rollmetrics.video.analyzer import MatchAnalyzer
+        async def _execute_url_analysis(progress_cb: Any = None) -> dict[str, Any]:
+            if progress_cb:
+                progress_cb(20, "Fetching video and analyzing timeline")
+            from rollmetrics.video.analyzer import MatchAnalyzer
 
-        analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
-        try:
-            res = await analyzer.analyze_video(
-                payload.url,
-                division=division,
-                profile=chosen_profile,
-                sample_fps=payload.sample_fps,
-            )
-        except HTTPException:
-            if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(
-                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+            analyzer = MatchAnalyzer(settings=app_cfg, retriever=_get_retriever(app_cfg))
+            try:
+                res = await analyzer.analyze_video(
+                    payload.url,
+                    division=division,
+                    profile=chosen_profile,
+                    sample_fps=payload.sample_fps,
                 )
-            raise
-        except Exception as exc:
-            if reserved_cost_usd > 0:
-                reconcile_daily_cloud_spend(
-                    app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
-                )
-            err_status, user_msg, error_id = _record_analysis_error(
-                app_cfg,
-                exc,
-                endpoint="/api/analyze/url",
-                user_email=email,
-                source=payload.url,
-                profile=str(chosen_profile),
-            )
-            raise HTTPException(
-                status_code=err_status,
-                detail=user_msg,
-                headers={"X-RollMetrics-Error-Id": error_id},
-            ) from exc
-
-        measured_cost = _extract_analysis_cost_usd(res, chosen_profile)
-        if reserved_cost_usd > 0 and measured_cost is not None:
-            reconcile_daily_cloud_spend(
-                app_cfg,
-                reserved_cost_usd=reserved_cost_usd,
-                actual_cost_usd=measured_cost,
-            )
-        if isinstance(res, dict):
-            if "snapshot" not in res:
-                res = {"snapshot": res.get("scoreboard", res), **res}
-            src_meta = res.get("source_meta") if isinstance(res.get("source_meta"), dict) else {}
-            yt_url = str(src_meta.get("youtube_url") or "")
-            poster_url = str(src_meta.get("poster_url") or "")
-            video_path = str(src_meta.get("video_path") or "")
-            yt_title = str(src_meta.get("youtube_title") or "").strip()
-            video_url = yt_url or (f"/api/media/files/{Path(video_path).name}" if video_path else "")
-            if video_url:
-                res.setdefault("video_url", video_url)
-            if poster_url:
-                res.setdefault("poster_url", poster_url)
-            if email and yt_url:
-                match_title = (
-                    payload.title.strip()
-                    or yt_title
-                    or f"{division.athlete_a_name} vs. {division.athlete_b_name}"
-                )
-                match_entry = _persist_analyzed_match(
+            except HTTPException:
+                if reserved_cost_usd > 0:
+                    reconcile_daily_cloud_spend(
+                        app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                    )
+                raise
+            except Exception as exc:
+                if reserved_cost_usd > 0:
+                    reconcile_daily_cloud_spend(
+                        app_cfg, reserved_cost_usd=reserved_cost_usd, actual_cost_usd=0.0
+                    )
+                err_status, user_msg, error_id = _record_analysis_error(
                     app_cfg,
-                    res,
-                    owner_email=email,
-                    bucket=payload.bucket,
-                    title=match_title,
-                    belt=division.belt,
-                    uniform=division.uniform.value,
-                    athlete_a_name=division.athlete_a_name,
-                    athlete_b_name=division.athlete_b_name,
-                    athlete_a_gi=payload.athlete_a_gi,
-                    athlete_b_gi=payload.athlete_b_gi,
-                    video_path=video_path,
-                    video_url=video_url,
-                    poster_url=poster_url,
+                    exc,
+                    endpoint="/api/analyze/url",
+                    user_email=email,
+                    source=payload.url,
+                    profile=str(chosen_profile),
                 )
-                res["match"] = match_entry
-        return res
+                raise HTTPException(
+                    status_code=err_status,
+                    detail=user_msg,
+                    headers={"X-RollMetrics-Error-Id": error_id},
+                ) from exc
+
+            measured_cost = _extract_analysis_cost_usd(res, chosen_profile)
+            if reserved_cost_usd > 0 and measured_cost is not None:
+                reconcile_daily_cloud_spend(
+                    app_cfg,
+                    reserved_cost_usd=reserved_cost_usd,
+                    actual_cost_usd=measured_cost,
+                )
+            if progress_cb:
+                progress_cb(88, "Saving match breakdown")
+            if isinstance(res, dict):
+                if "snapshot" not in res:
+                    res = {"snapshot": res.get("scoreboard", res), **res}
+                src_meta = res.get("source_meta") if isinstance(res.get("source_meta"), dict) else {}
+                yt_url = str(src_meta.get("youtube_url") or "")
+                poster_url = str(src_meta.get("poster_url") or "")
+                video_path = str(src_meta.get("video_path") or "")
+                yt_title = str(src_meta.get("youtube_title") or "").strip()
+                video_url = yt_url or (f"/api/media/files/{Path(video_path).name}" if video_path else "")
+                if video_url:
+                    res.setdefault("video_url", video_url)
+                if poster_url:
+                    res.setdefault("poster_url", poster_url)
+                if email and yt_url:
+                    match_title = (
+                        payload.title.strip()
+                        or yt_title
+                        or f"{division.athlete_a_name} vs. {division.athlete_b_name}"
+                    )
+                    match_entry = _persist_analyzed_match(
+                        app_cfg,
+                        res,
+                        owner_email=email,
+                        bucket=payload.bucket,
+                        title=match_title,
+                        belt=division.belt,
+                        uniform=division.uniform.value,
+                        athlete_a_name=division.athlete_a_name,
+                        athlete_b_name=division.athlete_b_name,
+                        athlete_a_gi=payload.athlete_a_gi,
+                        athlete_b_gi=payload.athlete_b_gi,
+                        video_path=video_path,
+                        video_url=video_url,
+                        poster_url=poster_url,
+                    )
+                    res["match"] = match_entry
+            return res
+
+        if not payload.async_mode:
+            return await _execute_url_analysis()
+
+        from rollmetrics.storage import RuntimeStateStore
+
+        job_id = f"url_{uuid.uuid4().hex[:12]}"
+        job_store = RuntimeStateStore(app_cfg)
+        initial_job: dict[str, Any] = {
+            "job_id": job_id,
+            "owner_email": email,
+            "status": "queued",
+            "progress": 5,
+            "stage": "Importing video...",
+            "match": None,
+            "error": "",
+        }
+        job_store.put_record("upload_jobs", job_id, initial_job)
+
+        def _run_bg_url_analysis() -> None:
+            import asyncio as _asyncio
+
+            bg_store = RuntimeStateStore(app_cfg)
+
+            def _cb(pct: int, stage: str) -> None:
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {**initial_job, "status": "analyzing", "progress": pct, "stage": stage},
+                )
+
+            try:
+                done = _asyncio.run(_execute_url_analysis(progress_cb=_cb))
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "completed",
+                        "progress": 100,
+                        "stage": "Ready",
+                        "match": done.get("match"),
+                        "result": done if not done.get("match") else None,
+                    },
+                )
+            except HTTPException as exc:
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "failed",
+                        "progress": 100,
+                        "stage": "Failed",
+                        "error": str(exc.detail)[:400],
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                bg_store.put_record(
+                    "upload_jobs",
+                    job_id,
+                    {
+                        **initial_job,
+                        "status": "failed",
+                        "progress": 100,
+                        "stage": "Failed",
+                        "error": str(exc)[:400],
+                    },
+                )
+
+        import threading
+
+        threading.Thread(target=_run_bg_url_analysis, daemon=True, name=f"rollmetrics-{job_id}").start()
+        return initial_job
 
     @application.post("/api/feedback/bug-report")
     async def submit_bug_report(

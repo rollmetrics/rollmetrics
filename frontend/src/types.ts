@@ -405,11 +405,12 @@ export interface AcademyReference {
 
 export interface UploadInitResponse {
   upload_id: string;
-  upload_strategy: "gcs_signed_put" | "multipart";
+  upload_strategy: "gcs_resumable" | "gcs_signed_put" | "multipart";
   upload_url: string;
   method: "PUT" | "POST";
   headers: Record<string, string>;
   gcs_object: string;
+  chunk_size_bytes?: number;
 }
 
 export interface ShareLinkResponse {

@@ -2349,11 +2349,10 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(screen.getByTestId("import-drive-btn"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("upload-details-form")).toBeInTheDocument();
+      expect(screen.getByTestId("upload-bg-banner")).toBeInTheDocument();
     });
-    fireEvent.change(screen.getByLabelText("Match Title"), { target: { value: "May 6 No-Gi Roll" } });
-    fireEvent.change(screen.getByLabelText("Uniform"), { target: { value: "nogi" } });
-    fireEvent.change(screen.getByLabelText("Belt Rank"), { target: { value: "purple" } });
+    expect(screen.queryByTestId("upload-details-form")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Athlete A Gi")).not.toBeInTheDocument();
 
     resolveAnalyzeUrl(
       new Response(
@@ -2379,12 +2378,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "src",
       expect.stringContaining("youtube-nocookie.com/embed/R8atiz8c5qI"),
     );
-    expect(patchPayloads.length).toBe(1);
-    expect(patchPayloads[0]).toMatchObject({
-      title: "May 6 No-Gi Roll",
-      uniform: "nogi",
-      belt: "purple",
-    });
+    expect(patchPayloads.length).toBe(0);
   });
 
   it("shows clear error message and Share Feedback button that submits bug report automatically", async () => {

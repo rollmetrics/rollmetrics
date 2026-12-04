@@ -541,3 +541,47 @@ def test_upload_complete_metadata_overrides_and_patch_forbidden(
     assert stored["athlete_a_name"] == "Alex"
     assert stored["athlete_b_name"] == "Partner"
 
+
+def test_analyze_url_async_mode_completes_via_job_poll(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time as _time
+
+    cfg = Settings(environment="local", runtime_dir=tmp_path)
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    async def _fake_yt_analyze(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {
+            "snapshot": {"division": MatchDivisionConfig().model_dump(mode="json"), "timeline": []},
+            "source_meta": {
+                "youtube_url": "https://www.youtube.com/watch?v=p0fmhGiY_Hw",
+                "youtube_title": "Async YouTube Roll",
+                "poster_url": "https://i.ytimg.com/vi/p0fmhGiY_Hw/hqdefault.jpg",
+            },
+        }
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_yt_analyze)
+    resp = client.post(
+        "/api/analyze/url",
+        json={"url": "https://youtu.be/p0fmhGiY_Hw", "profile": "local", "async_mode": True},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["job_id"].startswith("url_")
+    assert body["status"] in {"queued", "analyzing", "completed"}
+
+    job_body: dict[str, Any] = body
+    for _ in range(40):
+        poll = client.get(f"/api/uploads/jobs/{body['job_id']}")
+        assert poll.status_code == 200
+        job_body = poll.json()
+        if job_body["status"] in {"completed", "failed"}:
+            break
+        _time.sleep(0.05)
+
+    assert job_body["status"] == "completed"
+    assert job_body["match"] is not None
+    assert job_body["match"]["title"] == "Async YouTube Roll"
+
+

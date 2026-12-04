@@ -529,6 +529,23 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     assert r_gcs_init.status_code == 200
     assert r_gcs_init.json()["upload_strategy"] == "gcs_signed_put"
 
+    # Cloud resumable session branch in /api/uploads/init (preferred over signed PUT)
+    monkeypatch.setattr(
+        main_mod,
+        "_try_mint_gcs_resumable_session_url",
+        lambda *_a, **_kw: "https://storage.googleapis.com/upload/storage/v1/b/example-media-bucket/o?uploadType=resumable&upload_id=sess123",
+    )
+    r_resumable = c_cloud.post(
+        "/api/uploads/init",
+        headers={"Authorization": "Bearer tok", "Origin": "https://rollmetrics.ca"},
+        json={"filename": "phone.mov", "content_type": "video/quicktime", "size_bytes": 104857600},
+    )
+    assert r_resumable.status_code == 200
+    body_res = r_resumable.json()
+    assert body_res["upload_strategy"] == "gcs_resumable"
+    assert body_res["chunk_size_bytes"] == 8 * 1024 * 1024
+    assert "upload_id=sess123" in body_res["upload_url"]
+
 
 def test_push_backend_over_95_percent(
     tmp_path: Path,

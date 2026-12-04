@@ -12,6 +12,13 @@ import {
 } from "./api";
 import { EmbeddedReferenceVideo, parseReferenceMedia } from "./components/EmbeddedReferenceVideo";
 import { LandingPage } from "./components/LandingPage";
+import {
+  acquireUploadWakeLock,
+  computeUploadPct,
+  createUploadSpeedTracker,
+  formatUploadProgressLabel,
+  putFileResumable,
+} from "./upload";
 import type {
   AcademyProfile,
   AdminOverviewResponse,
@@ -624,14 +631,14 @@ export function App() {
   const [profileCoachInput, setProfileCoachInput] = useState<string>("");
   const [profileCurriculumInput, setProfileCurriculumInput] = useState<string>("osjj-roadmap");
   const [profileSaveMsg, setProfileSaveMsg] = useState<string>("");
-  const [uploadUniform, setUploadUniform] = useState<"gi" | "nogi">("gi");
-  const [uploadBelt, setUploadBelt] = useState<BeltRank>("white");
-  const [uploadAthleteA, setUploadAthleteA] = useState<string>("");
-  const [uploadAthleteB, setUploadAthleteB] = useState<string>("");
-  const [uploadGiA, setUploadGiA] = useState<"white" | "blue" | "black">("white");
-  const [uploadGiB, setUploadGiB] = useState<"white" | "blue" | "black">("blue");
+  const [uploadUniform] = useState<"gi" | "nogi">("gi");
+  const [uploadBelt] = useState<BeltRank>("white");
+  const [uploadAthleteA] = useState<string>("");
+  const [uploadAthleteB] = useState<string>("");
+  const [uploadGiA] = useState<"white" | "blue" | "black">("white");
+  const [uploadGiB] = useState<"white" | "blue" | "black">("blue");
   const [uploadTitle, setUploadTitle] = useState<string>("");
-  const [uploadRuleset, setUploadRuleset] = useState<RulesetId>("ibjjf_v6");
+  const [uploadRuleset] = useState<RulesetId>("ibjjf_v6");
   const [liveRuleset, setLiveRuleset] = useState<RulesetId>("ibjjf_v6");
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -1945,24 +1952,26 @@ export function App() {
     }
     return new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
+      const speed = createUploadSpeedTracker();
       xhr.open("PUT", url, true);
       Object.entries(headers || {}).forEach(([k, v]) => {
         if (k && v) xhr.setRequestHeader(k, v);
       });
       xhr.upload.onprogress = (ev) => {
         if (!ev.lengthComputable || ev.total <= 0) return;
-        const frac = Math.max(0, Math.min(1, ev.loaded / ev.total));
-        const pct = Math.round(10 + frac * 62);
+        const now = Date.now();
+        speed.record(ev.loaded, now);
+        const pct = computeUploadPct(ev.loaded, ev.total, false);
+        const etaSec = speed.estimateRemainingSec(ev.loaded, ev.total, now);
         setUploadProgress(pct);
-        const mbLoaded = (ev.loaded / (1024 * 1024)).toFixed(1);
-        const mbTotal = (ev.total / (1024 * 1024)).toFixed(1);
-        setUploadStageLabel(`Uploading ${mbLoaded} / ${mbTotal} MB (${pct}%)`);
+        setUploadStageLabel(formatUploadProgressLabel(ev.loaded, ev.total, pct, etaSec));
       };
       xhr.onload = () => {
         uploadDiagRef.current.httpStatus = xhr.status;
         uploadDiagRef.current.responseSnippet = (xhr.responseText || "").slice(0, 300);
         if (xhr.status >= 200 && xhr.status < 300) {
           recordUploadBreadcrumb(`xhr.onload status=${xhr.status}`);
+          setUploadProgress(100);
           resolve();
         } else {
           recordUploadBreadcrumb(`xhr.onload failed status=${xhr.status}`);
@@ -2000,8 +2009,9 @@ export function App() {
     setUploadError("");
     setUploadErrorId("");
     setFeedbackReportState("idle");
-    setUploadProgress(8);
+    setUploadProgress(0);
     setUploadStageLabel("Preparing upload...");
+    const releaseWakeLock = acquireUploadWakeLock(recordUploadBreadcrumb);
     try {
       const athA = uploadAthleteA.trim() || user?.name || "Athlete A";
       const athB = uploadAthleteB.trim() || "Opponent";
@@ -2022,12 +2032,33 @@ export function App() {
       uploadDiagRef.current.uploadId = init.upload_id;
       uploadDiagRef.current.uploadStrategy = init.upload_strategy;
       recordUploadBreadcrumb(`initUpload ok id=${init.upload_id} strategy=${init.upload_strategy}`);
-      setUploadProgress(10);
-      setUploadStageLabel(`Uploading 0.0 / ${(file.size / (1024 * 1024)).toFixed(1)} MB...`);
+      setUploadProgress(0);
+      setUploadStageLabel(formatUploadProgressLabel(0, file.size, 0, null));
       let newMatch: ShowcaseMatch;
-      if (init.upload_strategy === "gcs_signed_put") {
-        await putFileWithProgress(init.upload_url, init.headers, file);
-        setUploadProgress(75);
+      if (init.upload_strategy === "gcs_resumable" || init.upload_strategy === "gcs_signed_put") {
+        if (init.upload_strategy === "gcs_resumable") {
+          await putFileResumable({
+            url: init.upload_url,
+            headers: init.headers,
+            file,
+            chunkSizeBytes: init.chunk_size_bytes,
+            onProgress: ({ loaded, total, pct, etaSec }) => {
+              setUploadProgress(pct);
+              setUploadStageLabel(formatUploadProgressLabel(loaded, total, pct, etaSec));
+            },
+            onStatus: (_state, msg) => {
+              setUploadStageLabel(msg);
+            },
+            onBreadcrumb: recordUploadBreadcrumb,
+            onHttpStatus: (status, snippet) => {
+              uploadDiagRef.current.httpStatus = status;
+              if (snippet) uploadDiagRef.current.responseSnippet = snippet;
+            },
+          });
+        } else {
+          await putFileWithProgress(init.upload_url, init.headers, file);
+        }
+        setUploadProgress(0);
         setUploadStageLabel("Analyzing match...");
         const latest = uploadMetaRef.current;
         const completePayload = uploadMetaDirtyRef.current
@@ -2050,22 +2081,11 @@ export function App() {
         if (done.match) {
           newMatch = done.match;
         } else if (done.job_id) {
-          let jobState = done;
-          while (jobState.status === "queued" || jobState.status === "analyzing") {
-            await new Promise((r) => window.setTimeout(r, 900));
-            const next = await api.getUploadJob(done.job_id);
-            if (typeof next.progress === "number") {
-              setUploadProgress(Math.max(60, Math.min(98, next.progress)));
-            }
-            if (next.status === "failed") {
-              throw new Error(next.error || "Match analysis failed.");
-            }
-            jobState = next;
-          }
-          if (!jobState.match) {
+          const jobResult = await pollAsyncJob(done.job_id, "Analyzing match");
+          if (!jobResult.match) {
             throw new Error("Match analysis completed without match data.");
           }
-          newMatch = jobState.match;
+          newMatch = jobResult.match;
         } else {
           throw new Error("Upload completion did not return a match.");
         }
@@ -2102,6 +2122,7 @@ export function App() {
       setUploadErrorId(typed.errorId || "");
       setFeedbackReportState("idle");
     } finally {
+      releaseWakeLock();
       setIngestBusy(false);
       setUploadProgress(0);
     }
@@ -2151,6 +2172,52 @@ export function App() {
     }
   };
 
+  const pollAsyncJob = async (
+    jobId: string,
+    fallbackPrefix: string,
+  ): Promise<{ match?: ShowcaseMatch | null; result?: Record<string, unknown> | null }> => {
+    let transientErrors = 0;
+    while (true) {
+      await new Promise((r) => window.setTimeout(r, 900));
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        await new Promise<void>((resolve) => {
+          const onVis = () => {
+            if (document.visibilityState === "visible") {
+              document.removeEventListener("visibilitychange", onVis);
+              resolve();
+            }
+          };
+          document.addEventListener("visibilitychange", onVis);
+        });
+        transientErrors = 0;
+      }
+      try {
+        const next = await api.getUploadJob(jobId);
+        transientErrors = 0;
+        if (typeof next.progress === "number") {
+          const jobPct = Math.max(0, Math.min(99, Math.round(next.progress)));
+          setUploadProgress(jobPct);
+          setUploadStageLabel(next.stage ? `${next.stage} (${jobPct}%)` : `${fallbackPrefix} (${jobPct}%)...`);
+        }
+        if (next.status === "failed") {
+          throw new Error(next.error || "Match analysis failed.");
+        }
+        if (next.status === "completed") {
+          return { match: next.match, result: next.result };
+        }
+      } catch (err) {
+        const typed = err as Error & { status?: number };
+        if (typeof typed.status === "number" && typed.status >= 400 && typed.status < 500) {
+          throw err;
+        }
+        transientErrors += 1;
+        if (transientErrors > 10) {
+          throw err;
+        }
+      }
+    }
+  };
+
   const handleAnalyzeUrl = async () => {
     if (!urlInput.trim()) return;
     uploadMetaDirtyRef.current = false;
@@ -2158,8 +2225,20 @@ export function App() {
     setUploadError("");
     setUploadErrorId("");
     setFeedbackReportState("idle");
+    setUploadProgress(0);
+    setUploadStageLabel("Importing video...");
+    const releaseWakeLock = acquireUploadWakeLock(recordUploadBreadcrumb);
     try {
-      const res = await api.analyzeUrl(urlInput.trim(), profile);
+      let res = await api.analyzeUrl(urlInput.trim(), profile, {
+        bucket: uploadBucket,
+        async_mode: true,
+      });
+      if (typeof res.job_id === "string" && !res.match && (res.status === "queued" || res.status === "analyzing")) {
+        const jobResult = await pollAsyncJob(res.job_id, "Importing video");
+        res = jobResult.match
+          ? { match: jobResult.match }
+          : (jobResult.result || {});
+      }
       const serverMatch = res.match as ShowcaseMatch | undefined;
       let customMatch: ShowcaseMatch = serverMatch && serverMatch.id
         ? serverMatch
@@ -2169,6 +2248,7 @@ export function App() {
             owner_email: uploadBucket === "my_matches" ? user?.email || "" : "",
           };
       customMatch = await applyPendingUploadMetadata(customMatch);
+      setUploadProgress(100);
       clearBootstrapCache();
       setMatches((prev) => [customMatch, ...prev]);
       setActiveMatchId(customMatch.id);
@@ -2183,7 +2263,9 @@ export function App() {
       setUploadErrorId(typed?.errorId || "");
       setFeedbackReportState("idle");
     } finally {
+      releaseWakeLock();
       setIngestBusy(false);
+      setUploadProgress(0);
     }
   };
 
@@ -4816,12 +4898,23 @@ export function App() {
                 <label
                   className="analyze-trigger-btn"
                   data-testid="camera-roll-upload-label"
-                  style={{ textAlign: "center", padding: "0.75rem", cursor: "pointer", justifyContent: "center" }}
+                  style={{
+                    textAlign: "center",
+                    padding: "0.75rem",
+                    cursor: ingestBusy ? "default" : "pointer",
+                    justifyContent: "center",
+                    opacity: ingestBusy ? 0.78 : 1,
+                  }}
                 >
-                  {ingestBusy ? `Uploading in background (${uploadProgress}%)...` : "Choose Video"}
+                  {ingestBusy
+                    ? uploadStageLabel.startsWith("Analyzing")
+                      ? `Analyzing (${uploadProgress}%)...`
+                      : `Uploading (${uploadProgress}%)...`
+                    : "Choose Video"}
                   <input
                     type="file"
                     accept="video/*"
+                    disabled={ingestBusy}
                     data-testid="camera-roll-file-input"
                     style={{ display: "none" }}
                     onChange={(e) => {
@@ -4870,129 +4963,24 @@ export function App() {
                 )}
 
                 {ingestBusy && (
-                  <>
-                    <div className="upload-bg-banner" data-testid="upload-bg-banner">
-                      <div>
-                        {uploadStageLabel ||
-                          (uploadTab === "file"
-                            ? "Uploading in background. Set match details below while it finishes."
-                            : "Importing roll. Set match details below while it finishes.")}
-                      </div>
-                      {uploadProgress > 0 && (
-                        <div
-                          className="upload-progress-track"
-                          data-testid="upload-progress-bar"
-                          style={{ marginTop: "0.45rem" }}
-                        >
-                          <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
-                        </div>
-                      )}
+                  <div className="upload-bg-banner" data-testid="upload-bg-banner">
+                    <div>
+                      {uploadStageLabel ||
+                        (uploadTab === "file"
+                          ? "Uploading video..."
+                          : "Importing video...")}
                     </div>
-                    <div className="academy-ref-grid upload-modal-grid" data-testid="upload-details-form">
-                      <input
-                        className="input-clean"
-                        aria-label="Match Title"
-                        placeholder="Match title (optional)"
-                        value={uploadTitle}
-                        onChange={(e) => {
-                          uploadMetaDirtyRef.current = true;
-                          setUploadTitle(e.target.value);
-                        }}
+                    <div
+                      className="upload-progress-track"
+                      data-testid="upload-progress-bar"
+                      style={{ marginTop: "0.45rem" }}
+                    >
+                      <div
+                        className="upload-progress-fill"
+                        style={{ width: `${Math.max(0, Math.min(100, uploadProgress))}%` }}
                       />
-                      <div className="upload-select-row">
-                        <select
-                          aria-label="Uniform"
-                          className="input-clean"
-                          value={uploadUniform}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadUniform(e.target.value as "gi" | "nogi");
-                          }}
-                        >
-                          <option value="gi">Gi</option>
-                          <option value="nogi">No-Gi</option>
-                        </select>
-                        <select
-                          aria-label="Belt Rank"
-                          className="input-clean"
-                          value={uploadBelt}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadBelt(e.target.value as BeltRank);
-                          }}
-                        >
-                          <option value="white">White</option>
-                          <option value="blue">Blue</option>
-                          <option value="purple">Purple</option>
-                          <option value="brown">Brown</option>
-                          <option value="black">Black</option>
-                        </select>
-                        <select
-                          aria-label="Ruleset"
-                          data-testid="upload-ruleset-select"
-                          className="input-clean"
-                          value={uploadRuleset}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadRuleset(e.target.value as RulesetId);
-                          }}
-                        >
-                          <option value="ibjjf_v6">IBJJF</option>
-                          <option value="adcc">ADCC</option>
-                        </select>
-                      </div>
-                      <div className="upload-athlete-row">
-                        <input
-                          className="input-clean"
-                          aria-label="Athlete A Name"
-                          placeholder={uploadBucket === "my_matches" ? "Athlete A (you)" : "Athlete A"}
-                          value={uploadAthleteA}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadAthleteA(e.target.value);
-                          }}
-                        />
-                        <select
-                          aria-label="Athlete A Gi"
-                          className="input-clean upload-gi-select"
-                          value={uploadGiA}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadGiA(e.target.value as "white" | "blue" | "black");
-                          }}
-                        >
-                          <option value="white">White</option>
-                          <option value="blue">Blue</option>
-                          <option value="black">Black</option>
-                        </select>
-                      </div>
-                      <div className="upload-athlete-row">
-                        <input
-                          className="input-clean"
-                          aria-label="Athlete B Name"
-                          placeholder={uploadBucket === "my_matches" ? "Opponent name" : "Athlete B"}
-                          value={uploadAthleteB}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadAthleteB(e.target.value);
-                          }}
-                        />
-                        <select
-                          aria-label="Athlete B Gi"
-                          className="input-clean upload-gi-select"
-                          value={uploadGiB}
-                          onChange={(e) => {
-                            uploadMetaDirtyRef.current = true;
-                            setUploadGiB(e.target.value as "white" | "blue" | "black");
-                          }}
-                        >
-                          <option value="blue">Blue</option>
-                          <option value="white">White</option>
-                          <option value="black">Black</option>
-                        </select>
-                      </div>
                     </div>
-                  </>
+                  </div>
                 )}
               </>
             ) : (
