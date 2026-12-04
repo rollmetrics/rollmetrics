@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     local_video_dir: str = ""
     gcs_bucket: str = ""
     private_curriculum_bucket: str = ""
-    cta_gcs_bucket: str = "cta-sr"
+    cta_gcs_bucket: str = ""
 
     @property
     def resolved_private_curriculum_bucket(self) -> str:
