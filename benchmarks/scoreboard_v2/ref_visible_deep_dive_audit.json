@@ -1,0 +1,363 @@
+{
+  "audit_id": "ref_visible_deep_dive_audit_v1",
+  "split": "calibration_only",
+  "heldout_inspected": 0,
+  "shared_calibration_n": 39,
+  "overall_shared_39": {
+    "agentic_consensus_ref_visible": {
+      "n": 39,
+      "points_mae": 0.7179,
+      "exact_pts": 23,
+      "exact_pts_pct": 59.0,
+      "winner_acc": 35,
+      "winner_acc_pct": 89.7,
+      "under_scored_bouts": 5,
+      "over_scored_bouts": 10,
+      "sum_pred_pts": 204,
+      "sum_true_pts": 194,
+      "net_pts_bias": 10
+    },
+    "agentic_consensus_ref_masked": {
+      "n": 39,
+      "points_mae": 0.6538,
+      "exact_pts": 25,
+      "exact_pts_pct": 64.1,
+      "winner_acc": 35,
+      "winner_acc_pct": 89.7,
+      "under_scored_bouts": 4,
+      "over_scored_bouts": 9,
+      "sum_pred_pts": 217,
+      "sum_true_pts": 194,
+      "net_pts_bias": 23
+    },
+    "agentic_consensus_tracked_ref_visible": {
+      "n": 39,
+      "points_mae": 0.9487,
+      "exact_pts": 20,
+      "exact_pts_pct": 51.3,
+      "winner_acc": 35,
+      "winner_acc_pct": 89.7,
+      "under_scored_bouts": 8,
+      "over_scored_bouts": 9,
+      "sum_pred_pts": 188,
+      "sum_true_pts": 194,
+      "net_pts_bias": -6
+    }
+  },
+  "cause_a_tracker_vs_untracked_split": {
+    "tracked_subset_nogi_n6": {
+      "match_ids": [
+        "flograppling-AHOj2wu36dc",
+        "flograppling-HJaHI9pUZX4",
+        "flograppling-K4iPawj2Faw",
+        "flograppling-MLICwdfjiPk",
+        "flograppling-Qqa1MfhikuM",
+        "youtube-colo-NANX_awPXtE"
+      ],
+      "ac_vis": {
+        "n": 6,
+        "points_mae": 1.0833,
+        "exact_pts": 2,
+        "exact_pts_pct": 33.3,
+        "winner_acc": 5,
+        "winner_acc_pct": 83.3,
+        "under_scored_bouts": 1,
+        "over_scored_bouts": 3,
+        "sum_pred_pts": 40,
+        "sum_true_pts": 35,
+        "net_pts_bias": 5
+      },
+      "ac_mask": {
+        "n": 6,
+        "points_mae": 0.6667,
+        "exact_pts": 3,
+        "exact_pts_pct": 50.0,
+        "winner_acc": 5,
+        "winner_acc_pct": 83.3,
+        "under_scored_bouts": 0,
+        "over_scored_bouts": 2,
+        "sum_pred_pts": 39,
+        "sum_true_pts": 35,
+        "net_pts_bias": 4
+      },
+      "act_vis": {
+        "n": 6,
+        "points_mae": 0.8333,
+        "exact_pts": 2,
+        "exact_pts_pct": 33.3,
+        "winner_acc": 5,
+        "winner_acc_pct": 83.3,
+        "under_scored_bouts": 0,
+        "over_scored_bouts": 3,
+        "sum_pred_pts": 41,
+        "sum_true_pts": 35,
+        "net_pts_bias": 6
+      },
+      "conclusion": "mat_tracker improved No-Gi Ref-Visible MAE by -0.2500 (1.0833 -> 0.8333)."
+    },
+    "untracked_subset_contrast_gi_n33": {
+      "n": 33,
+      "ac_vis": {
+        "n": 33,
+        "points_mae": 0.6515,
+        "exact_pts": 21,
+        "exact_pts_pct": 63.6,
+        "winner_acc": 30,
+        "winner_acc_pct": 90.9,
+        "under_scored_bouts": 4,
+        "over_scored_bouts": 7,
+        "sum_pred_pts": 164,
+        "sum_true_pts": 159,
+        "net_pts_bias": 5
+      },
+      "ac_mask": {
+        "n": 33,
+        "points_mae": 0.6515,
+        "exact_pts": 22,
+        "exact_pts_pct": 66.7,
+        "winner_acc": 30,
+        "winner_acc_pct": 90.9,
+        "under_scored_bouts": 4,
+        "over_scored_bouts": 7,
+        "sum_pred_pts": 178,
+        "sum_true_pts": 159,
+        "net_pts_bias": 19
+      },
+      "act_vis": {
+        "n": 33,
+        "points_mae": 0.9697,
+        "exact_pts": 18,
+        "exact_pts_pct": 54.5,
+        "winner_acc": 30,
+        "winner_acc_pct": 90.9,
+        "under_scored_bouts": 8,
+        "over_scored_bouts": 6,
+        "sum_pred_pts": 147,
+        "sum_true_pts": 159,
+        "net_pts_bias": -12
+      },
+      "conclusion": "Entire act_vis regression (+0.3182 MAE) occurred on untracked Contrast Gi where mat_tracker did not run."
+    }
+  },
+  "cause_b_event_downgrade_and_rejection": {
+    "gt_point_events_total": 57,
+    "ac_vis": {
+      "exact": 29,
+      "wrong_mag": 7,
+      "downgraded_to_adv": 5,
+      "actor_swap": 2,
+      "missed": 14,
+      "fp_pts": 44
+    },
+    "ac_mask": {
+      "exact": 27,
+      "wrong_mag": 7,
+      "downgraded_to_adv": 1,
+      "actor_swap": 2,
+      "missed": 20,
+      "fp_pts": 51
+    },
+    "act_vis": {
+      "exact": 27,
+      "wrong_mag": 7,
+      "downgraded_to_adv": 4,
+      "actor_swap": 2,
+      "missed": 17,
+      "fp_pts": 41
+    }
+  },
+  "cause_c_wristband_and_wiring": {
+    "ref_gesture_detector_wired_callsites": 0,
+    "explicit_green_yellow_band_metadata_bouts": 3,
+    "explicit_green_yellow_band_metadata_pct": 7.7,
+    "metadata_gy_match_ids": [
+      "flograppling-K4iPawj2Faw",
+      "flograppling-MLICwdfjiPk",
+      "flograppling-M_llujPlCoY"
+    ]
+  },
+  "cause_d_broadcast_ref_visibility_and_mediapipe": {
+    "mediapipe_installed": false,
+    "scan_video_for_ref_gestures_signals_on_5_clips": 0,
+    "inspected_clips": [
+      "flograppling-729k4AvpAL0",
+      "flograppling-D8FeAWzXUxU",
+      "flograppling-HFs52T0vuGI",
+      "flograppling-K4iPawj2Faw",
+      "flograppling-b9IvD33EsSQ"
+    ],
+    "total_frames_inspected": 30,
+    "scoring_window_frames_inspected": 22,
+    "ref_upper_body_and_hands_readable_in_scoring_frames": 0,
+    "ref_legs_or_waist_only_frames": 15,
+    "ref_completely_off_frame_frames": 12,
+    "ref_full_body_wide_neutral_frames": 3,
+    "hsv_yellow_mat_false_positives": {
+      "flograppling-K4iPawj2Faw_t284s": {
+        "green_ratio": 0.0,
+        "yellow_ratio": 0.2745,
+        "detected": true
+      },
+      "flograppling-D8FeAWzXUxU_t258s": {
+        "green_ratio": 0.001,
+        "yellow_ratio": 0.0808,
+        "detected": true
+      }
+    }
+  },
+  "bouts_ac_vis_worse_than_ac_mask": [
+    {
+      "match_id": "flograppling-729k4AvpAL0",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "2-11",
+      "ac_vis_pts": "2-4",
+      "ac_mask_pts": "2-11",
+      "act_vis_pts": "2-4",
+      "delta_vis_vs_mask_mae": 3.5,
+      "delta_trk_vs_vis_mae": 0.0
+    },
+    {
+      "match_id": "flograppling-AHOj2wu36dc",
+      "uniform": "nogi",
+      "tracked": true,
+      "gt_pts": "8-0",
+      "ac_vis_pts": "4-2",
+      "ac_mask_pts": "6-2",
+      "act_vis_pts": "6-2",
+      "delta_vis_vs_mask_mae": 1.0,
+      "delta_trk_vs_vis_mae": -1.0
+    },
+    {
+      "match_id": "flograppling-D8FeAWzXUxU",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "6-0",
+      "ac_vis_pts": "2-0",
+      "ac_mask_pts": "6-0",
+      "act_vis_pts": "2-0",
+      "delta_vis_vs_mask_mae": 2.0,
+      "delta_trk_vs_vis_mae": 0.0
+    },
+    {
+      "match_id": "flograppling-K4iPawj2Faw",
+      "uniform": "nogi",
+      "tracked": true,
+      "gt_pts": "2-4",
+      "ac_vis_pts": "2-7",
+      "ac_mask_pts": "2-4",
+      "act_vis_pts": "2-6",
+      "delta_vis_vs_mask_mae": 1.5,
+      "delta_trk_vs_vis_mae": -0.5
+    },
+    {
+      "match_id": "flograppling-b8ZqtapFtcc",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "12-4",
+      "ac_vis_pts": "10-6",
+      "ac_mask_pts": "14-4",
+      "act_vis_pts": "10-2",
+      "delta_vis_vs_mask_mae": 1.0,
+      "delta_trk_vs_vis_mae": 0.0
+    },
+    {
+      "match_id": "flograppling-b9IvD33EsSQ",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "0-4",
+      "ac_vis_pts": "0-8",
+      "ac_mask_pts": "0-4",
+      "act_vis_pts": "0-8",
+      "delta_vis_vs_mask_mae": 2.0,
+      "delta_trk_vs_vis_mae": 0.0
+    },
+    {
+      "match_id": "flograppling-vf4BCTNLijY",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "2-0",
+      "ac_vis_pts": "4-0",
+      "ac_mask_pts": "2-0",
+      "act_vis_pts": "2-0",
+      "delta_vis_vs_mask_mae": 1.0,
+      "delta_trk_vs_vis_mae": -1.0
+    },
+    {
+      "match_id": "youtube-colo-NANX_awPXtE",
+      "uniform": "nogi",
+      "tracked": true,
+      "gt_pts": "6-0",
+      "ac_vis_pts": "8-0",
+      "ac_mask_pts": "6-0",
+      "act_vis_pts": "8-0",
+      "delta_vis_vs_mask_mae": 1.0,
+      "delta_trk_vs_vis_mae": 0.0
+    }
+  ],
+  "bouts_act_vis_worse_than_ac_vis": [
+    {
+      "match_id": "flograppling-HFs52T0vuGI",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "9-0",
+      "ac_vis_pts": "7-0",
+      "act_vis_pts": "0-2",
+      "delta_trk_vs_vis_mae": 4.5
+    },
+    {
+      "match_id": "flograppling-M_llujPlCoY",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "2-0",
+      "ac_vis_pts": "2-2",
+      "act_vis_pts": "4-2",
+      "delta_trk_vs_vis_mae": 1.0
+    },
+    {
+      "match_id": "flograppling-P5UycnUKDZM",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "4-0",
+      "ac_vis_pts": "4-2",
+      "act_vis_pts": "2-2",
+      "delta_trk_vs_vis_mae": 1.0
+    },
+    {
+      "match_id": "flograppling-QiOoEpKKMUg",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "6-6",
+      "ac_vis_pts": "6-6",
+      "act_vis_pts": "4-6",
+      "delta_trk_vs_vis_mae": 1.0
+    },
+    {
+      "match_id": "flograppling-d1g1Yb6J9aQ",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "8-0",
+      "ac_vis_pts": "8-0",
+      "act_vis_pts": "5-0",
+      "delta_trk_vs_vis_mae": 1.5
+    },
+    {
+      "match_id": "flograppling-pS3lckR5U3s",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "0-7",
+      "ac_vis_pts": "0-7",
+      "act_vis_pts": "0-4",
+      "delta_trk_vs_vis_mae": 1.5
+    },
+    {
+      "match_id": "youtube-colo-F7d5s0eqfQ4",
+      "uniform": "gi",
+      "tracked": false,
+      "gt_pts": "2-2",
+      "ac_vis_pts": "2-2",
+      "act_vis_pts": "2-4",
+      "delta_trk_vs_vis_mae": 1.0
+    }
+  ]
+}
