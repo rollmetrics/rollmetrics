@@ -656,7 +656,7 @@ async def test_unlisted_youtube_403_falls_back_to_ytdlp_and_files_api(
         "fetch_youtube_oembed",
         lambda _url: {
             "title": "December 3, 2026",
-            "author_name": "Kory Mathewson",
+            "author_name": "Sample Athlete",
             "thumbnail_url": "https://i.ytimg.com/vi/iOMAif1ALmE/hqdefault.jpg",
         },
     )

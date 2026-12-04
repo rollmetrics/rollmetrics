@@ -216,7 +216,7 @@ describe("Wave 3 100% Frontend Coverage", () => {
 
     const { container: cloudContainer, unmount: unmountCloud } = render(<App />);
     await waitFor(() => {
-      expect(screen.getByTestId("demo-sebastian-btn")).toBeInTheDocument();
+      expect(screen.getByTestId("demo-login-btn")).toBeInTheDocument();
     });
     // Interactive landing page video preview (#288): static list of all 4 moments + two-way sync with timeline diamonds
     expect(screen.queryByTestId("landing-slowmo-toggle")).not.toBeInTheDocument();
@@ -259,12 +259,12 @@ describe("Wave 3 100% Frontend Coverage", () => {
     // Trigger GIS polling interval tick
     await new Promise((r) => setTimeout(r, 260));
     // Demo login error path -> shows generic sign-in error
-    fireEvent.click(screen.getByTestId("demo-sebastian-btn"));
+    fireEvent.click(screen.getByTestId("demo-login-btn"));
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Sign-in failed. Please try again.");
     });
     // Demo login success -> lands on home with user picture avatar and read-only upload gate
-    fireEvent.click(screen.getByTestId("demo-sebastian-btn"));
+    fireEvent.click(screen.getByTestId("demo-login-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("overview-home")).toBeInTheDocument();
     });
@@ -746,7 +746,7 @@ describe("Wave 3 100% Frontend Coverage", () => {
       }),
     );
     const { unmount: unmountGis } = render(<App />);
-    await waitFor(() => expect(screen.getByTestId("demo-sebastian-btn")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("demo-login-btn")).toBeInTheDocument());
     (window as unknown as { google: unknown }).google = {
       accounts: { id: { initialize: vi.fn(), renderButton: vi.fn(), disableAutoSelect: vi.fn() } },
     };

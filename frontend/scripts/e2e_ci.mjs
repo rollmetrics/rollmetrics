@@ -195,8 +195,8 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
     await desk.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 20000 });
 
     if (serverIsCloud) {
-      await desk.waitForSelector('[data-testid="demo-sebastian-btn"]', { timeout: 15000 });
-      await desk.locator('[data-testid="demo-sebastian-btn"]').click();
+      await desk.waitForSelector('[data-testid="demo-login-btn"]', { timeout: 15000 });
+      await desk.locator('[data-testid="demo-login-btn"]').click();
       await desk.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
     } else {
       await desk.waitForSelector('[data-testid="brand-home-btn"]', { timeout: 15000 });

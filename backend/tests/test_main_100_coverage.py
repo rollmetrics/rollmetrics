@@ -241,7 +241,7 @@ def test_main_100_helpers_and_fallbacks(tmp_path: Path, monkeypatch: pytest.Monk
     assert main_mod._resolve_matches_for_user(s_priv, "bob@example.com") == []
 
     # Demo user allowed on malfacine_terra_2019, denied on mc9_semifinal
-    demo_u = {"email": main_mod.DEMO_SEBASTIAN_EMAIL, "role": "demo", "auth_mode": "demo_session"}
+    demo_u = {"email": main_mod.DEMO_USER_EMAIL, "role": "demo", "auth_mode": "demo_session"}
     main_mod._assert_user_can_access_match("malfacine_terra_2019", demo_u, s_priv)
     with pytest.raises(HTTPException) as exc_demo:
         main_mod._assert_user_can_access_match("mc9_semifinal", demo_u, s_priv)
@@ -1174,7 +1174,7 @@ def test_demo_fallback_match_loading_and_isolation(tmp_path: Path) -> None:
     fb = main_mod._load_demo_fallback_match(s_default)
     assert fb is not None and fb["id"] == main_mod.DEMO_MATCH_ID
 
-    demo_matches = main_mod._resolve_matches_for_user(s_default, main_mod.DEMO_SEBASTIAN_EMAIL)
+    demo_matches = main_mod._resolve_matches_for_user(s_default, main_mod.DEMO_USER_EMAIL)
     assert len(demo_matches) == 1
     assert demo_matches[0]["id"] == main_mod.DEMO_MATCH_ID
     assert demo_matches[0]["bucket"] == "film_study"
@@ -1185,7 +1185,7 @@ def test_demo_fallback_match_loading_and_isolation(tmp_path: Path) -> None:
         runtime_dir=tmp_path / "rt_demo_none",
     )
     assert main_mod._load_demo_fallback_match(s_missing) is None
-    assert main_mod._resolve_matches_for_user(s_missing, main_mod.DEMO_SEBASTIAN_EMAIL) == []
+    assert main_mod._resolve_matches_for_user(s_missing, main_mod.DEMO_USER_EMAIL) == []
 
     # Cover SUB/DQ/loss and coach_summary cues branches in _build_collection_scouting_summary
     scouting = main_mod._build_collection_scouting_summary(

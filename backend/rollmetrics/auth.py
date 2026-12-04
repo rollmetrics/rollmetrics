@@ -669,10 +669,6 @@ def load_user_profiles(settings: Settings) -> dict[str, dict[str, Any]]:
 DEMO_USER_TOKEN = "demo-rollmetrics"
 DEMO_USER_EMAIL = "demo@rollmetrics.ca"
 DEMO_USER_NAME = "Demo Athlete"
-# Backwards-compatible aliases
-DEMO_SEBASTIAN_TOKEN = DEMO_USER_TOKEN
-DEMO_SEBASTIAN_EMAIL = DEMO_USER_EMAIL
-DEMO_SEBASTIAN_NAME = DEMO_USER_NAME
 
 
 def build_demo_user() -> dict[str, Any]:
@@ -688,9 +684,6 @@ def build_demo_user() -> dict[str, Any]:
         "academy_name": "IBJJF Gi Curriculum",
         "is_admin": False,
     }
-
-
-build_demo_sebastian_user = build_demo_user
 
 
 def is_admin_user(user: dict[str, Any], settings: Settings) -> bool:
@@ -904,8 +897,8 @@ def authenticate_token_or_bypass(
     settings: Settings,
 ) -> dict[str, Any]:
     """Authenticate an incoming token or permit local bypass strictly in local/test modes."""
-    if token == DEMO_SEBASTIAN_TOKEN:
-        return upsert_user_profile(settings, build_demo_sebastian_user(), fast_read=True)
+    if token == DEMO_USER_TOKEN:
+        return upsert_user_profile(settings, build_demo_user(), fast_read=True)
     if token.startswith(f"{_SESSION_PREFIX}."):
         claims = verify_session_token(token, settings)
         if not _is_email_authorized(claims["email"], settings):
@@ -959,7 +952,7 @@ async def require_user(
     """FastAPI dependency protecting /api/* routes via Bearer header, ?token=, or HttpOnly cookie."""
     token = extract_bearer_token(request) or extract_session_cookie(request)
     if settings.environment == "cloud" or (
-        token and token != DEMO_SEBASTIAN_TOKEN and not token.startswith(f"{_SESSION_PREFIX}.")
+        token and token != DEMO_USER_TOKEN and not token.startswith(f"{_SESSION_PREFIX}.")
     ):
         return await asyncio.to_thread(authenticate_token_or_bypass, token, settings)
     return authenticate_token_or_bypass(token, settings)
@@ -974,7 +967,7 @@ async def authenticate_websocket(websocket: WebSocket, settings: Settings) -> di
         )
         or (websocket.cookies.get(SESSION_COOKIE_NAME) or "").strip()
     )
-    if token and token != DEMO_SEBASTIAN_TOKEN and not token.startswith(f"{_SESSION_PREFIX}."):
+    if token and token != DEMO_USER_TOKEN and not token.startswith(f"{_SESSION_PREFIX}."):
         return await asyncio.to_thread(authenticate_token_or_bypass, token, settings)
     return authenticate_token_or_bypass(token, settings)
 
