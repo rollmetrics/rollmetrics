@@ -5413,13 +5413,16 @@ body {
 }
 
 .verify-athlete-pill {
+  grid-column: 2 / -1;
+  justify-self: start;
+  white-space: nowrap;
   font-size: 0.66rem;
   font-weight: 600;
-  padding: 0.1rem 0.4rem;
+  padding: 0.12rem 0.48rem;
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.18);
+  background: rgba(245, 158, 11, 0.16);
   border: 1px solid rgba(245, 158, 11, 0.42);
   color: #fde68a;
-  margin-left: auto;
+  margin-top: 0.08rem;
   flex-shrink: 0;
 }

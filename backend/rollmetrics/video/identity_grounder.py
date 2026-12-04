@@ -388,12 +388,14 @@ def build_composite_identity_card(
     title_font = _load_font(16)
     sub_font = _load_font(13)
 
+    import textwrap
+
     panels = [
         (
             16,
             crop_a_jpeg,
             f"ATHLETE A: {(name_a or 'Athlete A').strip()[:22]}",
-            (markers_a or "").strip()[:46],
+            (markers_a or "").strip()[:80],
             (248, 250, 252),
             (11, 14, 19),
         ),
@@ -401,7 +403,7 @@ def build_composite_identity_card(
             332,
             crop_b_jpeg,
             f"ATHLETE B: {(name_b or 'Athlete B').strip()[:22]}",
-            (markers_b or "").strip()[:46],
+            (markers_b or "").strip()[:80],
             (37, 99, 235),
             (248, 250, 252),
         ),
@@ -420,9 +422,10 @@ def build_composite_identity_card(
         canvas.paste(crop_img, (px + 8, 52))
 
         if caption:
-            draw.text((px + 10, 322), caption[:42], fill=(226, 232, 240), font=sub_font)
-            if len(caption) > 42:
-                draw.text((px + 10, 340), caption[42:84], fill=(148, 163, 184), font=sub_font)
+            wrapped = textwrap.wrap(caption, width=40)[:2]
+            draw.text((px + 10, 322), wrapped[0], fill=(226, 232, 240), font=sub_font)
+            if len(wrapped) > 1:
+                draw.text((px + 10, 340), wrapped[1], fill=(148, 163, 184), font=sub_font)
 
     buf = io.BytesIO()
     canvas.save(buf, format="JPEG", quality=88)
