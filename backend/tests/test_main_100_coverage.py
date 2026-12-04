@@ -1167,3 +1167,22 @@ async def test_iteration1_http_gzip_cache_bootstrap_gcs_and_prewarm(
     if main_mod._SHARED_GCS_CLIENT is not None and not main_mod._SHARED_GCS_CLIENT.is_closed:
         await main_mod._SHARED_GCS_CLIENT.aclose()
         main_mod._SHARED_GCS_CLIENT = None
+
+
+def test_demo_fallback_match_loading_and_isolation(tmp_path: Path) -> None:
+    s_default = Settings(environment="test", runtime_dir=tmp_path / "rt_demo_fb")
+    fb = main_mod._load_demo_fallback_match(s_default)
+    assert fb is not None and fb["id"] == main_mod.DEMO_MATCH_ID
+
+    demo_matches = main_mod._resolve_matches_for_user(s_default, main_mod.DEMO_SEBASTIAN_EMAIL)
+    assert len(demo_matches) == 1
+    assert demo_matches[0]["id"] == main_mod.DEMO_MATCH_ID
+    assert demo_matches[0]["bucket"] == "film_study"
+
+    s_missing = Settings(
+        environment="test",
+        knowledge_dir=tmp_path / "no_kb",
+        runtime_dir=tmp_path / "rt_demo_none",
+    )
+    assert main_mod._load_demo_fallback_match(s_missing) is None
+    assert main_mod._resolve_matches_for_user(s_missing, main_mod.DEMO_SEBASTIAN_EMAIL) == []
