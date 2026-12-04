@@ -62,6 +62,10 @@ def test_polling_helper_covers_immediate_queued_dict_failed_and_timeout(monkeypa
     )
     res = acs._create_and_poll_interaction(imm_client, {"model": "gemini-4-neon"}, poll_interval_sec=0.0)
     assert res.status == "completed"
+    res_sync = acs._create_and_poll_interaction(
+        imm_client, {"model": "gemini-4-carbon"}, background=False, poll_interval_sec=0.0
+    )
+    assert res_sync.status == "completed"
 
     # 2. Dict response polling: queued -> in_progress -> completed
     poll_states = iter(
@@ -815,3 +819,633 @@ def test_carbon_tiebreaker_timeout_falls_back_to_neon_majority(tmp_path: Path) -
     # 2/3 takedown kept via Neon majority fallback; 1/3 sweep dropped; zero bout crash
     assert [(e.actor.value, e.kind.value) for e in out.events] == [("A", "takedown")]
     assert out.carbon_calls == 0
+
+
+def test_should_apply_som_overlay_and_prompt_block() -> None:
+    from rollmetrics.rules.schema import UniformType
+
+    cl_two = acs.ConsensusEventCluster(
+        actor=AthleteId.ATHLETE_A,
+        kind=EventKind.SWEEP,
+        pass_indices={0, 1},
+        events=[_ev(40.0, "A", "sweep"), _ev(42.0, "A", "sweep")],
+    )
+    cl_one = acs.ConsensusEventCluster(
+        actor=AthleteId.ATHLETE_B,
+        kind=EventKind.GUARD_PASS,
+        pass_indices={0},
+        events=[_ev(70.0, "B", "guard_pass")],
+    )
+    distinct_anchor = IdentityAnchorCard(athlete_a_markers="Blue Gi", athlete_b_markers="White Gi")
+    same_anchor = IdentityAnchorCard(athlete_a_markers="Black Gi", athlete_b_markers="Black Gi")
+
+    nogi_div = MatchDivisionConfig(
+        uniform=UniformType.NOGI,
+        athlete_a_appearance="Black rashguard",
+        athlete_b_appearance="Blue rashguard",
+    )
+    assert acs.should_apply_mat_tracker(nogi_div) is True
+    assert acs.should_apply_mat_tracker(
+        MatchDivisionConfig(athlete_a_appearance="Black Gi", athlete_b_appearance="Black Gi")
+    ) is True
+    assert acs.should_apply_mat_tracker(_div()) is False
+
+    assert acs.should_apply_som_overlay(nogi_div, distinct_anchor, cl_two) is True
+    assert acs.should_apply_som_overlay(_div(), same_anchor, cl_two) is True
+    assert acs.should_apply_som_overlay(_div(), distinct_anchor, cl_one) is True
+    assert acs.should_apply_som_overlay(_div(), distinct_anchor, cl_two) is False
+
+    som_prompt = acs.build_carbon_tiebreaker_prompt(
+        cl_one,
+        start_sec=60.0,
+        end_sec=80.0,
+        num_passes=3,
+        locked_events=[],
+        anchor=same_anchor,
+        division=_div(),
+        allow_referee_signals=True,
+        som_overlay_active=True,
+    )
+    assert "SET-OF-MARK TRACKING OVERLAY ACTIVE" in som_prompt
+    assert "[A] Cyan | [B] Amber" in som_prompt
+
+
+def test_mat_tracker_and_som_overlay_integration_and_fallbacks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    vid = tmp_path / "source.mp4"
+    vid.write_bytes(b"src-mp4")
+
+    # Happy path: mat_tracker renders tracked mp4 and som_overlay renders disputed clip
+    tracked_calls: list[str] = []
+    som_calls: list[tuple[float, float]] = []
+
+    def _fake_tracker(src: Path, out: Path, *, ref_mode: str = "visible", **_kw: Any) -> Any:
+        tracked_calls.append(ref_mode)
+        out.write_bytes(b"tracked-mp4")
+        return types.SimpleNamespace(output_path=out)
+
+    def _fake_som(src: Path, out: Path, *, start_sec: float, end_sec: float, **_kw: Any) -> Any:
+        som_calls.append((start_sec, end_sec))
+        out.write_bytes(b"som-mp4")
+        return types.SimpleNamespace(output_path=out)
+
+    monkeypatch.setattr(acs, "render_tracked_mat_video", _fake_tracker)
+    monkeypatch.setattr(acs, "render_som_replay_clip", _fake_som)
+    monkeypatch.setattr(
+        acs,
+        "ground_athlete_identities",
+        lambda vpath, *_a, **_kw: IdentityAnchorCard(
+            athlete_a_markers="Black Gi",
+            athlete_b_markers="Black Gi",
+            anchor_jpeg=b"",
+        ),
+    )
+
+    uploaded_paths: list[str] = []
+    deleted_names: list[str] = []
+    tb_video_blocks: list[dict[str, Any]] = []
+    s1_idx = 0
+
+    def _fake_upload(file: str) -> Any:
+        uploaded_paths.append(file)
+        tag = f"files/u{len(uploaded_paths)}"
+        return types.SimpleNamespace(name=tag, uri=f"https://f/{tag}", state="ACTIVE")
+
+    def _fake_create(**kw: Any) -> Any:
+        nonlocal s1_idx
+        if kw["model"] == "gemini-4-neon":
+            evs = (
+                [{"timestamp_sec": 50.0, "actor": "A", "kind": "sweep", "hold_duration_sec": 3.2, "in_bounds": True, "confidence": 0.85}]
+                if s1_idx == 0
+                else []
+            )
+            s1_idx += 1
+            return types.SimpleNamespace(id=f"n{s1_idx}", status="completed", output_text=json.dumps({"events": evs, "positional_dominance_leader": "A"}))
+        vblk = next(it for it in kw["input"] if it.get("type") == "video")
+        tb_video_blocks.append(vblk)
+        return types.SimpleNamespace(
+            id="c1",
+            status="completed",
+            output_text=json.dumps(
+                {
+                    "verdict": "confirm",
+                    "confirmed_actor": "A",
+                    "confirmed_kind": "sweep",
+                    "timestamp_sec": 50.0,
+                    "hold_duration_sec": 3.2,
+                    "in_bounds": True,
+                    "confidence": 0.92,
+                    "legs_cleared_for_3s": True,
+                    "both_hooks_or_body_triangle_for_3s": False,
+                    "bottom_had_active_guard_before_sweep": True,
+                    "already_past_guard_before_window": False,
+                    "is_physical_tap_not_horn": False,
+                }
+            ),
+        )
+
+    fake_client = types.SimpleNamespace(
+        files=types.SimpleNamespace(
+            upload=_fake_upload,
+            delete=lambda name: deleted_names.append(name),
+        ),
+        interactions=types.SimpleNamespace(create=_fake_create),
+    )
+
+    out = acs.score_video_agentic_consensus(
+        vid,
+        MatchDivisionConfig(athlete_a_appearance="Black Gi", athlete_b_appearance="Black Gi"),
+        num_passes=2,
+        total_dur_override=120.0,
+        allow_referee_signals=False,
+        use_mat_tracker=True,
+        use_som_overlay=True,
+        genai_client=fake_client,
+        poll_interval_sec=0.0,
+    )
+    assert out.mat_tracker_applied is True
+    assert out.som_overlay_clips == 1
+    assert tracked_calls == ["masked"]
+    assert som_calls == [(40.0, 60.0)]
+    assert len(uploaded_paths) == 2
+    assert uploaded_paths[0].endswith("tracked_720p.mp4")
+    assert "som_cl0" in uploaded_paths[1]
+    assert set(deleted_names) == {"files/u1", "files/u2"}
+    assert "start_offset" not in tb_video_blocks[0]["processing"]
+    assert [(e.actor.value, e.kind.value) for e in out.events] == [("A", "sweep")]
+
+    # Fallback paths: both mat_tracker and som_overlay raise RuntimeError -> graceful fallback
+    monkeypatch.setattr(
+        acs,
+        "render_tracked_mat_video",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("tracker boom")),
+    )
+    monkeypatch.setattr(
+        acs,
+        "render_som_replay_clip",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("som boom")),
+    )
+    s1_idx = 0
+    uploaded_paths.clear()
+    deleted_names.clear()
+    tb_video_blocks.clear()
+
+    out_fb = acs.score_video_agentic_consensus(
+        vid,
+        MatchDivisionConfig(athlete_a_appearance="Black Gi", athlete_b_appearance="Black Gi"),
+        num_passes=2,
+        total_dur_override=120.0,
+        allow_referee_signals=True,
+        use_mat_tracker=True,
+        use_som_overlay=True,
+        genai_client=fake_client,
+        poll_interval_sec=0.0,
+    )
+    assert out_fb.mat_tracker_applied is False
+    assert out_fb.som_overlay_clips == 0
+    assert uploaded_paths == [str(vid)]
+    assert deleted_names == ["files/u1"]
+    assert tb_video_blocks[0]["processing"]["start_offset"] == "40.0s"
+
+
+def test_v2_runner_and_cli_wire_agentic_consensus_tracked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    parser = build_parser()
+    parsed = parser.parse_args(
+        ["encyclopedia", "eval-v2", "--split", "calibration", "--model", "gemini-4-neon", "--strategy", "agentic_consensus_tracked"]
+    )
+    assert parsed.strategy == "agentic_consensus_tracked"
+
+    v2_dir = tmp_path / "sbv2_tracked"
+    v2_dir.mkdir(parents=True)
+    entry = MatchManifestEntry(
+        match_id="sbv2_act_1",
+        video_id="vid_act_1",
+        url="https://example.com/act1",
+        start_sec=0.0,
+        end_sec=120.0,
+        athlete_a="Alpha",
+        athlete_b="Beta",
+        athlete_a_appearance="Black Gi",
+        athlete_b_appearance="Black Gi",
+        division="Adult Black",
+        belt="black",
+        uniform="gi",
+        age_division="adult",
+        event_group="worlds_2025",
+    )
+    gt = GroundTruthMatchLabel(
+        match_id="sbv2_act_1",
+        video_id="vid_act_1",
+        active_bout_start_sec=0.0,
+        active_bout_end_sec=120.0,
+        athlete_a_appearance="Black Gi",
+        athlete_b_appearance="Black Gi",
+        events=[],
+        final_score_a=CompactScore(points=0),
+        final_score_b=CompactScore(points=0),
+        winner="A",
+        method="advantages",
+    )
+    (v2_dir / "matches.jsonl").write_text(entry.model_dump_json() + "\n", encoding="utf-8")
+    (v2_dir / "labels.jsonl").write_text(gt.model_dump_json() + "\n", encoding="utf-8")
+    splits = build_deterministic_splits([entry], calibration_ratio=1.0)
+    write_splits_manifest(v2_dir / "splits.json", splits)
+
+    captured_flags: list[tuple[bool, bool]] = []
+
+    def _fake_consensus(**kw: Any) -> acs.AgenticConsensusOutput:
+        captured_flags.append((bool(kw.get("use_mat_tracker")), bool(kw.get("use_som_overlay"))))
+        return acs.AgenticConsensusOutput(events=[], tiebreak_leader="A", mat_tracker_applied=True, som_overlay_clips=1)
+
+    monkeypatch.setattr(acs, "score_video_agentic_consensus", _fake_consensus)
+
+    class _FakeVault:
+        def __init__(self, bucket: str) -> None:
+            self.bucket = bucket
+
+        def download_file(self, _remote: str, dst: Path) -> None:
+            dst.write_bytes(b"mp4")
+
+    monkeypatch.setattr(v2_runner, "GCSVault", _FakeVault)
+    cfg = Settings(runtime_dir=tmp_path / "runtime", gemini_api_key="test-key")
+    report = v2_runner.run_scoreboard_v2_eval(
+        v2_dir=v2_dir,
+        split="calibration",
+        model_id="gemini-4-neon",
+        prompt_variant="id_locked_v2",
+        strategy="agentic_consensus_tracked",
+        ref_masked=False,
+        settings=cfg,
+    )
+    assert report["strategy"] == "agentic_consensus_tracked"
+    assert captured_flags == [(True, True)]
+
+
+def test_cross_kind_suppression_carbon_guards_and_mixed_grappling_pass(tmp_path: Path) -> None:
+    # 1. Cross-kind mutual exclusion: takedown+sweep <= 8s, mount+back_control <= 4s
+    raw = [
+        _ev(94.5, "A", "takedown", 3.2, conf=0.80),
+        _ev(94.5, "A", "sweep", 3.5, conf=0.92),  # higher conf replaces takedown
+        _ev(105.0, "A", "takedown", 3.2, conf=0.90),  # > 8s later, kept
+        _ev(105.5, "B", "sweep", 3.2, conf=0.90),  # different actor, kept
+        _ev(467.0, "A", "back_control", 3.4, conf=0.95),
+        _ev(467.5, "A", "mount", 3.1, conf=0.82),  # lower conf within 4s, dropped
+    ]
+    deduped = acs.suppress_cross_kind_duplicates(raw)
+    assert [(e.actor.value, e.kind.value, e.timestamp_sec) for e in deduped] == [
+        ("A", "sweep", 94.5),
+        ("A", "takedown", 105.0),
+        ("B", "sweep", 105.5),
+        ("A", "back_control", 467.0),
+    ]
+
+    # 2. Carbon guards: takedown_initiated_before_guard_pull=False -> reject; stabilized_3s_in_bounds=False -> advantage
+    cl_td = acs.ConsensusEventCluster(
+        actor=AthleteId.ATHLETE_A,
+        kind=EventKind.TAKEDOWN,
+        pass_indices={0},
+        events=[_ev(20.0, "A", "takedown", 3.1)],
+    )
+    assert (
+        acs.resolve_carbon_tiebreaker_verdict(
+            {
+                "verdict": "confirm",
+                "confirmed_actor": "A",
+                "confirmed_kind": "takedown",
+                "timestamp_sec": 20.0,
+                "hold_duration_sec": 3.1,
+                "takedown_initiated_before_guard_pull": False,
+                "stabilized_3s_in_bounds": True,
+            },
+            cl_td,
+            start_sec=10.0,
+            end_sec=30.0,
+        )
+        is None
+    )
+    dg_unstab = acs.resolve_carbon_tiebreaker_verdict(
+        {
+            "verdict": "confirm",
+            "confirmed_actor": "A",
+            "confirmed_kind": "sweep",
+            "timestamp_sec": 22.0,
+            "hold_duration_sec": 2.8,
+            "bottom_had_active_guard_before_sweep": True,
+            "stabilized_3s_in_bounds": False,
+        },
+        cl_td,
+        start_sec=10.0,
+        end_sec=30.0,
+    )
+    assert dg_unstab is not None
+    assert dg_unstab.kind == EventKind.ADVANTAGE
+    assert dg_unstab.hold_duration_sec == 2.5
+
+    # 3. Mixed 1-of-3 pure-grappling Stage-1 pass
+    vid = tmp_path / "mixed.mp4"
+    vid.write_bytes(b"mp4")
+    seen_prompts: list[str] = []
+
+    def _fake_create(**kw: Any) -> Any:
+        txt_blk = next(it["text"] for it in kw["input"] if it.get("type") == "text")
+        seen_prompts.append(txt_blk)
+        return types.SimpleNamespace(
+            id="m",
+            status="completed",
+            output_text='{"events": [], "positional_dominance_leader": "even"}',
+        )
+
+    fake_client = types.SimpleNamespace(
+        files=types.SimpleNamespace(
+            upload=lambda file: types.SimpleNamespace(name="files/m1", uri="https://f/m1", state="ACTIVE"),
+            delete=lambda name: None,
+        ),
+        interactions=types.SimpleNamespace(create=_fake_create),
+    )
+    acs.score_video_agentic_consensus(
+        vid,
+        _div(),
+        num_passes=3,
+        total_dur_override=120.0,
+        allow_referee_signals=True,
+        mixed_grappling_pass=True,
+        genai_client=fake_client,
+        poll_interval_sec=0.0,
+    )
+    assert len(seen_prompts) == 3
+    ref_prompts = [p for p in seen_prompts if "BIOMECHANICAL-FIRST" in p]
+    pure_prompts = [p for p in seen_prompts if "PURE GRAPPLING MECHANICS ONLY" in p]
+    assert len(ref_prompts) == 2
+    assert len(pure_prompts) == 1
+
+
+def test_ref_authority_mode_override_majority_protection_and_v2_dispatch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from rollmetrics.video.ref_gesture_detector import RefWristbandAnchor
+
+    wb = RefWristbandAnchor(
+        wristband_arm="right",
+        wristband_athlete="A",
+        bare_arm="left",
+        bare_arm_athlete="B",
+        confidence=0.95,
+        source="identity_card",
+    )
+    anchor = IdentityAnchorCard(
+        athlete_a_markers="Blue Gi (Green/Yellow belt)",
+        athlete_b_markers="White Gi",
+        green_yellow_athlete="A",
+    )
+    cl_one = acs.ConsensusEventCluster(
+        actor=AthleteId.ATHLETE_A,
+        kind=EventKind.MOUNT,
+        pass_indices={0},
+        events=[_ev(60.0, "A", "mount", 3.1, summary="mount")],
+    )
+    cl_two = acs.ConsensusEventCluster(
+        actor=AthleteId.ATHLETE_A,
+        kind=EventKind.GUARD_PASS,
+        pass_indices={0, 1},
+        events=[_ev(45.0, "A", "guard_pass", 3.2), _ev(46.0, "A", "guard_pass", 3.1)],
+    )
+
+    # 1. hard_bouts_only blocks 1/3 Contrast-Gi SoM overlay
+    assert acs.should_apply_som_overlay(_div(), anchor, cl_one, hard_bouts_only=True) is False
+
+    # 2. Stage-1 & Tie-breaker prompts include asymmetric occlusion rule and wristband lock
+    p1 = acs.build_clean_ibjjf_consensus_prompt(
+        _div(), anchor, 300.0, allow_referee_signals=True, wristband_anchor=wb, ref_authority_mode=True
+    )
+    assert "ASYMMETRIC REFEREE-OCCLUSION RULE" in p1
+    assert "Wristband Lock" in p1
+
+    tb_p = acs.build_carbon_tiebreaker_prompt(
+        cl_one,
+        start_sec=50.0,
+        end_sec=70.0,
+        num_passes=3,
+        locked_events=[],
+        anchor=anchor,
+        division=_div(),
+        allow_referee_signals=True,
+        wristband_anchor=wb,
+        ref_authority_mode=True,
+    )
+    assert "REFEREE-AUTHORITY FIELDS" in tb_p
+    assert "CRITICAL ASYMMETRIC RULE" in tb_p
+
+    # 3. Referee-override: visible 4-finger vertical signal overrides downgrade_advantage
+    overridden = acs.resolve_carbon_tiebreaker_verdict(
+        {
+            "verdict": "downgrade_advantage",
+            "confirmed_actor": "A",
+            "confirmed_kind": "mount",
+            "timestamp_sec": 60.5,
+            "hold_duration_sec": 2.7,
+            "confidence": 0.85,
+            "referee_upper_body_visible": True,
+            "ref_gesture_kind": "four_fingers_vertical",
+            "ref_signaling_arm": "right",
+            "ref_finger_count": 4,
+            "ref_gesture_confidence": 0.90,
+            "reason": "mount with 4 fingers raised",
+        },
+        cl_one,
+        start_sec=50.0,
+        end_sec=70.0,
+        num_passes=3,
+        allow_referee_signals=True,
+        wristband_anchor=wb,
+        ref_authority_mode=True,
+    )
+    assert overridden is not None
+    assert overridden.kind == EventKind.MOUNT
+    assert overridden.actor == AthleteId.ATHLETE_A
+
+    # 4. 2/3 majority protected from stabilized_3s_in_bounds=False when ref occluded
+    kept_maj = acs.resolve_carbon_tiebreaker_verdict(
+        {
+            "verdict": "confirm",
+            "confirmed_actor": "A",
+            "confirmed_kind": "guard_pass",
+            "timestamp_sec": 45.5,
+            "hold_duration_sec": 3.1,
+            "legs_cleared_for_3s": True,
+            "already_past_guard_before_window": False,
+            "stabilized_3s_in_bounds": False,
+            "referee_upper_body_visible": False,
+        },
+        cl_two,
+        start_sec=35.0,
+        end_sec=55.0,
+        num_passes=3,
+        allow_referee_signals=True,
+        wristband_anchor=wb,
+        ref_authority_mode=True,
+    )
+    assert kept_maj is not None and kept_maj.kind == EventKind.GUARD_PASS
+
+    # 1/3 minority still downgraded when stabilized_3s_in_bounds=False
+    dg_min = acs.resolve_carbon_tiebreaker_verdict(
+        {
+            "verdict": "confirm",
+            "confirmed_actor": "A",
+            "confirmed_kind": "mount",
+            "timestamp_sec": 60.5,
+            "hold_duration_sec": 3.1,
+            "stabilized_3s_in_bounds": False,
+            "referee_upper_body_visible": False,
+        },
+        cl_one,
+        start_sec=50.0,
+        end_sec=70.0,
+        num_passes=3,
+        allow_referee_signals=True,
+        wristband_anchor=wb,
+        ref_authority_mode=True,
+    )
+    assert dg_min is not None and dg_min.kind == EventKind.ADVANTAGE
+
+    # 5. End-to-end score_video_agentic_consensus with ref_authority_mode=True + Neon tie-breaker
+    vid = tmp_path / "ref_auth.mp4"
+    vid.write_bytes(b"mp4")
+    monkeypatch.setattr(acs, "ground_athlete_identities", lambda *_a, **_kw: anchor)
+    s1_idx = 0
+    seen_schemas: list[dict[str, Any]] = []
+
+    def _fake_create(**kw: Any) -> Any:
+        nonlocal s1_idx
+        schema = kw["response_format"]["schema"]
+        seen_schemas.append(schema)
+        if schema is acs.GLOBAL_PROPOSAL_SCHEMA:
+            evs = (
+                [{"timestamp_sec": 60.0, "actor": "A", "kind": "mount", "hold_duration_sec": 3.2, "in_bounds": True, "confidence": 0.9}]
+                if s1_idx == 0
+                else []
+            )
+            s1_idx += 1
+            return types.SimpleNamespace(id=f"ra{s1_idx}", status="completed", output_text=json.dumps({"events": evs, "positional_dominance_leader": "A"}))
+        return types.SimpleNamespace(
+            id="ra_tb",
+            status="completed",
+            output_text=json.dumps(
+                {
+                    "verdict": "confirm",
+                    "confirmed_actor": "A",
+                    "confirmed_kind": "mount",
+                    "timestamp_sec": 60.0,
+                    "hold_duration_sec": 3.2,
+                    "in_bounds": True,
+                    "confidence": 0.9,
+                    "legs_cleared_for_3s": True,
+                    "both_hooks_or_body_triangle_for_3s": False,
+                    "bottom_had_active_guard_before_sweep": False,
+                    "already_past_guard_before_window": False,
+                    "is_physical_tap_not_horn": False,
+                    "takedown_initiated_before_guard_pull": True,
+                    "stabilized_3s_in_bounds": True,
+                    "referee_upper_body_visible": False,
+                    "ref_gesture_kind": "ref_occluded",
+                    "ref_signaling_arm": "none",
+                    "ref_finger_count": 0,
+                    "ref_gesture_confidence": 0.0,
+                }
+            ),
+        )
+
+    fake_client = types.SimpleNamespace(
+        files=types.SimpleNamespace(
+            upload=lambda file: types.SimpleNamespace(name="files/ra1", uri="https://f/ra1", state="ACTIVE"),
+            delete=lambda name: None,
+        ),
+        interactions=types.SimpleNamespace(create=_fake_create),
+    )
+    out = acs.score_video_agentic_consensus(
+        vid,
+        _div(),
+        primary_model="gemini-4-neon",
+        tiebreaker_model="gemini-4-neon",
+        num_passes=2,
+        total_dur_override=120.0,
+        allow_referee_signals=True,
+        som_hard_bouts_only=True,
+        ref_authority_mode=True,
+        genai_client=fake_client,
+        poll_interval_sec=0.0,
+    )
+    assert out.wristband_locked is True
+    assert acs.REF_AUTH_TIEBREAKER_SCHEMA in seen_schemas
+    assert [(e.actor.value, e.kind.value) for e in out.events] == [("A", "mount")]
+
+    # 6. v2_runner dispatches agentic_consensus_ref_auth with Neon tie-breaker + ref_authority_mode=True
+    parser = build_parser()
+    assert parser.parse_args(["encyclopedia", "eval-v2", "--strategy", "agentic_consensus_ref_auth"]).strategy == "agentic_consensus_ref_auth"
+    v2_dir = tmp_path / "sbv2_ra"
+    v2_dir.mkdir(parents=True)
+    entry = MatchManifestEntry(
+        match_id="sbv2_ra_1",
+        video_id="vid_ra_1",
+        url="https://example.com/ra1",
+        start_sec=0.0,
+        end_sec=120.0,
+        athlete_a="Alpha",
+        athlete_b="Beta",
+        athlete_a_appearance="Blue Gi",
+        athlete_b_appearance="White Gi",
+        division="Adult Black",
+        belt="black",
+        uniform="gi",
+        age_division="adult",
+        event_group="worlds_2025",
+    )
+    gt = GroundTruthMatchLabel(
+        match_id="sbv2_ra_1",
+        video_id="vid_ra_1",
+        active_bout_start_sec=0.0,
+        active_bout_end_sec=120.0,
+        athlete_a_appearance="Blue Gi",
+        athlete_b_appearance="White Gi",
+        events=[],
+        final_score_a=CompactScore(points=0),
+        final_score_b=CompactScore(points=0),
+        winner="A",
+        method="advantages",
+    )
+    (v2_dir / "matches.jsonl").write_text(entry.model_dump_json() + "\n", encoding="utf-8")
+    (v2_dir / "labels.jsonl").write_text(gt.model_dump_json() + "\n", encoding="utf-8")
+    write_splits_manifest(v2_dir / "splits.json", build_deterministic_splits([entry], calibration_ratio=1.0))
+
+    captured_kw: dict[str, Any] = {}
+
+    def _capture_consensus(**kw: Any) -> acs.AgenticConsensusOutput:
+        captured_kw.update(kw)
+        return acs.AgenticConsensusOutput(events=[], tiebreak_leader="A", wristband_locked=True)
+
+    monkeypatch.setattr(acs, "score_video_agentic_consensus", _capture_consensus)
+
+    class _FakeVault:
+        def __init__(self, bucket: str) -> None:
+            self.bucket = bucket
+
+        def download_file(self, _remote: str, dst: Path) -> None:
+            dst.write_bytes(b"mp4")
+
+    monkeypatch.setattr(v2_runner, "GCSVault", _FakeVault)
+    report = v2_runner.run_scoreboard_v2_eval(
+        v2_dir=v2_dir,
+        split="calibration",
+        model_id="gemini-4-neon",
+        prompt_variant="id_locked_v2",
+        strategy="agentic_consensus_ref_auth",
+        ref_masked=False,
+        settings=Settings(runtime_dir=tmp_path / "rt", gemini_api_key="test-key"),
+    )
+    assert report["strategy"] == "agentic_consensus_ref_auth"
+    assert captured_kw["tiebreaker_model"] == "gemini-4-neon"
+    assert captured_kw["ref_authority_mode"] is True
+    assert captured_kw["som_hard_bouts_only"] is True
+    assert captured_kw["tiebreaker_background"] is True

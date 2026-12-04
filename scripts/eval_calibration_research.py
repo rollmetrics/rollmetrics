@@ -61,6 +61,10 @@ REFERENCE_PARETO_SERIES: list[tuple[str, str, Literal["Ref-Visible", "Ref-Masked
     ("gemini-4-neon:id_locked_v2", "Neon Whole-Video", "Ref-Visible"),
     (DEFAULT_BASELINE_VISIBLE_KEY, "Consensus Global-VAR", "Ref-Visible"),
     (DEFAULT_BASELINE_MASKED_KEY, "Global-VAR Ref-Masked", "Ref-Masked"),
+    ("gemini-4-neon:id_locked_v2:agentic_consensus", "agentic_consensus (gemini-4-neon)", "Ref-Visible"),
+    ("gemini-4-neon:grappling_only:agentic_consensus:ref_masked", "agentic_consensus (gemini-4-neon)", "Ref-Masked"),
+    ("gemini-4-hydrogen:id_locked_v2:agentic_consensus_tracked", "agentic_consensus_tracked (gemini-4-hydrogen)", "Ref-Visible"),
+    ("gemini-4-hydrogen:grappling_only:agentic_consensus_tracked:ref_masked", "agentic_consensus_tracked (gemini-4-hydrogen)", "Ref-Masked"),
 ]
 
 
@@ -512,6 +516,12 @@ def _draw_dashed_line(
 def _short_plot_label(raw_label: str) -> str:
     """Normalizes verbose strategy labels into short, scannable chart names."""
     low = raw_label.strip().lower()
+    if "agentic_consensus_ref_auth" in low or "ref-auth" in low:
+        return "Ref-Auth (Neon)"
+    if "agentic_consensus_tracked" in low or "agentic tracked" in low:
+        if "hydrogen" in low:
+            return "Tracked (Hydrogen)"
+        return "Agentic Tracked"
     if "agentic_consensus" in low or "agentic consensus" in low:
         return "Agentic Consensus"
     if "global-var" in low or "global_var" in low:

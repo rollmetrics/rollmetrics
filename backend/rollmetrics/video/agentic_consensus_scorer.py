@@ -37,18 +37,34 @@ from rollmetrics.config import Settings, get_settings
 from rollmetrics.evals.pricing import get_model_pricing
 from rollmetrics.providers.base import EVENT_KIND_VALUES, coerce_raw_event, parse_json_lenient
 from rollmetrics.providers.gemini_cloud import extract_interaction_text, extract_interaction_usage
-from rollmetrics.rules.schema import AthleteId, EventKind, MatchDivisionConfig, RawObservedEvent
+from rollmetrics.rules.schema import (
+    AthleteId,
+    EventKind,
+    MatchDivisionConfig,
+    RawObservedEvent,
+    UniformType,
+)
 from rollmetrics.video.global_var_scorer import (
     GLOBAL_PROPOSAL_SCHEMA,
     IdentityAnchorCard,
     enforce_ibjjf_rescore_rules,
     ground_athlete_identities,
 )
+from rollmetrics.video.mat_tracker import render_tracked_mat_video
 from rollmetrics.video.motion_pause_scorer import (
     POINT_SCORING_KINDS,
     _call_with_transient_retries,
     probe_video_duration,
 )
+from rollmetrics.video.ref_gesture_detector import (
+    RefGestureKind,
+    RefWristbandAnchor,
+    format_ibjjf_ref_gesture_prompt_block,
+    ground_referee_wristband_mapping,
+    parse_ref_gesture_signal,
+    reconcile_gesture_and_biomechanics,
+)
+from rollmetrics.video.som_overlay import needs_som_overlay, render_som_replay_clip
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +91,8 @@ CARBON_TIEBREAKER_SCHEMA: dict[str, Any] = {
         "bottom_had_active_guard_before_sweep": {"type": "boolean"},
         "already_past_guard_before_window": {"type": "boolean"},
         "is_physical_tap_not_horn": {"type": "boolean"},
+        "takedown_initiated_before_guard_pull": {"type": "boolean"},
+        "stabilized_3s_in_bounds": {"type": "boolean"},
         "reason": {"type": "string"},
     },
     "required": [
@@ -90,6 +108,34 @@ CARBON_TIEBREAKER_SCHEMA: dict[str, Any] = {
         "bottom_had_active_guard_before_sweep",
         "already_past_guard_before_window",
         "is_physical_tap_not_horn",
+        "takedown_initiated_before_guard_pull",
+        "stabilized_3s_in_bounds",
+    ],
+}
+
+REF_AUTH_TIEBREAKER_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        **CARBON_TIEBREAKER_SCHEMA["properties"],
+        "referee_upper_body_visible": {"type": "boolean"},
+        "ref_gesture_kind": {
+            "type": "string",
+            "enum": [k.value for k in RefGestureKind],
+        },
+        "ref_signaling_arm": {
+            "type": "string",
+            "enum": ["wristband", "bare", "right", "left", "both", "none"],
+        },
+        "ref_finger_count": {"type": "integer"},
+        "ref_gesture_confidence": {"type": "number"},
+    },
+    "required": [
+        *CARBON_TIEBREAKER_SCHEMA["required"],
+        "referee_upper_body_visible",
+        "ref_gesture_kind",
+        "ref_signaling_arm",
+        "ref_finger_count",
+        "ref_gesture_confidence",
     ],
 }
 
@@ -146,11 +192,79 @@ class AgenticConsensusOutput:
     unanimous_clusters: int = 0
     disputed_clusters: int = 0
     carbon_calls: int = 0
+    mat_tracker_applied: bool = False
+    som_overlay_clips: int = 0
+    wristband_locked: bool = False
     input_tokens: int = 0
     output_tokens: int = 0
     thought_tokens: int = 0
     latency_ms: float = 0.0
     cost_usd: float = 0.0
+
+
+def should_apply_mat_tracker(division: MatchDivisionConfig) -> bool:
+    """Returns True for No-Gi or same/similar-color Gi bouts where zoom tracking helps most."""
+    if division.uniform == UniformType.NOGI:
+        return True
+    return needs_som_overlay(
+        division.athlete_a_appearance,
+        division.athlete_b_appearance,
+        is_disputed=False,
+    )
+
+
+def should_apply_som_overlay(
+    division: MatchDivisionConfig,
+    anchor: IdentityAnchorCard,
+    cluster: ConsensusEventCluster,
+    *,
+    hard_bouts_only: bool = False,
+) -> bool:
+    """Returns True when a disputed window should get [A] Cyan / [B] Amber SoM overlay."""
+    if division.uniform == UniformType.NOGI:
+        return True
+    if needs_som_overlay(anchor.athlete_a_markers, anchor.athlete_b_markers, is_disputed=False):
+        return True
+    if hard_bouts_only:
+        return False
+    return cluster.vote_count == 1
+
+
+def suppress_cross_kind_duplicates(
+    events: list[RawObservedEvent],
+    *,
+    td_sweep_window_sec: float = 8.0,
+    mount_back_window_sec: float = 4.0,
+) -> list[RawObservedEvent]:
+    """Suppresses same-actor mutually exclusive double-scores (takedown+sweep, mount+back)."""
+    ordered = sorted(events, key=lambda e: float(e.timestamp_sec))
+    kept: list[RawObservedEvent] = []
+    td_sweep = frozenset({EventKind.TAKEDOWN, EventKind.SWEEP})
+    mount_back = frozenset({EventKind.MOUNT, EventKind.BACK_CONTROL})
+
+    for ev in ordered:
+        conflict_idx: int | None = None
+        for idx, prev in enumerate(kept):
+            if prev.actor != ev.actor or prev.kind == ev.kind:
+                continue
+            dt = abs(float(ev.timestamp_sec) - float(prev.timestamp_sec))
+            pair = frozenset({prev.kind, ev.kind})
+            if (pair == td_sweep and dt <= td_sweep_window_sec) or (
+                pair == mount_back and dt <= mount_back_window_sec
+            ):
+                conflict_idx = idx
+                break
+        if conflict_idx is None:
+            kept.append(ev)
+        else:
+            prev = kept[conflict_idx]
+            ev_rank = (float(ev.confidence), float(ev.hold_duration_sec))
+            prev_rank = (float(prev.confidence), float(prev.hold_duration_sec))
+            if ev_rank > prev_rank:
+                kept[conflict_idx] = ev
+
+    kept.sort(key=lambda e: float(e.timestamp_sec))
+    return kept
 
 
 def _interaction_field(interaction: Any, key: str) -> Any:
@@ -163,12 +277,14 @@ def _create_and_poll_interaction(
     client: Any,
     kwargs: dict[str, Any],
     *,
+    background: bool = True,
     poll_interval_sec: float = 2.0,
     poll_timeout_sec: float = 420.0,
 ) -> Any:
-    """Submits a `background=True` interaction and polls `interactions.get` until completion."""
+    """Submits an interaction (optionally `background=True` with polling) until completion."""
     req_kwargs = dict(kwargs)
-    req_kwargs["background"] = True
+    if background:
+        req_kwargs["background"] = True
     interaction = _call_with_transient_retries(lambda: client.interactions.create(**req_kwargs))
 
     status = str(_interaction_field(interaction, "status") or "").strip().lower()
@@ -224,19 +340,35 @@ def build_clean_ibjjf_consensus_prompt(
     total_dur: float,
     *,
     allow_referee_signals: bool,
+    wristband_anchor: RefWristbandAnchor | None = None,
+    ref_authority_mode: bool = False,
 ) -> str:
     """Builds the clean IBJJF v6.1 full-match scoring prompt for Stage-1 self-consistency passes."""
     if allow_referee_signals:
-        evidence_block = (
-            "REFEREE AND GRAPPLING EVIDENCE (FOREGROUND MAT ONLY):\n"
-            "- Ignore distant referees or athletes on background mats.\n"
-            "- Combine clear grappling control with the foreground center referee's IBJJF signals:\n"
-            "  * 2 fingers raised above shoulder = +2 pts (`takedown`, `sweep`, `knee_on_belly` held >=3.0s).\n"
-            "  * 3 fingers raised above shoulder = +3 pts (`guard_pass` held >=3.0s).\n"
-            "  * 4 fingers raised above shoulder = +4 pts (`mount`, `back_control` with both hooks or locked body triangle held >=3.0s).\n"
-            "  * Horizontal side-extended arm = +1 `advantage` (never points).\n"
-            "  * Circular hand wave + point = `minor_foul` or `double_stalling`.\n"
-        )
+        if ref_authority_mode:
+            gesture_block = format_ibjjf_ref_gesture_prompt_block(
+                wristband_anchor,
+                allow_referee_signals=True,
+            )
+            evidence_block = (
+                f"{gesture_block}\n"
+                "ASYMMETRIC REFEREE-OCCLUSION RULE (CRITICAL):\n"
+                "- Broadcast cameras frequently crop the standing referee above the waist or out of frame.\n"
+                "- NEVER skip or downgrade a clear >=3.0s biomechanical score just because the referee's hands are off-frame or cropped.\n"
+                "- Use visible foreground referee gestures to confirm, attribute, or add points; when the referee's upper body/hands are not clearly visible, score strictly from grappling biomechanics.\n"
+            )
+        else:
+            evidence_block = (
+                "REFEREE AND GRAPPLING EVIDENCE (BIOMECHANICAL-FIRST, FOREGROUND MAT ONLY):\n"
+                "- Score EVERY clear >=3.0s dominant grappling transition directly from body control even if the referee is off-camera, occluded, or late to signal.\n"
+                "- Ignore distant referees or athletes on background mats.\n"
+                "- When the foreground center referee is visible, use his IBJJF signals to corroborate control:\n"
+                "  * 2 fingers raised above shoulder = +2 pts (`takedown`, `sweep`, `knee_on_belly` held >=3.0s).\n"
+                "  * 3 fingers raised above shoulder = +3 pts (`guard_pass` held >=3.0s).\n"
+                "  * 4 fingers raised above shoulder = +4 pts (`mount`, `back_control` with both hooks or locked body triangle held >=3.0s).\n"
+                "  * Horizontal side-extended arm = +1 `advantage` (never points).\n"
+                "  * Circular hand wave + point = `minor_foul` or `double_stalling`.\n"
+            )
     else:
         evidence_block = (
             "PURE GRAPPLING MECHANICS ONLY (REFEREE MASKED / DISABLED):\n"
@@ -335,6 +467,9 @@ def build_carbon_tiebreaker_prompt(
     anchor: IdentityAnchorCard,
     division: MatchDivisionConfig,
     allow_referee_signals: bool,
+    som_overlay_active: bool = False,
+    wristband_anchor: RefWristbandAnchor | None = None,
+    ref_authority_mode: bool = False,
 ) -> str:
     """Builds the ViCoS-style biomechanical tie-breaker prompt for a disputed split event."""
     prop_lines = [
@@ -347,11 +482,33 @@ def build_carbon_tiebreaker_prompt(
         if allow_referee_signals
         else "- Score strictly from biomechanical grappling control (ignore any referee gestures).\n"
     )
+    ref_auth_block = ""
+    if allow_referee_signals and ref_authority_mode:
+        gesture_block = format_ibjjf_ref_gesture_prompt_block(
+            wristband_anchor,
+            allow_referee_signals=True,
+        )
+        ref_auth_block = (
+            f"{gesture_block}\n"
+            "REFEREE-AUTHORITY FIELDS (REQUIRED):\n"
+            "- `referee_upper_body_visible`: true ONLY if the foreground center referee's upper body/raised hand is clearly visible in frame (false if off-frame or cropped above the waist).\n"
+            "- `ref_gesture_kind`, `ref_signaling_arm`, `ref_finger_count` (0..5), `ref_gesture_confidence` (0..1): report the exact visible gesture if `referee_upper_body_visible=true`, else `ref_occluded` / `none` / `0` / `0.0`.\n"
+            "- CRITICAL ASYMMETRIC RULE: If `referee_upper_body_visible=false`, NEVER downgrade or reject a clear biomechanical score for lack of a referee signal; judge strictly on grappling biomechanics.\n\n"
+        )
+    som_block = (
+        "SET-OF-MARK TRACKING OVERLAY ACTIVE:\n"
+        "- Translucent Cyan [A] and Amber [B] contours and torso badges track the two foreground athletes continuously across this clipped replay (legend: '[A] Cyan | [B] Amber').\n"
+        "- Follow the continuous contours through scrambles, and cross-check [A]/[B] against the VERIFIED ATHLETE VISUAL IDENTITY card above before setting `confirmed_actor`.\n\n"
+        if som_overlay_active
+        else ""
+    )
     return (
         f"IBJJF Biomechanical Tie-Breaker Review ({division.age_division.value.upper()} {division.belt.value.upper()} "
         f"{division.uniform.value.upper()}).\n"
         f"You are viewing ONLY the high-resolution 4 fps window [{start_sec:.1f}s, {end_sec:.1f}s] of the full match.\n\n"
         f"{anchor.format_prompt_block(allow_referee_signals=allow_referee_signals)}\n\n"
+        f"{ref_auth_block}"
+        f"{som_block}"
         f"ALREADY-LOCKED UNANIMOUS EVENTS IN THIS MATCH (DO NOT RE-SCORE ALREADY-HELD POSITIONS):\n"
         f"{_format_locked_events_context(locked_events)}\n\n"
         f"DISPUTED CANDIDATE EVENT ({cluster.vote_count}/{num_passes} passes agreed):\n"
@@ -364,7 +521,9 @@ def build_carbon_tiebreaker_prompt(
         "2. `both_hooks_or_body_triangle_for_3s`: Did the attacking athlete hold chest-to-back control with BOTH uncrossed inner-thigh hooks OR a locked Figure-Four Body Triangle for >=3.0 full seconds in-bounds?\n"
         "3. `bottom_had_active_guard_before_sweep`: Before reversing to top control, did the sweeping athlete clearly start from an active bottom guard (legs between/entangled with opponent), rather than escaping bottom side control, mount, or turtle?\n"
         "4. `already_past_guard_before_window`: Was the attacking athlete ALREADY past the opponent's guard in side control/mount/back before this window began without an intervening guard recovery?\n"
-        "5. `is_physical_tap_not_horn`: For a submission call, was there an unmistakable physical/verbal tap or referee choke/joint stoppage that permanently ended the match (false if regulation horn or out-of-bounds reset)?\n\n"
+        "5. `is_physical_tap_not_horn`: For a submission call, was there an unmistakable physical/verbal tap or referee choke/joint stoppage that permanently ended the match (false if regulation horn or out-of-bounds reset)?\n"
+        "6. `takedown_initiated_before_guard_pull`: For a takedown call, did the top athlete clearly initiate a takedown lift, trip, throw, or ankle-pick BEFORE the bottom athlete sat to guard (false if opponent voluntarily pulled guard)?\n"
+        "7. `stabilized_3s_in_bounds`: For any 2/3/4-point scoring position, did the scoring athlete maintain uninterrupted top/back control in-bounds for >=3.0 full seconds (false if <3.0s or opponent escaped/scrambled out)?\n\n"
         "VERDICT RULES:\n"
         "- `confirm`: Full IBJJF points (or valid submission/DQ) truly occurred and stabilized >=3.0s in-bounds. Set `confirmed_actor`, `confirmed_kind`, and global `timestamp_sec` within "
         f"[{start_sec:.1f}, {end_sec:.1f}].\n"
@@ -380,12 +539,13 @@ def resolve_carbon_tiebreaker_verdict(
     *,
     start_sec: float,
     end_sec: float,
+    num_passes: int = 3,
+    allow_referee_signals: bool = False,
+    wristband_anchor: RefWristbandAnchor | None = None,
+    ref_authority_mode: bool = False,
 ) -> RawObservedEvent | None:
-    """Applies structured ViCoS-style biomechanical boolean guards to a Carbon tie-breaker verdict."""
+    """Applies structured ViCoS-style biomechanical boolean guards and optional referee-authority override."""
     verdict = str(parsed.get("verdict") or "reject").strip().lower()
-    if verdict == "reject":
-        return None
-
     actor_str = str(parsed.get("confirmed_actor") or cluster.actor.value).strip().upper()
     if actor_str not in ("A", "B"):
         actor_str = cluster.actor.value
@@ -399,7 +559,57 @@ def resolve_carbon_tiebreaker_verdict(
     in_bounds = bool(parsed.get("in_bounds", True))
     raw_conf = parsed.get("confidence")
     conf = float(raw_conf) if isinstance(raw_conf, (int, float)) else 0.85
-    reason = str(parsed.get("reason") or "Carbon biomechanical tie-breaker").strip()
+    reason = str(parsed.get("reason") or "Tie-breaker review").strip()
+
+    # Referee-Authority override: when the center ref's upper body/hands are visibly signaling
+    # 2/3/4 vertical fingers at high confidence (>= 0.78), trust the referee over biomechanical doubt.
+    if (
+        ref_authority_mode
+        and allow_referee_signals
+        and bool(parsed.get("referee_upper_body_visible", False))
+    ):
+        gesture = parse_ref_gesture_signal(
+            {
+                "referee_visible": True,
+                "gesture_kind": parsed.get("ref_gesture_kind", "none"),
+                "signaling_arm": parsed.get("ref_signaling_arm", "none"),
+                "finger_count": parsed.get("ref_finger_count"),
+                "confidence": parsed.get("ref_gesture_confidence", conf),
+                "timestamp_sec": ts,
+                "assigned_actor": actor_str,
+                "notes": reason,
+            },
+            wristband_anchor=wristband_anchor,
+            allow_referee_signals=True,
+        )
+        if (
+            gesture.kind
+            in (
+                RefGestureKind.TWO_FINGERS_VERTICAL,
+                RefGestureKind.THREE_FINGERS_VERTICAL,
+                RefGestureKind.FOUR_FINGERS_VERTICAL,
+            )
+            and gesture.confidence >= 0.78
+        ):
+            base_cand = cluster.representative_event.model_copy(
+                update={
+                    "timestamp_sec": ts,
+                    "hold_duration_sec": max(3.2, hold_sec),
+                    "in_bounds": True,
+                    "summary": reason,
+                }
+            )
+            reconciled = reconcile_gesture_and_biomechanics(
+                base_cand,
+                gesture,
+                wristband_anchor=wristband_anchor,
+                allow_referee_signals=True,
+            )
+            if reconciled.used_referee_signal and reconciled.event is not None:
+                return reconciled.event
+
+    if verdict == "reject":
+        return None
 
     if verdict == "downgrade_advantage":
         return coerce_raw_event(
@@ -436,7 +646,11 @@ def resolve_carbon_tiebreaker_verdict(
     active_guard = bool(parsed.get("bottom_had_active_guard_before_sweep", True))
     already_past = bool(parsed.get("already_past_guard_before_window", False))
     physical_tap = bool(parsed.get("is_physical_tap_not_horn", True))
+    takedown_initiated = bool(parsed.get("takedown_initiated_before_guard_pull", True))
+    stabilized_3s = bool(parsed.get("stabilized_3s_in_bounds", True))
 
+    if coerced.kind == EventKind.TAKEDOWN and not takedown_initiated:
+        return None
     if coerced.kind == EventKind.GUARD_PASS:
         if already_past:
             return None
@@ -452,6 +666,12 @@ def resolve_carbon_tiebreaker_verdict(
         coerced.kind == EventKind.SUBMISSION and not physical_tap
     ):
         return None
+    # In ref_authority_mode, protect >=2/3 majority clusters from stabilized_3s_in_bounds over-downgrades
+    apply_stabilized_veto = (not ref_authority_mode) or (cluster.vote_count * 2 < num_passes)
+    if coerced.kind in POINT_SCORING_KINDS and not stabilized_3s and apply_stabilized_veto:
+        return coerced.model_copy(
+            update={"kind": EventKind.ADVANTAGE, "hold_duration_sec": min(float(coerced.hold_duration_sec), 2.5)}
+        )
 
     return coerced
 
@@ -595,6 +815,13 @@ def score_video_agentic_consensus(
     tiebreaker_window_half_sec: float = 10.0,
     cluster_window_sec: float = 16.0,
     allow_referee_signals: bool = True,
+    use_mat_tracker: bool = False,
+    mat_tracker_hard_bouts_only: bool = True,
+    use_som_overlay: bool = False,
+    som_hard_bouts_only: bool = False,
+    mixed_grappling_pass: bool = False,
+    ref_authority_mode: bool = False,
+    tiebreaker_background: bool = True,
     max_tiebreaker_workers: int = 4,
     poll_interval_sec: float = 2.0,
     poll_timeout_sec: float = 420.0,
@@ -638,17 +865,34 @@ def score_video_agentic_consensus(
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp_dir = Path(tmp_str)
 
+        # Optional Stage 0a: Smooth foreground-athlete crop/zoom tracking
+        active_video_path = video_path
+        mat_tracker_applied = False
+        if use_mat_tracker and (not mat_tracker_hard_bouts_only or should_apply_mat_tracker(division)):
+            tracked_path = tmp_dir / "tracked_720p.mp4"
+            try:
+                render_tracked_mat_video(
+                    video_path,
+                    tracked_path,
+                    ref_mode="visible" if allow_referee_signals else "masked",
+                )
+                if tracked_path.is_file():
+                    active_video_path = tracked_path
+                    mat_tracker_applied = True
+            except (RuntimeError, OSError, ValueError) as exc:
+                logger.warning("mat_tracker failed for %s; falling back to source clip: %s", video_path.name, exc)
+
         # Stage 0: Upload video once + ground athlete identities in parallel
         with ThreadPoolExecutor(max_workers=2) as boot_ex:
             fut_up = boot_ex.submit(
                 _upload_and_wait_active,
                 client,
-                video_path,
+                active_video_path,
                 poll_interval_sec=min(1.5, poll_interval_sec),
             )
             fut_id = boot_ex.submit(
                 ground_athlete_identities,
-                video_path,
+                active_video_path,
                 division,
                 total_dur=total_dur,
                 model_id=primary_model,
@@ -660,6 +904,25 @@ def score_video_agentic_consensus(
 
         _add_cost(primary_model, anchor_card.input_tokens, anchor_card.output_tokens, anchor_card.thought_tokens)
 
+        wristband_anchor: RefWristbandAnchor | None = None
+        if ref_authority_mode and allow_referee_signals:
+            wristband_anchor = ground_referee_wristband_mapping(
+                division,
+                identity_anchor=anchor_card,
+                video_path=active_video_path,
+                total_dur=total_dur,
+                model_id=primary_model,
+                client=client,
+                tmp_dir=tmp_dir,
+                allow_referee_signals=True,
+            )
+            _add_cost(
+                primary_model,
+                wristband_anchor.input_tokens,
+                wristband_anchor.output_tokens,
+                wristband_anchor.thought_tokens,
+            )
+
         try:
             # Stage 1: k=3 parallel agentic Neon passes sharing uploaded_main.uri
             consensus_prompt = build_clean_ibjjf_consensus_prompt(
@@ -667,10 +930,27 @@ def score_video_agentic_consensus(
                 anchor_card,
                 total_dur,
                 allow_referee_signals=allow_referee_signals,
+                wristband_anchor=wristband_anchor,
+                ref_authority_mode=ref_authority_mode,
+            )
+            pure_grappling_prompt = (
+                build_clean_ibjjf_consensus_prompt(
+                    division,
+                    anchor_card,
+                    total_dur,
+                    allow_referee_signals=False,
+                )
+                if (allow_referee_signals and mixed_grappling_pass and k_passes >= 3)
+                else consensus_prompt
             )
             anchor_b64 = base64.b64encode(anchor_card.anchor_jpeg).decode("ascii") if anchor_card.anchor_jpeg else ""
 
             def _run_stage1_pass(pass_idx: int) -> tuple[int, list[RawObservedEvent], str, int, int, int]:
+                pass_prompt = (
+                    pure_grappling_prompt
+                    if (allow_referee_signals and mixed_grappling_pass and k_passes >= 3 and pass_idx == k_passes - 1)
+                    else consensus_prompt
+                )
                 items: list[dict[str, Any]] = []
                 if anchor_b64:
                     items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
@@ -682,7 +962,7 @@ def score_video_agentic_consensus(
                         "processing": "agentic",
                     }
                 )
-                items.append({"type": "text", "text": consensus_prompt})
+                items.append({"type": "text", "text": pass_prompt})
 
                 gen_cfg: dict[str, Any] = {"temperature": float(temperature)}
                 if thinking_level and "gemma" not in primary_model.lower():
@@ -743,82 +1023,156 @@ def score_video_agentic_consensus(
 
             unanimous_count = len(locked_events)
             carbon_calls = 0
+            som_overlay_clips = 0
 
             if disputed_clusters and tiebreaker_model.strip():
                 def _run_carbon_tiebreaker(
+                    cl_idx: int,
                     cl: ConsensusEventCluster,
-                ) -> tuple[RawObservedEvent | None, int, int, int]:
-                    start_sec = round(max(0.0, cl.center_sec - tiebreaker_window_half_sec), 1)
+                ) -> tuple[RawObservedEvent | None, int, int, int, bool]:
+                    start_sec = round(
+                        max(0.0, min(total_dur - 2.0, cl.center_sec - tiebreaker_window_half_sec)),
+                        1,
+                    )
                     end_sec = round(min(total_dur, cl.center_sec + tiebreaker_window_half_sec), 1)
                     if end_sec <= start_sec:
                         end_sec = round(min(total_dur, start_sec + 2.0), 1)
 
-                    tb_prompt = build_carbon_tiebreaker_prompt(
+                    uploaded_som: Any | None = None
+                    som_active = False
+                    if use_som_overlay and should_apply_som_overlay(
+                        division,
+                        anchor_card,
                         cl,
-                        start_sec=start_sec,
-                        end_sec=end_sec,
-                        num_passes=k_passes,
-                        locked_events=locked_events,
-                        anchor=anchor_card,
-                        division=division,
-                        allow_referee_signals=allow_referee_signals,
-                    )
-                    tb_items: list[dict[str, Any]] = []
-                    if anchor_b64:
-                        tb_items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
-                    tb_items.append(
-                        {
-                            "type": "video",
-                            "uri": uploaded_main.uri,
-                            "mime_type": "video/mp4",
-                            "processing": {
-                                "type": "static",
-                                "start_offset": f"{start_sec:.1f}s",
-                                "end_offset": f"{end_sec:.1f}s",
-                                "fps": float(tiebreaker_fps),
+                        hard_bouts_only=som_hard_bouts_only,
+                    ):
+                        som_path = tmp_dir / f"som_cl{cl_idx}_{cl.actor.value}_{cl.kind.value}.mp4"
+                        try:
+                            render_som_replay_clip(
+                                active_video_path,
+                                som_path,
+                                start_sec=start_sec,
+                                end_sec=end_sec,
+                            )
+                            if som_path.is_file():
+                                uploaded_som = _upload_and_wait_active(
+                                    client,
+                                    som_path,
+                                    poll_interval_sec=min(1.5, poll_interval_sec),
+                                )
+                                som_active = True
+                        except (RuntimeError, OSError, ValueError, TimeoutError) as exc:
+                            logger.warning(
+                                "som_overlay failed for cluster %s [%.1fs..%.1fs]; using raw URI: %s",
+                                cl_idx,
+                                start_sec,
+                                end_sec,
+                                exc,
+                            )
+
+                    try:
+                        tb_prompt = build_carbon_tiebreaker_prompt(
+                            cl,
+                            start_sec=start_sec,
+                            end_sec=end_sec,
+                            num_passes=k_passes,
+                            locked_events=locked_events,
+                            anchor=anchor_card,
+                            division=division,
+                            allow_referee_signals=allow_referee_signals,
+                            som_overlay_active=som_active,
+                            wristband_anchor=wristband_anchor,
+                            ref_authority_mode=ref_authority_mode,
+                        )
+                        tb_items: list[dict[str, Any]] = []
+                        if anchor_b64:
+                            tb_items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
+                        if som_active and uploaded_som is not None:
+                            tb_items.append(
+                                {
+                                    "type": "video",
+                                    "uri": uploaded_som.uri,
+                                    "mime_type": "video/mp4",
+                                    "processing": {
+                                        "type": "static",
+                                        "fps": float(tiebreaker_fps),
+                                    },
+                                    "resolution": "high",
+                                }
+                            )
+                        else:
+                            tb_items.append(
+                                {
+                                    "type": "video",
+                                    "uri": uploaded_main.uri,
+                                    "mime_type": "video/mp4",
+                                    "processing": {
+                                        "type": "static",
+                                        "start_offset": f"{start_sec:.1f}s",
+                                        "end_offset": f"{end_sec:.1f}s",
+                                        "fps": float(tiebreaker_fps),
+                                    },
+                                    "resolution": "high",
+                                }
+                            )
+                        tb_items.append({"type": "text", "text": tb_prompt})
+
+                        tb_schema = (
+                            REF_AUTH_TIEBREAKER_SCHEMA
+                            if (ref_authority_mode and allow_referee_signals)
+                            else CARBON_TIEBREAKER_SCHEMA
+                        )
+                        tb_kwargs: dict[str, Any] = {
+                            "model": tiebreaker_model,
+                            "input": tb_items,
+                            "response_format": {
+                                "type": "text",
+                                "mime_type": "application/json",
+                                "schema": tb_schema,
                             },
-                            "resolution": "high",
                         }
-                    )
-                    tb_items.append({"type": "text", "text": tb_prompt})
+                        if tiebreaker_thinking_level and "gemma" not in tiebreaker_model.lower():
+                            tb_kwargs["generation_config"] = {"thinking_level": tiebreaker_thinking_level}
 
-                    tb_kwargs: dict[str, Any] = {
-                        "model": tiebreaker_model,
-                        "input": tb_items,
-                        "response_format": {
-                            "type": "text",
-                            "mime_type": "application/json",
-                            "schema": CARBON_TIEBREAKER_SCHEMA,
-                        },
-                    }
-                    if tiebreaker_thinking_level and "gemma" not in tiebreaker_model.lower():
-                        tb_kwargs["generation_config"] = {"thinking_level": tiebreaker_thinking_level}
-
-                    tb_resp = _create_and_poll_interaction(
-                        client,
-                        tb_kwargs,
-                        poll_interval_sec=poll_interval_sec,
-                        poll_timeout_sec=poll_timeout_sec,
-                    )
-                    tb_txt = extract_interaction_text(tb_resp)
-                    tb_parsed = parse_json_lenient(tb_txt)
-                    it, ot, th = extract_interaction_usage(tb_resp)
-                    resolved = resolve_carbon_tiebreaker_verdict(
-                        tb_parsed,
-                        cl,
-                        start_sec=start_sec,
-                        end_sec=end_sec,
-                    )
-                    return resolved, it, ot, th
+                        tb_resp = _create_and_poll_interaction(
+                            client,
+                            tb_kwargs,
+                            background=tiebreaker_background,
+                            poll_interval_sec=poll_interval_sec,
+                            poll_timeout_sec=poll_timeout_sec,
+                        )
+                        tb_txt = extract_interaction_text(tb_resp)
+                        tb_parsed = parse_json_lenient(tb_txt)
+                        it, ot, th = extract_interaction_usage(tb_resp)
+                        resolved = resolve_carbon_tiebreaker_verdict(
+                            tb_parsed,
+                            cl,
+                            start_sec=start_sec,
+                            end_sec=end_sec,
+                            num_passes=k_passes,
+                            allow_referee_signals=allow_referee_signals,
+                            wristband_anchor=wristband_anchor,
+                            ref_authority_mode=ref_authority_mode,
+                        )
+                        return resolved, it, ot, th, som_active
+                    finally:
+                        if uploaded_som is not None:
+                            with contextlib.suppress(Exception):
+                                client.files.delete(name=uploaded_som.name)
 
                 workers = max(1, min(int(max_tiebreaker_workers), len(disputed_clusters)))
                 with ThreadPoolExecutor(max_workers=workers) as tb_ex:
-                    tb_futs = {tb_ex.submit(_run_carbon_tiebreaker, cl): cl for cl in disputed_clusters}
+                    tb_futs = {
+                        tb_ex.submit(_run_carbon_tiebreaker, idx, cl): cl
+                        for idx, cl in enumerate(disputed_clusters)
+                    }
                     for tfut in as_completed(tb_futs):
                         cl = tb_futs[tfut]
                         try:
-                            resolved_ev, it, ot, th = tfut.result()
+                            resolved_ev, it, ot, th, used_som = tfut.result()
                             carbon_calls += 1
+                            if used_som:
+                                som_overlay_clips += 1
                             _add_cost(tiebreaker_model, it, ot, th)
                             if resolved_ev is not None:
                                 locked_events.append(resolved_ev)
@@ -830,15 +1184,16 @@ def score_video_agentic_consensus(
             with contextlib.suppress(Exception):
                 client.files.delete(name=uploaded_main.name)
 
-    # Stage 3: Merge non-VAR advantages & penalties (24s stalling dedup, >=2/3 penalties) + IBJJF guards
+    # Stage 3: Suppress cross-kind double-scores + merge non-VAR adv/pen + IBJJF re-score guards
+    deduped_locked = suppress_cross_kind_duplicates(locked_events)
     non_var_events = merge_consensus_advantages_and_penalties(
         ordered_pass_events,
         num_passes=k_passes,
-        existing_events=locked_events,
+        existing_events=deduped_locked,
         stalling_dedup_window_sec=24.0,
     )
     final_events = enforce_ibjjf_rescore_rules(
-        [*locked_events, *non_var_events],
+        [*deduped_locked, *non_var_events],
         bout_duration_sec=total_dur,
     )
     tiebreak_leader = _resolve_tiebreak_leader(dom_votes, num_passes=k_passes)
@@ -851,6 +1206,9 @@ def score_video_agentic_consensus(
         unanimous_clusters=unanimous_count,
         disputed_clusters=len(disputed_clusters),
         carbon_calls=carbon_calls,
+        mat_tracker_applied=mat_tracker_applied,
+        som_overlay_clips=som_overlay_clips,
+        wristband_locked=bool(wristband_anchor and wristband_anchor.is_locked),
         input_tokens=tot_in,
         output_tokens=tot_out,
         thought_tokens=tot_th,

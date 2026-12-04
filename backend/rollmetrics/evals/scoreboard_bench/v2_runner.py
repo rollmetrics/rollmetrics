@@ -577,6 +577,12 @@ def score_segmented_clip_agentic_consensus(
     tiebreaker_model: str = "gemini-4-carbon",
     num_passes: int = 3,
     allow_referee_signals: bool = True,
+    use_mat_tracker: bool = False,
+    use_som_overlay: bool = False,
+    som_hard_bouts_only: bool = False,
+    mixed_grappling_pass: bool = False,
+    ref_authority_mode: bool = False,
+    tiebreaker_background: bool = True,
     settings: Settings | None = None,
 ) -> MatchPredictionRecord:
     """Scores a pre-masked segmented clip via k=3 agentic Neon consensus + targeted Carbon tie-breaker."""
@@ -601,6 +607,12 @@ def score_segmented_clip_agentic_consensus(
         tiebreaker_model=tiebreaker_model,
         num_passes=num_passes,
         allow_referee_signals=allow_referee_signals,
+        use_mat_tracker=use_mat_tracker,
+        use_som_overlay=use_som_overlay,
+        som_hard_bouts_only=som_hard_bouts_only,
+        mixed_grappling_pass=mixed_grappling_pass,
+        ref_authority_mode=ref_authority_mode,
+        tiebreaker_background=tiebreaker_background,
         settings=cfg,
     )
     rec = adjudicate_raw_events_to_prediction(
@@ -635,6 +647,8 @@ def run_scoreboard_v2_eval(
         "motion_pause_hybrid",
         "global_var",
         "agentic_consensus",
+        "agentic_consensus_tracked",
+        "agentic_consensus_ref_auth",
     ] = "whole_video",
     ref_masked: bool = False,
     dedupe_cooldown_sec: float = 0.0,
@@ -720,26 +734,54 @@ def run_scoreboard_v2_eval(
                 if mid_im is not None:
                     rbox = detect_standing_referee_box(mid_im)
                     if rbox is not None:
-                        if strategy in ("global_var", "agentic_consensus") and hasattr(rbox, "model_copy") and getattr(rbox, "y1", 0.0) > 0.48:
+                        if (
+                            strategy
+                            in (
+                                "global_var",
+                                "agentic_consensus",
+                                "agentic_consensus_tracked",
+                                "agentic_consensus_ref_auth",
+                            )
+                            and hasattr(rbox, "model_copy")
+                            and getattr(rbox, "y1", 0.0) > 0.48
+                        ):
                             rbox = rbox.model_copy(update={"y1": max(float(rbox.y0) + 0.16, 0.48)})
                         ablated_mp4 = work_dir / "ref_ablated.mp4"
                         ablate_mode: Literal["black", "blur"] = (
-                            "blur" if strategy in ("global_var", "agentic_consensus") else "black"
+                            "blur"
+                            if strategy
+                            in (
+                                "global_var",
+                                "agentic_consensus",
+                                "agentic_consensus_tracked",
+                                "agentic_consensus_ref_auth",
+                            )
+                            else "black"
                         )
                         render_ref_ablated_clip(seg_mp4, ablated_mp4, rbox, mode=ablate_mode)
                         input_mp4 = ablated_mp4
                         with cache_lock:
                             ref_masked_applied += 1
 
-            if strategy == "agentic_consensus":
+            if strategy in ("agentic_consensus", "agentic_consensus_tracked", "agentic_consensus_ref_auth"):
                 allow_ref_sigs = (not ref_masked) and (prompt_variant != "grappling_only")
+                tracked_mode = strategy in ("agentic_consensus_tracked", "agentic_consensus_ref_auth")
+                ref_auth_mode = strategy == "agentic_consensus_ref_auth"
+                tb_model = "gemini-4-neon" if ref_auth_mode else "gemini-4-carbon"
+                tb_bg = True if ref_auth_mode else (not tracked_mode)
                 pred = score_segmented_clip_agentic_consensus(
                     entry=entry,
                     gt=gt,
                     clip_path=input_mp4,
                     primary_model=model_id,
-                    tiebreaker_model="gemini-4-carbon",
+                    tiebreaker_model=tb_model,
                     allow_referee_signals=allow_ref_sigs,
+                    use_mat_tracker=tracked_mode,
+                    use_som_overlay=tracked_mode,
+                    som_hard_bouts_only=ref_auth_mode,
+                    mixed_grappling_pass=tracked_mode,
+                    ref_authority_mode=ref_auth_mode,
+                    tiebreaker_background=tb_bg,
                     settings=cfg,
                 )
                 pred.model_id = variant_key
