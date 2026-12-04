@@ -709,6 +709,7 @@ export const api = {
       progress: number;
       stage: string;
       match?: ShowcaseMatch | null;
+      result?: Record<string, unknown> | null;
       error?: string;
     }>(`/api/uploads/jobs/${encodeURIComponent(jobId)}`),
   uploadGoogleDrive: (payload: {
@@ -924,6 +925,7 @@ export const api = {
       athlete_b_name?: string;
       athlete_a_gi?: "white" | "blue" | "black";
       athlete_b_gi?: "white" | "blue" | "black";
+      async_mode?: boolean;
     },
   ) =>
     apiFetch<Record<string, unknown>>("/api/analyze/url", {
