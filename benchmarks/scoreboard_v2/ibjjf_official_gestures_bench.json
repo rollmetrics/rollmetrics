@@ -1,0 +1,191 @@
+{
+  "video": "https://youtu.be/1iJWvTMAr3Y",
+  "rtmw_exact_acc": "7/8",
+  "mp_hand_exact_acc": "8/8",
+  "results": [
+    {
+      "id": "G3_parou",
+      "label": "PAROU! Stop (T-pose)",
+      "expected": "parou_stop",
+      "pred_rtmw": "parou_stop",
+      "pred_mp_hand": "parou_stop",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "parou_stop": 12,
+        "arm_horizontal_advantage": 1
+      },
+      "mp_hand_votes": {
+        "parou_stop": 12,
+        "arm_horizontal_advantage": 1
+      },
+      "postures": {
+        "horizontal_extend:both": 12,
+        "horizontal_extend:left": 1
+      },
+      "wb_hits": 0,
+      "latency_sec": 11.19
+    },
+    {
+      "id": "G4_penalty",
+      "label": "FALTA! Penalty Fist",
+      "expected": "penalty_fist",
+      "pred_rtmw": "penalty_fist",
+      "pred_mp_hand": "penalty_fist",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "penalty_fist": 15,
+        "arm_horizontal_advantage": 5
+      },
+      "mp_hand_votes": {
+        "penalty_fist": 16,
+        "arm_horizontal_advantage": 5
+      },
+      "postures": {
+        "vertical_raise:right": 17,
+        "horizontal_extend:right": 5
+      },
+      "wb_hits": 2,
+      "latency_sec": 13.19
+    },
+    {
+      "id": "G6_dq_x",
+      "label": "DQ Crossed Arms X",
+      "expected": "match_end_x_arms",
+      "pred_rtmw": "match_end_x_arms",
+      "pred_mp_hand": "match_end_x_arms",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "match_end_x_arms": 10,
+        "arm_horizontal_advantage": 2
+      },
+      "mp_hand_votes": {
+        "match_end_x_arms": 10,
+        "arm_horizontal_advantage": 2
+      },
+      "postures": {
+        "crossed_overhead_x:both": 10,
+        "horizontal_extend:right": 2,
+        "vertical_raise:right": 1
+      },
+      "wb_hits": 1,
+      "latency_sec": 5.18
+    },
+    {
+      "id": "G7_adv",
+      "label": "Advantage (+1 Adv)",
+      "expected": "arm_horizontal_advantage",
+      "pred_rtmw": "arm_horizontal_advantage",
+      "pred_mp_hand": "arm_horizontal_advantage",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "arm_horizontal_advantage": 21
+      },
+      "mp_hand_votes": {
+        "arm_horizontal_advantage": 21
+      },
+      "postures": {
+        "horizontal_extend:right": 21
+      },
+      "wb_hits": 0,
+      "latency_sec": 5.79
+    },
+    {
+      "id": "G8_2pts",
+      "label": "+2 Points (2 Fingers)",
+      "expected": "two_fingers_vertical",
+      "pred_rtmw": "two_fingers_vertical",
+      "pred_mp_hand": "two_fingers_vertical",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "two_fingers_vertical": 21,
+        "three_fingers_vertical": 2,
+        "arm_horizontal_advantage": 1
+      },
+      "mp_hand_votes": {
+        "two_fingers_vertical": 23,
+        "arm_horizontal_advantage": 1
+      },
+      "postures": {
+        "vertical_raise:right": 23,
+        "horizontal_extend:right": 1
+      },
+      "wb_hits": 0,
+      "latency_sec": 5.42
+    },
+    {
+      "id": "G9_3pts",
+      "label": "+3 Points (3 Fingers)",
+      "expected": "three_fingers_vertical",
+      "pred_rtmw": "four_fingers_vertical",
+      "pred_mp_hand": "three_fingers_vertical",
+      "match_rtmw": false,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "four_fingers_vertical": 10,
+        "three_fingers_vertical": 7,
+        "point_deduction": 1
+      },
+      "mp_hand_votes": {
+        "three_fingers_vertical": 17
+      },
+      "postures": {
+        "vertical_raise:left": 18
+      },
+      "wb_hits": 0,
+      "latency_sec": 6.26
+    },
+    {
+      "id": "G10_4pts",
+      "label": "+4 Points (4 Fingers)",
+      "expected": "four_fingers_vertical",
+      "pred_rtmw": "four_fingers_vertical",
+      "pred_mp_hand": "four_fingers_vertical",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "four_fingers_vertical": 21,
+        "penalty_fist": 1
+      },
+      "mp_hand_votes": {
+        "four_fingers_vertical": 21,
+        "penalty_fist": 1
+      },
+      "postures": {
+        "vertical_raise:left": 22
+      },
+      "wb_hits": 0,
+      "latency_sec": 6.44
+    },
+    {
+      "id": "G11_deduct",
+      "label": "Point Deduction (Open Palm)",
+      "expected": "point_deduction",
+      "pred_rtmw": "point_deduction",
+      "pred_mp_hand": "point_deduction",
+      "match_rtmw": true,
+      "match_mp_hand": true,
+      "rtmw_votes": {
+        "point_deduction": 21,
+        "arm_horizontal_advantage": 2,
+        "four_fingers_vertical": 2,
+        "two_fingers_vertical": 1
+      },
+      "mp_hand_votes": {
+        "point_deduction": 20,
+        "four_fingers_vertical": 4,
+        "arm_horizontal_advantage": 2
+      },
+      "postures": {
+        "vertical_raise:right": 24,
+        "horizontal_extend:right": 2
+      },
+      "wb_hits": 10,
+      "latency_sec": 5.93
+    }
+  ]
+}

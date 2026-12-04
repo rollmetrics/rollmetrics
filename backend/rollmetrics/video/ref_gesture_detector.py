@@ -42,12 +42,14 @@ logger = logging.getLogger(__name__)
 
 
 class RefGestureKind(str, Enum):
-    """Official IBJJF Rulebook v6.1 center referee scoring and stoppage gestures."""
+    """Official IBJJF Rulebook v6.1/v6.2 (+ 2027 updates) center referee gestures."""
 
     TWO_FINGERS_VERTICAL = "two_fingers_vertical"
     THREE_FINGERS_VERTICAL = "three_fingers_vertical"
     FOUR_FINGERS_VERTICAL = "four_fingers_vertical"
+    POINT_DEDUCTION = "point_deduction"
     ARM_HORIZONTAL_ADVANTAGE = "arm_horizontal_advantage"
+    PAROU_STOP = "parou_stop"
     PENALTY_FIST = "penalty_fist"
     DOUBLE_STALLING = "double_stalling"
     MATCH_END_X_ARMS = "match_end_x_arms"
@@ -100,16 +102,31 @@ IBJJF_REF_GESTURE_DICTIONARY: dict[RefGestureKind, RefGestureSpec] = {
         expected_fingers=4,
         arm_orientation="vertical",
         compatible_event_kinds=(EventKind.MOUNT, EventKind.BACK_CONTROL),
-        rule_article="IBJJF v6.1 Art. 1.3 & 4.3-4.4",
-        description="Four fingers raised vertically above shoulder (+4 pts: mount or back control).",
+        rule_article="IBJJF v6.1 Art. 1.4.1 & 4.3-4.4 (p.11)",
+        description="One arm bent ~90 deg at shoulder height with 4 fingers raised vertically (+4 pts: mount or back control).",
+    ),
+    RefGestureKind.POINT_DEDUCTION: RefGestureSpec(
+        kind=RefGestureKind.POINT_DEDUCTION,
+        points=0,
+        arm_orientation="vertical",
+        compatible_event_kinds=(),
+        rule_article="IBJJF v6.1 Art. 1.4.1 (p.11)",
+        description="One arm bent ~90 deg at shoulder height with flat open palm facing sideways to cancel/deduct points.",
     ),
     RefGestureKind.ARM_HORIZONTAL_ADVANTAGE: RefGestureSpec(
         kind=RefGestureKind.ARM_HORIZONTAL_ADVANTAGE,
         advantages=1,
         arm_orientation="horizontal",
         compatible_event_kinds=(EventKind.ADVANTAGE,),
-        rule_article="IBJJF v6.1 Art. 1.3 & 5.1",
-        description="Arm extended horizontally parallel to mat at shoulder height (+1 advantage).",
+        rule_article="IBJJF v6.1 Art. 1.4.1 & 5.1 (p.10)",
+        description="Single arm extended straight horizontally parallel to mat, palm down (+1 advantage).",
+    ),
+    RefGestureKind.PAROU_STOP: RefGestureSpec(
+        kind=RefGestureKind.PAROU_STOP,
+        arm_orientation="horizontal",
+        compatible_event_kinds=(),
+        rule_article="IBJJF v6.1 Art. 1.4.1 (p.8)",
+        description="Both arms extended straight horizontally at shoulder height (T-pose) to stop/pause the match (PAROU!).",
     ),
     RefGestureKind.PENALTY_FIST: RefGestureSpec(
         kind=RefGestureKind.PENALTY_FIST,
@@ -440,14 +457,20 @@ def classify_ref_arm_posture(
     *,
     vertical_angle_deg: float = 48.0,
     horizontal_max_angle_deg: float = 25.0,
+    layout: Literal["mediapipe33", "coco17"] = "mediapipe33",
 ) -> RefArmPostureResult:
-    """Classifies the center referee's arm posture from 33-point (or >=17-point) MediaPipe pose landmarks.
+    """Classifies center referee arm posture against IBJJF Rulebook v6.1/v6.2 photos (pp. 8-11).
+
+    Supports both MediaPipe 33-point (`layout="mediapipe33"`) and COCO-17 / RTMW-133
+    (`layout="coco17"`) pose skeletons.
 
     Detects:
-    - `crossed_overhead_x`: both arms raised overhead and crossed (`MATCH_END_X_ARMS`)
-    - `vertical_raise`: single or dual vertical arm raise for points or penalty
-    - `horizontal_extend`: arm extended parallel to the mat (`ARM_HORIZONTAL_ADVANTAGE`)
-    - `neutral`: resting posture
+    - `crossed_overhead_x`: both arms raised overhead and crossed (`MATCH_END_X_ARMS`, p.10)
+    - `vertical_raise`: single or dual vertical forearm raise, including the official IBJJF
+      90-degree bent-elbow scoring/penalty pose (elbow near shoulder, forearm vertical UP, pp.9-11)
+    - `horizontal_extend`: single arm extended straight horizontally (`ARM_HORIZONTAL_ADVANTAGE`, p.10)
+      or both arms extended horizontally in a T-pose (`PAROU_STOP`, p.8)
+    - `neutral`: resting posture (including downward waist-level gi-adjust / 2027 calm-down gestures)
     - `occluded`: insufficient landmarks
     """
     if len(pose_landmarks) < 17:
@@ -458,40 +481,86 @@ def classify_ref_arm_posture(
             confidence=0.0,
         )
 
-    ls = _extract_xy(pose_landmarks[11])
-    rs = _extract_xy(pose_landmarks[12])
-    lw = _extract_xy(pose_landmarks[15])
-    rw = _extract_xy(pose_landmarks[16])
+    if layout == "coco17":
+        ls = _extract_xy(pose_landmarks[5])
+        rs = _extract_xy(pose_landmarks[6])
+        le = _extract_xy(pose_landmarks[7])
+        re = _extract_xy(pose_landmarks[8])
+        lw = _extract_xy(pose_landmarks[9])
+        rw = _extract_xy(pose_landmarks[10])
+    else:
+        ls = _extract_xy(pose_landmarks[11])
+        rs = _extract_xy(pose_landmarks[12])
+        le = _extract_xy(pose_landmarks[13])
+        re = _extract_xy(pose_landmarks[14])
+        lw = _extract_xy(pose_landmarks[15])
+        rw = _extract_xy(pose_landmarks[16])
 
     shoulder_w = max(0.05, _dist2d(ls, rs))
 
-    def _arm_metrics(shoulder: tuple[float, float], wrist: tuple[float, float]) -> tuple[float, float, float]:
+    def _arm_metrics(
+        shoulder: tuple[float, float],
+        elbow: tuple[float, float],
+        wrist: tuple[float, float],
+    ) -> tuple[float, float, float, float, float]:
         dx = abs(wrist[0] - shoulder[0])
         dy = shoulder[1] - wrist[1]  # positive means wrist is above shoulder
         angle = math.degrees(math.atan2(dy, max(dx, 1e-6)))
-        return angle, dx, dy
+        f_dx = abs(wrist[0] - elbow[0])
+        f_dy = elbow[1] - wrist[1]  # positive means wrist is above elbow
+        forearm_angle = math.degrees(math.atan2(f_dy, max(f_dx, 1e-6)))
+        return angle, dx, dy, forearm_angle, f_dy
 
-    left_angle, left_dx, left_dy = _arm_metrics(ls, lw)
-    right_angle, right_dx, right_dy = _arm_metrics(rs, rw)
+    left_angle, left_dx, left_dy, left_f_angle, left_f_dy = _arm_metrics(ls, le, lw)
+    right_angle, right_dx, right_dy, right_f_angle, right_f_dy = _arm_metrics(rs, re, rw)
 
+    # Check if elbows are distinct valid joints (not collapsed placeholder points)
+    left_elbow_valid = _dist2d(le, ls) >= shoulder_w * 0.20 and _dist2d(le, lw) >= shoulder_w * 0.20
+    right_elbow_valid = _dist2d(re, rs) >= shoulder_w * 0.20 and _dist2d(re, rw) >= shoulder_w * 0.20
+
+    # 1. Crossed forearms X (DQ / Match End, Rulebook p.10 & IBJJF Video 16 Gesture 6):
+    # Both wrists raised to/above shoulder height and brought inward/crossed in front of face/chin
+    # (never waist-level gi-adjust where wrists are far below shoulders).
+    left_high = left_dy >= -shoulder_w * 0.05
+    right_high = right_dy >= -shoulder_w * 0.05
     left_up = left_angle >= 35.0 and left_dy >= shoulder_w * 0.25
     right_up = right_angle >= 35.0 and right_dy >= shoulder_w * 0.25
-    if left_up and right_up:
-        crossed_order = (lw[0] - rw[0]) * (ls[0] - rs[0]) <= 0.0
-        wrists_close = abs(lw[0] - rw[0]) <= shoulder_w * 0.45
-        if crossed_order or wrists_close:
-            return RefArmPostureResult(
-                posture="crossed_overhead_x",
-                signaling_arm="both",
-                gesture_hint=RefGestureKind.MATCH_END_X_ARMS,
-                right_arm_angle_deg=round(right_angle, 1),
-                left_arm_angle_deg=round(left_angle, 1),
-                wrist_box_norm=None,
-                confidence=0.90,
-            )
+    crossed_order = (lw[0] - rw[0]) * (ls[0] - rs[0]) <= 0.0
+    wrists_close = abs(lw[0] - rw[0]) <= shoulder_w * 0.45
+    wrists_inward_x = abs(lw[0] - rw[0]) <= shoulder_w * 0.72
+    # Note: when arms cross in front of face/chest toward the camera, upper arms foreshorten
+    # so we only check that wrists are at/above elbows (not requiring un-foreshortened upper arms).
+    both_forearms_up = left_f_dy >= shoulder_w * 0.10 and right_f_dy >= shoulder_w * 0.10
+    if (left_up and right_up and (crossed_order or wrists_close)) or (
+        left_high and right_high and both_forearms_up and (crossed_order or wrists_inward_x)
+    ):
+        return RefArmPostureResult(
+            posture="crossed_overhead_x",
+            signaling_arm="both",
+            gesture_hint=RefGestureKind.MATCH_END_X_ARMS,
+            right_arm_angle_deg=round(right_angle, 1),
+            left_arm_angle_deg=round(left_angle, 1),
+            wrist_box_norm=None,
+            confidence=0.90,
+        )
 
-    left_vertical = left_angle >= vertical_angle_deg and left_dy >= shoulder_w * 0.35
-    right_vertical = right_angle >= vertical_angle_deg and right_dy >= shoulder_w * 0.35
+    # 2. IBJJF Scoring / Penalty vertical raise (Rulebook pp.9-11):
+    # Matches either a straight overhead raise OR the official 90-degree bent-elbow pose
+    # (elbow out near shoulder height, forearm pointing vertically UP, wrist near/above shoulder).
+    left_bent_raise = (
+        left_elbow_valid
+        and left_f_angle >= 48.0
+        and left_f_dy >= shoulder_w * 0.30
+        and left_dy >= shoulder_w * 0.12
+    )
+    right_bent_raise = (
+        right_elbow_valid
+        and right_f_angle >= 48.0
+        and right_f_dy >= shoulder_w * 0.30
+        and right_dy >= shoulder_w * 0.12
+    )
+    left_vertical = (left_angle >= vertical_angle_deg and left_dy >= shoulder_w * 0.35) or left_bent_raise
+    right_vertical = (right_angle >= vertical_angle_deg and right_dy >= shoulder_w * 0.35) or right_bent_raise
     if left_vertical or right_vertical:
         if right_vertical and not left_vertical:
             arm: SignalingArm = "right"
@@ -512,22 +581,34 @@ def classify_ref_arm_posture(
             confidence=0.86,
         )
 
-    left_horiz = abs(left_angle) <= horizontal_max_angle_deg and left_dx >= shoulder_w * 0.60
-    right_horiz = abs(right_angle) <= horizontal_max_angle_deg and right_dx >= shoulder_w * 0.60
+    # 3. Horizontal extend: single arm = Advantage (p.10), BOTH arms = PAROU! Stop (p.8)
+    left_horiz = (
+        abs(left_angle) <= horizontal_max_angle_deg
+        and left_dx >= shoulder_w * 0.60
+        and (not left_elbow_valid or left_f_angle < 42.0)
+    )
+    right_horiz = (
+        abs(right_angle) <= horizontal_max_angle_deg
+        and right_dx >= shoulder_w * 0.60
+        and (not right_elbow_valid or right_f_angle < 42.0)
+    )
     if left_horiz or right_horiz:
         if right_horiz and not left_horiz:
             h_arm: SignalingArm = "right"
             h_box = _wrist_crop_box(rw, shoulder_w)
+            h_hint = RefGestureKind.ARM_HORIZONTAL_ADVANTAGE
         elif left_horiz and not right_horiz:
             h_arm = "left"
             h_box = _wrist_crop_box(lw, shoulder_w)
+            h_hint = RefGestureKind.ARM_HORIZONTAL_ADVANTAGE
         else:
             h_arm = "both"
             h_box = _wrist_crop_box(rw, shoulder_w)
+            h_hint = RefGestureKind.PAROU_STOP
         return RefArmPostureResult(
             posture="horizontal_extend",
             signaling_arm=h_arm,
-            gesture_hint=RefGestureKind.ARM_HORIZONTAL_ADVANTAGE,
+            gesture_hint=h_hint,
             right_arm_angle_deg=round(right_angle, 1),
             left_arm_angle_deg=round(left_angle, 1),
             wrist_box_norm=h_box,

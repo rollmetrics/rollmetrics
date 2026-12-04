@@ -1,0 +1,228 @@
+{
+  "playlist": "https://youtube.com/playlist?list=PLndFOMjO-W27bcQWzJbHMhul7llTclJpB",
+  "videos_passed": "7/11",
+  "results": [
+    {
+      "id": "bjg_LwKKja4",
+      "title": "3. Takedown",
+      "expected_primary": [
+        "two_fingers_vertical"
+      ],
+      "passed": true,
+      "total_bursts": 30,
+      "kind_counts": {
+        "arm_horizontal_advantage": 22,
+        "parou_stop": 4,
+        "three_fingers_vertical": 1,
+        "match_end_x_arms": 1,
+        "penalty_fist": 1,
+        "two_fingers_vertical": 1
+      },
+      "score_counts": {
+        "two_fingers_vertical": 1,
+        "three_fingers_vertical": 1
+      },
+      "frames": 1379.0,
+      "latency_sec": 164.0
+    },
+    {
+      "id": "-ZCXlsP-bZE",
+      "title": "4. Guard Pass",
+      "expected_primary": [
+        "three_fingers_vertical"
+      ],
+      "passed": true,
+      "total_bursts": 18,
+      "kind_counts": {
+        "two_fingers_vertical": 1,
+        "four_fingers_vertical": 1,
+        "match_end_x_arms": 1,
+        "penalty_fist": 7,
+        "three_fingers_vertical": 1,
+        "arm_horizontal_advantage": 6,
+        "point_deduction": 1
+      },
+      "score_counts": {
+        "two_fingers_vertical": 1,
+        "three_fingers_vertical": 1,
+        "four_fingers_vertical": 1
+      },
+      "frames": 1346.0,
+      "latency_sec": 117.9
+    },
+    {
+      "id": "5stRpzfX2P4",
+      "title": "5. Knee on Belly",
+      "expected_primary": [
+        "two_fingers_vertical"
+      ],
+      "passed": false,
+      "total_bursts": 1,
+      "kind_counts": {
+        "vertical_arm_uncounted": 1
+      },
+      "score_counts": {},
+      "frames": 536.0,
+      "latency_sec": 36.3
+    },
+    {
+      "id": "vOXo06x1qaE",
+      "title": "6. Mount",
+      "expected_primary": [
+        "four_fingers_vertical"
+      ],
+      "passed": false,
+      "total_bursts": 3,
+      "kind_counts": {
+        "arm_horizontal_advantage": 2,
+        "vertical_arm_uncounted": 1
+      },
+      "score_counts": {},
+      "frames": 784.0,
+      "latency_sec": 59.1
+    },
+    {
+      "id": "AQfy0Kfxq7Y",
+      "title": "7. Back Control",
+      "expected_primary": [
+        "four_fingers_vertical"
+      ],
+      "passed": true,
+      "total_bursts": 11,
+      "kind_counts": {
+        "parou_stop": 2,
+        "arm_horizontal_advantage": 4,
+        "four_fingers_vertical": 2,
+        "penalty_fist": 2,
+        "point_deduction": 1
+      },
+      "score_counts": {
+        "four_fingers_vertical": 2
+      },
+      "frames": 460.0,
+      "latency_sec": 38.8
+    },
+    {
+      "id": "S3cSBABL9LQ",
+      "title": "8. Sweep",
+      "expected_primary": [
+        "two_fingers_vertical"
+      ],
+      "passed": true,
+      "total_bursts": 7,
+      "kind_counts": {
+        "penalty_fist": 1,
+        "two_fingers_vertical": 1,
+        "arm_horizontal_advantage": 4,
+        "point_deduction": 1
+      },
+      "score_counts": {
+        "two_fingers_vertical": 1
+      },
+      "frames": 1150.0,
+      "latency_sec": 108.7
+    },
+    {
+      "id": "NkB3me-Vdqw",
+      "title": "9. Cumulative Points",
+      "expected_primary": [
+        "two_fingers_vertical",
+        "three_fingers_vertical",
+        "four_fingers_vertical"
+      ],
+      "passed": false,
+      "total_bursts": 10,
+      "kind_counts": {
+        "two_fingers_vertical": 4,
+        "four_fingers_vertical": 4,
+        "arm_horizontal_advantage": 2
+      },
+      "score_counts": {
+        "two_fingers_vertical": 4,
+        "four_fingers_vertical": 4
+      },
+      "frames": 658.0,
+      "latency_sec": 60.2
+    },
+    {
+      "id": "iGbn75D1ma0",
+      "title": "12. Lack of Combativeness",
+      "expected_primary": [
+        "penalty_fist"
+      ],
+      "passed": true,
+      "total_bursts": 27,
+      "kind_counts": {
+        "arm_horizontal_advantage": 8,
+        "parou_stop": 2,
+        "penalty_fist": 13,
+        "vertical_arm_uncounted": 3,
+        "two_fingers_vertical": 1
+      },
+      "score_counts": {
+        "two_fingers_vertical": 1
+      },
+      "frames": 1556.0,
+      "latency_sec": 158.8
+    },
+    {
+      "id": "_Us_4765FBo",
+      "title": "13. Serious Foul",
+      "expected_primary": [
+        "penalty_fist"
+      ],
+      "passed": true,
+      "total_bursts": 67,
+      "kind_counts": {
+        "parou_stop": 14,
+        "arm_horizontal_advantage": 19,
+        "penalty_fist": 27,
+        "match_end_x_arms": 1,
+        "two_fingers_vertical": 2,
+        "point_deduction": 2,
+        "vertical_arm_uncounted": 2
+      },
+      "score_counts": {
+        "two_fingers_vertical": 2
+      },
+      "frames": 2061.0,
+      "latency_sec": 256.2
+    },
+    {
+      "id": "9Bc6FTevca4",
+      "title": "14. Severe Foul (DQ)",
+      "expected_primary": [
+        "match_end_x_arms"
+      ],
+      "passed": true,
+      "total_bursts": 36,
+      "kind_counts": {
+        "arm_horizontal_advantage": 12,
+        "parou_stop": 10,
+        "match_end_x_arms": 9,
+        "point_deduction": 2,
+        "penalty_fist": 2,
+        "two_fingers_vertical": 1
+      },
+      "score_counts": {
+        "two_fingers_vertical": 1
+      },
+      "frames": 2092.0,
+      "latency_sec": 231.4
+    },
+    {
+      "id": "HxXVhWRK7zc",
+      "title": "15. Rendering a Decision",
+      "expected_primary": [
+        "match_end_x_arms",
+        "parou_stop"
+      ],
+      "passed": false,
+      "total_bursts": 0,
+      "kind_counts": {},
+      "score_counts": {},
+      "frames": 799.0,
+      "latency_sec": 17.7
+    }
+  ]
+}
