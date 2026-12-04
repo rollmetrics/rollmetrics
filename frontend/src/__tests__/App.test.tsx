@@ -2178,9 +2178,8 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     const { container } = render(<App />);
     await waitFor(() => {
       expect(screen.getByTestId("home-match-mc9_semifinal")).toBeInTheDocument();
+      expect(document.querySelector('link[rel="preconnect"][href="https://storage.googleapis.com"]')).not.toBeNull();
     });
-
-    expect(document.querySelector('link[rel="preconnect"][href="https://storage.googleapis.com"]')).not.toBeNull();
 
     // Hovering / pressing a match card prefetches the first 512 KiB range once
     const myCard = screen.getByTestId("home-match-mc9_semifinal");
