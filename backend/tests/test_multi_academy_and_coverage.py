@@ -1141,3 +1141,41 @@ def test_benchmark_accuracy_upgrades_anchors_cooldown_reconcile_and_local_agenti
     assert local_pred.winner == "A"
     assert local_pred.final_score_a.points == 2
     assert local_pred.leakage_verified is True
+
+
+def test_gcs_client_and_academy_search_edge_coverage(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Cover ImportError fallback in gcs_client and edge helpers in academy_search."""
+    import sys
+
+    from rollmetrics.gcs_client import clear_gcs_token_cache, get_gcs_bearer_token
+    from rollmetrics.knowledge.academy_search import (
+        AcademyHybridSearchEngine,
+        _strip_doc_prefix,
+    )
+
+    clear_gcs_token_cache()
+    monkeypatch.setitem(sys.modules, "google.auth", None)
+    assert get_gcs_bearer_token() is None
+
+    assert _strip_doc_prefix("plain_id") == "plain_id"
+    assert _strip_doc_prefix("curriculum:123") == "123"
+
+    cache_path = tmp_path / "hybrid.sqlite"
+    part_path = cache_path.with_suffix(".sqlite.part")
+    part_path.write_bytes(b"partial")
+    engine = AcademyHybridSearchEngine(gcs_bucket="test-bucket", cache_path=cache_path)
+
+    def _raise_stream(*_args: object, **_kwargs: object) -> object:
+        raise OSError("network down")
+
+    def _raise_unlink(self: Path, *_args: object, **_kwargs: object) -> None:
+        if self == part_path:
+            raise OSError("cannot unlink")
+
+    monkeypatch.setattr("rollmetrics.knowledge.academy_search.httpx.stream", _raise_stream)
+    monkeypatch.setattr(Path, "unlink", _raise_unlink)
+    assert engine._download_from_gcs(lambda: "tok") is None
+
