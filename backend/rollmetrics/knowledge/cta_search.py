@@ -1,7 +1,7 @@
-"""In-memory hybrid semantic + FTS5 BM25 + graph-authority search engine for the private CTA compendium.
+"""In-memory hybrid semantic + FTS5 BM25 + graph-authority search engine for private academy curricula.
 
-Loads curricula/hybrid_search.sqlite once per Cloud Run instance (from local path or GCS
-gs://cta-sr/compendium/hybrid_search.sqlite), embeds queries with gemini-embedding-2 (768-dim),
+Loads hybrid_search.sqlite once per Cloud Run instance (from local path or configured private GCS
+bucket), embeds queries with gemini-embedding-2 (768-dim),
 and fuses cosine similarity, SQLite FTS5 Porter BM25, 4-char/word n-grams, and precomputed
 embedding-graph authority scores.
 """

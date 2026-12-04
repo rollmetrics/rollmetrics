@@ -1,7 +1,7 @@
 [project]
 name = "rollmetrics"
 version = "0.1.0"
-description = "Live & pre-recorded BJJ IBJJF refereeing, scoring, and Caio Terra Association (CTA) curriculum coaching platform."
+description = "Open-source Jiu-Jitsu match scoring, IBJJF v6.1 / ADCC refereeing, film study, and private academy curriculum coaching platform."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

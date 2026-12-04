@@ -387,7 +387,7 @@ def test_demo_quota_exclusion_and_user_hydration(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path, environment="cloud", allow_open_signup=True)
 
     # Demo user MUST NOT receive unlimited quota even if teams is populated
-    demo_user = auth_mod.authenticate_token_or_bypass(auth_mod.DEMO_SEBASTIAN_TOKEN, settings)
+    demo_user = auth_mod.authenticate_token_or_bypass(auth_mod.DEMO_USER_TOKEN, settings)
     assert demo_user["role"] == "demo"
     assert demo_user["teams"] == []
     assert auth_mod.has_unlimited_quota({**demo_user, "teams": ["Demo Team"]}, settings) is False

@@ -1385,7 +1385,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       "href",
       "https://github.com/rollmetrics/rollmetrics",
     );
-    expect(screen.getByTestId("demo-sebastian-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("demo-login-btn")).toBeInTheDocument();
 
     // Public /privacy and /terms accessible without sign-in (#147, #165)
     fireEvent.click(screen.getByRole("button", { name: "Privacy" }));

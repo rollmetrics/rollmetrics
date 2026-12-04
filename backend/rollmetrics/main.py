@@ -51,12 +51,12 @@ from pydantic import BaseModel, Field
 from starlette.datastructures import MutableHeaders
 
 from rollmetrics.auth import (
-    DEMO_SEBASTIAN_EMAIL,
-    DEMO_SEBASTIAN_TOKEN,
+    DEMO_USER_EMAIL,
+    DEMO_USER_TOKEN,
     SESSION_COOKIE_NAME,
     authenticate_token_or_bypass,
     authenticate_websocket,
-    build_demo_sebastian_user,
+    build_demo_user,
     check_and_record_daily_quota,
     create_email_otp_challenge,
     create_session_token,
@@ -1288,11 +1288,7 @@ def _assert_user_can_access_match(
 
 def _is_demo_session(user: dict[str, Any]) -> bool:
     email = str(user.get("email") or "").strip().lower()
-    return (
-        user.get("role") == "demo"
-        or user.get("auth_mode") == "demo_session"
-        or email == DEMO_SEBASTIAN_EMAIL
-    )
+    return user.get("role") == "demo" or user.get("auth_mode") == "demo_session" or email == DEMO_USER_EMAIL
 
 
 def _require_non_demo_upload(user: dict[str, Any]) -> None:
@@ -1351,7 +1347,7 @@ def _resolve_matches_for_user(
     from rollmetrics.knowledge.schema import normalize_academy_slug
 
     email = user_email.strip().lower()
-    is_demo = email == DEMO_SEBASTIAN_EMAIL
+    is_demo = email == DEMO_USER_EMAIL
 
     if force_open_source or is_demo:
         acad_id = "ibjjf-adult-gi"
@@ -1745,7 +1741,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
     telemetry = _load_usage_telemetry(app_cfg)
     profiles = load_user_profiles(app_cfg)
     allowlist_set = app_cfg.parsed_allowlist()
-    all_emails = set(allowlist_set) | set(profiles.keys()) | set(telemetry.keys()) | {DEMO_SEBASTIAN_EMAIL}
+    all_emails = set(allowlist_set) | set(profiles.keys()) | set(telemetry.keys()) | {DEMO_USER_EMAIL}
     if active_user_email:
         all_emails.add(active_user_email.lower())
     users_rows: list[dict[str, Any]] = []
@@ -1758,7 +1754,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
         p_row = profiles.get(email, {})
         role = (
             "demo"
-            if email == DEMO_SEBASTIAN_EMAIL
+            if email == DEMO_USER_EMAIL
             else ("admin" if email in allowlist_set or p_row.get("role") == "admin" else "member")
         )
         teams = p_row.get("teams") if isinstance(p_row.get("teams"), list) else []
@@ -1768,7 +1764,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             p_row.get("name")
             or (
                 "Demo Athlete"
-                if email == DEMO_SEBASTIAN_EMAIL
+                if email == DEMO_USER_EMAIL
                 else email.split("@")[0].replace(".", " ").title()
             )
         )
@@ -3613,9 +3609,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.post("/api/auth/demo-login")
     async def auth_demo_login(app_cfg: SettingsDep) -> dict[str, Any]:
-        demo_user = upsert_user_profile(app_cfg, build_demo_sebastian_user())
-        _record_usage_event(app_cfg, DEMO_SEBASTIAN_EMAIL)
-        return {"token": DEMO_SEBASTIAN_TOKEN, "user": demo_user}
+        demo_user = upsert_user_profile(app_cfg, build_demo_user())
+        _record_usage_event(app_cfg, DEMO_USER_EMAIL)
+        return {"token": DEMO_USER_TOKEN, "user": demo_user}
 
     def _attach_session_cookie(response: Response, token: str, app_cfg: Settings) -> None:
         response.set_cookie(

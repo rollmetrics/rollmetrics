@@ -425,7 +425,7 @@ export function LandingPage({
                   <a
                     href="#demo"
                     className="landing-demo-btn"
-                    data-testid="demo-sebastian-btn"
+                    data-testid="demo-login-btn"
                     aria-disabled={demoLoginBusy ? "true" : undefined}
                     onClick={(e) => {
                       e.preventDefault();
