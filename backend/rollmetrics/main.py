@@ -1989,6 +1989,15 @@ def _save_shares(settings: Settings, data: dict[str, dict[str, Any]]) -> None:
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def _get_share_record(settings: Settings, token: str) -> dict[str, Any] | None:
+    record = _load_shares(settings).get(token)
+    if record:
+        return record
+    from rollmetrics.storage import RuntimeStateStore
+
+    return RuntimeStateStore(settings).get_record("shares", token)
+
+
 def _extract_google_drive_file_id(raw_url: str) -> str:
     text = (raw_url or "").strip()
     m_file = re.search(r"/file/d/([a-zA-Z0-9_-]{10,})", text)
@@ -5795,18 +5804,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token: str,
         app_cfg: SettingsDep,
     ) -> dict[str, Any]:
-        shares = _load_shares(app_cfg)
-        record = shares.get(token)
+        record = _get_share_record(app_cfg, token)
         if not record:
             raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
         match_id = str(record.get("match_id") or "")
         match = _resolve_match_by_id_unscoped(app_cfg, match_id)
         if not match:
             raise HTTPException(status_code=404, detail="Shared match is no longer available.")
+        raw_vurl = str(match.get("video_url") or "")
+        raw_purl = str(match.get("poster_url") or "")
+        is_external_video = raw_vurl.startswith(("https://", "http://"))
+        is_external_poster = raw_purl.startswith(("https://", "http://"))
         public_match = {
             **match,
-            "video_url": f"/api/share/{token}/video",
-            "poster_url": f"/api/share/{token}/poster",
+            "video_url": raw_vurl if is_external_video else f"/api/share/{token}/video",
+            "poster_url": raw_purl if is_external_poster else f"/api/share/{token}/poster",
         }
         public_match.pop("video_path", None)
         public_match.pop("owner_email", None)
@@ -5826,8 +5838,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         app_cfg: SettingsDep,
     ) -> Response:
-        shares = _load_shares(app_cfg)
-        record = shares.get(token)
+        record = _get_share_record(app_cfg, token)
         if not record:
             raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
         match_id = str(record.get("match_id") or "")
@@ -5840,6 +5851,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         local_file = _find_local_showcase_video(match_id, app_cfg)
         if local_file is not None:
             return _stream_file_with_range(local_file, request.headers.get("range"), head_only=head_only)
+        gcs_obj = str((match or {}).get("gcs_object") or "")
+        if gcs_obj:
+            return await _proxy_gcs_object_range(
+                bucket=(app_cfg.gcs_bucket or "").strip(),
+                object_name=gcs_obj,
+                label=match_id,
+                range_header=request.headers.get("range"),
+                head_only=head_only,
+            )
         return await _proxy_gcs_video_range(
             match_id,
             app_cfg,
@@ -5852,8 +5872,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token: str,
         app_cfg: SettingsDep,
     ) -> FileResponse:
-        shares = _load_shares(app_cfg)
-        record = shares.get(token)
+        record = _get_share_record(app_cfg, token)
         if not record:
             raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
         match_id = str(record.get("match_id") or "")
