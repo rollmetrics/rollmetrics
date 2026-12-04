@@ -111,6 +111,8 @@ VIDEO_VAR_CLUSTER_SCHEMA: dict[str, Any] = {
                     "in_bounds": {"type": "boolean"},
                     "confidence": {"type": "number"},
                     "reason": {"type": "string"},
+                    "identity_evidence": {"type": "string"},
+                    "identity_confidence": {"type": "string", "enum": ["high", "medium", "low"]},
                 },
                 "required": [
                     "local_award_sec",
@@ -143,18 +145,32 @@ class IdentityAnchorCard:
     frame1_side_a: str = "unclear"
     green_yellow_athlete: str = "none"
     anchor_jpeg: bytes = b""
+    composite_card_jpeg: bytes = b""
+    user_confirmed: bool = False
     input_tokens: int = 0
     output_tokens: int = 0
     thought_tokens: int = 0
+
+    def pinned_image_bytes(self) -> bytes:
+        return self.composite_card_jpeg or self.anchor_jpeg
 
     def format_prompt_block(self, *, allow_referee_signals: bool) -> str:
         lines = [
             "VERIFIED ATHLETE VISUAL IDENTITY (NEVER SWAP A AND B):",
             f"- Athlete A: {self.athlete_a_markers}",
             f"- Athlete B: {self.athlete_b_markers}",
-            "- Do NOT assume Athlete A starts on the left or right; match strictly by uniform/belt/physical markers above.",
-            "- Grappler causality check: ONLY the athlete achieving top control (takedown, sweep, knee_on_belly, guard_pass, mount) or rear hooks/body-triangle (back_control) can score 2/3/4 points.",
         ]
+        if self.composite_card_jpeg:
+            lines.append(
+                "- IMAGE 1 is the labeled ATHLETE IDENTITY CARD (LEFT white-bordered panel = ATHLETE A, "
+                "RIGHT blue-bordered panel = ATHLETE B). Match every scoring action strictly against those portraits and markers."
+            )
+        lines.extend(
+            [
+                "- Do NOT assume Athlete A starts on the left or right; match strictly by uniform/belt/physical markers above.",
+                "- Grappler causality check: ONLY the athlete achieving top control (takedown, sweep, knee_on_belly, guard_pass, mount) or rear hooks/body-triangle (back_control) can score 2/3/4 points.",
+            ]
+        )
         if allow_referee_signals and self.green_yellow_athlete in ("A", "B"):
             other = "B" if self.green_yellow_athlete == "A" else "A"
             lines.append(
@@ -697,6 +713,7 @@ def score_video_global_var(
     total_dur_override: float | None = None,
     genai_client: Any | None = None,
     settings: Settings | None = None,
+    precomputed_anchor: IdentityAnchorCard | None = None,
 ) -> GlobalVarScoreOutput:
     """Runs Stage 0 Identity Grounding + Stage 1 Dual-Global Proposal + Stage 2 Video VAR + Stage 3 IBJJF Guards."""
     from google import genai
@@ -735,87 +752,188 @@ def score_video_global_var(
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp_dir = Path(tmp_str)
 
-        # Stage 0: Ground visual identities on early frames AND upload full video in parallel!
-        def _upload_main_video() -> Any:
-            up = _call_with_transient_retries(lambda: client.files.upload(file=str(video_path)))
+        def _upload_video_file(target_path: Path) -> Any:
+            up = _call_with_transient_retries(lambda: client.files.upload(file=str(target_path)))
             deadline = time.monotonic() + 150.0
             while time.monotonic() < deadline:
                 st = str(getattr(up, "state", "") or "").upper()
                 if st.endswith("ACTIVE") or st == "ACTIVE":
                     return up
                 if st.endswith("FAILED"):
-                    raise RuntimeError("Gemini File API failed on full match video upload")
+                    raise RuntimeError(f"Gemini File API failed on video upload {target_path.name}")
                 time.sleep(1.5)
                 up_name = up.name
                 up = _call_with_transient_retries(lambda _n=up_name: client.files.get(name=_n))
             return up
 
-        with ThreadPoolExecutor(max_workers=2) as boot_ex:
-            fut_up = boot_ex.submit(_upload_main_video)
-            fut_id = boot_ex.submit(
-                ground_athlete_identities,
-                video_path,
-                division,
-                total_dur=total_dur,
-                model_id=primary_model,
-                client=client,
-                tmp_dir=tmp_dir,
-            )
-            uploaded_main = fut_up.result()
-            anchor_card = fut_id.result()
+        use_windowed_reanchor = bool(precomputed_anchor is not None and total_dur > 360.0)
+        uploaded_main = None
+
+        if precomputed_anchor is not None:
+            anchor_card = precomputed_anchor
+            if not use_windowed_reanchor:
+                uploaded_main = _upload_video_file(video_path)
+        else:
+            with ThreadPoolExecutor(max_workers=2) as boot_ex:
+                fut_up = boot_ex.submit(_upload_video_file, video_path)
+                fut_id = boot_ex.submit(
+                    ground_athlete_identities,
+                    video_path,
+                    division,
+                    total_dur=total_dur,
+                    model_id=primary_model,
+                    client=client,
+                    tmp_dir=tmp_dir,
+                )
+                uploaded_main = fut_up.result()
+                anchor_card = fut_id.result()
 
         _add_cost(primary_model, anchor_card.input_tokens, anchor_card.output_tokens, anchor_card.thought_tokens)
 
         try:
-            # Stage 1: Parallel Global Timeline Proposal (primary_model + companion_model sharing uploaded_main.uri!)
-            global_prompt = _build_global_proposal_prompt(
-                division,
-                anchor_card,
-                total_dur,
-                allow_referee_signals=allow_ref,
-            )
-            anchor_b64 = base64.b64encode(anchor_card.anchor_jpeg).decode("ascii") if anchor_card.anchor_jpeg else ""
+            # Stage 1: Global Timeline Proposal (or overlapping 4-min re-anchored windows for >6 min rolls)
+            pinned_bytes = anchor_card.pinned_image_bytes()
+            anchor_b64 = base64.b64encode(pinned_bytes).decode("ascii") if pinned_bytes else ""
 
             stage1_models = [primary_model]
-            if companion_model.strip() and companion_model.strip() != primary_model:
+            if (
+                companion_model.strip()
+                and companion_model.strip() != primary_model
+                and not (use_windowed_reanchor and total_dur > 480.0)
+            ):
                 stage1_models.append(companion_model.strip())
-
-            def _run_global_model(m_id: str) -> tuple[str, list[dict[str, Any]], str, int, int, int]:
-                items: list[dict[str, Any]] = []
-                if anchor_b64:
-                    items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
-                items.append({"type": "video", "uri": uploaded_main.uri, "mime_type": "video/mp4", "processing": "agentic"})
-                items.append({"type": "text", "text": global_prompt})
-                kwargs: dict[str, Any] = {
-                    "model": m_id,
-                    "input": items,
-                    "response_format": {
-                        "type": "text",
-                        "mime_type": "application/json",
-                        "schema": GLOBAL_PROPOSAL_SCHEMA,
-                    },
-                }
-                if thinking_level and "gemma" not in m_id.lower():
-                    kwargs["generation_config"] = {"thinking_level": thinking_level}
-                resp = _call_with_transient_retries(lambda: client.interactions.create(**kwargs))
-                txt = extract_interaction_text(resp)
-                parsed = parse_json_lenient(txt)
-                in_t, out_t, th_t = extract_interaction_usage(resp)
-                dom = str(parsed.get("positional_dominance_leader") or "even").strip()
-                return m_id, list(parsed.get("events") or []), dom, in_t, out_t, th_t
 
             model_proposals: list[tuple[str, list[dict[str, Any]]]] = []
             dom_votes: list[str] = []
-            with ThreadPoolExecutor(max_workers=len(stage1_models)) as s1_ex:
-                for fut in as_completed([s1_ex.submit(_run_global_model, m) for m in stage1_models]):
-                    m_id, ev_list, dom, it, ot, th = fut.result()
-                    model_proposals.append((m_id, ev_list))
-                    if dom in ("A", "B"):
-                        dom_votes.append(dom)
-                    _add_cost(m_id, it, ot, th)
+
+            if use_windowed_reanchor:
+                win_len = 240.0
+                overlap = 15.0
+                windows: list[tuple[float, float, float]] = []
+                w_start = 0.0
+                while w_start < total_dur - 1.0:
+                    w_end = min(total_dur, w_start + win_len + overlap)
+                    own_end = min(total_dur, w_start + win_len)
+                    windows.append((w_start, w_end, own_end))
+                    if w_end >= total_dur:
+                        break
+                    w_start += win_len
+
+                merged_by_model: dict[str, list[dict[str, Any]]] = {m: [] for m in stage1_models}
+                for w_idx, (ws, we, own_end) in enumerate(windows):
+                    seg_path = tmp_dir / f"reanchor_win_{w_idx}.mp4"
+                    seg_dur = max(2.0, we - ws)
+                    cut_proc = subprocess.run(
+                        [
+                            ffmpeg,
+                            "-y",
+                            "-ss",
+                            f"{ws:.2f}",
+                            "-t",
+                            f"{seg_dur:.2f}",
+                            "-i",
+                            str(video_path),
+                            "-c",
+                            "copy",
+                            "-avoid_negative_ts",
+                            "make_zero",
+                            str(seg_path),
+                        ],
+                        capture_output=True,
+                        check=False,
+                        timeout=45,
+                    )
+                    if cut_proc.returncode != 0 or not seg_path.is_file() or seg_path.stat().st_size < 1024:
+                        continue
+                    up_seg = _upload_video_file(seg_path)
+                    try:
+                        win_prompt = _build_global_proposal_prompt(
+                            division,
+                            anchor_card,
+                            seg_dur,
+                            allow_referee_signals=allow_ref,
+                        )
+                        for m_id in stage1_models:
+                            items: list[dict[str, Any]] = []
+                            if anchor_b64:
+                                items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
+                            items.append({"type": "video", "uri": up_seg.uri, "mime_type": "video/mp4", "processing": "agentic"})
+                            items.append({"type": "text", "text": win_prompt})
+                            kwargs: dict[str, Any] = {
+                                "model": m_id,
+                                "input": items,
+                                "response_format": {
+                                    "type": "text",
+                                    "mime_type": "application/json",
+                                    "schema": GLOBAL_PROPOSAL_SCHEMA,
+                                },
+                            }
+                            if thinking_level and "gemma" not in m_id.lower():
+                                kwargs["generation_config"] = {"thinking_level": thinking_level}
+                            resp = _call_with_transient_retries(lambda _kw=kwargs: client.interactions.create(**_kw))
+                            parsed = parse_json_lenient(extract_interaction_text(resp))
+                            it, ot, th = extract_interaction_usage(resp)
+                            _add_cost(m_id, it, ot, th)
+                            dom = str(parsed.get("positional_dominance_leader") or "even").strip()
+                            if dom in ("A", "B"):
+                                dom_votes.append(dom)
+                            is_last = w_idx == len(windows) - 1
+                            for raw_ev in list(parsed.get("events") or []):
+                                if not isinstance(raw_ev, dict):
+                                    continue
+                                g_ts = round(ws + max(0.0, float(raw_ev.get("timestamp_sec", 0.0) or 0.0)), 1)
+                                if g_ts < ws or (not is_last and g_ts >= own_end):
+                                    continue
+                                g_entry = round(ws + max(0.0, float(raw_ev.get("entry_sec", raw_ev.get("timestamp_sec", 0.0)) or 0.0)), 1)
+                                merged_by_model[m_id].append({**raw_ev, "timestamp_sec": g_ts, "entry_sec": g_entry})
+                    finally:
+                        with contextlib.suppress(Exception):
+                            client.files.delete(name=up_seg.name)
+                for m_id in stage1_models:
+                    model_proposals.append((m_id, merged_by_model[m_id]))
+            else:
+                global_prompt = _build_global_proposal_prompt(
+                    division,
+                    anchor_card,
+                    total_dur,
+                    allow_referee_signals=allow_ref,
+                )
+
+                def _run_global_model(m_id: str) -> tuple[str, list[dict[str, Any]], str, int, int, int]:
+                    items: list[dict[str, Any]] = []
+                    if anchor_b64:
+                        items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
+                    items.append({"type": "video", "uri": uploaded_main.uri, "mime_type": "video/mp4", "processing": "agentic"})
+                    items.append({"type": "text", "text": global_prompt})
+                    kwargs: dict[str, Any] = {
+                        "model": m_id,
+                        "input": items,
+                        "response_format": {
+                            "type": "text",
+                            "mime_type": "application/json",
+                            "schema": GLOBAL_PROPOSAL_SCHEMA,
+                        },
+                    }
+                    if thinking_level and "gemma" not in m_id.lower():
+                        kwargs["generation_config"] = {"thinking_level": thinking_level}
+                    resp = _call_with_transient_retries(lambda: client.interactions.create(**kwargs))
+                    txt = extract_interaction_text(resp)
+                    parsed = parse_json_lenient(txt)
+                    in_t, out_t, th_t = extract_interaction_usage(resp)
+                    dom = str(parsed.get("positional_dominance_leader") or "even").strip()
+                    return m_id, list(parsed.get("events") or []), dom, in_t, out_t, th_t
+
+                with ThreadPoolExecutor(max_workers=len(stage1_models)) as s1_ex:
+                    for fut in as_completed([s1_ex.submit(_run_global_model, m) for m in stage1_models]):
+                        m_id, ev_list, dom, it, ot, th = fut.result()
+                        model_proposals.append((m_id, ev_list))
+                        if dom in ("A", "B"):
+                            dom_votes.append(dom)
+                        _add_cost(m_id, it, ot, th)
         finally:
-            with contextlib.suppress(Exception):
-                client.files.delete(name=uploaded_main.name)
+            if uploaded_main is not None:
+                with contextlib.suppress(Exception):
+                    client.files.delete(name=uploaded_main.name)
 
         # Determine positional dominance leader ONLY when all Stage-1 models unanimously agree
         tiebreak_leader = "even"
@@ -829,6 +947,8 @@ def score_video_global_var(
             total_dur=total_dur,
             force_terminal_check=non_standard_dur,
         )
+        if use_windowed_reanchor and len(clusters) > 12:
+            clusters = clusters[:12]
 
         var_verified_events: list[RawObservedEvent] = []
         if clusters and var_model.strip():
@@ -942,6 +1062,7 @@ def score_video_global_var(
                         "- `mount` (4 pts) requires straddling torso >=3.0s free of half-guard. Passing directly into stabilized Mount awards BOTH `guard_pass` AND `mount` (3+4 = 7 pts); sweeping directly into Mount awards BOTH `sweep` AND `mount` (2+4 = 6 pts).\n"
                         "- `back_control` (4 pts) requires chest-to-back control >=3.0s with BOTH inner-thigh hooks uncrossed OR a locked Figure-Four Body Triangle around the trunk (IBJJF v6.1: locked Body Triangle = FULL 4 PTS; single hook = `advantage`).\n"
                         "- Set `local_award_sec` (0.0 to clip end) to the exact second the 3.0s hold completes / referee awards the score.\n"
+                        "- For every verified event, set `identity_evidence` (citing the exact visual marker from IMAGE 1 proving A vs B) and `identity_confidence` ('high', 'medium', or 'low').\n"
                         f"{terminal_rule}"
                         "Return strict JSON (`verified_events: []` if nothing scored)."
                     )
@@ -991,6 +1112,8 @@ def score_video_global_var(
                                 "in_bounds": bool(raw_ve.get("in_bounds", True)),
                                 "confidence": float(raw_ve.get("confidence", 0.9) or 0.9),
                                 "summary": str(raw_ve.get("reason") or ""),
+                                "identity_evidence": str(raw_ve.get("identity_evidence") or ""),
+                                "identity_confidence": str(raw_ve.get("identity_confidence") or "high"),
                             }
                         )
                         if coerced_ve is None:

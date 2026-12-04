@@ -4445,7 +4445,7 @@ body {
   color: var(--text-muted);
 }
 
-.gameplan-flow-section {
+.watch-next-section {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -4453,87 +4453,20 @@ body {
   max-width: 100%;
 }
 
-.gameplan-flow-grid {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.35fr);
-  gap: 1.15rem;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.gameplan-flow-grid > * {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.positional-flow-strip {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-  padding: 0.85rem 1rem;
-  border-radius: 12px;
-  background: rgba(17, 22, 32, 0.72);
-  border: 1px solid var(--border-hairline);
-}
-
-.flow-node-segment {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.flow-arrow {
+.watch-next-meta {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   color: var(--text-muted);
-  font-size: 0.85rem;
-  user-select: none;
 }
 
-.flow-node-btn {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.42rem;
-  padding: 0.45rem 0.55rem;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
-}
-
-.flow-node-btn:hover {
-  color: var(--text-primary);
-  background: rgba(248, 250, 252, 0.05);
-}
-
-.flow-diamond {
-  width: 14px;
-  height: 14px;
-  border-radius: 2.5px;
-  border: 1.5px solid var(--text-muted);
-  background: rgba(248, 250, 252, 0.08);
-  transform: rotate(45deg);
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
-}
-
-.flow-node-btn.active {
-  color: var(--text-primary);
-}
-
-.flow-node-btn.active .flow-diamond {
-  border-color: var(--signal-control);
-  background: rgba(16, 185, 129, 0.28);
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16);
-  transform: rotate(45deg) scale(1.12);
-}
-
-.flow-node-label {
-  font-size: 0.78rem;
-  font-weight: 500;
-  white-space: nowrap;
+.study-row-watched {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  flex-shrink: 0;
 }
 
 /* Compact horizontal study video rows (no empty blurry 16:9 boxes) */
@@ -4599,22 +4532,6 @@ body {
   height: 44px;
 }
 
-.positional-flow-strip {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-  touch-action: pan-x pan-y;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.positional-flow-strip::-webkit-scrollbar {
-  display: none;
-}
-
 @media (max-width: 768px) {
   html,
   body,
@@ -4646,10 +4563,6 @@ body {
 
   .telemetry-kpi-val {
     font-size: 1.2rem;
-  }
-
-  .positional-flow-strip {
-    padding: 0.55rem 0.7rem;
   }
 }
 
@@ -4901,10 +4814,6 @@ body {
 }
 
 @media (max-width: 960px) {
-  .gameplan-flow-grid {
-    grid-template-columns: 1fr;
-  }
-
   .match-poster-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4930,8 +4839,7 @@ body {
     grid-template-columns: 1fr;
   }
 
-  .telemetry-edit-btn,
-  .flow-node-btn {
+  .telemetry-edit-btn {
     min-height: 40px;
   }
 }
@@ -5285,4 +5193,233 @@ body {
     padding-top: 0.35rem;
     background: linear-gradient(180deg, rgba(11, 14, 19, 0) 0%, #0B0E13 30%);
   }
+}
+
+
+/* Athlete Identity Confirmation & Scoreboard Portraits */
+.identity-confirm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.identity-confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.identity-timer-pill {
+  font-size: 0.72rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+}
+
+.identity-warn-pill {
+  font-size: 0.72rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.identity-keyframe-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: #0b0e13;
+}
+
+.identity-keyframe-wrap.tap-active {
+  border-color: #38bdf8;
+  cursor: crosshair;
+}
+
+.identity-keyframe-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 210px;
+  object-fit: contain;
+}
+
+.identity-tap-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #0b0e13;
+  font-weight: 700;
+  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px #2563eb;
+  pointer-events: none;
+}
+
+.identity-keyframe-tools {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.identity-portraits-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.identity-portrait-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  min-width: 0;
+}
+
+.identity-portrait-box.is-athlete-a {
+  border-color: rgba(248, 250, 252, 0.65);
+}
+
+.identity-portrait-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0b0e13;
+}
+
+.identity-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.identity-badge-num {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.identity-badge-num.a {
+  background: #f8fafc;
+  color: #0b0e13;
+}
+
+.identity-badge-num.b {
+  background: #2563eb;
+  color: #f8fafc;
+}
+
+.identity-me-btn {
+  justify-content: center;
+  width: 100%;
+}
+
+.identity-name-input {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.identity-marker-note {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.identity-trim-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.identity-trim-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.identity-trim-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.scoreboard-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid rgba(248, 250, 252, 0.35);
+  flex-shrink: 0;
+}
+
+.identity-player-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.65rem;
+  margin-bottom: 0.55rem;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.identity-player-banner-actions,
+.coach-identity-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.coach-identity-tools {
+  margin-bottom: 0.55rem;
+}
+
+.verify-athlete-pill {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fde68a;
+  margin-left: auto;
+  flex-shrink: 0;
 }
