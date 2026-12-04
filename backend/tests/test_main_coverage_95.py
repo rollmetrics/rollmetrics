@@ -530,6 +530,7 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     assert r_gcs_init.json()["upload_strategy"] == "gcs_signed_put"
 
     # Cloud resumable session branch in /api/uploads/init (preferred over signed PUT)
+    orig_resumable = main_mod._try_mint_gcs_resumable_session_url
     monkeypatch.setattr(
         main_mod,
         "_try_mint_gcs_resumable_session_url",
@@ -545,6 +546,47 @@ def test_ibjjf_sources_model_bench_and_desktop_extra_branches(
     assert body_res["upload_strategy"] == "gcs_resumable"
     assert body_res["chunk_size_bytes"] == 8 * 1024 * 1024
     assert "upload_id=sess123" in body_res["upload_url"]
+
+    # Directly test _try_mint_gcs_resumable_session_url branches
+    assert orig_resumable("", "obj.mp4", "video/mp4") is None
+
+    import google.auth
+
+    class _DummyCredsNoTok:
+        token = ""
+
+        def refresh(self, _req: Any) -> None:
+            pass
+
+    monkeypatch.setattr(google.auth, "default", lambda **_kw: (_DummyCredsNoTok(), "proj"))
+    assert orig_resumable("bkt", "obj.mp4", "video/mp4") is None
+
+    class _DummyCredsOk:
+        token = "tok123"
+
+        def refresh(self, _req: Any) -> None:
+            pass
+
+    class _DummyResp:
+        def __init__(self) -> None:
+            self.headers = {"Location": "https://storage.googleapis.com/upload/resumable/xyz"}
+
+        def raise_for_status(self) -> None:
+            pass
+
+    monkeypatch.setattr(google.auth, "default", lambda **_kw: (_DummyCredsOk(), "proj"))
+    monkeypatch.setattr(httpx, "post", lambda *_a, **_kw: _DummyResp())
+    res_url = orig_resumable(
+        "bkt", "uploads/a/b.mp4", "video/mp4", size_bytes=12345, origin="https://rollmetrics.ca"
+    )
+    assert res_url == "https://storage.googleapis.com/upload/resumable/xyz"
+
+    # Hide a built-in showcase match via DELETE /api/matches/{id}
+    del_builtin = c_cloud.delete("/api/matches/mc9_semifinal", headers={"Authorization": "Bearer tok"})
+    assert del_builtin.status_code == 200
+    assert del_builtin.json().get("hidden") is True
+    m_after = c_cloud.get("/api/matches", headers={"Authorization": "Bearer tok"}).json()["matches"]
+    assert all(m["id"] != "mc9_semifinal" for m in m_after)
 
 
 def test_push_backend_over_95_percent(

@@ -584,4 +584,24 @@ def test_analyze_url_async_mode_completes_via_job_poll(
     assert job_body["match"] is not None
     assert job_body["match"]["title"] == "Async YouTube Roll"
 
+    # Error path in async URL import
+    async def _fake_yt_fail(self: Any, *_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise RuntimeError("yt timeout")
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_yt_fail)
+    resp_err = client.post(
+        "/api/analyze/url",
+        json={"url": "https://youtu.be/p0fmhGiY_Hw", "profile": "local", "async_mode": True},
+    )
+    assert resp_err.status_code == 200
+    err_job_id = resp_err.json()["job_id"]
+    err_body: dict[str, Any] = resp_err.json()
+    for _ in range(40):
+        poll = client.get(f"/api/uploads/jobs/{err_job_id}")
+        err_body = poll.json()
+        if err_body["status"] in {"completed", "failed"}:
+            break
+        _time.sleep(0.05)
+    assert err_body["status"] == "failed"
+
 
