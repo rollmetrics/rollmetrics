@@ -1,0 +1,1432 @@
+{
+  "bouts_evaluated": 16,
+  "sample_fps": 1.0,
+  "tolerance_sec": 8.0,
+  "total_gt_point_events": 81,
+  "total_cv_signals": 267,
+  "arm_gesture_recall_pct": 0.0,
+  "exact_finger_count_recall_pct": 0.0,
+  "mean_latency_sec": 11.76,
+  "api_cost_usd": 0.0,
+  "signal_kind_counts": {
+    "arm_horizontal_advantage": 169,
+    "match_end_x_arms": 58,
+    "four_fingers_vertical": 17,
+    "penalty_fist": 21,
+    "three_fingers_vertical": 1,
+    "two_fingers_vertical": 1
+  },
+  "per_bout": [
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_02416",
+      "hud_template": "cbjj_hud",
+      "gt_point_events": 5,
+      "cv_signals_total": 27,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 15.11,
+      "signals": [
+        {
+          "t": 12.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 30.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 36.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 99.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 107.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 135.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 152.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 201.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 277.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 283.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 289.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 292.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 295.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 301.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 311.0,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 335.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 339.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 342.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 344.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 349.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_LJaD3OXjecM_16328",
+      "hud_template": "cbjj_hud",
+      "gt_point_events": 5,
+      "cv_signals_total": 52,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 19.73,
+      "signals": [
+        {
+          "t": 48.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 71.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 75.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 97.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 127.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 156.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 166.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 176.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 180.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 188.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 197.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 200.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 201.0,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 202.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 207.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 210.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 217.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 219.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 222.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 236.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        }
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_bAmONPlISwA_07216",
+      "hud_template": "cbjj_hud",
+      "gt_point_events": 5,
+      "cv_signals_total": 13,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 12.61,
+      "signals": [
+        {
+          "t": 10.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 37.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 54.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 72.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 79.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 81.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 117.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 173.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 178.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 209.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 216.0,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 233.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 332.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_11522",
+      "hud_template": "cbjj_hud",
+      "gt_point_events": 4,
+      "cv_signals_total": 39,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 10.22,
+      "signals": [
+        {
+          "t": 15.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 29.0,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 31.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 33.0,
+          "kind": "penalty_fist",
+          "arm": "both",
+          "conf": 0.86
+        },
+        {
+          "t": 37.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 39.0,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 42.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 48.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 49.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 52.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 79.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 88.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 89.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 92.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 99.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 111.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 114.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 115.0,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 116.0,
+          "kind": "penalty_fist",
+          "arm": "both",
+          "conf": 0.86
+        },
+        {
+          "t": 135.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        }
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_12708",
+      "hud_template": "ibjjf_hud",
+      "gt_point_events": 5,
+      "cv_signals_total": 8,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 12.55,
+      "signals": [
+        {
+          "t": 66.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 69.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 73.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 85.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 178.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 185.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 275.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 326.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_dBZYK-YuMuU_06410",
+      "hud_template": "ibjjf_hud",
+      "gt_point_events": 5,
+      "cv_signals_total": 18,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 14.37,
+      "signals": [
+        {
+          "t": 16.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 88.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 153.0,
+          "kind": "three_fingers_vertical",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 154.0,
+          "kind": "four_fingers_vertical",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 158.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 218.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 257.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 260.0,
+          "kind": "four_fingers_vertical",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 261.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 265.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 294.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 350.0,
+          "kind": "two_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 352.0,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 361.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 363.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 383.0,
+          "kind": "four_fingers_vertical",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 407.0,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 430.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_04450",
+      "hud_template": "ibjjf_hud",
+      "gt_point_events": 4,
+      "cv_signals_total": 4,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 9.45,
+      "signals": [
+        {
+          "t": 61.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 132.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 152.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 211.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        }
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_05088",
+      "hud_template": "ibjjf_hud",
+      "gt_point_events": 4,
+      "cv_signals_total": 2,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 8.3,
+      "signals": [
+        {
+          "t": 86.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 208.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_08854",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_point_events": 5,
+      "cv_signals_total": 0,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 7.33,
+      "signals": []
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_X9G39EwfbzE_01988",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_point_events": 5,
+      "cv_signals_total": 10,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 7.55,
+      "signals": [
+        {
+          "t": 107.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 128.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 131.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 135.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 160.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 161.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 164.0,
+          "kind": "penalty_fist",
+          "arm": "right",
+          "conf": 0.86
+        },
+        {
+          "t": 165.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 168.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 190.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_X9G39EwfbzE_07182",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_point_events": 5,
+      "cv_signals_total": 11,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 10.4,
+      "signals": [
+        {
+          "t": 9.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 21.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 26.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 37.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 74.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 126.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 142.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 168.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 185.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 218.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 226.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_rUXoseEaeuk_04356",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_point_events": 6,
+      "cv_signals_total": 5,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 8.75,
+      "signals": [
+        {
+          "t": 16.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 52.0,
+          "kind": "penalty_fist",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 109.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 146.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 176.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_12834",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_point_events": 6,
+      "cv_signals_total": 23,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 12.75,
+      "signals": [
+        {
+          "t": 0.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 19.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 23.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 28.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 42.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 56.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 60.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 61.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 129.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 151.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 157.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 164.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 166.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 170.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 177.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 179.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 186.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 194.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 198.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 263.0,
+          "kind": "four_fingers_vertical",
+          "arm": "left",
+          "conf": 0.86
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_HEObKNJaaWg_07768",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_point_events": 7,
+      "cv_signals_total": 18,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 15.25,
+      "signals": [
+        {
+          "t": 36.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 95.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 129.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 132.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 144.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 210.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 218.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 254.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 270.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 281.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 298.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 319.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 344.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 382.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 386.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 405.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 425.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 431.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_HEObKNJaaWg_11974",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_point_events": 5,
+      "cv_signals_total": 17,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 12.41,
+      "signals": [
+        {
+          "t": 56.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 58.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 80.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 109.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 117.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 131.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 139.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 142.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 160.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 164.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 216.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 240.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 290.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 312.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 315.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 323.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 333.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        }
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_HEObKNJaaWg_12566",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_point_events": 5,
+      "cv_signals_total": 20,
+      "recalled_any_gesture": 0,
+      "recalled_exact_pts": 0,
+      "latency_sec": 11.44,
+      "signals": [
+        {
+          "t": 23.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 41.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 48.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 103.0,
+          "kind": "penalty_fist",
+          "arm": "both",
+          "conf": 0.86
+        },
+        {
+          "t": 117.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 132.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 135.0,
+          "kind": "four_fingers_vertical",
+          "arm": "left",
+          "conf": 0.86
+        },
+        {
+          "t": 139.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 142.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 143.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 154.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 162.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 174.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 177.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 194.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 220.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "both",
+          "conf": 0.85
+        },
+        {
+          "t": 225.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        },
+        {
+          "t": 264.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "left",
+          "conf": 0.85
+        },
+        {
+          "t": 272.0,
+          "kind": "match_end_x_arms",
+          "arm": "both",
+          "conf": 0.9
+        },
+        {
+          "t": 295.0,
+          "kind": "arm_horizontal_advantage",
+          "arm": "right",
+          "conf": 0.85
+        }
+      ]
+    }
+  ]
+}
