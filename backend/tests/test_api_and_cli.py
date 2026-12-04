@@ -892,6 +892,24 @@ def test_multipart_upload_url_and_media_studio_endpoints(
     assert gp["points_allowed"] == 0
     assert gp["record"]["wins"] == 2
     assert len(gp["top_cta_priorities"]) == 3
+    assert gp["watched_count"] == 0
+    first_url = gp["top_cta_priorities"][0]["url"]
+    first_title = gp["top_cta_priorities"][0]["title"]
+    assert gp["top_cta_priorities"][0]["watched"] is False
+
+    # Recording a watched video persists watch history and rotates the watched video out of Watch Next
+    r_watch = client.post("/api/me/watch-history", json={"url": first_url, "title": first_title})
+    assert r_watch.status_code == 200
+    watch_data = r_watch.json()
+    assert watch_data["watched_count"] == 1
+    assert first_url in watch_data["watched_urls"]
+    next_urls = [item["url"] for item in watch_data["personal_summary"]["top_cta_priorities"]]
+    assert first_url not in next_urls or watch_data["personal_summary"]["top_cta_priorities"][-1]["watched"] is True
+
+    # Reloading /api/me/coaching-summary reflects persisted watch history
+    gp_after = client.get("/api/me/coaching-summary").json()
+    assert gp_after["watched_count"] == 1
+    assert [item["url"] for item in gp_after["top_cta_priorities"]] == next_urls
 
     r_bucket = client.post("/api/matches/film_study_1/bucket", json={"bucket": "my_matches"})
     assert r_bucket.status_code == 200

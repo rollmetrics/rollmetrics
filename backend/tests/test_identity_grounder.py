@@ -6,7 +6,7 @@ import io
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar, Self
 
 import pytest
 from fastapi.testclient import TestClient
@@ -523,3 +523,627 @@ def test_extract_frame_jpeg_and_windowed_reanchor_scoring(
     assert len(out.events) >= 1
     assert out.events[0].identity_evidence == "white gi with beard (left panel)"
     assert out.events[0].identity_confidence == "high"
+
+def test_identity_endpoints_gcs_helper_and_watch_history_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from rollmetrics import auth as auth_mod
+    from rollmetrics import main as main_mod
+    from rollmetrics.storage import RuntimeStateStore
+
+    # 1. Watch-history edge cases in auth.py
+    cfg_auth = Settings(environment="test", allow_local_dev_bypass=True, runtime_dir=tmp_path / "rt_auth")
+    assert auth_mod.get_user_watched_videos(cfg_auth, "") == []
+    assert auth_mod.get_user_watched_videos(cfg_auth, "nobody@example.com") == []
+    assert auth_mod.record_user_watched_video(cfg_auth, "", "https://youtu.be/x") == []
+    (cfg_auth.runtime_dir / "users.json").parent.mkdir(parents=True, exist_ok=True)
+    (cfg_auth.runtime_dir / "users.json").write_text(
+        json.dumps({"bad@example.com": {"watched_videos": "not-a-list"}}),
+        encoding="utf-8",
+    )
+    assert auth_mod.get_user_watched_videos(cfg_auth, "bad@example.com") == []
+
+    # 2. Remaining small helpers in identity_grounder.py
+    assert ig.extract_frame_jpeg(tmp_path / "missing.mp4", 1.0) is None
+    bad_mp4 = tmp_path / "corrupt.mp4"
+    bad_mp4.write_bytes(b"not-a-real-mp4")
+    assert ig.extract_frame_jpeg(bad_mp4, 1.0) is None
+    fallback_p = ig._parse_person_dict("invalid", (10.0, 20.0, 30.0, 40.0), "person_1")
+    assert fallback_p.bbox_norm == (10.0, 20.0, 30.0, 40.0)
+
+    # 3. Full FastAPI integration tests for all identity + share-crop + Google Photos pause endpoints
+    cfg = Settings(
+        environment="test",
+        allow_local_dev_bypass=True,
+        gemini_api_key="",
+        gcs_bucket="test-bucket",
+        owner_email="coach@example.com",
+        runtime_dir=tmp_path / "rt_api",
+    )
+    app = main_mod.create_app(cfg)
+    client = TestClient(app)
+    store = RuntimeStateStore(cfg)
+
+    sample_jpg = _make_sample_jpeg()
+    k_kf = ig.save_identity_asset(cfg, "job1_keyframe", sample_jpg)
+    k_raw = ig.save_identity_asset(cfg, "job1_raw", sample_jpg)
+    k_p1 = ig.save_identity_asset(cfg, "job1_p1", sample_jpg)
+    k_p2 = ig.save_identity_asset(cfg, "job1_p2", sample_jpg)
+
+    local_mp4 = tmp_path / "clip.mp4"
+    local_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+    store.put_record(
+        "upload_jobs",
+        "job1",
+        {
+            "job_id": "job1",
+            "owner_email": "coach@example.com",
+            "status": "awaiting_identity",
+            "progress": 38,
+            "stage": "Confirm athletes",
+            "normalized_local_path": str(local_mp4),
+            "normalized_gcs_object": "uploads/job1.mp4",
+            "raw_gcs_object": "uploads/job1_raw.mp4",
+            "reserved_cost_usd": 0.05,
+            "chosen_profile": "local",
+            "sample_fps": 0.5,
+            "meta": {"title": "Test Roll", "bucket": "my_matches"},
+            "discovery": {
+                "keyframe_sec": 12.0,
+                "keyframe_asset_key": k_kf,
+                "raw_keyframe_asset_key": k_raw,
+                "person_1": {"label": "person_1", "crop_asset_key": k_p1, "uniform_color": "white gi"},
+                "person_2": {"label": "person_2", "crop_asset_key": k_p2, "uniform_color": "blue gi"},
+            },
+        },
+    )
+    store.put_record(
+        "upload_jobs",
+        "otherjob",
+        {"job_id": "otherjob", "owner_email": "other@example.com", "status": "awaiting_identity"},
+    )
+
+    # Asset endpoint validation + success + 404/403
+    assert client.get("/api/uploads/jobs/bad..id/asset/p1").status_code == 400
+    assert client.get("/api/uploads/jobs/job1/asset/badslot").status_code == 400
+    assert client.get("/api/uploads/jobs/missingjob/asset/p1").status_code == 404
+    r_asset = client.get("/api/uploads/jobs/job1/asset/p1")
+    assert r_asset.status_code == 200
+    assert r_asset.headers["content-type"] == "image/jpeg"
+
+    # Non-admin check for 403 on asset / rediscover / confirm-identity
+    monkeypatch.setattr(main_mod, "is_admin_user", lambda _u, _c: False)
+    assert client.get("/api/uploads/jobs/otherjob/asset/p1").status_code == 403
+    assert client.post("/api/uploads/jobs/otherjob/rediscover", json={}).status_code == 403
+    assert client.post("/api/uploads/jobs/otherjob/confirm-identity", json={}).status_code == 403
+    monkeypatch.setattr(main_mod, "is_admin_user", lambda _u, _c: True)
+
+    # Missing asset 404
+    store.put_record(
+        "upload_jobs",
+        "job_no_asset",
+        {"job_id": "job_no_asset", "owner_email": "coach@example.com", "discovery": {}},
+    )
+    assert client.get("/api/uploads/jobs/job_no_asset/asset/p1").status_code == 404
+
+    # Rediscover error + success + GCS download streaming path
+    assert client.post("/api/uploads/jobs/bad..id/rediscover", json={}).status_code == 400
+    assert client.post("/api/uploads/jobs/missingjob/rediscover", json={}).status_code == 404
+
+    class _FakeStreamResp:
+        def __init__(self, status_code: int, chunks: list[bytes]) -> None:
+            self.status_code = status_code
+            self._chunks = chunks
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        async def aiter_bytes(self, chunk_size: int = 1024):
+            for c in self._chunks:
+                yield c
+
+    class _FakeAsyncClient:
+        next_chunks: ClassVar[list[bytes]] = [b"0123456789"]
+
+        def __init__(self, **_kw: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        def stream(self, _method: str, _url: str, **_kw: Any) -> _FakeStreamResp:
+            return _FakeStreamResp(200, list(self.next_chunks))
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "fake-gcs-tok")
+
+    # Force rediscover to pull from GCS when local file is absent
+    store.put_record(
+        "upload_jobs",
+        "job_gcs",
+        {
+            "job_id": "job_gcs",
+            "owner_email": "coach@example.com",
+            "status": "awaiting_identity",
+            "normalized_local_path": str(tmp_path / "not_on_disk.mp4"),
+            "normalized_gcs_object": "uploads/job_gcs.mp4",
+            "discovery": {"keyframe_sec": 10.0},
+        },
+    )
+    r_redisc = client.post(
+        "/api/uploads/jobs/job_gcs/rediscover",
+        json={"point_a": [0.3, 0.5], "point_b": [0.7, 0.5]},
+    )
+    assert r_redisc.status_code == 200
+    assert r_redisc.json()["job_id"] == "job_gcs"
+
+    # Also exercise 0-byte GCS download cleanup branch
+    _FakeAsyncClient.next_chunks = []
+    store.put_record(
+        "upload_jobs",
+        "job_gcs_empty",
+        {
+            "job_id": "job_gcs_empty",
+            "owner_email": "coach@example.com",
+            "status": "awaiting_identity",
+            "normalized_local_path": str(tmp_path / "empty_not_on_disk.mp4"),
+            "normalized_gcs_object": "uploads/job_gcs_empty.mp4",
+            "discovery": {},
+        },
+    )
+    assert client.post("/api/uploads/jobs/job_gcs_empty/rediscover", json={"frame_sec": 5.0}).status_code == 200
+    _FakeAsyncClient.next_chunks = [b"0123456789"]
+
+    # Confirm-identity validation + happy path (with trim + GCS delete) + failure path
+    assert client.post("/api/uploads/jobs/bad..id/confirm-identity", json={}).status_code == 400
+    assert client.post("/api/uploads/jobs/missingjob/confirm-identity", json={}).status_code == 404
+
+    monkeypatch.setattr(main_mod, "_normalize_uploaded_video_720p", lambda p, *_a, **_kw: p)
+    monkeypatch.setattr(main_mod, "_delete_gcs_object", lambda *_a, **_kw: True)
+    monkeypatch.setattr(main_mod, "_finalize_match_video_storage", lambda _p, entry, *_a, **_kw: entry)
+
+    async def _fake_analyze_video(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {
+            "snapshot": {"division": {"athlete_a_name": "Alex", "athlete_b_name": "Jordan"}, "timeline": []},
+            "events": [],
+        }
+
+    from rollmetrics.video.analyzer import MatchAnalyzer
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_analyze_video)
+    r_conf = client.post(
+        "/api/uploads/jobs/job1/confirm-identity",
+        json={
+            "athlete_a_person": "person_2",
+            "athlete_a_name": "Alex",
+            "athlete_b_name": "Jordan",
+            "trim_start_sec": 0.0,
+            "trim_end_sec": 60.0,
+        },
+    )
+    assert r_conf.status_code == 200
+    for _ in range(40):
+        rec = store.get_record("upload_jobs", "job1") or {}
+        if rec.get("status") in {"completed", "failed"}:
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", "job1") or {}).get("status") == "completed"
+    created_match = (store.get_record("upload_jobs", "job1") or {})["match"]
+    mid = created_match["id"]
+
+    # Confirm-identity background failure + spend reconciliation path
+    async def _boom_analyze(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise RuntimeError("synthetic analysis failure")
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _boom_analyze)
+    r_conf_fail = client.post("/api/uploads/jobs/job1/confirm-identity", json={"athlete_a_person": "person_1"})
+    assert r_conf_fail.status_code == 200
+    for _ in range(40):
+        rec = store.get_record("upload_jobs", "job1") or {}
+        if rec.get("status") == "failed":
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", "job1") or {}).get("status") == "failed"
+
+    # Match athlete crop + share athlete crop endpoints
+    assert client.get("/api/matches/bad..id/athlete-crop/a").status_code == 400
+    assert client.get(f"/api/matches/{mid}/athlete-crop/z").status_code == 400
+    r_crop = client.get(f"/api/matches/{mid}/athlete-crop/a")
+    assert r_crop.status_code == 200
+    assert r_crop.headers["content-type"] == "image/jpeg"
+
+    r_share = client.post(f"/api/matches/{mid}/share")
+    assert r_share.status_code == 200
+    tok = r_share.json()["token"]
+    assert client.get(f"/api/share/{tok}/athlete-crop/z").status_code == 400
+    assert client.get("/api/share/nonexistent_tok/athlete-crop/a").status_code == 404
+    assert client.get(f"/api/share/{tok}/athlete-crop/a").status_code == 200
+
+    # Swap athletes (whole_match, from_timestamp_sec, confirm_only, local JSON fallback, 400/404/403)
+    assert client.post("/api/matches/bad..id/swap-athletes", json={"mode": "whole_match"}).status_code == 400
+    assert client.post("/api/matches/no_such_match/swap-athletes", json={"mode": "whole_match"}).status_code == 404
+    r_sw = client.post(f"/api/matches/{mid}/swap-athletes", json={"mode": "whole_match"})
+    assert r_sw.status_code == 200
+    assert r_sw.json()["ok"] is True
+    r_sw2 = client.post(
+        f"/api/matches/{mid}/swap-athletes",
+        json={"mode": "from_timestamp", "from_timestamp_sec": 30.0},
+    )
+    assert r_sw2.status_code == 200
+
+    # Local JSON fallback when store record is removed
+    store.delete_record("matches", mid)
+    assert client.post(f"/api/matches/{mid}/swap-athletes", json={"mode": "confirm_only"}).status_code == 200
+
+    # Repick identity (400/404/403/missing-video/success)
+    assert client.post("/api/matches/bad..id/repick-identity").status_code == 400
+    assert client.post("/api/matches/no_such_match/repick-identity").status_code == 404
+    r_repick = client.post(f"/api/matches/{mid}/repick-identity")
+    assert r_repick.status_code == 200
+    assert r_repick.json()["status"] == "awaiting_identity"
+
+    # Match with no video file returns 400 on repick
+    store.put_record(
+        "matches",
+        "match_novid",
+        {"id": "match_novid", "owner_email": "coach@example.com", "video_path": str(tmp_path / "gone.mp4")},
+    )
+    assert client.post("/api/matches/match_novid/repick-identity").status_code == 400
+
+    # Missing crop asset returns 404 on both match and share crop endpoints
+    r_share_nv = client.post("/api/matches/match_novid/share")
+    assert r_share_nv.status_code == 200
+    assert client.get("/api/matches/match_novid/athlete-crop/a").status_code == 404
+    assert client.get(f"/api/share/{r_share_nv.json()['token']}/athlete-crop/a").status_code == 404
+
+    # Google Photos async pause_for_identity=True path
+    async def _fake_dl_gp(_tok: str, _url: str, dest: Path) -> Path:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        return dest
+
+    monkeypatch.setattr("rollmetrics.video.google_photos.download_google_photos_video", _fake_dl_gp)
+    monkeypatch.setattr(main_mod, "_upload_match_mp4_to_gcs", lambda *_a, **_kw: "matches/gp.mp4")
+    r_gp = client.post(
+        "/api/uploads/google-photos/import",
+        json={
+            "access_token": "ya29.fake-google-photos-token",
+            "base_url": "https://lh3.googleusercontent.com/demo",
+            "filename": "roll.mp4",
+            "async_mode": True,
+            "pause_for_identity": True,
+        },
+    )
+    assert r_gp.status_code == 200
+    gp_jid = r_gp.json()["job_id"]
+    for _ in range(40):
+        grec = store.get_record("upload_jobs", gp_jid) or {}
+        if grec.get("status") in {"awaiting_identity", "failed"}:
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", gp_jid) or {}).get("status") == "awaiting_identity"
+
+    # Also exercise Google Photos background exception -> status="failed"
+    async def _boom_dl_gp(_tok: str, _url: str, _dest: Path) -> Path:
+        raise RuntimeError("photos download failed")
+
+    monkeypatch.setattr("rollmetrics.video.google_photos.download_google_photos_video", _boom_dl_gp)
+    r_gp_fail = client.post(
+        "/api/uploads/google-photos/import",
+        json={
+            "access_token": "ya29.fake-google-photos-token",
+            "base_url": "https://lh3.googleusercontent.com/demo",
+            "filename": "roll.mp4",
+            "async_mode": True,
+            "pause_for_identity": True,
+        },
+    )
+    assert r_gp_fail.status_code == 200
+    gp_fjid = r_gp_fail.json()["job_id"]
+    for _ in range(40):
+        grec = store.get_record("upload_jobs", gp_fjid) or {}
+        if grec.get("status") == "failed":
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", gp_fjid) or {}).get("status") == "failed"
+
+
+def test_cloud_identity_cleanup_and_guard_branches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from rollmetrics import main as main_mod
+    from rollmetrics.storage import RuntimeStateStore
+
+    cfg = Settings(
+        environment="cloud",
+        allow_local_dev_bypass=True,
+        gemini_api_key="fake-cloud-key",
+        gcs_bucket="test-cloud-bucket",
+        owner_email="coach@example.com",
+        runtime_dir=tmp_path / "rt_cloud",
+    )
+    app = main_mod.create_app(cfg)
+    store = RuntimeStateStore(cfg)
+
+    fake_user: dict[str, Any] = {
+        "email": "coach@example.com",
+        "name": "Coach",
+        "is_demo": False,
+        "academy_id": "cta",
+    }
+    app.dependency_overrides[main_mod.require_user] = lambda: dict(fake_user)
+    monkeypatch.setattr(main_mod, "is_admin_user", lambda _u, _c: False)
+
+    client = TestClient(app)
+
+    # 1. Non-admin 403 checks on annotation admin routes + swap/repick non-owner 403
+    assert client.get("/api/admin/annotations/queue").status_code == 403
+    assert client.get("/api/admin/annotations/video/m1").status_code == 403
+    assert client.post("/api/admin/annotations/m1", json={}).status_code == 403
+    assert client.get("/api/admin/annotations/export").status_code == 403
+
+    store.put_record("matches", "other_m", {"id": "other_m", "owner_email": "someone@example.com"})
+    assert client.post("/api/matches/other_m/swap-athletes", json={"mode": "whole_match"}).status_code == 403
+    assert client.post("/api/matches/other_m/repick-identity").status_code == 403
+
+    # 2. Demo watch-history branch + DEC record summary
+    fake_user["is_demo"] = True
+    r_demo_wh = client.post(
+        "/api/me/watch-history",
+        json={"url": "https://youtu.be/demo123", "title": "Demo Drill"},
+    )
+    assert r_demo_wh.status_code == 200
+    fake_user["is_demo"] = False
+
+    dec_summary = main_mod._build_personal_coaching_summary(
+        [
+            {
+                "id": "m_dec",
+                "owner_email": "coach@example.com",
+                "bucket": "my_matches",
+                "winner": "A",
+                "win_label": "DEC",
+                "athlete_a": {"name": "Coach"},
+                "athlete_b": {"name": "Opp"},
+                "events": [],
+            }
+        ],
+        "coach@example.com",
+    )
+    assert "DEC" in str(dec_summary)
+
+    # 3. Missing crop file on disk (crop_asset_key present, asset missing -> 404) + share GCS video proxy
+    store.put_record(
+        "matches",
+        "m_cloud",
+        {
+            "id": "m_cloud",
+            "owner_email": "coach@example.com",
+            "bucket": "my_matches",
+            "gcs_object": "matches/m_cloud.mp4",
+            "athlete_a": {"name": "Coach", "crop_asset_key": "missing_crop_key_a"},
+            "athlete_b": {"name": "Opp", "crop_asset_key": "missing_crop_key_b"},
+            "events": [],
+        },
+    )
+    assert client.get("/api/matches/m_cloud/athlete-crop/a").status_code == 404
+    r_sh = client.post("/api/matches/m_cloud/share")
+    assert r_sh.status_code == 200
+    sh_tok = r_sh.json()["token"]
+    assert client.get(f"/api/share/{sh_tok}/athlete-crop/a").status_code == 404
+
+    async def _fake_proxy_range(**_kw: Any):
+        from fastapi.responses import Response
+
+        return Response(content=b"mp4bytes", status_code=206, media_type="video/mp4")
+
+    monkeypatch.setattr(main_mod, "_proxy_gcs_object_range", _fake_proxy_range)
+    assert client.get(f"/api/share/{sh_tok}/video").status_code == 206
+
+    # 4. GCS download helper branches: empty token, then streaming download + cloud unlink on rediscover/repick/confirm
+    class _FakeStreamResp:
+        def __init__(self, chunks: list[bytes]) -> None:
+            self.status_code = 200
+            self._chunks = chunks
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        async def aiter_bytes(self, chunk_size: int = 1024):
+            for c in self._chunks:
+                yield c
+
+    class _FakeAsyncClient:
+        chunks: ClassVar[list[bytes]] = [b"\x00\x00\x00\x18ftypmp42"]
+
+        def __init__(self, **_kw: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        def stream(self, _method: str, _url: str, **_kw: Any) -> _FakeStreamResp:
+            return _FakeStreamResp(list(self.chunks))
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "")
+    # No token -> repick cannot download from GCS -> 400
+    assert client.post("/api/matches/m_cloud/repick-identity").status_code == 400
+
+    # With token -> repick downloads from GCS and unlinks temp file in cloud mode
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "valid-cloud-tok")
+    r_rp = client.post("/api/matches/m_cloud/repick-identity")
+    assert r_rp.status_code == 200
+    rp_jid = r_rp.json()["job_id"]
+
+    # Cloud rediscover unlinks temp file
+    assert client.post(f"/api/uploads/jobs/{rp_jid}/rediscover", json={"frame_sec": 3.0}).status_code == 200
+
+    # Cloud confirm-identity: pulls from GCS, trims into distinct file, finalizes new gcs_object, deletes old, unlinks both
+    trimmed_file = tmp_path / "trimmed_out.mp4"
+
+    def _fake_norm_trim(_p: Path, *_a: Any, **_kw: Any) -> Path:
+        trimmed_file.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        return trimmed_file
+
+    monkeypatch.setattr(main_mod, "_normalize_uploaded_video_720p", _fake_norm_trim)
+    monkeypatch.setattr(main_mod, "_delete_gcs_object", lambda *_a, **_kw: True)
+    monkeypatch.setattr(
+        main_mod,
+        "_finalize_match_video_storage",
+        lambda _p, entry, *_a, **_kw: {**entry, "gcs_object": "matches/final_new.mp4"},
+    )
+
+    async def _fake_analyze_ok(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {"snapshot": {"division": {}, "timeline": []}, "events": []}
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _fake_analyze_ok)
+    r_cc = client.post(
+        f"/api/uploads/jobs/{rp_jid}/confirm-identity",
+        json={"athlete_a_person": "person_1", "trim_start_sec": 1.0, "trim_end_sec": 20.0},
+    )
+    assert r_cc.status_code == 200
+    for _ in range(40):
+        rec = store.get_record("upload_jobs", rp_jid) or {}
+        if rec.get("status") in {"completed", "failed"}:
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", rp_jid) or {}).get("status") == "completed"
+
+    # 5. Google Photos session errors + cloud pause unlink + sync failure/spend reconciliation
+    async def _raise_val(*_a: Any, **_kw: Any) -> Any:
+        raise ValueError("bad google photos token")
+
+    monkeypatch.setattr("rollmetrics.video.google_photos.create_picker_session", _raise_val)
+    monkeypatch.setattr("rollmetrics.video.google_photos.poll_picker_session", _raise_val)
+    assert (
+        client.post("/api/uploads/google-photos/session", json={"access_token": "ya29.fake-google-photos-token"}).status_code
+        == 400
+    )
+    assert (
+        client.get(
+            "/api/uploads/google-photos/session/sess123",
+            headers={"X-Google-Photos-Token": "ya29.fake-google-photos-token"},
+        ).status_code
+        == 400
+    )
+
+    async def _fake_dl_gp(_tok: str, _url: str, dest: Path) -> Path:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        return dest
+
+    monkeypatch.setattr("rollmetrics.video.google_photos.download_google_photos_video", _fake_dl_gp)
+    monkeypatch.setattr(main_mod, "_upload_match_mp4_to_gcs", lambda *_a, **_kw: "matches/gp_cloud.mp4")
+
+    # Cloud pause_for_identity unlinks both saved_path and work_path
+    r_gp_cloud = client.post(
+        "/api/uploads/google-photos/import",
+        json={
+            "access_token": "ya29.fake-google-photos-token",
+            "base_url": "https://lh3.googleusercontent.com/demo",
+            "filename": "cloud_roll.mp4",
+            "async_mode": True,
+            "pause_for_identity": True,
+        },
+    )
+    assert r_gp_cloud.status_code == 200
+    gp_cjid = r_gp_cloud.json()["job_id"]
+    for _ in range(40):
+        grec = store.get_record("upload_jobs", gp_cjid) or {}
+        if grec.get("status") in {"awaiting_identity", "failed"}:
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", gp_cjid) or {}).get("status") == "awaiting_identity"
+
+    # Sync Google Photos import failing inside MatchAnalyzer reconciles cloud spend + unlinks files
+    async def _boom_cloud_analyze(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise RuntimeError("cloud analyze boom")
+
+    monkeypatch.setattr(MatchAnalyzer, "analyze_video", _boom_cloud_analyze)
+    with pytest.raises(RuntimeError, match="cloud analyze boom"):
+        client.post(
+            "/api/uploads/google-photos/import",
+            json={
+                "access_token": "ya29.fake-google-photos-token",
+                "base_url": "https://lh3.googleusercontent.com/demo",
+                "filename": "fail_roll.mp4",
+                "profile": "cloud",
+                "async_mode": False,
+                "pause_for_identity": False,
+            },
+        )
+
+    # 6. Cloud /api/uploads/complete with pause_for_identity=True (unlinks local + work) & sync failure (reconciles spend)
+    r_init1 = client.post(
+        "/api/uploads/init",
+        json={"filename": "cloud_pause.mp4", "content_type": "video/mp4", "size_bytes": 128},
+    )
+    assert r_init1.status_code == 200
+    uid1 = r_init1.json()["upload_id"]
+    up_gcs1 = r_init1.json().get("gcs_object") or f"uploads/{uid1}.mp4"
+    store.put_record(
+        "upload_sessions",
+        uid1,
+        {"upload_id": uid1, "owner_email": "coach@example.com", "filename": "cloud_pause.mp4", "gcs_object": up_gcs1},
+    )
+    r_comp_pause = client.post(
+        "/api/uploads/complete",
+        json={"upload_id": uid1, "async_mode": True, "pause_for_identity": True},
+    )
+    assert r_comp_pause.status_code == 200
+    cp_jid = r_comp_pause.json()["job_id"]
+    for _ in range(40):
+        rec = store.get_record("upload_jobs", cp_jid) or {}
+        if rec.get("status") in {"awaiting_identity", "failed"}:
+            break
+        time.sleep(0.05)
+    assert (store.get_record("upload_jobs", cp_jid) or {}).get("status") == "awaiting_identity"
+
+    # Sync /api/uploads/complete in cloud mode exercises GCS download + cloud temp file cleanup
+    r_init2 = client.post(
+        "/api/uploads/init",
+        json={"filename": "cloud_fail.mp4", "content_type": "video/mp4", "size_bytes": 128},
+    )
+    assert r_init2.status_code == 200
+    uid2 = r_init2.json()["upload_id"]
+    store.put_record(
+        "upload_sessions",
+        uid2,
+        {"upload_id": uid2, "owner_email": "coach@example.com", "filename": "cloud_fail.mp4", "gcs_object": f"uploads/{uid2}.mp4"},
+    )
+    r_sync_cloud = client.post(
+        "/api/uploads/complete",
+        json={"upload_id": uid2, "async_mode": False, "pause_for_identity": False, "profile": "cloud"},
+    )
+    assert r_sync_cloud.status_code == 200
+
+    # Highlight-reels saved_reels exception fallback
+    orig_list_records = RuntimeStateStore.list_records
+
+    def _boom_only_reels(self: RuntimeStateStore, collection: str, *a: Any, **kw: Any) -> Any:
+        if collection == "highlight_reels":
+            raise OSError("boom")
+        return orig_list_records(self, collection, *a, **kw)
+
+    monkeypatch.setattr(RuntimeStateStore, "list_records", _boom_only_reels)
+    r_hr = client.get("/api/media/highlight-reel/plan/m_cloud")
+    assert r_hr.status_code == 200
+    assert r_hr.json()["saved_reels"] == []
