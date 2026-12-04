@@ -822,21 +822,19 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(coachPanel).toHaveTextContent("Private Curriculum ·");
     fireEvent.click(screen.getByTestId("moments-coach-toggle"));
 
-    // Top-left logo -> Overview Home -> My Game Plan + My Matches + Film Study -> click match card (#117, #119)
+    // Top-left logo -> Overview Home -> Watch Next + My Matches + Film Study -> click match card (#117, #119)
     const matchSelect = screen.getByLabelText("Match Selector");
     expect(matchSelect.querySelector('optgroup[label="My Matches"]')).not.toBeNull();
     expect(matchSelect.querySelector('optgroup[label="Film Study"]')).not.toBeNull();
 
     fireEvent.click(screen.getByTestId("brand-home-btn"));
-    expect(screen.getByTestId("overview-home")).toHaveTextContent("My Game Plan");
+    expect(screen.getByTestId("overview-home")).toHaveTextContent("Watch Next");
+    expect(screen.getByTestId("overview-home")).not.toHaveTextContent("My Game Plan");
     expect(screen.getByTestId("overview-home")).not.toHaveTextContent("Local or Cloud");
     expect(screen.getByTestId("athlete-profile-strip")).toHaveTextContent("2-0");
     expect(screen.getByTestId("athlete-profile-strip")).toHaveTextContent("RECORD");
-    expect(screen.getByTestId("positional-flow-strip")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("flow-node-closed_guard"));
-    expect(screen.getByTestId("flow-node-closed_guard")).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByTestId("flow-node-closed_guard"));
-    expect(screen.getByTestId("my-game-plan")).not.toHaveTextContent("Recurring Positions");
+    expect(screen.queryByTestId("positional-flow-strip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("watch-next-section")).toBeInTheDocument();
     expect(screen.getByTestId("athlete-profile-strip")).toBeInTheDocument();
     expect(screen.getByTestId("home-github-issues-link")).toHaveAttribute(
       "href",
@@ -1636,12 +1634,12 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(coachBtn);
     expect(screen.queryByTestId("coach-video-embed-alex-mercer-0")).not.toBeInTheDocument();
 
-    // Overview Home -> Personal Gameplan Priority opens shared reference-video-modal
+    // Overview Home -> Watch Next suggestion opens shared reference-video-modal and records watch history
     fireEvent.click(screen.getByTestId("brand-home-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("overview-home")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByTestId("gameplan-video-btn-0"));
+    fireEvent.click(screen.getByTestId("watch-next-video-btn-0"));
     expect(screen.getByTestId("reference-video-modal")).toBeInTheDocument();
     expect(screen.getByTestId("reference-modal-video")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("close-reference-modal-btn"));
@@ -1925,7 +1923,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByTestId("overview-home")).toBeInTheDocument();
     });
     expect(screen.getByTestId("athlete-profile-strip")).toHaveTextContent("1-0");
-    expect(screen.getByTestId("my-game-plan")).toBeInTheDocument();
+    expect(screen.queryByTestId("watch-next-section")).not.toBeInTheDocument();
     expect(keyframeCalls).toBe(0);
     unmount();
 
