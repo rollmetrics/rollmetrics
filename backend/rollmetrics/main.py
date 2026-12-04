@@ -722,7 +722,7 @@ def _extract_cta_description_and_transcript(
                 {
                     "timestamp_sec": ts_sec,
                     "timestamp_label": ts_lbl or f"{int(ts_sec // 60):02d}:{int(ts_sec % 60):02d}",
-                    "speaker": str(item.get("speaker") or "Caio Terra"),
+                    "speaker": str(item.get("speaker") or "Instructor"),
                     "text": txt,
                 }
             )
@@ -739,7 +739,7 @@ def _extract_cta_description_and_transcript(
                     {
                         "timestamp_sec": _parse_timestamp_label_sec(lbl),
                         "timestamp_label": lbl,
-                        "speaker": "Caio Terra",
+                        "speaker": "Instructor",
                         "text": utter,
                     }
                 )
@@ -781,7 +781,7 @@ def _build_cta_curriculum_item(
     item: dict[str, Any] = {
         "doc_id": doc_id,
         "curriculum_id": "cta",
-        "curriculum_label": "Caio Terra Online",
+        "curriculum_label": "Private Academy Curriculum",
         "visibility": "private",
         "title": clean_title or title_raw,
         "section_slug": sec_slug,
@@ -986,11 +986,11 @@ def _resolve_cta_info(
                     )
                 )
                 info_priv: dict[str, Any] = {
-                    "title": str(top_p.title or clean_detail or "Caio Terra Curriculum").replace(
+                    "title": str(top_p.title or clean_detail or "Private Academy Curriculum").replace(
                         "\u2014", "-"
                     ),
                     "excerpt": _short_curriculum_excerpt(priv_cue)
-                    or f"Caio Terra curriculum detail for {clean_detail or 'this exchange'}.",
+                    or f"Private academy curriculum detail for {clean_detail or 'this exchange'}.",
                     "video_url": priv_url,
                     "start_sec": int(top_p.timestamp_sec or 0),
                     "source_kind": priv_kind,
@@ -1777,7 +1777,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
                 "academy_name": str(
                     p_row.get("academy_name")
                     or (
-                        "Caio Terra Association"
+                        "Private Academy Curriculum"
                         if role in ("admin", "demo")
                         else "Open Source Jiu-Jitsu & Roadmap"
                     )
@@ -1803,7 +1803,7 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
         },
         {
             "id": "cta",
-            "name": "Caio Terra Online Curriculum",
+            "name": "Private Academy Curriculum",
             "visibility": "private",
             "doc_count": 479,
             "video_backed_count": 479,
@@ -1817,9 +1817,9 @@ def _load_admin_overview_payload(app_cfg: Settings, active_user_email: str) -> d
             "id": tm.lower().replace(" ", "-"),
             "name": tm,
             "member_count": cnt,
-            "default_coach": "Caio Terra" if "caio" in tm.lower() else "Head Coach",
-            "default_curriculum": "Caio Terra Association"
-            if "caio" in tm.lower()
+            "default_coach": "Head Coach",
+            "default_curriculum": "Private Academy Curriculum"
+            if "caio" in tm.lower() or "private" in tm.lower()
             else "IBJJF Gi Curriculum",
             "default_ruleset": "IBJJF v6.1",
         }
@@ -3799,6 +3799,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "user": user,
         }
 
+    @application.get("/api/system/models")
+    async def system_models(app_cfg: SettingsDep, _user: UserDep) -> dict[str, Any]:
+        """Single source of truth for available cloud/local models and per-token pricing."""
+        from rollmetrics.evals.pricing import MODEL_PRICING_TABLE
+
+        return {
+            "defaults": {
+                "profile": app_cfg.profile,
+                "tracker_model": app_cfg.tracker_model,
+                "adjudicator_model": app_cfg.adjudicator_model,
+                "gemma_api_model": app_cfg.gemma_api_model,
+                "ollama_vision_model": app_cfg.ollama_vision_model,
+            },
+            "models": [spec.model_dump() for spec in MODEL_PRICING_TABLE.values()],
+        }
+
     @application.post("/api/system/profile")
     async def switch_profile(
         payload: ProfileSwitchRequest,
@@ -4107,7 +4123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if payload.academy_id and not can_access_academy(email, payload.academy_id, app_cfg):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Caio Terra Association curriculum is restricted to the RollMetrics owner.",
+                detail="Private academy curriculum is restricted to authorized members.",
             )
         updated = update_user_profile(
             app_cfg,
@@ -6989,7 +7005,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Caio Terra Association video library is restricted to the RollMetrics owner.",
+                    detail="Private academy video library is restricted to authorized members.",
                 )
 
         head_only = request.method.upper() == "HEAD"
@@ -7041,7 +7057,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Caio Terra Association video library is restricted to the RollMetrics owner.",
+                    detail="Private academy video library is restricted to authorized members.",
                 )
 
         head_only = request.method.upper() == "HEAD"
@@ -7084,7 +7100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Caio Terra Association thumbnails are restricted to the RollMetrics owner.",
+                    detail="Private academy thumbnails are restricted to authorized members.",
                 )
 
         bucket = app_cfg.cta_gcs_bucket.strip()
@@ -7130,7 +7146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not can_access_academy(str(user.get("email") or ""), "cta", app_cfg):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Caio Terra Association search is restricted to the RollMetrics owner.",
+                    detail="Private academy search is restricted to authorized members.",
                 )
 
         engine = get_cta_search_engine(gcs_bucket=app_cfg.cta_gcs_bucket.strip())

@@ -718,7 +718,7 @@ export function App() {
       academy_id: resolvedCurr,
       academy_name:
         me.academy_name ||
-        (resolvedCurr === "cta" ? "Caio Terra Association" : "Open Source Curriculum"),
+        (resolvedCurr === "cta" ? "Private Academy Curriculum" : "Open Source Curriculum"),
     };
   });
   const [localHardware, setLocalHardware] = useState<LocalHardwareStatus | null>(null);
@@ -804,7 +804,7 @@ export function App() {
         academy_id: resolvedCurr,
         academy_name:
           me.academy_name ||
-          (resolvedCurr === "cta" ? "Caio Terra Association" : "IBJJF Gi Curriculum"),
+          (resolvedCurr === "cta" ? "Private Academy Curriculum" : "IBJJF Gi Curriculum"),
       });
       setMatches(boot.matches);
       if (typeof window !== "undefined" && getStoredToken()) {
@@ -2434,7 +2434,7 @@ export function App() {
   const handleSaveAthleteProfile = async () => {
     try {
       const acadName =
-        profileCurriculumInput === "cta" ? "Caio Terra Association" : "IBJJF Gi Curriculum";
+        profileCurriculumInput === "cta" ? "Private Academy Curriculum" : "IBJJF Gi Curriculum";
       const updated = await api.updateMyProfile({
         name: profileNameInput.trim() || user?.name || "Athlete",
         picture: profilePictureInput.trim(),
@@ -3019,8 +3019,8 @@ export function App() {
         rawAcademyLabel === "Academy Library"));
   const academyLabel = isOpenSourceLabel ? "IBJJF Gi Curriculum" : rawAcademyLabel;
   const academyShortLabel =
-    academyLabel === "Caio Terra Association" ? "CTA Curriculum" : academyLabel;
-  const academyLinkLabel = academyLabel === "Caio Terra Association" ? "Caio Terra" : academyLabel;
+    academyLabel === "Private Academy Curriculum" ? "Private Curriculum" : academyLabel;
+  const academyLinkLabel = academyLabel === "Private Academy Curriculum" ? "Private Academy" : academyLabel;
   const isDemoUser = user?.role === "demo" || user?.auth_mode === "demo_session";
 
   const progressPct = Math.min(
@@ -4599,7 +4599,7 @@ export function App() {
                   onChange={(e) => setProfileCurriculumInput(e.target.value)}
                 >
                   {user?.is_admin !== false && !previewAsUser && (
-                    <option value="cta">Caio Terra Association</option>
+                    <option value="cta">Private Academy Curriculum</option>
                   )}
                   <option value="osjj-roadmap">IBJJF Gi Curriculum (Open Source)</option>
                 </select>
