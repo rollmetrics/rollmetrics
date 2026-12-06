@@ -22,4 +22,7 @@ data/renders/
 *.wav
 *.sqlite3
 *.sqlite3-*
+*.pt
+benchmarks/scoreboard_v2/cloud_runs/
+benchmarks/scoreboard_v2/v22_cal_cloud_shards_c001/
 .DS_Store

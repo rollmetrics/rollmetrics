@@ -9,7 +9,10 @@ import time
 from pathlib import Path
 from typing import Any, Literal
 
-from google import genai
+try:
+    from google import genai
+except ImportError:  # pragma: no cover - optional for pure-CV GPU worker images
+    genai = None  # type: ignore[assignment]
 
 from rollmetrics.config import Settings, get_settings
 from rollmetrics.providers.base import (

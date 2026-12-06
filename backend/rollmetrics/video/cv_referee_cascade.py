@@ -17,6 +17,8 @@ Runs 100% locally ($0 API cost) with sequential frame streaming (`cap.grab` / `c
 
 from __future__ import annotations
 
+import queue
+import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -615,7 +617,7 @@ def classify_hand_ibjjf(
         palm_len = max(1e-4, float(np.hypot(wrist[0] - mid_mcp[0], wrist[1] - mid_mcp[1])))
         tips = [_xy(hand_lms[i]) for i in (8, 12, 16, 20)]
         spread = sum(float(np.hypot(tips[i + 1][0] - tips[i][0], tips[i + 1][1] - tips[i][1])) for i in range(3)) / 3.0
-        min_spread_ratio = 0.17 if (hand_span_px is not None and hand_span_px < 36.0) else 0.27
+        min_spread_ratio = 0.17 if (hand_span_px is not None and hand_span_px < 72.0) else 0.27
         if (spread / palm_len) < min_spread_ratio:
             return RefGestureKind.POINT_DEDUCTION.value, 4
     if res.gesture_kind != RefGestureKind.NONE:
@@ -846,7 +848,7 @@ def filter_and_tally_ibjjf_events(
     bout_end_t = max(max_event_t, max_state_t)
     tail_ground_max = max((float(s.t_sec) for s in raw_states if s.phase == "active_ground"), default=0.0)
     is_full_length_bout = max_event_t >= 75.0
-    min_pt_hold_sec = 0.65 if is_full_length_bout else 0.0
+    min_pt_hold_sec = 0.85 if is_full_length_bout else 0.0
     wb_confirmed_bout = wristband_arm_observed in ("right", "left") and any(
         e.wristband_detected
         and e.kind in (*GESTURE_POINTS_MAP.keys(), RefGestureKind.ARM_HORIZONTAL_ADVANTAGE.value, RefGestureKind.PENALTY_FIST.value)
@@ -942,16 +944,18 @@ def filter_and_tally_ibjjf_events(
             dur_ev = float(ev.duration_sec)
             if dur_ev < min_pt_hold_sec:
                 continue
+            if is_full_length_bout and ev.match_phase == "parou_reset":
+                continue
             if is_full_length_bout and ev.votes:
                 tot_v = sum(int(v) for v in ev.votes.values())
                 win_v = int(ev.votes.get(kind, 0))
                 bad_v = int(ev.votes.get(RefGestureKind.PENALTY_FIST.value, 0)) + int(
                     ev.votes.get(RefGestureKind.POINT_DEDUCTION.value, 0)
                 )
-                if tot_v > 0 and dur_ev < 1.35:
-                    if win_v < 2 or (win_v / tot_v) < 0.40:
+                if tot_v > 0:
+                    if win_v < 3 or (win_v / tot_v) < 0.45:
                         continue
-                    if dur_ev < 0.95 and (bad_v / tot_v) > 0.25:
+                    if (bad_v / tot_v) > 0.33:
                         continue
             if is_full_length_bout and bout_end_t >= 150.0 and ts >= (bout_end_t - 26.0) and tail_ground_max <= ts + 2.0:
                 near_st = min(raw_states, key=lambda s: abs(float(s.t_sec) - ts), default=None)
@@ -1275,6 +1279,57 @@ def _iter_cv2_windows(
     cap.release()
 
 
+def _iter_prefetched_batches(
+    stream: Iterator[tuple[float, np.ndarray]],
+    batch_size: int,
+    mask_overlays: bool,
+    max_prefetch: int = 2,
+) -> Iterator[tuple[list[np.ndarray], list[float]]]:  # pragma: no cover
+    """Decodes and batches video frames on a background thread to overlap CPU decode with GPU inference."""
+    q: queue.Queue[tuple[list[np.ndarray], list[float]] | BaseException | None] = queue.Queue(maxsize=max_prefetch)
+    stop_ev = threading.Event()
+
+    def _producer() -> None:
+        b_frames: list[np.ndarray] = []
+        b_ts: list[float] = []
+        try:
+            for ts, f_raw in stream:
+                if stop_ev.is_set():
+                    break
+                f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
+                b_frames.append(f_use)
+                b_ts.append(ts)
+                if len(b_frames) >= batch_size:
+                    q.put((b_frames, b_ts))
+                    b_frames = []
+                    b_ts = []
+            if b_frames and not stop_ev.is_set():
+                q.put((b_frames, b_ts))
+        except BaseException as exc:  # noqa: BLE001
+            q.put(exc)
+        finally:
+            q.put(None)
+
+    worker = threading.Thread(target=_producer, daemon=True)
+    worker.start()
+    try:
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            if isinstance(item, BaseException):
+                raise item
+            yield item
+    finally:
+        stop_ev.set()
+        while not q.empty():
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                break
+        worker.join(timeout=2.0)
+
+
 def scout_active_referee_windows(
     video_path: Path,
     *,
@@ -1291,6 +1346,7 @@ def scout_active_referee_windows(
     frame_iterator: Callable[[], Iterator[tuple[float, np.ndarray]]] | None = None,
     out_frame_states: list[FrameMatchState] | None = None,
     out_stats: dict[str, Any] | None = None,
+    yolo_imgsz: int | None = None,
 ) -> tuple[list[tuple[float, float]], int, int]:
     """Pass 1 GPU scout: scans at low FPS (e.g. 2 fps) using Stage 1-3 only to locate active gesture windows."""
     raw_windows: list[tuple[float, float]] = []
@@ -1307,7 +1363,20 @@ def scout_active_referee_windows(
         nonlocal prev_center, prev_thumb, scout_frames, scout_ref_visible, thumb_pairs, static_thumb_pairs
         if not batch_frames:
             return
-        y_results = yolo_pose.predict(batch_frames, device=device, imgsz=640, conf=0.30, verbose=False)
+        use_imgsz = (
+            int(yolo_imgsz)
+            if (yolo_imgsz is not None and yolo_imgsz > 0)
+            else (1280 if batch_frames[0].shape[1] >= 1200 else 640)
+        )
+        use_half = str(device).startswith("cuda")
+        y_results = yolo_pose.predict(
+            batch_frames,
+            device=device,
+            imgsz=use_imgsz,
+            conf=0.30,
+            half=use_half,
+            verbose=False,
+        )
         scout_frames += len(batch_frames)
         for f_bgr, ts, yres in zip(batch_frames, batch_ts, y_results, strict=False):
             thumb = _fast_thumb_bgr(f_bgr, 160, 90)
@@ -1367,7 +1436,7 @@ def scout_active_referee_windows(
                 if prev_center is None
                 else (0.72 * prev_center[0] + 0.28 * rcx, 0.72 * prev_center[1] + 0.28 * rcy)
             )
-            if _is_arm_gesture_candidate(kp17, rbox, w, h):
+            if _is_arm_gesture_candidate(kp17, rbox, w, h, kp17_conf=k_cf[picked[0]]):
                 w0 = max(float(start_sec), float(ts) - window_pad_before)
                 w1 = float(ts) + window_pad_after
                 if end_sec is not None:
@@ -1376,18 +1445,23 @@ def scout_active_referee_windows(
         batch_frames.clear()
         batch_ts.clear()
 
-    stream = (
-        frame_iterator()
-        if frame_iterator is not None
-        else _iter_cv2_frames(video_path, start_sec, end_sec, scout_fps)
-    )
-    for ts, f_raw in stream:
-        f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
-        batch_frames.append(f_use)
-        batch_ts.append(ts)
-        if len(batch_frames) >= batch_size:
+    if frame_iterator is not None:
+        for ts, f_raw in frame_iterator():
+            f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
+            batch_frames.append(f_use)
+            batch_ts.append(ts)
+            if len(batch_frames) >= batch_size:
+                _run_scout_batch()
+        _run_scout_batch()
+    else:
+        for pf_frames, pf_ts in _iter_prefetched_batches(
+            _iter_cv2_frames(video_path, start_sec, end_sec, scout_fps),
+            batch_size=batch_size,
+            mask_overlays=mask_overlays,
+        ):
+            batch_frames = pf_frames
+            batch_ts = pf_ts
             _run_scout_batch()
-    _run_scout_batch()
     if out_stats is not None:
         out_stats["thumb_pairs"] = thumb_pairs
         out_stats["static_thumb_pairs"] = static_thumb_pairs
@@ -1417,6 +1491,8 @@ def run_cascaded_cv_on_clip(
     window_pad_after: float = 1.5,
     frame_iterator: Callable[[], Iterator[tuple[float, np.ndarray]]] | None = None,
     scout_frame_iterator: Callable[[], Iterator[tuple[float, np.ndarray]]] | None = None,
+    yolo_imgsz: int | None = None,
+    rtmw_max_hz: float = 8.0,
 ) -> CascadedMatchTally:
     """Runs the complete 6-stage local CV referee scorer on `[start_sec, end_sec]`.
 
@@ -1444,6 +1520,7 @@ def run_cascaded_cv_on_clip(
             frame_iterator=scout_frame_iterator,
             out_frame_states=stage1_frame_states,
             out_stats=scout_stats,
+            yolo_imgsz=yolo_imgsz,
         )
         if not active_windows:
             vis_pct = 100.0 * scout_ref_visible / max(1, scout_frames)
@@ -1466,6 +1543,10 @@ def run_cascaded_cv_on_clip(
     has_uncounted_back_turned = False
     rtmw_calls = 0
     last_state_t = -99.0
+    last_static_check_t = -99.0
+    last_static_thumb: np.ndarray | None = None
+    dense_thumb_pairs = 0
+    dense_static_pairs = 0
 
     active_posture: str | None = None
     active_arm: str = "none"
@@ -1829,10 +1910,16 @@ def run_cascaded_cv_on_clip(
                 wx_span = (max(wxs) - min(wxs)) if len(wxs) >= 3 else 0.0
                 if (
                     len(wxs) >= 3
-                    and wx_span < 0.24
+                    and wx_span < 0.30
                     and dur >= 0.85
-                    and int(votes.get(RefGestureKind.FOUR_FINGERS_VERTICAL.value, 0)) >= 1
-                    and int(votes.get(RefGestureKind.PENALTY_FIST.value, 0)) == 0
+                    and (
+                        int(votes.get(RefGestureKind.FOUR_FINGERS_VERTICAL.value, 0)) >= 2
+                        or (
+                            wx_span < 0.24
+                            and int(votes.get(RefGestureKind.FOUR_FINGERS_VERTICAL.value, 0)) >= 1
+                            and int(votes.get(RefGestureKind.PENALTY_FIST.value, 0)) == 0
+                        )
+                    )
                 ):
                     kind = RefGestureKind.FOUR_FINGERS_VERTICAL.value
                 elif len(wxs) >= 3 and wx_span < 0.16 and float(np.std(wxs)) < 0.045:
@@ -1876,19 +1963,42 @@ def run_cascaded_cv_on_clip(
     batch_ts: list[float] = []
     prev_rtmw_key: tuple[tuple[int, ...], tuple[float, ...], np.ndarray] | None = None
     prev_rtmw_res: tuple[np.ndarray, np.ndarray] | None = None
+    last_rtmw_ts = -99.0
 
     def _process_batch() -> None:
         nonlocal prev_center, prev_thumb, frames_processed, ref_visible_frames, rtmw_calls
         nonlocal active_posture, active_arm, burst_start, burst_end, burst_samples
-        nonlocal prev_rtmw_key, prev_rtmw_res, occluded_frames, last_state_t
+        nonlocal prev_rtmw_key, prev_rtmw_res, occluded_frames, last_state_t, last_rtmw_ts
+        nonlocal last_static_check_t, last_static_thumb, dense_thumb_pairs, dense_static_pairs
         if not batch_frames:
             return
 
-        y_results = yolo_pose.predict(batch_frames, device=device, imgsz=640, conf=0.30, verbose=False)
+        use_imgsz = (
+            int(yolo_imgsz)
+            if (yolo_imgsz is not None and yolo_imgsz > 0)
+            else (1280 if batch_frames[0].shape[1] >= 1200 else 640)
+        )
+        use_half = str(device).startswith("cuda")
+        y_results = yolo_pose.predict(
+            batch_frames,
+            device=device,
+            imgsz=use_imgsz,
+            conf=0.30,
+            half=use_half,
+            verbose=False,
+        )
         frames_processed += len(batch_frames)
 
         for f_bgr, ts, yres in zip(batch_frames, batch_ts, y_results, strict=False):
             thumb = _fast_thumb_bgr(f_bgr, 160, 90)
+            if not coarse_to_fine and (ts - last_static_check_t) >= 0.48:
+                if last_static_thumb is not None:
+                    s_diff = float(np.mean(np.abs(thumb.astype(np.float32) - last_static_thumb.astype(np.float32))))
+                    dense_thumb_pairs += 1
+                    if s_diff < 0.45:
+                        dense_static_pairs += 1
+                last_static_thumb = thumb
+                last_static_check_t = ts
             if prev_thumb is not None:
                 diff = float(np.mean(np.abs(thumb.astype(np.float32) - prev_thumb.astype(np.float32))))
                 if diff > 26.0:
@@ -1909,7 +2019,7 @@ def run_cascaded_cv_on_clip(
                         FrameMatchState(t_sec=round(float(ts), 2), phase="pre_match", athlete_posture="unknown")
                     )
                     last_state_t = ts
-                if active_posture is not None and (ts - burst_end) > 0.35:
+                if active_posture is not None and (ts - burst_end) > 0.48:
                     _flush_burst()
                 continue
 
@@ -1944,7 +2054,7 @@ def run_cascaded_cv_on_clip(
                 last_state_t = ts
             if picked is None:
                 occluded_frames += 1
-                if active_posture is not None and (ts - burst_end) > 0.35:
+                if active_posture is not None and (ts - burst_end) > 0.48:
                     _flush_burst()
                 continue
 
@@ -1959,13 +2069,25 @@ def run_cascaded_cv_on_clip(
 
             # Stage 4 fast lossless prefilter
             if not _is_arm_gesture_candidate(kp17, rbox, w, h, kp17_conf=kconf_arr[ref_idx]):
-                if active_posture is not None and (ts - burst_end) > 0.35:
+                if active_posture is not None and (ts - burst_end) > 0.48:
                     _flush_burst()
+                continue
+
+            # Fixed hand-model sampling cadence (default 8 Hz) keeps vote density FPS-invariant
+            # across 24/30/60 fps streams while preserving native-FPS burst boundary precision.
+            if (
+                frame_iterator is None
+                and rtmw_max_hz > 0.0
+                and active_posture is not None
+                and (ts - last_rtmw_ts) < (1.0 / rtmw_max_hz)
+                and (ts - burst_end) <= 0.48
+            ):
+                burst_end = ts
                 continue
 
             rcrop, crop_origin, local_bbox = crop_referee_for_wholebody(f_bgr, rbox, kp17=kp17)
             cy1 = crop_origin[1]
-            use_rtmw_dup = frame_iterator is None and target_fps >= 12.0
+            use_rtmw_dup = frame_iterator is None and (target_fps <= 0.0 or target_fps >= 12.0)
             reused_rtmw = False
             if use_rtmw_dup and prev_rtmw_key is not None and prev_rtmw_res is not None:
                 p_shape, p_lbox, p_ds = prev_rtmw_key
@@ -1980,6 +2102,7 @@ def run_cascaded_cv_on_clip(
             if not reused_rtmw:
                 k_all, s_all = rtmw_wholebody.pose_model(rcrop, bboxes=[local_bbox])
                 rtmw_calls += 1
+                last_rtmw_ts = ts
                 if len(k_all) == 0:
                     prev_rtmw_key = None
                     prev_rtmw_res = None
@@ -1988,6 +2111,8 @@ def run_cascaded_cv_on_clip(
                 if use_rtmw_dup:
                     prev_rtmw_key = (rcrop.shape, tuple(local_bbox), rcrop[::8, ::8].astype(np.int16))
                     prev_rtmw_res = (kp133, sc133)
+            else:
+                last_rtmw_ts = ts
             ch, cw = rcrop.shape[:2]
 
             post = classify_ref_arm_posture([(float(x) / cw, float(y) / ch) for x, y in kp133[:17]], layout="coco17")
@@ -2135,19 +2260,27 @@ def run_cascaded_cv_on_clip(
             )
         else:
             stream = raw_stream
-    elif active_windows is not None:
-        stream = _iter_cv2_windows(video_path, active_windows, target_fps)
+        for ts, f_raw in stream:
+            f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
+            batch_frames.append(f_use)
+            batch_ts.append(ts)
+            if len(batch_frames) >= batch_size:
+                _process_batch()
+        _process_batch()
     else:
-        stream = _iter_cv2_frames(video_path, start_sec, end_sec, target_fps)
-
-    for ts, f_raw in stream:
-        f_use = mask_instructional_overlays(f_raw) if mask_overlays else f_raw
-        batch_frames.append(f_use)
-        batch_ts.append(ts)
-        if len(batch_frames) >= batch_size:
+        raw_cv_stream = (
+            _iter_cv2_windows(video_path, active_windows, target_fps)
+            if active_windows is not None
+            else _iter_cv2_frames(video_path, start_sec, end_sec, target_fps)
+        )
+        for pf_frames, pf_ts in _iter_prefetched_batches(
+            raw_cv_stream,
+            batch_size=batch_size,
+            mask_overlays=mask_overlays,
+        ):
+            batch_frames = pf_frames
+            batch_ts = pf_ts
             _process_batch()
-
-    _process_batch()
     _flush_burst()
 
     wb_arm = wb_votes.most_common(1)[0][0] if wb_votes else "right"
@@ -2157,6 +2290,10 @@ def run_cascaded_cv_on_clip(
     else:
         vis_pct = 100.0 * ref_visible_frames / max(1, frames_processed)
         total_frames_processed = frames_processed
+    is_frozen = bool(
+        scout_stats.get("frozen_camera_feed", False)
+        or (dense_thumb_pairs >= 20 and (dense_static_pairs / dense_thumb_pairs) >= 0.85)
+    )
     return filter_and_tally_ibjjf_events(
         raw_events,
         wristband_arm_observed=wb_arm,
@@ -2167,5 +2304,5 @@ def run_cascaded_cv_on_clip(
         has_uncounted_back_turned=has_uncounted_back_turned,
         occluded_frames=occluded_frames,
         active_window_frames=frames_processed,
-        frozen_camera_feed=bool(scout_stats.get("frozen_camera_feed", False)),
+        frozen_camera_feed=is_frozen,
     )

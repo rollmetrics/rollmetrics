@@ -12,6 +12,8 @@ Designed for both local low-latency streaming and massively parallel Cloud Run G
 from __future__ import annotations
 
 import math
+import queue
+import threading
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -185,16 +187,17 @@ class CausalIBJJFGestureHead:
         )
         logits[4] = -1.5 + 5.8 * adv_geom
 
-        if wr_up > 0.08:
-            raise_gate = float(np.clip((wr_up - 0.05) / 0.45, 0.25, 1.0))
-            s2 = (idx_e + mid_e + (1.0 - rng_e) + (1.0 - pnk_e)) / 4.0
-            s3 = (idx_e + mid_e + rng_e + (1.0 - pnk_e)) / 4.0
-            s4 = (idx_e + mid_e + rng_e + pnk_e) / 4.0
-            logits[1] = -1.5 + 5.2 * raise_gate * s2
-            logits[2] = -1.5 + 5.2 * raise_gate * s3
-            logits[3] = -1.5 + 5.4 * raise_gate * s4
-            logits[5] = -1.5 + 5.0 * raise_gate * fist
-            logits[6] = -2.0 + 3.8 * raise_gate * (s4 * float(abs(wr_up) < 0.30))
+        if wr_up > 0.10:
+            raise_gate = float(np.clip((wr_up - 0.08) / 0.42, 0.25, 1.0))
+            if f["hand_valid"] > 0.5:
+                s2 = (idx_e + mid_e + (1.0 - rng_e) + (1.0 - pnk_e)) / 4.0
+                s3 = (idx_e + mid_e + rng_e + (1.0 - pnk_e)) / 4.0
+                s4 = (idx_e + mid_e + rng_e + pnk_e) / 4.0
+                logits[1] = -2.2 + 6.6 * raise_gate * s2
+                logits[2] = -2.2 + 6.6 * raise_gate * s3
+                logits[3] = -2.2 + 6.6 * raise_gate * s4
+                logits[5] = -2.0 + 5.8 * raise_gate * fist
+                logits[6] = -2.4 + 4.2 * raise_gate * (s4 * float(abs(wr_up) < 0.30))
 
             boost = {
                 "two_fingers_vertical": 1,
@@ -285,8 +288,10 @@ class CoupledMatchStateMachine:
     _last_adv_t: float = -10.0
     _last_pen_t: float = -10.0
     _last_parou_t: float = -10.0
-    _cooldown_sec: float = 2.5
+    _cooldown_sec: float = 3.5
     _top_history: deque[str] = field(default_factory=lambda: deque(maxlen=8))
+    _pt_streak_sig: str = "NONE"
+    _pt_streak_cnt: int = 0
 
     def _smooth_top(self, obs_top: str) -> str:
         if obs_top != "none":
@@ -353,22 +358,37 @@ class CoupledMatchStateMachine:
             return None
 
         if ref_signal not in ("2_PTS", "3_PTS", "4_PTS", "POINT_DEDUCTION"):
+            self._pt_streak_sig = "NONE"
+            self._pt_streak_cnt = 0
             return None
-        if ref_conf < 0.42 or (t_sec - self._last_score_t) < self._cooldown_sec:
+        if ref_conf < 0.48:
+            self._pt_streak_sig = "NONE"
+            self._pt_streak_cnt = 0
+            return None
+        if ref_signal == self._pt_streak_sig:
+            self._pt_streak_cnt += 1
+        else:
+            self._pt_streak_sig = ref_signal
+            self._pt_streak_cnt = 1
+        # Require 2 consecutive causal frames (~0.33s at 6 fps) to suppress 1-frame spikes
+        if ref_signal in ("2_PTS", "3_PTS", "4_PTS") and self._pt_streak_cnt < 2:
+            return None
+        if (t_sec - self._last_score_t) < self._cooldown_sec:
             return None
 
         # Legal-transition prior: block impossible +3 / +4 while standing
         if self.position == "STANDING" and ref_signal in ("3_PTS", "4_PTS"):
             return None
 
-        if ref_signal == "POINT_DEDUCTION" and self.transitions:
-            last = self.transitions[-1]
-            if last["arm"] == "left":
-                self.pts_left = max(0, self.pts_left - last["pts"])
-            else:
-                self.pts_right = max(0, self.pts_right - last["pts"])
-            self.deduction_count += 1
-            self._last_score_t = t_sec
+        if ref_signal == "POINT_DEDUCTION":
+            if self.transitions and ref_conf >= 0.58:
+                last = self.transitions[-1]
+                if last["arm"] == "left":
+                    self.pts_left = max(0, self.pts_left - last["pts"])
+                else:
+                    self.pts_right = max(0, self.pts_right - last["pts"])
+                self.deduction_count += 1
+                self._last_score_t = t_sec
             return None
 
         pts_map = {"2_PTS": 2, "3_PTS": 3, "4_PTS": 4}
@@ -424,6 +444,68 @@ class CoupledMatchStateMachine:
         return tr
 
 
+def _iter_prefetched_strided_frames(
+    video_path: Path,
+    start_sec: float,
+    end_sec: float | None,
+    target_fps: float,
+    max_prefetch: int = 16,
+) -> Any:
+    """Decodes strided frames on a background thread to overlap CPU H.264 decode with L4 GPU."""
+    q: queue.Queue[tuple[float, np.ndarray] | BaseException | None] = queue.Queue(maxsize=max_prefetch)
+    stop_ev = threading.Event()
+
+    def _producer() -> None:
+        cap = cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            q.put(None)
+            return
+        try:
+            native_fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            stride = max(1, round(native_fps / max(1.0, target_fps)))
+            sf = max(0, round(start_sec * native_fps))
+            ef = total_frames if end_sec is None else min(total_frames, round(end_sec * native_fps))
+            if sf > 0:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, sf)
+            fi = sf
+            while fi < ef and not stop_ev.is_set():
+                if not cap.grab():
+                    break
+                if (fi - sf) % stride != 0:
+                    fi += 1
+                    continue
+                ok, bgr = cap.retrieve()
+                if not ok:
+                    break
+                q.put((fi / native_fps, bgr))
+                fi += 1
+        except BaseException as exc:  # noqa: BLE001
+            q.put(exc)
+        finally:
+            cap.release()
+            q.put(None)
+
+    worker = threading.Thread(target=_producer, daemon=True)
+    worker.start()
+    try:
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            if isinstance(item, BaseException):
+                raise item
+            yield item
+    finally:
+        stop_ev.set()
+        while not q.empty():
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                break
+        worker.join(timeout=2.0)
+
+
 def run_streaming_state_cascade_on_clip(
     video_path: Path,
     *,
@@ -438,18 +520,6 @@ def run_streaming_state_cascade_on_clip(
     device: str = "cpu",
 ) -> CascadedMatchTally:
     """Runs the unified 5-stage streaming + coupled state-graph cascade on a video clip."""
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        return CascadedMatchTally()
-
-    native_fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    stride = max(1, round(native_fps / max(1.0, target_fps)))
-    sf = max(0, round(start_sec * native_fps))
-    ef = total_frames if end_sec is None else min(total_frames, round(end_sec * native_fps))
-    if sf > 0:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, sf)
-
     # Reset BoT-SORT tracker cleanly per bout so IDs never leak across shards/bouts
     if hasattr(yolo_seg, "predictor") and yolo_seg.predictor is not None and getattr(yolo_seg.predictor, "trackers", None):
         for trk in yolo_seg.predictor.trackers:
@@ -462,20 +532,11 @@ def run_streaming_state_cascade_on_clip(
     frames_processed = 0
     ref_visible = 0
     rtmw_calls = 0
+    cached_obs = PoseObservables()
+    ref_arm_active_until = -99.0
+    use_half = str(device).startswith("cuda")
 
-    fi = sf
-    while fi < ef:
-        ok = cap.grab()
-        if not ok:
-            break
-        if (fi - sf) % stride != 0:
-            fi += 1
-            continue
-        ok, bgr = cap.retrieve()
-        if not ok:
-            break
-        t_sec = fi / native_fps
-        fi += 1
+    for t_sec, bgr in _iter_prefetched_strided_frames(video_path, start_sec, end_sec, target_fps):
         frames_processed += 1
         h, w = bgr.shape[:2]
 
@@ -485,6 +546,7 @@ def run_streaming_state_cascade_on_clip(
             conf=0.25,
             imgsz=yolo_imgsz,
             device=device,
+            half=use_half,
             tracker="botsort.yaml",
             persist=True,
             verbose=False,
@@ -523,22 +585,27 @@ def run_streaming_state_cascade_on_clip(
         if len(non_ref) >= 2:
             role_map[non_ref[1][1]] = "athlete_b"
 
-        ath_boxes, ath_roles = [], []
-        for bi, tid in enumerate(ids26):
-            if role_map.get(tid) in ("athlete_a", "athlete_b"):
-                ath_boxes.append(boxes26[bi].tolist())
-                ath_roles.append(role_map[tid])
-        ath_poses: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-        if ath_boxes:
-            ak, asc = rtmpose_body.pose_model(bgr, bboxes=ath_boxes)
-            for ri, rname in enumerate(ath_roles):
-                if ri < len(ak):
-                    ath_poses[rname] = (ak[ri], asc[ri])
-        obs = extract_athlete_pose_observables(ath_poses, h)
+        if frames_processed == 1 or (frames_processed % 3 == 0):
+            ath_boxes, ath_roles = [], []
+            for bi, tid in enumerate(ids26):
+                if role_map.get(tid) in ("athlete_a", "athlete_b"):
+                    ath_boxes.append(boxes26[bi].tolist())
+                    ath_roles.append(role_map[tid])
+            ath_poses: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+            if ath_boxes:
+                ak, asc = rtmpose_body.pose_model(bgr, bboxes=ath_boxes)
+                for ri, rname in enumerate(ath_roles):
+                    if ri < len(ak):
+                        ath_poses[rname] = (ak[ri], asc[ri])
+            cached_obs = extract_athlete_pose_observables(ath_poses, h)
+        obs = cached_obs
 
         ref_signal, ref_conf, ref_arm = "NONE", 0.0, "none"
         ref_bi = next((bi for bi, tid in enumerate(ids26) if tid == ref_tid), None)
-        if ref_bi is not None:
+        run_rtmw_now = ref_bi is not None and (
+            t_sec <= ref_arm_active_until or frames_processed == 1 or (frames_processed % 3 == 0)
+        )
+        if run_rtmw_now and ref_bi is not None:
             rcrop, _, lbox = crop_referee_for_wholebody(bgr, boxes26[ref_bi])
             k_all, s_all = rtmw_wholebody.pose_model(rcrop, bboxes=[lbox])
             rtmw_calls += 1
@@ -561,10 +628,16 @@ def run_streaming_state_cascade_on_clip(
                 feats = extract_ibjjf_rulebook_features(kp133, sc133, active_hand21=hand21_px)
                 out = gesture_head.update(feats, mp_kind=mp_kind if mp_kind != "none" else None)
                 ref_signal, ref_conf = out["top_class"], out["confidence"]
+                if (
+                    post.posture != "neutral"
+                    or feats["sig_wr_above_sh"] > 0.0
+                    or feats["sig_horiz_ext"] > 0.70
+                    or ref_signal != "NONE"
+                ):
+                    ref_arm_active_until = t_sec + 2.5
 
         fsm.step(t_sec, obs, ref_signal, ref_conf, ref_arm)
 
-    cap.release()
     return CascadedMatchTally(
         pts_right=fsm.pts_right,
         pts_left=fsm.pts_left,
