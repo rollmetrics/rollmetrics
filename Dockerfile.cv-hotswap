@@ -1,0 +1,6 @@
+FROM us-central1-docker.pkg.dev/collyder-74093/cloud-run-source-deploy/rollmetrics-cv-eval:latest
+
+COPY scripts/entrypoint_hotswap.sh /app/entrypoint_hotswap.sh
+RUN chmod +x /app/entrypoint_hotswap.sh
+
+ENTRYPOINT ["/app/entrypoint_hotswap.sh"]

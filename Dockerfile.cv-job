@@ -5,12 +5,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     ROLLMETRICS_CV_DEVICE=cpu
 
-# System libs for OpenCV headless, MediaPipe, and gcloud storage CLI
+# System libs for OpenCV headless, MediaPipe (libegl1/libgles2), and gcloud storage CLI
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ffmpeg \
     gnupg \
+    libegl1 \
     libgl1 \
+    libgles2 \
     libglib2.0-0 \
     && echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
        > /etc/apt/sources.list.d/google-cloud-sdk.list \
@@ -22,11 +24,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Install backend + CV vision stack (CPU PyTorch + Ultralytics + RTMW ONNX + MediaPipe)
-COPY backend/pyproject.toml /app/backend/pyproject.toml
+COPY pyproject.toml README.md /app/
 COPY backend/rollmetrics /app/backend/rollmetrics
 RUN pip install --upgrade pip \
     && pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
-    && pip install /app/backend \
+    && pip install /app \
        "numpy==2.2.6" \
        opencv-python-headless \
        ultralytics \
@@ -47,7 +49,10 @@ RUN mkdir -p /app/models/mediapipe \
     && mv yolo11s-pose.pt /app/models/yolo11s-pose.pt \
     && python -c "from rtmlib import Wholebody; Wholebody(mode='balanced', backend='onnxruntime', device='cpu')"
 
-ENTRYPOINT ["python", "-m", "rollmetrics.video.cv_batch_job"]
+COPY scripts/entrypoint_hotswap.sh /app/entrypoint_hotswap.sh
+RUN chmod +x /app/entrypoint_hotswap.sh
+
+ENTRYPOINT ["/app/entrypoint_hotswap.sh"]
 CMD ["--dataset", "/app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset.jsonl", \
      "--splits", "/app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2/splits.json", \
      "--split", "calibration", \

@@ -1,0 +1,118 @@
+{
+  "overall": {
+    "bouts": 268,
+    "scored_bouts": 268,
+    "points_mae": 2.5951,
+    "exact_pts_count": "45/268",
+    "exact_pts_pct": 16.8,
+    "mean_ref_visible_pct": 57.6,
+    "mean_wall_sec": 132.59,
+    "total_compute_sec": 35533.6,
+    "api_cost_usd": 0.0
+  },
+  "by_family": {
+    "cbjj_hud": {
+      "bouts": 67,
+      "scored_bouts": 67,
+      "points_mae": 2.4925,
+      "exact_pts_count": "12/67",
+      "exact_pts_pct": 17.9,
+      "mean_ref_visible_pct": 69.0,
+      "mean_wall_sec": 184.18,
+      "total_compute_sec": 12339.8,
+      "api_cost_usd": 0.0
+    },
+    "ibjjf_hud": {
+      "bouts": 67,
+      "scored_bouts": 67,
+      "points_mae": 2.8582,
+      "exact_pts_count": "10/67",
+      "exact_pts_pct": 14.9,
+      "mean_ref_visible_pct": 67.5,
+      "mean_wall_sec": 138.04,
+      "total_compute_sec": 9248.4,
+      "api_cost_usd": 0.0
+    },
+    "smoothcomp_pbjjf": {
+      "bouts": 67,
+      "scored_bouts": 67,
+      "points_mae": 2.8284,
+      "exact_pts_count": "7/67",
+      "exact_pts_pct": 10.4,
+      "mean_ref_visible_pct": 30.8,
+      "mean_wall_sec": 77.34,
+      "total_compute_sec": 5181.5,
+      "api_cost_usd": 0.0
+    },
+    "smoothcomp_sauevents": {
+      "bouts": 67,
+      "scored_bouts": 67,
+      "points_mae": 2.2015,
+      "exact_pts_count": "16/67",
+      "exact_pts_pct": 23.9,
+      "mean_ref_visible_pct": 63.0,
+      "mean_wall_sec": 130.8,
+      "total_compute_sec": 8763.8,
+      "api_cost_usd": 0.0
+    }
+  },
+  "by_uniform": {
+    "gi": {
+      "bouts": 157,
+      "scored_bouts": 157,
+      "points_mae": 2.5064,
+      "exact_pts_count": "29/157",
+      "exact_pts_pct": 18.5,
+      "mean_ref_visible_pct": 53.9,
+      "mean_wall_sec": 107.19,
+      "total_compute_sec": 16828.4,
+      "api_cost_usd": 0.0
+    },
+    "nogi": {
+      "bouts": 111,
+      "scored_bouts": 111,
+      "points_mae": 2.7207,
+      "exact_pts_count": "16/111",
+      "exact_pts_pct": 14.4,
+      "mean_ref_visible_pct": 62.8,
+      "mean_wall_sec": 168.52,
+      "total_compute_sec": 18705.2,
+      "api_cost_usd": 0.0
+    }
+  },
+  "by_ref_vis_bucket": {
+    "ge_70pct": {
+      "bouts": 97,
+      "scored_bouts": 97,
+      "points_mae": 2.4897,
+      "exact_pts_count": "15/97",
+      "exact_pts_pct": 15.5,
+      "mean_ref_visible_pct": 82.5,
+      "mean_wall_sec": 158.15,
+      "total_compute_sec": 15340.3,
+      "api_cost_usd": 0.0
+    },
+    "40_to_70pct": {
+      "bouts": 109,
+      "scored_bouts": 109,
+      "points_mae": 2.6193,
+      "exact_pts_count": "16/109",
+      "exact_pts_pct": 14.7,
+      "mean_ref_visible_pct": 56.8,
+      "mean_wall_sec": 143.82,
+      "total_compute_sec": 15676.2,
+      "api_cost_usd": 0.0
+    },
+    "lt_40pct": {
+      "bouts": 62,
+      "scored_bouts": 62,
+      "points_mae": 2.7177,
+      "exact_pts_count": "14/62",
+      "exact_pts_pct": 22.6,
+      "mean_ref_visible_pct": 19.9,
+      "mean_wall_sec": 72.86,
+      "total_compute_sec": 4517.1,
+      "api_cost_usd": 0.0
+    }
+  }
+}

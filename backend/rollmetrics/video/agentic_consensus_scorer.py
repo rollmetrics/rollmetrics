@@ -59,6 +59,8 @@ from rollmetrics.video.motion_pause_scorer import (
 from rollmetrics.video.ref_gesture_detector import (
     RefGestureKind,
     RefWristbandAnchor,
+    detect_cv_vlm_disagreements,
+    format_cv_gesture_anchors_for_gemini,
     format_ibjjf_ref_gesture_prompt_block,
     ground_referee_wristband_mapping,
     parse_ref_gesture_signal,
@@ -200,6 +202,8 @@ class AgenticConsensusOutput:
     thought_tokens: int = 0
     latency_ms: float = 0.0
     cost_usd: float = 0.0
+    uncertainty_flags: list[dict[str, Any]] = field(default_factory=list)
+    cv_vlm_disagreements: list[dict[str, Any]] = field(default_factory=list)
 
 
 def should_apply_mat_tracker(division: MatchDivisionConfig) -> bool:
@@ -342,6 +346,7 @@ def build_clean_ibjjf_consensus_prompt(
     allow_referee_signals: bool,
     wristband_anchor: RefWristbandAnchor | None = None,
     ref_authority_mode: bool = False,
+    cv_anchor_block: str = "",
 ) -> str:
     """Builds the clean IBJJF v6.1 full-match scoring prompt for Stage-1 self-consistency passes."""
     if allow_referee_signals:
@@ -385,6 +390,7 @@ def build_clean_ibjjf_consensus_prompt(
         f"{division.age_division.value.upper()} {division.belt.value.upper()} BELT ({division.uniform.value.upper()}) match "
         "(broadcast scoreboard blacked out).\n\n"
         f"{anchor.format_prompt_block(allow_referee_signals=allow_referee_signals)}\n\n"
+        f"{(cv_anchor_block + chr(10) + chr(10)) if cv_anchor_block else ''}"
         f"{evidence_block}\n"
         "IBJJF V6.1 SCORING RULES:\n"
         "1. CUMULATIVE TRANSITIONS: Passing guard directly to stabilized Mount scores both `guard_pass` (3) and `mount` (4) = 7 pts. "
@@ -470,6 +476,7 @@ def build_carbon_tiebreaker_prompt(
     som_overlay_active: bool = False,
     wristband_anchor: RefWristbandAnchor | None = None,
     ref_authority_mode: bool = False,
+    cv_anchor_block: str = "",
 ) -> str:
     """Builds the ViCoS-style biomechanical tie-breaker prompt for a disputed split event."""
     prop_lines = [
@@ -507,6 +514,7 @@ def build_carbon_tiebreaker_prompt(
         f"{division.uniform.value.upper()}).\n"
         f"You are viewing ONLY the high-resolution 4 fps window [{start_sec:.1f}s, {end_sec:.1f}s] of the full match.\n\n"
         f"{anchor.format_prompt_block(allow_referee_signals=allow_referee_signals)}\n\n"
+        f"{(cv_anchor_block + chr(10) + chr(10)) if cv_anchor_block else ''}"
         f"{ref_auth_block}"
         f"{som_block}"
         f"ALREADY-LOCKED UNANIMOUS EVENTS IN THIS MATCH (DO NOT RE-SCORE ALREADY-HELD POSITIONS):\n"
@@ -828,6 +836,10 @@ def score_video_agentic_consensus(
     total_dur_override: float | None = None,
     genai_client: Any | None = None,
     settings: Settings | None = None,
+    cv_events: list[Any] | None = None,
+    frame_states: list[Any] | None = None,
+    state_transitions: list[Any] | None = None,
+    cv_uncertainty_flags: list[Any] | None = None,
 ) -> AgenticConsensusOutput:
     """Runs k=3 parallel agentic Neon self-consistency + targeted Carbon 4fps tie-breaker."""
     from google import genai
@@ -924,6 +936,29 @@ def score_video_agentic_consensus(
             )
 
         try:
+            cv_u_codes: list[str] = []
+            norm_cv_flags: list[dict[str, Any]] = []
+            for uf in cv_uncertainty_flags or []:
+                if isinstance(uf, dict):
+                    norm_cv_flags.append(dict(uf))
+                    c = str(uf.get("code") or "")
+                elif hasattr(uf, "model_dump"):
+                    d_uf = uf.model_dump()
+                    norm_cv_flags.append(d_uf)
+                    c = str(d_uf.get("code") or "")
+                else:
+                    c = str(getattr(uf, "code", uf) or "")
+                    norm_cv_flags.append({"code": c, "scope": "bout", "detail": str(uf)})
+                if c and c not in cv_u_codes:
+                    cv_u_codes.append(c)
+            cv_anchor_block = format_cv_gesture_anchors_for_gemini(
+                cv_events,
+                wristband_anchor=wristband_anchor,
+                allow_referee_signals=allow_referee_signals,
+                frame_states=frame_states,
+                state_transitions=state_transitions,
+                uncertainty_codes=cv_u_codes,
+            )
             # Stage 1: k=3 parallel agentic Neon passes sharing uploaded_main.uri
             consensus_prompt = build_clean_ibjjf_consensus_prompt(
                 division,
@@ -932,6 +967,7 @@ def score_video_agentic_consensus(
                 allow_referee_signals=allow_referee_signals,
                 wristband_anchor=wristband_anchor,
                 ref_authority_mode=ref_authority_mode,
+                cv_anchor_block=cv_anchor_block,
             )
             pure_grappling_prompt = (
                 build_clean_ibjjf_consensus_prompt(
@@ -1083,6 +1119,7 @@ def score_video_agentic_consensus(
                             som_overlay_active=som_active,
                             wristband_anchor=wristband_anchor,
                             ref_authority_mode=ref_authority_mode,
+                            cv_anchor_block=cv_anchor_block,
                         )
                         tb_items: list[dict[str, Any]] = []
                         if anchor_b64:
@@ -1197,6 +1234,12 @@ def score_video_agentic_consensus(
         bout_duration_sec=total_dur,
     )
     tiebreak_leader = _resolve_tiebreak_leader(dom_votes, num_passes=k_passes)
+    disagreements = (
+        detect_cv_vlm_disagreements(cv_events, final_events)
+        if (allow_referee_signals and cv_events)
+        else []
+    )
+    merged_flags = [*norm_cv_flags, *disagreements]
     latency_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
 
     return AgenticConsensusOutput(
@@ -1214,4 +1257,6 @@ def score_video_agentic_consensus(
         thought_tokens=tot_th,
         latency_ms=latency_ms,
         cost_usd=round(total_cost, 6),
+        uncertainty_flags=merged_flags,
+        cv_vlm_disagreements=disagreements,
     )

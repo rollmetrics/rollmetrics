@@ -408,6 +408,16 @@ def count_extended_fingers(
     ):
         extended.append("thumb")
 
+    # Orientation-invariant palm axis (wrist -> middle MCP) so tilted raised hands still resolve cleanly.
+    mid_mcp = pts[9]
+    ax = mid_mcp[0] - wrist[0]
+    ay = mid_mcp[1] - wrist[1]
+    alen = math.hypot(ax, ay)
+    if alen > 1e-4 and ay <= alen * 0.35:
+        ux, uy = ax / alen, ay / alen
+    else:
+        ux, uy = 0.0, -1.0
+
     finger_triplets: tuple[tuple[str, int, int], ...] = (
         ("index", 6, 8),
         ("middle", 10, 12),
@@ -417,9 +427,9 @@ def count_extended_fingers(
     for name, pip_idx, tip_idx in finger_triplets:
         pip = pts[pip_idx]
         tip = pts[tip_idx]
-        tip_above_pip = tip[1] < (pip[1] - tip_above_pip_margin)
+        tip_along_palm = ((tip[0] - pip[0]) * ux + (tip[1] - pip[1]) * uy) > tip_above_pip_margin
         farther_from_wrist = _dist2d(wrist, tip) > (_dist2d(wrist, pip) * wrist_dist_ratio)
-        if tip_above_pip and farther_from_wrist:
+        if tip_along_palm and farther_from_wrist:
             extended.append(name)
 
     count = len(extended)
@@ -519,10 +529,11 @@ def classify_ref_arm_posture(
     right_elbow_valid = _dist2d(re, rs) >= shoulder_w * 0.20 and _dist2d(re, rw) >= shoulder_w * 0.20
 
     # 1. Crossed forearms X (DQ / Match End, Rulebook p.10 & IBJJF Video 16 Gesture 6):
-    # Both wrists raised to/above shoulder height and brought inward/crossed in front of face/chin
-    # (never waist-level gi-adjust where wrists are far below shoulders).
-    left_high = left_dy >= -shoulder_w * 0.05
-    right_high = right_dy >= -shoulder_w * 0.05
+    # Both wrists raised above shoulder height and brought inward/crossed in front of face/head
+    # (never side-profile overlap or waist/chest-level gi-adjust).
+    raw_sh_dx = abs(ls[0] - rs[0])
+    left_high = left_dy >= shoulder_w * 0.10
+    right_high = right_dy >= shoulder_w * 0.10
     left_up = left_angle >= 35.0 and left_dy >= shoulder_w * 0.25
     right_up = right_angle >= 35.0 and right_dy >= shoulder_w * 0.25
     crossed_order = (lw[0] - rw[0]) * (ls[0] - rs[0]) <= 0.0
@@ -531,8 +542,9 @@ def classify_ref_arm_posture(
     # Note: when arms cross in front of face/chest toward the camera, upper arms foreshorten
     # so we only check that wrists are at/above elbows (not requiring un-foreshortened upper arms).
     both_forearms_up = left_f_dy >= shoulder_w * 0.10 and right_f_dy >= shoulder_w * 0.10
-    if (left_up and right_up and (crossed_order or wrists_close)) or (
-        left_high and right_high and both_forearms_up and (crossed_order or wrists_inward_x)
+    if raw_sh_dx >= 0.035 and (
+        (left_up and right_up and (crossed_order or wrists_close))
+        or (left_high and right_high and both_forearms_up and (crossed_order or wrists_inward_x))
     ):
         return RefArmPostureResult(
             posture="crossed_overhead_x",
@@ -1641,3 +1653,273 @@ def reconcile_gesture_and_biomechanics(
         used_referee_signal=False,
         reason="Referee point gesture below promotion threshold or incompatible with biomechanical event.",
     )
+
+
+def format_cv_state_timeline_for_gemini(
+    frame_states: Sequence[Any] | None = None,
+    state_transitions: Sequence[Any] | None = None,
+    *,
+    max_transitions: int = 20,
+) -> str:
+    """Formats Stage-1 zero-extra-cost match phase and athlete posture transitions for Gemini."""
+    items = list(state_transitions or [])
+    if not items and frame_states:
+        prev_sig: tuple[Any, ...] | None = None
+        for st in frame_states:
+            if isinstance(st, dict):
+                t_sec = float(st.get("t_sec", 0.0) or 0.0)
+                phase = str(st.get("phase") or "unknown")
+                posture = str(st.get("athlete_posture") or "unknown")
+                iso = bool(st.get("isolated_ref", True))
+                pts_r = int(st.get("cum_pts_right", 0) or 0)
+                pts_l = int(st.get("cum_pts_left", 0) or 0)
+            else:
+                t_sec = float(getattr(st, "t_sec", 0.0) or 0.0)
+                phase = str(getattr(st, "phase", "unknown") or "unknown")
+                posture = str(getattr(st, "athlete_posture", "unknown") or "unknown")
+                iso = bool(getattr(st, "isolated_ref", True))
+                pts_r = int(getattr(st, "cum_pts_right", 0) or 0)
+                pts_l = int(getattr(st, "cum_pts_left", 0) or 0)
+            sig = (phase, posture, pts_r, pts_l)
+            if sig != prev_sig:
+                items.append(
+                    {
+                        "t_sec": t_sec,
+                        "phase": phase,
+                        "athlete_posture": posture,
+                        "isolated_ref": iso,
+                        "cum_pts_right": pts_r,
+                        "cum_pts_left": pts_l,
+                    }
+                )
+                prev_sig = sig
+    if not items:
+        return ""
+    lines: list[str] = []
+    for tr in items[: max(1, max_transitions)]:
+        if isinstance(tr, dict):
+            t_sec = float(tr.get("t_sec", 0.0) or 0.0)
+            phase = str(tr.get("phase") or "unknown")
+            posture = str(tr.get("athlete_posture") or "unknown")
+            iso = bool(tr.get("isolated_ref", True))
+            pr = int(tr.get("cum_pts_right", 0) or 0)
+            pl = int(tr.get("cum_pts_left", 0) or 0)
+            ar = int(tr.get("cum_adv_right", 0) or 0)
+            al = int(tr.get("cum_adv_left", 0) or 0)
+        else:
+            t_sec = float(getattr(tr, "t_sec", 0.0) or 0.0)
+            phase = str(getattr(tr, "phase", "unknown") or "unknown")
+            posture = str(getattr(tr, "athlete_posture", "unknown") or "unknown")
+            iso = bool(getattr(tr, "isolated_ref", True))
+            pr = int(getattr(tr, "cum_pts_right", 0) or 0)
+            pl = int(getattr(tr, "cum_pts_left", 0) or 0)
+            ar = int(getattr(tr, "cum_adv_right", 0) or 0)
+            al = int(getattr(tr, "cum_adv_left", 0) or 0)
+        lines.append(
+            f"- t={t_sec:.1f}s: phase={phase}, athletes={posture}, ref_isolated={iso}, cv_cum_pts=[{pr},{pl}], adv=[{ar},{al}]"
+        )
+    return "STAGE-1 MATCH & ATHLETE STATE TIMELINE ($0.00 YOLO11s-Pose):\n" + "\n".join(lines)
+
+
+def detect_cv_vlm_disagreements(
+    cv_events: Sequence[Any] | None,
+    vlm_events: Sequence[Any] | None,
+    *,
+    match_window_sec: float = 10.0,
+) -> list[dict[str, Any]]:
+    """Returns machine-readable `cv_vlm_disagreement` flags with exact timestamps."""
+    cv_kind_points: dict[str, int] = {
+        RefGestureKind.TWO_FINGERS_VERTICAL.value: 2,
+        RefGestureKind.THREE_FINGERS_VERTICAL.value: 3,
+        RefGestureKind.FOUR_FINGERS_VERTICAL.value: 4,
+    }
+    vlm_kind_points: dict[str, int] = {
+        "takedown": 2,
+        "sweep": 2,
+        "knee_on_belly": 2,
+        "guard_pass": 3,
+        "mount": 4,
+        "back_control": 4,
+    }
+    actionable_cv = {
+        *cv_kind_points.keys(),
+        RefGestureKind.ARM_HORIZONTAL_ADVANTAGE.value,
+        RefGestureKind.PENALTY_FIST.value,
+        RefGestureKind.MATCH_END_X_ARMS.value,
+    }
+
+    norm_cv: list[dict[str, Any]] = []
+    for ev in cv_events or []:
+        if isinstance(ev, dict):
+            kind = str(ev.get("kind") or "")
+            t0 = float(ev.get("t_start", ev.get("timestamp_sec", 0.0)) or 0.0)
+            t1 = float(ev.get("t_end", t0) or t0)
+            arm = str(ev.get("arm") or ev.get("signaling_arm") or "none")
+        else:
+            kind = str(getattr(ev, "kind", "") or "")
+            if hasattr(kind, "value"):
+                kind = str(kind.value)
+            t0 = float(getattr(ev, "t_start", getattr(ev, "timestamp_sec", 0.0)) or 0.0)
+            t1 = float(getattr(ev, "t_end", t0) or t0)
+            arm = str(getattr(ev, "arm", getattr(ev, "signaling_arm", "none")) or "none")
+        if kind in actionable_cv:
+            norm_cv.append({"kind": kind, "t_start": round(t0, 2), "t_end": round(t1, 2), "t_mid": round(0.5 * (t0 + t1), 2), "arm": arm})
+
+    norm_vlm: list[dict[str, Any]] = []
+    for ve in vlm_events or []:
+        if isinstance(ve, dict):
+            kind = str(ve.get("kind") or "")
+            ts = float(ve.get("timestamp_sec", 0.0) or 0.0)
+            actor = str(getattr(ve.get("actor"), "value", ve.get("actor")) or "")
+        else:
+            k_obj = getattr(ve, "kind", "")
+            kind = str(getattr(k_obj, "value", k_obj) or "")
+            ts = float(getattr(ve, "timestamp_sec", 0.0) or 0.0)
+            a_obj = getattr(ve, "actor", "")
+            actor = str(getattr(a_obj, "value", a_obj) or "")
+        if kind:
+            norm_vlm.append({"kind": kind, "timestamp_sec": round(ts, 2), "actor": actor})
+
+    disagreements: list[dict[str, Any]] = []
+    matched_vlm_idx: set[int] = set()
+    for cev in norm_cv:
+        best_idx: int | None = None
+        best_dt = 1e9
+        for vi, vev in enumerate(norm_vlm):
+            dt = abs(float(vev["timestamp_sec"]) - float(cev["t_mid"]))
+            if dt <= match_window_sec and dt < best_dt:
+                best_dt = dt
+                best_idx = vi
+        if best_idx is None:
+            disagreements.append(
+                {
+                    "code": "cv_vlm_disagreement",
+                    "scope": "event",
+                    "timestamp_sec": cev["t_mid"],
+                    "t_start": cev["t_start"],
+                    "t_end": cev["t_end"],
+                    "cv_kind": cev["kind"],
+                    "vlm_kind": None,
+                    "detail": f"CV detected {cev['kind']} (arm={cev['arm']}) at {cev['t_mid']:.2f}s without matching VLM event within +/-{match_window_sec:.0f}s.",
+                }
+            )
+            continue
+        matched_vlm_idx.add(best_idx)
+        vev = norm_vlm[best_idx]
+        cv_pts = cv_kind_points.get(cev["kind"])
+        vlm_pts = vlm_kind_points.get(vev["kind"])
+        if (cv_pts is not None and vlm_pts is not None and cv_pts != vlm_pts) or (
+            (cv_pts is not None) != (vlm_pts is not None)
+        ):
+            disagreements.append(
+                {
+                    "code": "cv_vlm_disagreement",
+                    "scope": "event",
+                    "timestamp_sec": cev["t_mid"],
+                    "t_start": cev["t_start"],
+                    "t_end": cev["t_end"],
+                    "cv_kind": cev["kind"],
+                    "vlm_kind": vev["kind"],
+                    "detail": f"CV {cev['kind']} vs VLM {vev['kind']} (actor={vev['actor']}) at t={cev['t_mid']:.2f}s (VLM t={vev['timestamp_sec']:.2f}s).",
+                }
+            )
+
+    for vi, vev in enumerate(norm_vlm):
+        if vi in matched_vlm_idx:
+            continue
+        ts_v = float(vev["timestamp_sec"])
+        disagreements.append(
+            {
+                "code": "cv_vlm_disagreement",
+                "scope": "event",
+                "timestamp_sec": ts_v,
+                "t_start": ts_v,
+                "t_end": ts_v,
+                "cv_kind": None,
+                "vlm_kind": vev["kind"],
+                "detail": f"VLM detected {vev['kind']} (actor={vev['actor']}) at {ts_v:.2f}s without matching CV gesture anchor.",
+            }
+        )
+    disagreements.sort(key=lambda d: float(d.get("timestamp_sec") or 0.0))
+    return disagreements
+
+
+def format_cv_gesture_anchors_for_gemini(
+    cv_events: Sequence[Any] | None,
+    *,
+    wristband_anchor: RefWristbandAnchor | None = None,
+    allow_referee_signals: bool = True,
+    max_anchors: int = 24,
+    frame_states: Sequence[Any] | None = None,
+    state_transitions: Sequence[Any] | None = None,
+    uncertainty_codes: Sequence[str] | None = None,
+) -> str:
+    """Formats $0.00 local CV gesture anchors, frame state transitions, and uncertainty flags for Gemini.
+
+    Returns an empty string when `allow_referee_signals=False` and no frame state timeline exists.
+    """
+    sections: list[str] = []
+
+    timeline_block = format_cv_state_timeline_for_gemini(frame_states, state_transitions)
+    if timeline_block:
+        sections.append(timeline_block)
+
+    if allow_referee_signals and cv_events:
+        actionable_kinds = {
+            RefGestureKind.TWO_FINGERS_VERTICAL.value,
+            RefGestureKind.THREE_FINGERS_VERTICAL.value,
+            RefGestureKind.FOUR_FINGERS_VERTICAL.value,
+            RefGestureKind.POINT_DEDUCTION.value,
+            RefGestureKind.ARM_HORIZONTAL_ADVANTAGE.value,
+            RefGestureKind.PENALTY_FIST.value,
+            RefGestureKind.MATCH_END_X_ARMS.value,
+            "vertical_arm_uncounted",
+        }
+        lines: list[str] = []
+        for ev in cv_events:
+            if isinstance(ev, dict):
+                kind = str(ev.get("kind") or "")
+                t0 = float(ev.get("t_start", ev.get("timestamp_sec", 0.0)) or 0.0)
+                t1 = float(ev.get("t_end", t0) or t0)
+                arm = str(ev.get("arm") or ev.get("signaling_arm") or "none")
+                wb = bool(ev.get("wristband_detected", False))
+                conf = float(ev.get("confidence", 0.8) or 0.8)
+                ev_flags = list(ev.get("uncertainty_flags") or [])
+            else:
+                kind = str(getattr(ev, "kind", "") or "")
+                if hasattr(kind, "value"):
+                    kind = str(kind.value)
+                t0 = float(getattr(ev, "t_start", getattr(ev, "timestamp_sec", 0.0)) or 0.0)
+                t1 = float(getattr(ev, "t_end", t0) or t0)
+                arm = str(getattr(ev, "arm", getattr(ev, "signaling_arm", "none")) or "none")
+                wb = bool(getattr(ev, "wristband_detected", False))
+                conf = float(getattr(ev, "confidence", 0.8) or 0.8)
+                ev_flags = list(getattr(ev, "uncertainty_flags", []) or [])
+            if kind not in actionable_kinds:
+                continue
+            actor_hint = ""
+            if wristband_anchor is not None and wristband_anchor.is_locked:
+                resolved = wristband_anchor.resolve_actor_for_arm(arm)
+                if resolved is not None:
+                    actor_hint = f" -> Athlete {resolved.value}"
+            wb_tag = " [wristband]" if wb else ""
+            flag_tag = f" [flags={','.join(str(f) for f in ev_flags)}]" if ev_flags else ""
+            lines.append(
+                f"- t={t0:.1f}s..{t1:.1f}s: {kind} (arm={arm}{wb_tag}{actor_hint}, conf={conf:.2f}{flag_tag})"
+            )
+            if len(lines) >= max(1, max_anchors):
+                break
+        if lines:
+            sections.append(
+                "LOCAL CV REFEREE GESTURE ANCHORS ($0.00 PRE-SCAN, VERIFY AGAINST GRAPPLING & 3.0s RULE):\n"
+                + "\n".join(lines)
+            )
+
+    if uncertainty_codes:
+        codes_str = ", ".join(sorted({str(c) for c in uncertainty_codes if str(c)}))
+        if codes_str:
+            sections.append(
+                f"CV UNCERTAINTY ADVISORIES: {codes_str} (rely more heavily on grappling verification when flagged)."
+            )
+
+    return "\n\n".join(sections)

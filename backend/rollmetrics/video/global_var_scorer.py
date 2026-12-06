@@ -203,6 +203,8 @@ class GlobalVarScoreOutput:
     thought_tokens: int = 0
     latency_ms: float = 0.0
     cost_usd: float = 0.0
+    uncertainty_flags: list[dict[str, Any]] = field(default_factory=list)
+    cv_vlm_disagreements: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _detect_green_yellow_from_text(app_a: str, app_b: str) -> str:
@@ -353,6 +355,7 @@ def _build_global_proposal_prompt(
     total_dur: float,
     *,
     allow_referee_signals: bool,
+    cv_anchor_block: str = "",
 ) -> str:
     ref_instructions = (
         "REFEREE & GRAPPLING EVIDENCE (FOREGROUND MAT ONLY):\n"
@@ -379,6 +382,7 @@ def _build_global_proposal_prompt(
         f"{division.age_division.value.upper()} {division.belt.value.upper()} BELT ({division.uniform.value.upper()}) match "
         "(broadcast scoreboard blacked out).\n\n"
         f"{anchor.format_prompt_block(allow_referee_signals=allow_referee_signals)}\n\n"
+        f"{(cv_anchor_block + chr(10) + chr(10)) if cv_anchor_block else ''}"
         f"{ref_instructions}\n"
         "CRITICAL IBJJF RULES FOR ACCURATE TIMELINES:\n"
         "1. CUMULATIVE TRANSITIONS: Passing guard directly into stabilized Mount scores BOTH `guard_pass` (3) AND `mount` (4) = 7 pts. "
@@ -462,6 +466,55 @@ def compute_foreground_mat_crop_box(
     if cw < 160 or ch < 120:
         return None
     return (x0, y0, cw, ch)
+
+
+def cv_events_to_anchor_proposals(
+    cv_events: list[Any] | None,
+    *,
+    allow_referee_signals: bool = True,
+) -> list[dict[str, Any]]:
+    """Converts $0.00 local CV referee gesture events into Stage-2 Video VAR candidate seeds."""
+    if not allow_referee_signals or not cv_events:
+        return []
+    kind_map = {
+        "two_fingers_vertical": "takedown",
+        "three_fingers_vertical": "guard_pass",
+        "four_fingers_vertical": "mount",
+        "match_end_x_arms": "submission",
+        "vertical_arm_uncounted": "takedown",
+    }
+    proposals: list[dict[str, Any]] = []
+    for ev in cv_events:
+        if isinstance(ev, dict):
+            kind = str(ev.get("kind") or "")
+            t0 = float(ev.get("t_start", ev.get("timestamp_sec", 0.0)) or 0.0)
+            t1 = float(ev.get("t_end", t0) or t0)
+            arm = str(ev.get("arm") or "none")
+            conf = float(ev.get("confidence", 0.8) or 0.8)
+        else:
+            kind = str(getattr(ev, "kind", "") or "")
+            if hasattr(kind, "value"):
+                kind = str(kind.value)
+            t0 = float(getattr(ev, "t_start", getattr(ev, "timestamp_sec", 0.0)) or 0.0)
+            t1 = float(getattr(ev, "t_end", t0) or t0)
+            arm = str(getattr(ev, "arm", "none") or "none")
+            conf = float(getattr(ev, "confidence", 0.8) or 0.8)
+        mapped = kind_map.get(kind)
+        if not mapped:
+            continue
+        proposals.append(
+            {
+                "entry_sec": round(max(0.0, t0 - 3.5), 1),
+                "timestamp_sec": round(0.5 * (t0 + t1), 1),
+                "actor": "A",
+                "kind": mapped,
+                "hold_duration_sec": 3.0,
+                "in_bounds": True,
+                "confidence": round(conf, 3),
+                "summary": f"CV $0.00 gesture anchor ({kind}, arm={arm})",
+            }
+        )
+    return proposals
 
 
 def cluster_candidate_windows(
@@ -714,6 +767,10 @@ def score_video_global_var(
     genai_client: Any | None = None,
     settings: Settings | None = None,
     precomputed_anchor: IdentityAnchorCard | None = None,
+    cv_events: list[Any] | None = None,
+    frame_states: list[Any] | None = None,
+    state_transitions: list[Any] | None = None,
+    cv_uncertainty_flags: list[Any] | None = None,
 ) -> GlobalVarScoreOutput:
     """Runs Stage 0 Identity Grounding + Stage 1 Dual-Global Proposal + Stage 2 Video VAR + Stage 3 IBJJF Guards."""
     from google import genai
@@ -736,6 +793,33 @@ def score_video_global_var(
     probed_dur = total_dur_override or probe_video_duration(video_path) or float(division.resolved_duration_sec())
     total_dur = max(5.0, float(probed_dur))
     allow_ref = prompt_variant != "grappling_only"
+    cv_u_codes: list[str] = []
+    norm_cv_flags: list[dict[str, Any]] = []
+    for uf in cv_uncertainty_flags or []:
+        if isinstance(uf, dict):
+            norm_cv_flags.append(dict(uf))
+            c = str(uf.get("code") or "")
+        elif hasattr(uf, "model_dump"):
+            d_uf = uf.model_dump()
+            norm_cv_flags.append(d_uf)
+            c = str(d_uf.get("code") or "")
+        else:
+            c = str(getattr(uf, "code", uf) or "")
+            norm_cv_flags.append({"code": c, "scope": "bout", "detail": str(uf)})
+        if c and c not in cv_u_codes:
+            cv_u_codes.append(c)
+
+    cv_anchor_block = ""
+    if (allow_ref and cv_events) or frame_states or state_transitions:
+        from rollmetrics.video.ref_gesture_detector import format_cv_gesture_anchors_for_gemini
+
+        cv_anchor_block = format_cv_gesture_anchors_for_gemini(
+            cv_events,
+            allow_referee_signals=allow_ref,
+            frame_states=frame_states,
+            state_transitions=state_transitions,
+            uncertainty_codes=cv_u_codes,
+        )
     t_start = time.perf_counter()
 
     total_cost = 0.0
@@ -852,6 +936,7 @@ def score_video_global_var(
                             anchor_card,
                             seg_dur,
                             allow_referee_signals=allow_ref,
+                            cv_anchor_block=cv_anchor_block,
                         )
                         for m_id in stage1_models:
                             items: list[dict[str, Any]] = []
@@ -897,6 +982,7 @@ def score_video_global_var(
                     anchor_card,
                     total_dur,
                     allow_referee_signals=allow_ref,
+                    cv_anchor_block=cv_anchor_block,
                 )
 
                 def _run_global_model(m_id: str) -> tuple[str, list[dict[str, Any]], str, int, int, int]:
@@ -942,8 +1028,12 @@ def score_video_global_var(
 
         # Stage 2: Cluster candidate windows + Zoomed Active-Mat Video VAR
         non_standard_dur = not _is_near_standard_regulation(total_dur)
+        cluster_inputs = list(model_proposals)
+        cv_proposals = cv_events_to_anchor_proposals(cv_events, allow_referee_signals=allow_ref)
+        if cv_proposals:
+            cluster_inputs.append(("cv_anchor", cv_proposals))
         clusters = cluster_candidate_windows(
-            model_proposals,
+            cluster_inputs,
             total_dur=total_dur,
             force_terminal_check=non_standard_dur,
         )
@@ -1051,6 +1141,7 @@ def score_video_global_var(
                         f"IBJJF Instant-Replay Video VAR Review: zoomed {clip_dur:.1f}s foreground-mat clip "
                         f"(local 0.0s to {clip_dur:.1f}s = global {cl.start_sec:.1f}s to {cl.end_sec:.1f}s).\n\n"
                         f"{anchor_card.format_prompt_block(allow_referee_signals=allow_ref)}\n\n"
+                        f"{(cv_anchor_block + chr(10) + chr(10)) if cv_anchor_block else ''}"
                         f"{consensus_header}\n"
                         f"Stage-1 candidate proposals in this window:\n{props_block}\n\n"
                         "Adjudicate the exact IBJJF v6.1 events that truly occurred in this clip:\n"
@@ -1146,6 +1237,10 @@ def score_video_global_var(
             bout_duration_sec=total_dur,
         )
 
+    from rollmetrics.video.ref_gesture_detector import detect_cv_vlm_disagreements
+
+    disagreements = detect_cv_vlm_disagreements(cv_events, combined) if (allow_ref and cv_events) else []
+    merged_flags = [*norm_cv_flags, *disagreements]
     latency_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
     return GlobalVarScoreOutput(
         events=combined,
@@ -1156,4 +1251,6 @@ def score_video_global_var(
         thought_tokens=tot_th,
         latency_ms=latency_ms,
         cost_usd=round(total_cost, 6),
+        uncertainty_flags=merged_flags,
+        cv_vlm_disagreements=disagreements,
     )

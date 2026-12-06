@@ -1,0 +1,5317 @@
+{
+  "version": "v24_pure_cv_hd_cloud",
+  "api_cost_usd": 0.0,
+  "baseline_480p_c001_overall": {
+    "bouts": 268,
+    "scored_bouts": 268,
+    "points_mae": 2.5951,
+    "exact_pts_count": "45/268",
+    "exact_pts_pct": 16.8,
+    "mean_ref_visible_pct": 57.6,
+    "mean_wall_sec": 132.59,
+    "total_compute_sec": 35533.6,
+    "api_cost_usd": 0.0
+  },
+  "v22_hd_all_268": {
+    "overall": {
+      "bouts": 268,
+      "scored_bouts": 268,
+      "points_mae": 2.2649,
+      "exact_pts_count": "56/268",
+      "exact_pts_pct": 20.9,
+      "mean_ref_visible_pct": 82.0,
+      "mean_wall_sec": 169.89,
+      "total_compute_sec": 45529.3,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "frozen_camera_feed": 14,
+        "low_hand_resolution": 159,
+        "low_ref_visibility": 3,
+        "ref_back_turned_or_occluded": 114,
+        "wristband_unconfirmed": 207
+      }
+    },
+    "by_family": {
+      "cbjj_hud": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 1.9701,
+        "exact_pts_count": "20/67",
+        "exact_pts_pct": 29.9,
+        "mean_ref_visible_pct": 78.7,
+        "mean_wall_sec": 208.48,
+        "total_compute_sec": 13968.0,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 32,
+          "low_ref_visibility": 2,
+          "ref_back_turned_or_occluded": 38,
+          "wristband_unconfirmed": 42
+        }
+      },
+      "ibjjf_hud": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 2.291,
+        "exact_pts_count": "9/67",
+        "exact_pts_pct": 13.4,
+        "mean_ref_visible_pct": 81.8,
+        "mean_wall_sec": 189.85,
+        "total_compute_sec": 12719.9,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 33,
+          "ref_back_turned_or_occluded": 27,
+          "wristband_unconfirmed": 53
+        }
+      },
+      "smoothcomp_pbjjf": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 2.6567,
+        "exact_pts_count": "10/67",
+        "exact_pts_pct": 14.9,
+        "mean_ref_visible_pct": 81.4,
+        "mean_wall_sec": 113.78,
+        "total_compute_sec": 7623.2,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "frozen_camera_feed": 14,
+          "low_hand_resolution": 49,
+          "low_ref_visibility": 1,
+          "ref_back_turned_or_occluded": 23,
+          "wristband_unconfirmed": 51
+        }
+      },
+      "smoothcomp_sauevents": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 2.1418,
+        "exact_pts_count": "17/67",
+        "exact_pts_pct": 25.4,
+        "mean_ref_visible_pct": 86.0,
+        "mean_wall_sec": 167.43,
+        "total_compute_sec": 11218.1,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 45,
+          "ref_back_turned_or_occluded": 26,
+          "wristband_unconfirmed": 61
+        }
+      }
+    }
+  },
+  "v22_hd_live_video_254": {
+    "overall": {
+      "bouts": 254,
+      "scored_bouts": 254,
+      "points_mae": 2.1752,
+      "exact_pts_count": "54/254",
+      "exact_pts_pct": 21.3,
+      "mean_ref_visible_pct": 81.5,
+      "mean_wall_sec": 177.11,
+      "total_compute_sec": 44987.2,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 159,
+        "low_ref_visibility": 2,
+        "ref_back_turned_or_occluded": 113,
+        "wristband_unconfirmed": 207
+      }
+    },
+    "by_family": {
+      "cbjj_hud": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 1.9701,
+        "exact_pts_count": "20/67",
+        "exact_pts_pct": 29.9,
+        "mean_ref_visible_pct": 78.7,
+        "mean_wall_sec": 208.48,
+        "total_compute_sec": 13968.0,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 32,
+          "low_ref_visibility": 2,
+          "ref_back_turned_or_occluded": 38,
+          "wristband_unconfirmed": 42
+        }
+      },
+      "ibjjf_hud": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 2.291,
+        "exact_pts_count": "9/67",
+        "exact_pts_pct": 13.4,
+        "mean_ref_visible_pct": 81.8,
+        "mean_wall_sec": 189.85,
+        "total_compute_sec": 12719.9,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 33,
+          "ref_back_turned_or_occluded": 27,
+          "wristband_unconfirmed": 53
+        }
+      },
+      "smoothcomp_pbjjf": {
+        "bouts": 53,
+        "scored_bouts": 53,
+        "points_mae": 2.3302,
+        "exact_pts_count": "8/53",
+        "exact_pts_pct": 15.1,
+        "mean_ref_visible_pct": 78.7,
+        "mean_wall_sec": 133.61,
+        "total_compute_sec": 7081.1,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 49,
+          "ref_back_turned_or_occluded": 22,
+          "wristband_unconfirmed": 51
+        }
+      },
+      "smoothcomp_sauevents": {
+        "bouts": 67,
+        "scored_bouts": 67,
+        "points_mae": 2.1418,
+        "exact_pts_count": "17/67",
+        "exact_pts_pct": 25.4,
+        "mean_ref_visible_pct": 86.0,
+        "mean_wall_sec": 167.43,
+        "total_compute_sec": 11218.1,
+        "api_cost_usd": 0.0,
+        "uncertainty_flag_counts": {
+          "low_hand_resolution": 45,
+          "ref_back_turned_or_occluded": 26,
+          "wristband_unconfirmed": 61
+        }
+      }
+    }
+  },
+  "v22_true_1080p_all_181": {
+    "bouts": 181,
+    "scored_bouts": 181,
+    "points_mae": 2.2293,
+    "exact_pts_count": "41/181",
+    "exact_pts_pct": 22.7,
+    "mean_ref_visible_pct": 82.9,
+    "mean_wall_sec": 181.18,
+    "total_compute_sec": 32793.6,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "frozen_camera_feed": 12,
+      "low_hand_resolution": 81,
+      "low_ref_visibility": 2,
+      "ref_back_turned_or_occluded": 78,
+      "wristband_unconfirmed": 125
+    }
+  },
+  "v22_true_1080p_live_169": {
+    "bouts": 169,
+    "scored_bouts": 169,
+    "points_mae": 2.1036,
+    "exact_pts_count": "39/169",
+    "exact_pts_pct": 23.1,
+    "mean_ref_visible_pct": 81.8,
+    "mean_wall_sec": 191.42,
+    "total_compute_sec": 32350.6,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 81,
+      "low_ref_visibility": 2,
+      "ref_back_turned_or_occluded": 77,
+      "wristband_unconfirmed": 125
+    }
+  },
+  "v22_ref_visible_ge50_live": {
+    "bouts": 240,
+    "scored_bouts": 240,
+    "points_mae": 2.1729,
+    "exact_pts_count": "50/240",
+    "exact_pts_pct": 20.8,
+    "mean_ref_visible_pct": 83.7,
+    "mean_wall_sec": 179.24,
+    "total_compute_sec": 43017.7,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 152,
+      "ref_back_turned_or_occluded": 104,
+      "wristband_unconfirmed": 197
+    }
+  },
+  "ibjjf_single_mat_cal_27": {
+    "bouts": 27,
+    "scored_bouts": 27,
+    "points_mae": 2.4074,
+    "exact_pts_count": "4/27",
+    "exact_pts_pct": 14.8,
+    "mean_ref_visible_pct": 88.4,
+    "mean_wall_sec": 318.47,
+    "total_compute_sec": 8598.6,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 20,
+      "ref_back_turned_or_occluded": 22,
+      "wristband_unconfirmed": 6
+    }
+  },
+  "canonical_broadcast_cal_71": {
+    "bouts": 71,
+    "scored_bouts": 71,
+    "points_mae": 2.5,
+    "exact_pts_count": "8/71",
+    "exact_pts_pct": 11.3,
+    "mean_ref_visible_pct": 64.9,
+    "mean_wall_sec": 269.41,
+    "total_compute_sec": 19128.1,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 67,
+      "low_ref_visibility": 6,
+      "ref_back_turned_or_occluded": 52,
+      "wristband_unconfirmed": 49
+    }
+  },
+  "per_bout_compact": [
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_00000",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 95.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_00548",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        9
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 75.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_00854",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 79.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_01432",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 94.6,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_02002",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        8,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_02416",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        4,
+        7
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 97.2,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_02900",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 93.4,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_03288",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 92.0,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_03774",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 71.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_04530",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        5,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 53.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_05334",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.5,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_07462",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.5,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_07690",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        2,
+        10
+      ],
+      "cv_pts": [
+        0,
+        6
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 84.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_07998",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 92.3,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_08364",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        12,
+        0
+      ],
+      "cv_pts": [
+        8,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 89.2,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_08748",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 80.4,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_09136",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        4
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 62.1,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_09764",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 99.4,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_10174",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        9
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 87.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_10898",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 77.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_11476",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 87.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_11888",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 73.2,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_12210",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        7
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 55.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_13766",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        3
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 44.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_14524",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_15058",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 67.2,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_15744",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 89.8,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_16090",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 33.0,
+      "uncertainty_codes": [
+        "low_ref_visibility",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_17054",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        6,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 91.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_17340",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 53.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_18560",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        9
+      ],
+      "cv_pts": [
+        2,
+        7
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 66.1,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_19220",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        7,
+        0
+      ],
+      "cv_pts": [
+        10,
+        4
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 79.3,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_20394",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 67.0,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_21152",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 77.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_KferX2roQCo_21408",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        9
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 94.3,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_00788",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        14,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 7.0,
+      "exact_pts": false,
+      "ref_visible_pct": 49.4,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_01084",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 79.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_03454",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 33.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "low_ref_visibility",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_05300",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        13
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 6.5,
+      "exact_pts": false,
+      "ref_visible_pct": 86.6,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_05524",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        19
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 9.5,
+      "exact_pts": false,
+      "ref_visible_pct": 90.8,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_08220",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 71.0,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_08558",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 55.0,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_08832",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 51.8,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_09670",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        14,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 7.0,
+      "exact_pts": false,
+      "ref_visible_pct": 48.8,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_11522",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        11
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 5.5,
+      "exact_pts": false,
+      "ref_visible_pct": 89.7,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_13494",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        2,
+        8
+      ],
+      "cv_pts": [
+        0,
+        10
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 97.0,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_13764",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        14
+      ],
+      "cv_pts": [
+        0,
+        12
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 77.9,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_14060",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 42.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_15670",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 73.5,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_18328",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        6,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 70.2,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_18800",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 90.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_19636",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 70.4,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_20376",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 45.4,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_XYDpt34co0U_20772",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        10,
+        0
+      ],
+      "cv_pts": [
+        7,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 98.0,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_00672",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        14
+      ],
+      "cv_pts": [
+        2,
+        10
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 93.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_01784",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 64.6,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_02854",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        22
+      ],
+      "cv_pts": [
+        4,
+        9
+      ],
+      "pts_mae_best_side": 8.5,
+      "exact_pts": false,
+      "ref_visible_pct": 93.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_03828",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.9,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_05800",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 79.5,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_06468",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        17
+      ],
+      "cv_pts": [
+        0,
+        7
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 85.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_06896",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 88.3,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_08304",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        13
+      ],
+      "cv_pts": [
+        8,
+        20
+      ],
+      "pts_mae_best_side": 7.5,
+      "exact_pts": false,
+      "ref_visible_pct": 87.8,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_09262",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 83.8,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_09390",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        4
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 85.3,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_09592",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 97.5,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_11426",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 99.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_cbjj_hud_chfbGb6-kEg_14748",
+      "hud_template": "cbjj_hud",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        6,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 99.1,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_00766",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        6,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 94.3,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_01472",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        12,
+        0
+      ],
+      "cv_pts": [
+        6,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 42.3,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_02782",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 95.5,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_02952",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        8,
+        2
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 87.7,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_03284",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        3,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 80.1,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_03516",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 91.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_03760",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 41.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_03988",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        10
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 90.7,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_04164",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 79.2,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_04450",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        27,
+        0
+      ],
+      "cv_pts": [
+        10,
+        0
+      ],
+      "pts_mae_best_side": 8.5,
+      "exact_pts": false,
+      "ref_visible_pct": 95.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_04706",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        9,
+        0
+      ],
+      "cv_pts": [
+        7,
+        2
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.1,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_04948",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.9,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_05088",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        15,
+        2
+      ],
+      "cv_pts": [
+        9,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 83.4,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_05790",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 84.1,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_05908",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        17,
+        0
+      ],
+      "cv_pts": [
+        10,
+        0
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 91.7,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_06172",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 74.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_06454",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        6,
+        12
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 8.0,
+      "exact_pts": false,
+      "ref_visible_pct": 83.3,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_06754",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        17,
+        0
+      ],
+      "cv_pts": [
+        7,
+        0
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 63.2,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_07176",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        3,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 98.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_07406",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 72.5,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_07818",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        9
+      ],
+      "cv_pts": [
+        5,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.7,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_08304",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 78.8,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_08416",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 79.0,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_08970",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        10
+      ],
+      "cv_pts": [
+        0,
+        15
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 88.6,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_10894",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        15,
+        2
+      ],
+      "cv_pts": [
+        10,
+        0
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 90.0,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_11684",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        5
+      ],
+      "cv_pts": [
+        7,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 95.1,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_12154",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        9,
+        0
+      ],
+      "cv_pts": [
+        3,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 63.5,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_12708",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        14,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 7.0,
+      "exact_pts": false,
+      "ref_visible_pct": 93.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_13094",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 95.0,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_13220",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        3,
+        2
+      ],
+      "cv_pts": [
+        0,
+        10
+      ],
+      "pts_mae_best_side": 4.5,
+      "exact_pts": false,
+      "ref_visible_pct": 74.1,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_13590",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        9,
+        0
+      ],
+      "cv_pts": [
+        5,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.9,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_13970",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        10,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 89.8,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_15336",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        3
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 100.0,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_16888",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        10,
+        0
+      ],
+      "cv_pts": [
+        6,
+        3
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 99.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_17262",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_00524",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        18
+      ],
+      "cv_pts": [
+        0,
+        12
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 80.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_03322",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 60.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_03726",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        15
+      ],
+      "cv_pts": [
+        0,
+        6
+      ],
+      "pts_mae_best_side": 4.5,
+      "exact_pts": false,
+      "ref_visible_pct": 78.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_04122",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        12
+      ],
+      "cv_pts": [
+        0,
+        8
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.4,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_06250",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        8
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 44.5,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_07022",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 86.1,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_10406",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 85.7,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_10662",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 71.3,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_11268",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 82.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_11796",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 52.2,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_12104",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        11
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 5.5,
+      "exact_pts": false,
+      "ref_visible_pct": 60.4,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_13862",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        3,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 91.7,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_15020",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 88.6,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_16194",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        7
+      ],
+      "cv_pts": [
+        0,
+        9
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 81.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_16484",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 93.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_18068",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 72.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_18442",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        0,
+        5
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 79.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_20004",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 76.5,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_20860",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        5,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 68.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_21226",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        8
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_21380",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        6
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 58.7,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud__M8m2YiHlGw_22390",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        5,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 87.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_00252",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        21,
+        0
+      ],
+      "cv_pts": [
+        18,
+        3
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 80.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_01310",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        10
+      ],
+      "cv_pts": [
+        0,
+        6
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 62.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_01464",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 79.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_02018",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        5
+      ],
+      "cv_pts": [
+        2,
+        2
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 73.9,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_02594",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 95.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_02760",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        0,
+        8
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 96.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_03152",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 77.0,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_04298",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        14
+      ],
+      "cv_pts": [
+        0,
+        10
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 94.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_05790",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 82.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_ibjjf_hud_xrGlt61mQpU_06332",
+      "hud_template": "ibjjf_hud",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        2,
+        2
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 57.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_SEQ03RpW5_I_19216",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        3,
+        19
+      ],
+      "cv_pts": [
+        0,
+        10
+      ],
+      "pts_mae_best_side": 6.0,
+      "exact_pts": false,
+      "ref_visible_pct": 89.9,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_06440",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        11
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 5.5,
+      "exact_pts": false,
+      "ref_visible_pct": 97.5,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_06718",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        8,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.5,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_07606",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        10
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.8,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_07892",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 99.3,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_08134",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        6
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.5,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_08426",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        10,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.3,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_08854",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        20,
+        6
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 13.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.5,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_09902",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 98.9,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_11264",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        10
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 97.0,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_11534",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.2,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_11826",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 99.7,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_VoOzu0479n4_12352",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        6
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.7,
+      "uncertainty_codes": [
+        "frozen_camera_feed",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_mZVCSUssuOI_06090",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        10,
+        0
+      ],
+      "cv_pts": [
+        17,
+        0
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 85.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_mZVCSUssuOI_26518",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        3
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 56.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_mZVCSUssuOI_28740",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        5
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 78.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_mZVCSUssuOI_31298",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        8
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 63.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_mZVCSUssuOI_33644",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        6,
+        2
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 76.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_01380",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        6,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 65.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_01842",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        10,
+        2
+      ],
+      "cv_pts": [
+        17,
+        0
+      ],
+      "pts_mae_best_side": 4.5,
+      "exact_pts": false,
+      "ref_visible_pct": 82.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_02350",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        10,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 46.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_03136",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 95.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_09524",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        14,
+        0
+      ],
+      "cv_pts": [
+        14,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 91.3,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_09674",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        4,
+        20
+      ],
+      "cv_pts": [
+        0,
+        13
+      ],
+      "pts_mae_best_side": 5.5,
+      "exact_pts": false,
+      "ref_visible_pct": 84.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_09948",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        3,
+        2
+      ],
+      "cv_pts": [
+        7,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 65.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_11438",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        5,
+        4
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 84.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_12406",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        2,
+        11
+      ],
+      "pts_mae_best_side": 5.5,
+      "exact_pts": false,
+      "ref_visible_pct": 84.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_17332",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        15
+      ],
+      "cv_pts": [
+        2,
+        17
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 84.9,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_20742",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        9
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 87.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_27324",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        8
+      ],
+      "cv_pts": [
+        4,
+        14
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.1,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_27938",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        5,
+        3
+      ],
+      "cv_pts": [
+        5,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 82.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_uS0oHo6GF2M_29454",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        8,
+        2
+      ],
+      "cv_pts": [
+        4,
+        8
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 74.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_05882",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        7,
+        6
+      ],
+      "pts_mae_best_side": 4.5,
+      "exact_pts": false,
+      "ref_visible_pct": 96.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_06374",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 61.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_06780",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        6,
+        2
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 100.0,
+      "uncertainty_codes": [
+        "frozen_camera_feed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_07308",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 0.0,
+      "uncertainty_codes": [
+        "frozen_camera_feed",
+        "low_ref_visibility"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_08010",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        13,
+        0
+      ],
+      "cv_pts": [
+        9,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 92.9,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_08298",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        6
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 64.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_08590",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        9,
+        0
+      ],
+      "cv_pts": [
+        32,
+        0
+      ],
+      "pts_mae_best_side": 11.5,
+      "exact_pts": false,
+      "ref_visible_pct": 97.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_08984",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        8,
+        0
+      ],
+      "cv_pts": [
+        8,
+        2
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 82.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_09888",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 86.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_10154",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        6,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 81.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_10376",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_10800",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        18,
+        0
+      ],
+      "cv_pts": [
+        13,
+        0
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 69.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_11978",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 52.1,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_12142",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        8,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 72.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_12584",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_12812",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        10,
+        0
+      ],
+      "cv_pts": [
+        10,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 85.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_13014",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 71.4,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_13180",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 50.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_13492",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        3
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 65.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_13640",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 87.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_15328",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        13,
+        0
+      ],
+      "cv_pts": [
+        2,
+        3
+      ],
+      "pts_mae_best_side": 6.0,
+      "exact_pts": false,
+      "ref_visible_pct": 87.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_15574",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        2
+      ],
+      "cv_pts": [
+        9,
+        4
+      ],
+      "pts_mae_best_side": 4.5,
+      "exact_pts": false,
+      "ref_visible_pct": 90.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_16486",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 89.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_16980",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        7
+      ],
+      "cv_pts": [
+        0,
+        8
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 83.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_18116",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        2,
+        8
+      ],
+      "cv_pts": [
+        4,
+        12
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 87.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_18460",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 81.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_19340",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        16
+      ],
+      "cv_pts": [
+        0,
+        12
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 88.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_19824",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 64.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_20112",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 63.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_20236",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        6,
+        2
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 81.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_20586",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        11,
+        2
+      ],
+      "cv_pts": [
+        4,
+        2
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 62.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_21750",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        11
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 3.5,
+      "exact_pts": false,
+      "ref_visible_pct": 47.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_22122",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        3
+      ],
+      "cv_pts": [
+        0,
+        8
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 83.9,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_24390",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 78.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_pbjjf_yuElt4tL9WY_26764",
+      "hud_template": "smoothcomp_pbjjf",
+      "gt_pts": [
+        10,
+        2
+      ],
+      "cv_pts": [
+        10,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 92.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_01202",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        6
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 80.6,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_01770",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        10,
+        9
+      ],
+      "cv_pts": [
+        0,
+        6
+      ],
+      "pts_mae_best_side": 6.5,
+      "exact_pts": false,
+      "ref_visible_pct": 84.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_02170",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        16,
+        0
+      ],
+      "cv_pts": [
+        20,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 84.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_03206",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        8,
+        0
+      ],
+      "cv_pts": [
+        7,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 80.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_03756",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        7
+      ],
+      "cv_pts": [
+        5,
+        6
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 94.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_04482",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        3,
+        0
+      ],
+      "cv_pts": [
+        15,
+        2
+      ],
+      "pts_mae_best_side": 7.0,
+      "exact_pts": false,
+      "ref_visible_pct": 88.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_04826",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 95.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_05032",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        12
+      ],
+      "cv_pts": [
+        6,
+        16
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 85.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_06170",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 94.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_06434",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        8,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 80.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_07546",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 79.9,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_09080",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 69.4,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_10082",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        10,
+        2
+      ],
+      "cv_pts": [
+        18,
+        0
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 85.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_10488",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        10
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 90.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_11268",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 72.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_11832",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        19
+      ],
+      "cv_pts": [
+        0,
+        14
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 84.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_12192",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        6
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 77.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_12486",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        5,
+        0
+      ],
+      "cv_pts": [
+        6,
+        3
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 77.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_12834",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        8,
+        6
+      ],
+      "cv_pts": [
+        12,
+        6
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 82.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_13272",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        9,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 74.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_13690",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 88.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_15172",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 79.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_15600",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        8,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 89.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_15930",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        2,
+        8
+      ],
+      "pts_mae_best_side": 5.0,
+      "exact_pts": false,
+      "ref_visible_pct": 78.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_16706",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        6,
+        0
+      ],
+      "cv_pts": [
+        4,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_17192",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        3
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 89.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_17706",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 80.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_18414",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        7,
+        5
+      ],
+      "pts_mae_best_side": 6.0,
+      "exact_pts": false,
+      "ref_visible_pct": 82.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_18684",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        2,
+        2
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 84.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_19452",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        11,
+        4
+      ],
+      "cv_pts": [
+        2,
+        5
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 95.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_22282",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 84.2,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_23624",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 86.6,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_02526",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 40.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_02678",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 44.2,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_03068",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        5
+      ],
+      "cv_pts": [
+        0,
+        11
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 73.2,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_03330",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        2
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 65.1,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_03630",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 81.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_04506",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        6
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 87.3,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_04780",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        6,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 77.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_05812",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 74.5,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_06034",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        4
+      ],
+      "cv_pts": [
+        0,
+        13
+      ],
+      "pts_mae_best_side": 5.5,
+      "exact_pts": false,
+      "ref_visible_pct": 80.2,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_07380",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        6
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 67.7,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_07856",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        13,
+        0
+      ],
+      "cv_pts": [
+        16,
+        0
+      ],
+      "pts_mae_best_side": 1.5,
+      "exact_pts": false,
+      "ref_visible_pct": 77.8,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_08858",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        2
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 78.4,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_09214",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        8
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 83.4,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_10308",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        0
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 90.1,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_11640",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        6,
+        2
+      ],
+      "cv_pts": [
+        8,
+        2
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 83.1,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_12750",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        11,
+        0
+      ],
+      "cv_pts": [
+        9,
+        0
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.3,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_13410",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        3
+      ],
+      "cv_pts": [
+        0,
+        5
+      ],
+      "pts_mae_best_side": 1.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.3,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_14848",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 100.0,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_15020",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        2
+      ],
+      "cv_pts": [
+        0,
+        3
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 98.5,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_16482",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        12
+      ],
+      "cv_pts": [
+        2,
+        0
+      ],
+      "pts_mae_best_side": 6.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_16960",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        13,
+        0
+      ],
+      "cv_pts": [
+        14,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 98.4,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_17634",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 100.0,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_18422",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        3,
+        3
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 98.3,
+      "uncertainty_codes": [
+        "low_hand_resolution"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_21162",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 99.3,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_21846",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        5
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 98.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_23060",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 97.3,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_23360",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        10
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 3.0,
+      "exact_pts": false,
+      "ref_visible_pct": 97.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_24218",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        14,
+        3
+      ],
+      "cv_pts": [
+        6,
+        2
+      ],
+      "pts_mae_best_side": 4.5,
+      "exact_pts": false,
+      "ref_visible_pct": 97.7,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_24600",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        9
+      ],
+      "cv_pts": [
+        0,
+        4
+      ],
+      "pts_mae_best_side": 2.5,
+      "exact_pts": false,
+      "ref_visible_pct": 92.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_25022",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        0
+      ],
+      "cv_pts": [
+        0,
+        0
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 98.6,
+      "uncertainty_codes": [
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_26058",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        8,
+        0
+      ],
+      "cv_pts": [
+        4,
+        0
+      ],
+      "pts_mae_best_side": 2.0,
+      "exact_pts": false,
+      "ref_visible_pct": 100.0,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_27394",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        24
+      ],
+      "cv_pts": [
+        2,
+        2
+      ],
+      "pts_mae_best_side": 12.0,
+      "exact_pts": false,
+      "ref_visible_pct": 100.0,
+      "uncertainty_codes": [
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_28154",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        12,
+        0
+      ],
+      "cv_pts": [
+        11,
+        0
+      ],
+      "pts_mae_best_side": 0.5,
+      "exact_pts": false,
+      "ref_visible_pct": 96.7,
+      "uncertainty_codes": []
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_29026",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        0,
+        6
+      ],
+      "cv_pts": [
+        0,
+        6
+      ],
+      "pts_mae_best_side": 0.0,
+      "exact_pts": true,
+      "ref_visible_pct": 99.7,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    },
+    {
+      "match_id": "fac_smoothcomp_sauev_k7OEkJf1aVM_29368",
+      "hud_template": "smoothcomp_sauevents",
+      "gt_pts": [
+        2,
+        16
+      ],
+      "cv_pts": [
+        2,
+        8
+      ],
+      "pts_mae_best_side": 4.0,
+      "exact_pts": false,
+      "ref_visible_pct": 96.8,
+      "uncertainty_codes": [
+        "low_hand_resolution",
+        "ref_back_turned_or_occluded",
+        "wristband_unconfirmed"
+      ]
+    }
+  ]
+}

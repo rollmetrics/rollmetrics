@@ -12,6 +12,7 @@ one idempotent JSON result per bout so interrupted runs resume cleanly.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 import subprocess
@@ -100,6 +101,17 @@ def evaluate_bout_result(
     dur_sec = float(row.get("duration_sec") or 0.0)
     sec_per_min = round(wall_sec / max(0.01, dur_sec / 60.0), 2) if dur_sec > 0 else None
 
+    raw_flags = list(getattr(tally, "uncertainty_flags", []) or [])
+    ser_flags = [
+        f.model_dump() if hasattr(f, "model_dump") else dict(f)
+        for f in raw_flags
+        if isinstance(f, dict) or hasattr(f, "model_dump")
+    ]
+    u_codes = list(getattr(tally, "uncertainty_codes", []) or [])
+    if not u_codes and ser_flags:
+        u_codes = sorted({str(f.get("code") or "") for f in ser_flags if f.get("code")})
+    state_transitions = list(getattr(tally, "state_transitions", []) or [])
+
     return {
         "match_id": str(row.get("match_id") or ""),
         "video_id": str(row.get("video_id") or ""),
@@ -122,6 +134,9 @@ def evaluate_bout_result(
         "target_fps": target_fps,
         "coarse_to_fine": coarse_to_fine,
         "api_cost_usd": 0.0,
+        "uncertainty_codes": u_codes,
+        "uncertainty_flags": ser_flags,
+        "state_transitions": state_transitions,
         "events": [e.model_dump() for e in tally.events],
     }
 
@@ -137,6 +152,11 @@ def aggregate_shard_results(shards: list[dict[str, Any]]) -> dict[str, Any]:
         mean_wall = round(sum(float(x.get("wall_sec") or 0.0) for x in items) / max(1, n), 2)
         mean_ref = round(sum(float(x.get("ref_visible_pct") or 0.0) for x in items) / max(1, n), 1)
         total_wall = round(sum(float(x.get("wall_sec") or 0.0) for x in items), 1)
+        u_counts: dict[str, int] = defaultdict(int)
+        for x in items:
+            for c in x.get("uncertainty_codes") or []:
+                if c:
+                    u_counts[str(c)] += 1
         return {
             "bouts": n,
             "scored_bouts": n_scored,
@@ -147,6 +167,7 @@ def aggregate_shard_results(shards: list[dict[str, Any]]) -> dict[str, Any]:
             "mean_wall_sec": mean_wall,
             "total_compute_sec": total_wall,
             "api_cost_usd": 0.0,
+            "uncertainty_flag_counts": dict(sorted(u_counts.items())),
         }
 
     by_family: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -157,6 +178,30 @@ def aggregate_shard_results(shards: list[dict[str, Any]]) -> dict[str, Any]:
         "overall": _summarize(shards),
         "by_family": {k: _summarize(v) for k, v in sorted(by_family.items())},
     }
+
+
+def compact_shard_summary(rec: dict[str, Any]) -> dict[str, Any]:
+    """Strips heavy per-frame event payloads so multi-bout batch shards stay memory-bounded."""
+    return {
+        k: v
+        for k, v in rec.items()
+        if k not in ("events", "frame_states")
+    }
+
+
+def aggregate_shard_directory(output_dir: Path) -> dict[str, Any]:
+    """Streams shard JSON files from disk without retaining raw event payloads in RAM."""
+    summaries: list[dict[str, Any]] = []
+    for p in sorted(output_dir.glob("*.json")):
+        if p.name.startswith("_"):
+            continue
+        try:
+            rec = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(rec, dict) and "match_id" in rec:
+            summaries.append(compact_shard_summary(rec))
+    return aggregate_shard_results(summaries)
 
 
 def _gcs_cp(src: str, dst: str) -> bool:  # pragma: no cover
@@ -243,7 +288,7 @@ def run_batch_shard(
                 if is_gcs_out and _gcs_exists(shard_dst):
                     continue
                 if not is_gcs_out and Path(shard_dst).is_file():
-                    results.append(json.loads(Path(shard_dst).read_text(encoding="utf-8")))
+                    results.append(compact_shard_summary(json.loads(Path(shard_dst).read_text(encoding="utf-8"))))
                     continue
 
             video_uri = str(row.get("gcs_masked_uri") or row.get("gcs_video_uri") or "")
@@ -283,8 +328,9 @@ def run_batch_shard(
                 target_fps=target_fps,
                 coarse_to_fine=coarse_to_fine,
             )
-            results.append(rec)
             payload_txt = json.dumps(rec, indent=2) + "\n"
+            summary_rec = compact_shard_summary(rec)
+            results.append(summary_rec)
             if is_gcs_out:
                 tmp_json = tmp_dir / f"{mid}.json"
                 tmp_json.write_text(payload_txt, encoding="utf-8")
@@ -293,10 +339,12 @@ def run_batch_shard(
             else:
                 Path(shard_dst).write_text(payload_txt, encoding="utf-8")
             print(
-                f"  [shard {task_index}] {mid:32s} | GT={rec['gt_pts']} CV={rec['cv_pts']} "
-                f"MAE={rec['pts_mae_best_side']} refVis={rec['ref_visible_pct']}% | {rec['wall_sec']}s",
+                f"  [shard {task_index}] {mid:32s} | GT={summary_rec['gt_pts']} CV={summary_rec['cv_pts']} "
+                f"MAE={summary_rec['pts_mae_best_side']} refVis={summary_rec['ref_visible_pct']}% | {summary_rec['wall_sec']}s",
                 flush=True,
             )
+            del rec, tally
+            gc.collect()
 
     return results
 

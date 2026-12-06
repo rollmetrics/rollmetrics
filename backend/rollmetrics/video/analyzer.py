@@ -364,6 +364,115 @@ class MatchAnalyzer:
 
         return summary_cards
 
+    def reconcile_cv_tally_with_events(
+        self,
+        events: list[RawObservedEvent],
+        cv_tally: Any,
+        *,
+        wristband_athlete_a_arm: str = "right",
+        allow_referee_signals: bool = True,
+    ) -> tuple[list[RawObservedEvent], dict[str, Any]]:
+        """Reconciles $0.00 local CV referee cascade gestures with vision timeline events."""
+        if not allow_referee_signals or cv_tally is None:
+            return list(events), {"cv_anchoring_applied": False}
+
+        from rollmetrics.video.ref_gesture_detector import (
+            RefGestureKind,
+            RefGestureSignal,
+            RefWristbandAnchor,
+            detect_cv_vlm_disagreements,
+            reconcile_gesture_and_biomechanics,
+        )
+
+        wb_arm = wristband_athlete_a_arm if wristband_athlete_a_arm in ("right", "left") else "right"
+        bare_arm = "left" if wb_arm == "right" else "right"
+        anchor = RefWristbandAnchor(
+            wristband_arm=wb_arm,  # type: ignore[arg-type]
+            wristband_athlete="A",
+            bare_arm=bare_arm,  # type: ignore[arg-type]
+            bare_arm_athlete="B",
+            confidence=0.90,
+            source="identity_card",
+        )
+        cv_events = list(getattr(cv_tally, "events", []) or [])
+        disagreements = detect_cv_vlm_disagreements(cv_events, events)
+        out_events = list(events)
+        reconciled_count = 0
+        promoted_count = 0
+        for cv_ev in cv_events:
+            kind_str = str(getattr(cv_ev, "kind", "") or "")
+            try:
+                g_kind = RefGestureKind(kind_str)
+            except ValueError:
+                continue
+            if g_kind in (RefGestureKind.NONE, RefGestureKind.REF_OCCLUDED, RefGestureKind.PAROU_STOP):
+                continue
+            t_mid = 0.5 * (float(getattr(cv_ev, "t_start", 0.0)) + float(getattr(cv_ev, "t_end", 0.0)))
+            arm = str(getattr(cv_ev, "arm", "none") or "none")
+            conf = float(getattr(cv_ev, "confidence", 0.85) or 0.85)
+            sig = RefGestureSignal(
+                kind=g_kind,
+                timestamp_sec=round(t_mid, 2),
+                signaling_arm=arm if arm in ("right", "left", "both", "wristband", "bare") else "none",  # type: ignore[arg-type]
+                confidence=conf,
+                notes=f"CV cascade anchor ({kind_str}, arm={arm})",
+            )
+            match_idx = next(
+                (
+                    i
+                    for i, ev in enumerate(out_events)
+                    if abs(float(ev.timestamp_sec) - t_mid) <= 10.0
+                ),
+                None,
+            )
+            if match_idx is not None:
+                res = reconcile_gesture_and_biomechanics(
+                    out_events[match_idx],
+                    sig,
+                    wristband_anchor=anchor,
+                    allow_referee_signals=True,
+                )
+                if res.used_referee_signal and res.event is not None:
+                    out_events[match_idx] = res.event
+                    reconciled_count += 1
+            else:
+                res = reconcile_gesture_and_biomechanics(
+                    None,
+                    sig,
+                    wristband_anchor=anchor,
+                    allow_referee_signals=True,
+                )
+                if res.used_referee_signal and res.event is not None:
+                    out_events.append(res.event)
+                    promoted_count += 1
+        out_events.sort(key=lambda e: float(e.timestamp_sec))
+        raw_u_flags = list(getattr(cv_tally, "uncertainty_flags", []) or [])
+        ser_flags = [
+            f.model_dump() if hasattr(f, "model_dump") else dict(f)
+            for f in raw_u_flags
+            if isinstance(f, dict) or hasattr(f, "model_dump")
+        ]
+        ser_flags.extend(disagreements)
+        u_codes = sorted({str(f.get("code") or "") for f in ser_flags if f.get("code")})
+        raw_states = list(getattr(cv_tally, "frame_states", []) or [])
+        ser_states = [
+            s.model_dump() if hasattr(s, "model_dump") else dict(s)
+            for s in raw_states
+            if isinstance(s, dict) or hasattr(s, "model_dump")
+        ]
+        state_transitions = list(getattr(cv_tally, "state_transitions", []) or [])
+        return out_events, {
+            "cv_anchoring_applied": (reconciled_count + promoted_count) > 0,
+            "cv_reconciled_count": reconciled_count,
+            "cv_promoted_count": promoted_count,
+            "cv_ref_visible_pct": float(getattr(cv_tally, "ref_visible_pct", 0.0) or 0.0),
+            "cv_vlm_disagreements": disagreements,
+            "uncertainty_flags": ser_flags,
+            "uncertainty_codes": u_codes,
+            "frame_states": ser_states,
+            "state_transitions": state_transitions,
+        }
+
     def analyze_event_stream(
         self,
         events: list[RawObservedEvent] | list[dict[str, Any]],

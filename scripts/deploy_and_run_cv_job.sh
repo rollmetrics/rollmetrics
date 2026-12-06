@@ -5,7 +5,7 @@ set -euo pipefail
 # Usage:
 #   ./scripts/deploy_and_run_cv_job.sh [PROJECT_ID] [REGION] [TASKS] [SPLIT] [GCS_OUTPUT_PREFIX]
 # Example:
-#   ./scripts/deploy_and_run_cv_job.sh rollmetrics-prod us-central1 50 calibration gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_cal
+#   ./scripts/deploy_and_run_cv_job.sh collyder-74093 us-central1 50 calibration gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_cal
 
 PROJECT_ID="${1:-$(gcloud config get-value project 2>/dev/null)}"
 REGION="${2:-us-central1}"
@@ -13,18 +13,20 @@ TASKS="${3:-50}"
 SPLIT="${4:-calibration}"
 GCS_OUT="${5:-gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_${SPLIT}}"
 JOB_NAME="rollmetrics-cv-eval"
-IMAGE="gcr.io/${PROJECT_ID}/${JOB_NAME}:latest"
+IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${JOB_NAME}:latest"
 
 if [[ -z "${PROJECT_ID}" ]]; then
   echo "Error: pass PROJECT_ID or configure gcloud default project." >&2
   exit 1
 fi
 
-echo "==> Building ${IMAGE} via Cloud Build..."
+echo "==> Building ${IMAGE} via Cloud Build (E2_HIGHCPU_8)..."
 gcloud builds submit \
   --project "${PROJECT_ID}" \
-  --tag "${IMAGE}" \
-  -f Dockerfile.cv-job .
+  --config cloudbuild.cv-job.yaml \
+  --ignore-file .dockerignore \
+  --substitutions "_IMAGE=${IMAGE}" \
+  .
 
 echo "==> Deploying Cloud Run Job ${JOB_NAME} (${TASKS} parallel tasks, 4 vCPU / 8 GiB)..."
 gcloud run jobs deploy "${JOB_NAME}" \
