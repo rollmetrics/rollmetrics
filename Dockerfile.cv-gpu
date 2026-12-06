@@ -56,13 +56,14 @@ COPY knowledge_base/evals/scoreboard_v2/snapshots/v2.2 /app/knowledge_base/evals
 COPY knowledge_base/evals/scoreboard_v2/canonical_dataset.jsonl /app/knowledge_base/evals/scoreboard_v2/canonical_dataset.jsonl
 COPY knowledge_base/evals/scoreboard_v2/splits.json /app/knowledge_base/evals/scoreboard_v2/splits.json
 
-# Pre-download YOLO11s-Pose, YOLO26s-Seg, MediaPipe HandLandmarker, RTMW-l, and RTMPose-s into image cache
+# Pre-download YOLO11s-Pose, YOLO26s-Seg, SAM 2.1 Tiny, MediaPipe HandLandmarker, RTMW-l, and RTMPose-s into image cache
 RUN mkdir -p /app/models/mediapipe \
     && curl -fsSL -o /app/models/mediapipe/hand_landmarker.task \
        https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task \
-    && python -c "from ultralytics import YOLO; YOLO('yolo11s-pose.pt'); YOLO('yolo26s-seg.pt')" \
+    && python -c "from ultralytics import YOLO, SAM; YOLO('yolo11s-pose.pt'); YOLO('yolo26s-seg.pt'); SAM('sam2.1_t.pt')" \
     && mv yolo11s-pose.pt /app/models/yolo11s-pose.pt \
     && mv yolo26s-seg.pt /app/models/yolo26s-seg.pt \
+    && mv sam2.1_t.pt /app/models/sam2.1_t.pt \
     && python -c "from rtmlib import Body, Wholebody; Wholebody(mode='balanced', backend='onnxruntime', device='cpu'); Body(mode='lightweight', backend='onnxruntime', device='cpu')"
 
 COPY scripts/entrypoint_hotswap.sh /app/entrypoint_hotswap.sh
