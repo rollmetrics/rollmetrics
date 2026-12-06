@@ -1,0 +1,81 @@
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    ROLLMETRICS_CV_DEVICE=cuda:0 \
+    LD_LIBRARY_PATH="/opt/conda/lib:/opt/conda/lib/python3.11/site-packages/nvidia/cudnn/lib:/opt/conda/lib/python3.11/site-packages/nvidia/cublas/lib:/usr/local/cuda/lib64:${LD_LIBRARY_PATH}"
+
+# System libs for OpenCV headless, MediaPipe (libegl1/libgles2), and gcloud storage CLI
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    ffmpeg \
+    gnupg \
+    libegl1 \
+    libgl1 \
+    libgles2 \
+    libglib2.0-0 \
+    && echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+       > /etc/apt/sources.list.d/google-cloud-sdk.list \
+    && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+       | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg \
+    && apt-get update && apt-get install -y --no-install-recommends google-cloud-cli \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install backend + CUDA ONNX + Ultralytics + RTMW + MediaPipe (PyTorch CUDA 12.4 already in base)
+COPY pyproject.toml README.md /app/
+COPY backend/rollmetrics /app/backend/rollmetrics
+RUN pip install --upgrade pip \
+    && pip install --no-deps /app \
+    && pip install \
+       "fastapi>=0.115.0,<0.165.1" \
+       "pydantic>=2.9.0" \
+       "pydantic-settings>=2.6.0" \
+       "httpx>=0.27.0" \
+       "requests>=2.32.0" \
+       "pillow>=11.0.0" \
+       "numpy>=2.0.0,<2.3" \
+       opencv-python-headless \
+       ultralytics \
+       "lap>=0.5.12" \
+       rtmlib \
+       mediapipe \
+    && pip uninstall -y onnxruntime \
+    && pip install --force-reinstall --no-deps "onnxruntime-gpu==1.20.2" \
+    && find /opt/conda/lib/python3.11/site-packages/nvidia -type d -name lib > /etc/ld.so.conf.d/nvidia-pip.conf \
+    && ldconfig \
+    && ldd /opt/conda/lib/python3.11/site-packages/onnxruntime/capi/libonnxruntime_providers_cuda.so \
+    && (! ldd /opt/conda/lib/python3.11/site-packages/onnxruntime/capi/libonnxruntime_providers_cuda.so | grep -q "not found") \
+    && python -c "import onnxruntime as ort; p = ort.get_available_providers(); print('ORT providers:', p); assert 'CUDAExecutionProvider' in p, p"
+
+# Bundle dataset manifests and split locks (videos stream from GCS per shard)
+COPY knowledge_base/evals/scoreboard_v2/snapshots/v2.2 /app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2
+COPY knowledge_base/evals/scoreboard_v2/canonical_dataset.jsonl /app/knowledge_base/evals/scoreboard_v2/canonical_dataset.jsonl
+COPY knowledge_base/evals/scoreboard_v2/splits.json /app/knowledge_base/evals/scoreboard_v2/splits.json
+
+# Pre-download YOLO11s-Pose, YOLO26s-Seg, MediaPipe HandLandmarker, RTMW-l, and RTMPose-s into image cache
+RUN mkdir -p /app/models/mediapipe \
+    && curl -fsSL -o /app/models/mediapipe/hand_landmarker.task \
+       https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task \
+    && python -c "from ultralytics import YOLO; YOLO('yolo11s-pose.pt'); YOLO('yolo26s-seg.pt')" \
+    && mv yolo11s-pose.pt /app/models/yolo11s-pose.pt \
+    && mv yolo26s-seg.pt /app/models/yolo26s-seg.pt \
+    && python -c "from rtmlib import Body, Wholebody; Wholebody(mode='balanced', backend='onnxruntime', device='cpu'); Body(mode='lightweight', backend='onnxruntime', device='cpu')"
+
+COPY scripts/entrypoint_hotswap.sh /app/entrypoint_hotswap.sh
+RUN chmod +x /app/entrypoint_hotswap.sh
+
+ENTRYPOINT ["/app/entrypoint_hotswap.sh"]
+CMD ["--dataset", "/app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset_hd_cal.jsonl", \
+     "--splits", "/app/knowledge_base/evals/scoreboard_v2/snapshots/v2.2/splits.json", \
+     "--split", "calibration", \
+     "--model-dir", "/app/models", \
+     "--device", "cuda:0", \
+     "--no-coarse-to-fine", \
+     "--target-fps", "0", \
+     "--yolo-imgsz", "1280", \
+     "--batch-size", "32", \
+     "--output", "gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_hd_gpu"]

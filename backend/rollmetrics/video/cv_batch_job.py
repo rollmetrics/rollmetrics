@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from rollmetrics.video.cv_referee_cascade import CascadedMatchTally, run_cascaded_cv_on_clip
+from rollmetrics.video.streaming_state_cascade import run_streaming_state_cascade_on_clip
 
 
 def select_shard_items(
@@ -214,16 +215,43 @@ def _gcs_exists(uri: str) -> bool:  # pragma: no cover
     return proc.returncode == 0
 
 
-def _load_cv_models(model_dir: Path, device: str) -> tuple[Any, Any, Any, Any, Any]:  # pragma: no cover
+def _load_cv_models(
+    model_dir: Path,
+    device: str,
+    *,
+    pipeline: str = "legacy",
+) -> tuple[Any, Any, Any, Any, Any, Any]:  # pragma: no cover
     import mediapipe as mp
     from mediapipe.tasks import python as mp_python
     from mediapipe.tasks.python import vision as mp_vision
-    from rtmlib import Wholebody
+    from rtmlib import Body, Wholebody
     from ultralytics import YOLO
 
-    yolo = YOLO(str(model_dir / "yolo11s-pose.pt"))
+    yolo_file = "yolo26s-seg.pt" if pipeline == "streaming" else "yolo11s-pose.pt"
+    yolo_path = model_dir / yolo_file
+    yolo = YOLO(str(yolo_path if yolo_path.is_file() else yolo_file))
+    if device.startswith("cuda"):
+        import torch
+
+        if torch.cuda.is_available():
+            print(
+                f"[cv_batch_job] CUDA active: {torch.cuda.get_device_name(0)} "
+                f"(VRAM={torch.cuda.get_device_properties(0).total_memory / (1024**3):.1f} GiB)",
+                flush=True,
+            )
     rtmw_device = "cuda" if device.startswith("cuda") else "cpu"
-    rtmw = Wholebody(mode="balanced", backend="onnxruntime", device=rtmw_device)
+    try:
+        rtmw = Wholebody(mode="balanced", backend="onnxruntime", device=rtmw_device)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"[cv_batch_job] RTMW {rtmw_device} init failed ({exc}); falling back to cpu", flush=True)
+        rtmw = Wholebody(mode="balanced", backend="onnxruntime", device="cpu")
+    rtmpose_body = None
+    if pipeline == "streaming":
+        try:
+            rtmpose_body = Body(mode="lightweight", backend="onnxruntime", device=rtmw_device)
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"[cv_batch_job] RTMPose-Body {rtmw_device} init failed ({exc}); falling back to cpu", flush=True)
+            rtmpose_body = Body(mode="lightweight", backend="onnxruntime", device="cpu")
     mp_hand = mp_vision.HandLandmarker.create_from_options(
         mp_vision.HandLandmarkerOptions(
             base_options=mp_python.BaseOptions(
@@ -234,7 +262,7 @@ def _load_cv_models(model_dir: Path, device: str) -> tuple[Any, Any, Any, Any, A
             min_hand_presence_confidence=0.25,
         )
     )
-    return yolo, rtmw, mp_hand, mp.Image, mp.ImageFormat.SRGB
+    return yolo, rtmw, rtmpose_body, mp_hand, mp.Image, mp.ImageFormat.SRGB
 
 
 def run_batch_shard(
@@ -250,9 +278,12 @@ def run_batch_shard(
     scout_fps: float = 2.0,
     coarse_to_fine: bool = True,
     device: str = "cpu",
+    yolo_imgsz: int | None = None,
+    batch_size: int = 32,
     hud_templates: set[str] | None = None,
     max_bouts: int | None = None,
     resume: bool = True,
+    pipeline: str = "legacy",
 ) -> list[dict[str, Any]]:  # pragma: no cover
     """Executes one Cloud Run Job or local shard and persists per-bout JSON outputs."""
     all_bouts = load_split_bouts(
@@ -265,7 +296,7 @@ def run_batch_shard(
     my_bouts = select_shard_items(all_bouts, task_index=task_index, task_count=task_count)
     print(
         f"[cv_batch_job] shard {task_index}/{task_count}: {len(my_bouts)}/{len(all_bouts)} bouts "
-        f"(split={split_name}, device={device}, c2f={coarse_to_fine}, fps={target_fps})",
+        f"(split={split_name}, device={device}, c2f={coarse_to_fine}, fps={target_fps}, imgsz={yolo_imgsz or 'auto'})",
         flush=True,
     )
     if not my_bouts:
@@ -276,7 +307,9 @@ def run_batch_shard(
     if not is_gcs_out:
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    yolo, rtmw, mp_hand, mp_image_cls, mp_srgb_format = _load_cv_models(model_dir, device)
+    yolo, rtmw, rtmpose_body, mp_hand, mp_image_cls, mp_srgb_format = _load_cv_models(
+        model_dir, device, pipeline=pipeline
+    )
     results: list[dict[str, Any]] = []
 
     with tempfile.TemporaryDirectory(prefix=f"rm_cv_shard_{task_index}_") as tmp_s:
@@ -305,18 +338,32 @@ def run_batch_shard(
                     continue
 
             t0 = time.perf_counter()
-            tally = run_cascaded_cv_on_clip(
-                local_mp4,
-                yolo_pose=yolo,
-                rtmw_wholebody=rtmw,
-                mp_hand_landmarker=mp_hand,
-                mp_image_cls=mp_image_cls,
-                mp_srgb_format=mp_srgb_format,
-                target_fps=target_fps,
-                device=device,
-                coarse_to_fine=coarse_to_fine,
-                scout_fps=scout_fps,
-            )
+            if pipeline == "streaming":
+                tally = run_streaming_state_cascade_on_clip(
+                    local_mp4,
+                    yolo_seg=yolo,
+                    rtmw_wholebody=rtmw,
+                    rtmpose_body=rtmpose_body,
+                    mp_hand=mp_hand,
+                    target_fps=target_fps if target_fps > 0 else 6.0,
+                    yolo_imgsz=yolo_imgsz or 960,
+                    device=device,
+                )
+            else:
+                tally = run_cascaded_cv_on_clip(
+                    local_mp4,
+                    yolo_pose=yolo,
+                    rtmw_wholebody=rtmw,
+                    mp_hand_landmarker=mp_hand,
+                    mp_image_cls=mp_image_cls,
+                    mp_srgb_format=mp_srgb_format,
+                    target_fps=target_fps,
+                    batch_size=batch_size,
+                    device=device,
+                    coarse_to_fine=coarse_to_fine,
+                    scout_fps=scout_fps,
+                    yolo_imgsz=yolo_imgsz,
+                )
             wall_sec = time.perf_counter() - t0
             if video_uri.startswith("gs://"):
                 local_mp4.unlink(missing_ok=True)
@@ -368,11 +415,20 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
     )
     parser.add_argument("--target-fps", type=float, default=24.0)
     parser.add_argument("--scout-fps", type=float, default=2.0)
+    parser.add_argument("--yolo-imgsz", type=int, default=int(os.environ.get("ROLLMETRICS_YOLO_IMGSZ", "0")))
+    parser.add_argument("--batch-size", type=int, default=int(os.environ.get("ROLLMETRICS_BATCH_SIZE", "32")))
     parser.add_argument("--no-coarse-to-fine", action="store_true")
     parser.add_argument("--device", type=str, default=os.environ.get("ROLLMETRICS_CV_DEVICE", "cpu"))
     parser.add_argument("--hud", type=str, default="", help="Comma-separated HUD template filter")
     parser.add_argument("--max-bouts", type=int, default=None)
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument(
+        "--pipeline",
+        type=str,
+        choices=["legacy", "streaming"],
+        default=os.environ.get("ROLLMETRICS_CV_PIPELINE", "legacy"),
+        help="CV cascade pipeline: legacy (YOLO11s-Pose) or streaming (YOLO26s-seg + BoT-SORT + State Graph)",
+    )
     args = parser.parse_args(argv)
 
     huds = {h.strip() for h in args.hud.split(",") if h.strip()} or None
@@ -388,9 +444,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
         scout_fps=args.scout_fps,
         coarse_to_fine=not args.no_coarse_to_fine,
         device=args.device,
+        yolo_imgsz=args.yolo_imgsz if args.yolo_imgsz > 0 else None,
+        batch_size=args.batch_size,
         hud_templates=huds,
         max_bouts=args.max_bouts,
         resume=not args.no_resume,
+        pipeline=args.pipeline,
     )
     print(json.dumps(aggregate_shard_results(results), indent=2), flush=True)
     return 0
