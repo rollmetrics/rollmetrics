@@ -24,6 +24,10 @@ from rollmetrics.video.analyzer import (
     load_optional_retriever,
     lookup_cta_recommendations,
 )
+from rollmetrics.video.streaming_state_cascade import (
+    CoupledMatchStateMachine,
+    PoseObservables,
+)
 
 STALLING_THRESHOLD_SEC = 20.0
 ADVANTAGE_MIN_HOLD_SEC = 0.8
@@ -98,6 +102,7 @@ class LiveRefereeSession:
         self._latest_telemetry: dict[str, Any] = {}
         self._recent_events: list[dict[str, Any]] = []
         self._audio_alerts: list[str] = []
+        self._streaming_fsm = CoupledMatchStateMachine()
 
     @property
     def retriever(self) -> Any | None:
@@ -511,6 +516,56 @@ class LiveRefereeSession:
                 }
             )
         return cues
+
+    def ingest_streaming_cv_step(
+        self,
+        timestamp_sec: float,
+        obs: PoseObservables,
+        ref_signal: str,
+        ref_conf: float,
+        ref_arm: str = "right",
+    ) -> dict[str, Any]:
+        """Feeds one low-latency local CV frame directly into the coupled IBJJF state machine and live HUD."""
+        self.engine.elapsed_sec = max(self.engine.elapsed_sec, float(timestamp_sec))
+        tr = self._streaming_fsm.step(timestamp_sec, obs, ref_signal, ref_conf, ref_arm)
+        self.engine.current_position = self._streaming_fsm.position.lower()
+        self.stalling_watch_sec["A"] = self._streaming_fsm.stalling_watch_sec["right"]
+        self.stalling_watch_sec["B"] = self._streaming_fsm.stalling_watch_sec["left"]
+        self._latest_model_used = "streaming_cv_cascade"
+
+        if tr is not None:
+            ev_map = {
+                "TAKEDOWN": EventKind.TAKEDOWN,
+                "SWEEP": EventKind.SWEEP,
+                "KNEE_ON_BELLY": EventKind.KNEE_ON_BELLY,
+                "GUARD_PASS": EventKind.GUARD_PASS,
+                "MOUNT": EventKind.MOUNT,
+                "BACK_CONTROL": EventKind.BACK_CONTROL,
+            }
+            ev_name = str(tr.get("event", ""))
+            actor = AthleteId.ATHLETE_A if tr.get("arm") == "right" else AthleteId.ATHLETE_B
+            if ev_name in ev_map:
+                raw = RawObservedEvent(
+                    timestamp_sec=float(timestamp_sec),
+                    actor=actor,
+                    kind=ev_map[ev_name],
+                    stabilization_sec=3.0,
+                    confidence=float(tr.get("confidence", 0.85)),
+                    position_after=self._streaming_fsm.position.lower(),
+                )
+                adj = self._enrich_adjudicated(self.engine.ingest_event(raw), self._streaming_fsm.position.lower())
+                self._recent_events.append(adj.model_dump(mode="json"))
+            elif ev_name.startswith("PENALTY_"):
+                raw = RawObservedEvent(
+                    timestamp_sec=float(timestamp_sec),
+                    actor=actor,
+                    kind=EventKind.MINOR_FOUL,
+                    confidence=0.9,
+                    position_after=self._streaming_fsm.position.lower(),
+                )
+                adj = self._enrich_adjudicated(self.engine.ingest_event(raw), self._streaming_fsm.position.lower())
+                self._recent_events.append(adj.model_dump(mode="json"))
+        return self.current_hud_state()
 
     def current_hud_state(self) -> dict[str, Any]:
         snap = self.engine.snapshot().model_copy(

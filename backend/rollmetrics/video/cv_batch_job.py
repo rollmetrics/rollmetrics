@@ -339,12 +339,19 @@ def run_batch_shard(
 
             t0 = time.perf_counter()
             if pipeline == "streaming":
+                sam2_model = None
+                if os.environ.get("ROLLMETRICS_USE_SAM2", "").strip().lower() in ("1", "true", "yes"):
+                    from ultralytics import SAM
+
+                    sam_p = model_dir / "sam2.1_t.pt"
+                    sam2_model = SAM(str(sam_p if sam_p.is_file() else "sam2.1_t.pt"))
                 tally = run_streaming_state_cascade_on_clip(
                     local_mp4,
                     yolo_seg=yolo,
                     rtmw_wholebody=rtmw,
                     rtmpose_body=rtmpose_body,
                     mp_hand=mp_hand,
+                    sam2_model=sam2_model,
                     target_fps=target_fps if target_fps > 0 else 6.0,
                     yolo_imgsz=yolo_imgsz or 960,
                     device=device,
@@ -456,4 +463,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
 
 
 if __name__ == "__main__":  # pragma: no cover
+    if os.environ.get("ROLLMETRICS_JOB_MODE", "").strip() == "harvest_hands":
+        from rollmetrics.video.hand_crop_harvest import main as harvest_main
+
+        raise SystemExit(harvest_main())
     raise SystemExit(main())
