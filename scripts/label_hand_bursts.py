@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-KEYS = {"2": "two", "3": "three", "4": "four", "v": "advantage", "p": "penalty", "d": "cancel_score",
+KEYS = {"2": "two", "3": "three", "4": "four", "u": "points_unclear", "v": "advantage", "p": "penalty", "d": "cancel_score",
         "w": "winner_raise", "n": "not_signal", "x": "cant_tell", "h": "hand_not_visible", "r": "ref_not_tracked",
         "f": "fist", "o": "open_palm"}
 HANDS = ("armband", "no_armband", "unknown")
