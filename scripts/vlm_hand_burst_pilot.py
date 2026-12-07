@@ -1034,21 +1034,70 @@ def queue_media(q: dict[str, Any]) -> tuple[str, bytes] | None:
     return None
 
 
+def usage_detail(inter: Any) -> dict[str, int]:
+    """Token usage including implicit-cache hits and agentic tool-use tokens."""
+    u = getattr(inter, "usage", None) if not isinstance(inter, dict) else inter.get("usage")
+
+    def g(k: str) -> int:
+        v = (u.get(k) if isinstance(u, dict) else getattr(u, k, None)) if u is not None else None
+        return int(v) if isinstance(v, (int, float)) else 0
+
+    return {"input": g("total_input_tokens"), "cached": g("total_cached_tokens"), "tool_use": g("total_tool_use_tokens"),
+            "output": g("total_output_tokens"), "thought": g("total_thought_tokens"), "total": g("total_tokens")}
+
+
+# Official per-1M list prices from the Gemini API docs (whats-new pages, checked 2026-12-07); cached input is
+# billed at 5% via implicit caching. Note evals/pricing.py still carries an older lower Neon tariff.
+DOCS_PRICES = {"gemini-4-neon": (3.00, 15.00), "gemini-4-hydrogen": (1.50, 7.50)}
+
+
+def docs_cost(model: str, u: dict[str, int]) -> float:
+    rin, rout = DOCS_PRICES.get(model, (3.00, 15.00))
+    cached = min(u.get("cached", 0), u.get("input", 0))
+    billed_in = (u.get("input", 0) - cached) + 0.05 * cached + u.get("tool_use", 0)
+    out = u.get("output", 0)
+    th = u.get("thought", 0)
+    # Thinking is billed as output; add it unless total_output already includes it.
+    if th and u.get("total", 0) >= u.get("input", 0) + out + th:
+        out += th
+    return (billed_in * rin + out * rout) / 1e6
+
+
+def track_hint(q: dict[str, Any]) -> str:
+    """Tracker hint from <safe_id>_track.json: hand_out_of_frame >= 0.5 strongly suggests hand_not_visible."""
+    root = REPO / (q.get("crops_root") or "")
+    p = root / "videos" / f"{safe_id(q['burst_id'])}_track.json"
+    try:
+        t = json.loads(p.read_text())
+    except (OSError, json.JSONDecodeError):
+        return ""
+    hof = float(t.get("hand_out_of_frame") or 0)
+    if hof >= 0.5:
+        return (f"Tracker note: the pose tracker placed the signalling hand outside the crop in {hof:.0%} of frames. "
+                "This strongly suggests hand_not_visible unless you clearly see the hand.\n")
+    return ""
+
+
 async def cmd_prelabel_async(args: argparse.Namespace) -> int:
     from google import genai
     from rollmetrics.providers.base import parse_json_lenient
     from rollmetrics.providers.gemini_cloud import extract_interaction_text, extract_interaction_usage
 
     client = genai.Client(api_key=api_key(), http_options={"timeout": 240000})
-    queue = sorted(read_jsonl(QUEUE), key=lambda q: q.get("rank", 0))
+    queue_path = Path(args.queue) if args.queue else QUEUE
+    raw_path = Path(args.raw) if args.raw else PRELABELS_RAW
+    stage = int(args.teacher_stage or 0)
+    basis = args.budget_basis
+    queue = sorted(read_jsonl(queue_path), key=lambda q: q.get("rank", 0))
     queue = [q for q in queue if q["sample_id"] not in FEWSHOT_IDS]
     if args.limit:
         queue = queue[: args.limit]
     done = {r["burst_id"] for r in read_jsonl(PRELABELS)}
-    raw_prior = read_jsonl(PRELABELS_RAW)
-    state = {"spent": sum(float(r.get("cost_guard", 0.0)) for r in raw_prior), "reserved": 0.0, "aborted": False}
+    raw_prior = read_jsonl(raw_path)
+    cost_key = "cost_docs" if basis == "docs" else "cost_guard"
+    state = {"spent": sum(float(r.get(cost_key, 0.0)) for r in raw_prior), "reserved": 0.0, "aborted": False}
     todo = [q for q in queue if q["burst_id"] not in done]
-    print(f"[prelabel] {len(todo)} to run, {len(done)} done, spend ${state['spent']:.4f} (guard, cap "
+    print(f"[prelabel] {len(todo)} to run, {len(done)} done, spend ${state['spent']:.4f} ({basis}, cap "
           f"${args.budget:.2f})", flush=True)
 
     by_sid = {sample_id(r["burst_id"]): r for r in v2_label_rows()}
@@ -1067,7 +1116,7 @@ async def cmd_prelabel_async(args: argparse.Namespace) -> int:
 
     lock = asyncio.Lock()
     sem = asyncio.Semaphore(args.concurrency)
-    fh, fraw = PRELABELS.open("a"), PRELABELS_RAW.open("a")
+    fh, fraw = PRELABELS.open("a"), raw_path.open("a")
     reserve = 0.08
 
     async def one(q: dict[str, Any]) -> None:
@@ -1077,9 +1126,11 @@ async def cmd_prelabel_async(args: argparse.Namespace) -> int:
                     state["aborted"] = True
                     return
                 state["reserved"] += reserve
-            gcost, inter, err, latency, kind = 0.0, None, "", 0.0, ""
+            gcost, dcost, inter, err, latency, kind = 0.0, 0.0, None, "", 0.0, ""
             in_tok = out_tok = thought_tok = 0
+            usage: dict[str, int] = {}
             parsed: dict[str, Any] = {}
+            hint = track_hint(q)
             try:
                 media = await asyncio.to_thread(queue_media, q)
                 if media is None:
@@ -1090,10 +1141,10 @@ async def cmd_prelabel_async(args: argparse.Namespace) -> int:
                 kwargs: dict[str, Any] = {
                     "model": MODEL,
                     "input": [{"type": "text", "text": v3_prompt(kind) + why_note}, *prefix, item,
-                              {"type": "text", "text": "Answer for this clip as JSON."}],
+                              {"type": "text", "text": hint + "Answer for this clip as JSON."}],
                     "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
                     "generation_config": {"thinking_level": "low"},
-                    "store": False,
+                    "store": True,  # implicit caching of the shared few-shot prefix needs stored interactions
                 }
                 for attempt in range(4):
                     t0 = time.perf_counter()
@@ -1110,6 +1161,8 @@ async def cmd_prelabel_async(args: argparse.Namespace) -> int:
                     in_tok, out_tok, thought_tok = extract_interaction_usage(inter)
                     parsed = parse_json_lenient(extract_interaction_text(inter))
                     gcost = guard_cost(in_tok, out_tok)
+                    usage = usage_detail(inter)
+                    dcost = docs_cost(MODEL, usage)
             except Exception as exc:  # noqa: BLE001
                 err = f"{type(exc).__name__}: {str(exc)[:300]}"
             label = v2_vlm_label(parsed) if parsed else ""
@@ -1123,14 +1176,18 @@ async def cmd_prelabel_async(args: argparse.Namespace) -> int:
                     "why": short_why(parsed.get("why") or parsed.get("rationale", "")), "model": MODEL,
                     "prompt_version": PRELABEL_PROMPT_VERSION, "cost_guard": round(gcost, 6),
                 }
+                if stage:
+                    rec["teacher_stage"] = stage
             raw = {"rank": q.get("rank"), "burst_id": q["burst_id"], "sample_id": q["sample_id"],
                    "status": "ok" if parsed else "error", "error": "" if parsed else err, "media": kind,
                    "latency_sec": round(latency, 2), "input_tokens": in_tok, "output_tokens": out_tok,
                    "thought_tokens": thought_tok, "cost_guard": round(gcost, 6),
-                   "cost_list": round(list_cost(in_tok, out_tok), 6), "response": parsed}
+                   "cost_list": round(list_cost(in_tok, out_tok), 6), "cost_docs": round(dcost, 6), "usage": usage,
+                   "track_hint": bool(hint), "teacher_stage": stage, "response": parsed}
+            spent_inc = dcost if basis == "docs" else gcost
             async with lock:
                 state["reserved"] -= reserve
-                state["spent"] += gcost
+                state["spent"] += spent_inc
                 if rec is not None:
                     fh.write(json.dumps(rec) + "\n")
                     fh.flush()
@@ -1138,17 +1195,388 @@ async def cmd_prelabel_async(args: argparse.Namespace) -> int:
                 fraw.flush()
                 print(f"[r{q.get('rank')} {q['sample_id']}] {raw['status']} {kind} {label}/{rec and rec['hand']} "
                       f"conf={rec and rec['confidence']} route={rec and rec['route']} in={in_tok} out={out_tok} "
-                      f"${gcost:.4f} total=${state['spent']:.4f} {err if not parsed else ''}", flush=True)
+                      f"cached={usage.get('cached', 0)} ${spent_inc:.4f} total=${state['spent']:.4f} "
+                      f"{err if not parsed else ''}", flush=True)
 
     await asyncio.gather(*(one(q) for q in todo))
     fh.close()
     fraw.close()
     recs = read_jsonl(PRELABELS)
-    print(f"[prelabel] done. {len(recs)} prelabels, spend ${state['spent']:.4f} guard"
+    print(f"[prelabel] done. {len(recs)} prelabels, spend ${state['spent']:.4f} {basis}"
           f"{'  STOPPED at cost cap' if state['aborted'] else ''}")
     print("route:", dict(Counter(r["route"] for r in recs)))
     print("signal:", dict(Counter(r["signal"] for r in recs).most_common()))
     return 2 if state["aborted"] else 0
+
+
+CAL_DATASETS = [REPO / "knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset_hd_cal.jsonl",
+                REPO / "data/runtime/hand_crops/venue_scan_v1/scan_dataset.jsonl"]
+
+
+def calibration_sources() -> dict[str, str]:
+    """match_id -> GCS video URI, calibration split only (heldout rows are never returned)."""
+    out: dict[str, str] = {}
+    for p in CAL_DATASETS:
+        for r in read_jsonl(p):
+            if r.get("split") == "calibration":
+                out[r["match_id"]] = r.get("gcs_video_uri") or r.get("gcs_masked_uri") or ""
+    return out
+
+
+def cmd_teacher_queue(args: argparse.Namespace) -> int:
+    """Same order as the labeling server: pools interleaved 1:1, minus human-labeled and pre-labeled bursts."""
+    import label_hand_bursts as LB
+
+    roots = [POOLS["hand_harvest_v2"], POOLS["venue_scan_v1"]]
+    pools = [[{**b, "root": root} for b in LB.build_bursts(root, 7)] for root in roots]
+    ordered: list[dict[str, Any]] = []
+    while any(pools):
+        for p in pools:
+            if p:
+                ordered.append(p.pop(0))
+    labeled = {r["burst_id"] for r in read_jsonl(LABELS)}
+    prelabeled = {r["burst_id"] for r in read_jsonl(PRELABELS)}
+    cal = calibration_sources()
+    out, skipped = [], Counter()
+    for b in ordered:
+        bid = b["burst_id"]
+        if bid in labeled:
+            skipped["labeled"] += 1
+            continue
+        if bid in prelabeled:
+            skipped["prelabeled"] += 1
+            continue
+        if b["match_id"] not in cal:
+            skipped["not_calibration"] += 1
+            continue
+        sid = safe_id(bid)
+        root: Path = b["root"]
+        side = root / "videos" / f"{sid}_side.mp4"
+        gif = root / "gifs" / f"{sid}.gif"
+        if not side.exists() and not gif.exists():
+            skipped["no_media"] += 1
+            continue
+        out.append({"rank": len(out), "burst_id": bid, "sample_id": sample_id(bid),
+                    "crops_root": str(root.relative_to(REPO)), "match_id": b["match_id"], "venue": b["venue"],
+                    "arm": b["arm"], "t0": b["t0"], "t1": b["t1"],
+                    "side_mp4": str(side.relative_to(REPO)) if side.exists() else None,
+                    "gif": str(gif.relative_to(REPO)) if gif.exists() else None})
+    Path(args.out).write_text("".join(json.dumps(r) + "\n" for r in out))
+    print(f"wrote {len(out)} -> {args.out}; skipped {dict(skipped)}; "
+          f"pools {dict(Counter(r['crops_root'].split('/')[-1] for r in out))}")
+    return 0
+
+
+# ============================================================================= stage 2: agentic escalation
+# Hydrogen with agentic video processing on the side clip plus a native-resolution referee cut from the
+# calibration source match ([t0 - 1.5 s, t1 + 1.5 s], fixed referee window as in render_burst_gifs.py, no upscaling).
+STAGE2_MODEL = "gemini-4-hydrogen"
+STAGE2_PROMPT_VERSION = "v3_catalog_fewshot5_agentic_native"
+STAGE2_DIR = OUT_DIR / "stage2"
+NATIVE_PAD = 1.5
+_META_CACHE: dict[str, tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]] = {}
+
+
+def _pool_meta(crops_root: str) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    if crops_root not in _META_CACHE:
+        crops: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        frames: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for m in read_jsonl(REPO / crops_root / "crops_meta.jsonl"):
+            (frames if m.get("kind") == "frame" else crops)[m["match_id"]].append(m)
+        _META_CACHE[crops_root] = (crops, frames)
+    return _META_CACHE[crops_root]
+
+
+def _probe_wh(path: Path) -> tuple[int, int, float]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height,r_frame_rate", "-of", "csv=p=0", str(path)],
+                         check=True, capture_output=True, text=True).stdout.strip().split(",")
+    num, den = (out[2].split("/") + ["1"])[:2]
+    return int(out[0]), int(out[1]), float(num) / float(den or 1)
+
+
+def referee_window(b: dict[str, Any], W: int, H: int) -> tuple[int, int, int] | None:
+    """Fixed square referee window (x0, y0, side) in native pixels, same geometry as the burst renderer."""
+    crops, frames = _pool_meta(b["crops_root"])
+    mid, arm = b["match_id"], b["arm"]
+    in_b = [c for c in crops.get(mid, []) if c.get("arm") == arm and b["t0"] - 0.01 <= c["t"] <= b["t1"] + 0.01]
+    if not in_b:
+        return None
+    med = lambda xs: sorted(xs)[len(xs) // 2]
+    ref_h = med([c["ref_h_frac"] for c in in_b]) * H
+    near = [f for f in frames.get(mid, []) if b["t0"] - 1.0 <= f["t"] <= b["t1"] + 1.0 and f.get("ref_cx") is not None]
+    hx = med([c["hand_cx"] for c in in_b])
+    ref_cx = med([f["ref_cx"] for f in near]) * W if near else hx
+    # Larger than the renderer's referee tile and anchored on the highest hand position in the padded window,
+    # so the raised hand is never cut off at the top of the native crop.
+    pad = [c for c in crops.get(mid, []) if c.get("arm") == arm
+           and b["t0"] - NATIVE_PAD <= c["t"] <= b["t1"] + NATIVE_PAD] or in_b
+    hy_top = min(c["hand_cy"] for c in pad)
+    side = int(min(max(200, 1.6 * ref_h), H, W))
+    x0 = int(min(max(0.5 * (ref_cx + hx) - side / 2, 0), W - side))
+    y0 = int(min(max(hy_top - 0.2 * ref_h, 0), H - side))
+    return x0, y0, side - side % 2
+
+
+def native_cut(b: dict[str, Any], src_dir: Path, cut_dir: Path, uri: str) -> Path | None:
+    """Download the calibration source (cached per match) and cut the native-pixel referee window."""
+    out = cut_dir / f"{safe_id(b['burst_id'])}_native.mp4"
+    if out.exists():
+        return out
+    src = src_dir / f"{b['match_id']}.mp4"
+    if not src.exists():
+        if not uri:
+            return None
+        tmp = src.with_suffix(".part")
+        r = subprocess.run(["gcloud", "storage", "cp", uri, str(tmp)], capture_output=True, text=True, check=False)
+        if r.returncode != 0 or not tmp.exists():
+            return None
+        tmp.replace(src)
+    W, H, _ = _probe_wh(src)
+    win = referee_window(b, W, H)
+    if win is None:
+        return None
+    x0, y0, side = win
+    t_start = max(0.0, b["t0"] - NATIVE_PAD)
+    dur = (b["t1"] + NATIVE_PAD) - t_start
+    tmp = out.with_suffix(".tmp.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t_start:.3f}", "-i", str(src), "-t", f"{dur:.3f}",
+                    "-vf", f"crop={side}:{side}:{x0}:{y0}", "-c:v", "libx264", "-preset", "fast", "-crf", "16",
+                    "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", str(tmp)], check=True)
+    tmp.replace(out)
+    return out
+
+
+def stage2_prompt(kind: str) -> str:
+    return v3_prompt(kind) + (
+        "\n\nYou receive TWO videos of the same moment. Video A is the tracked side-by-side clip described above. "
+        "Video B is a native-resolution cut from the original broadcast, cropped around the referee with no "
+        "upscaling, starting 1.5 s before and ending 1.5 s after the tracked burst. Use Video B to count fingers, "
+        "read the hand shape and see the wristband; use Video A to know which hand our tracker followed. Inspect the "
+        "frames where the arm is held still at full resolution before answering."
+        "\nwhy: the same reason in 12 words or fewer.")
+
+
+def stage2_pilot_set(n: int = 40) -> list[dict[str, Any]]:
+    """Kory-labeled bursts that also have a stage-0 Neon prelabel, weighted toward hard cases."""
+    last: dict[str, dict[str, Any]] = {}
+    for r in read_jsonl(LABELS):
+        last[r["burst_id"]] = r
+    pre: dict[str, dict[str, Any]] = {}
+    for r in read_jsonl(PRELABELS):
+        pre.setdefault(r["burst_id"], r)  # first (stage-0 prelabel) record
+    ov = [b for b in last if b in pre and last[b]["label"] != "skip" and sample_id(b) not in FEWSHOT_IDS]
+    rng = random.Random(5)
+    rng.shuffle(ov)
+    dis = [b for b in ov if v2_norm_human(last[b]["label"]) != pre[b]["signal"]]
+    hard_lab = [b for b in ov if b not in dis and last[b]["label"] in ("points_unclear", "cant_tell")]
+    review = [b for b in ov if b not in dis and b not in hard_lab and pre[b]["route"] == "review"]
+    easy = [b for b in ov if b not in dis and b not in hard_lab and pre[b]["route"] == "accept"]
+    n_easy = max(0, n // 5)
+    hard = (dis + hard_lab + review)[: n - n_easy]
+    picked = [(b, "hard") for b in hard] + [(b, "control") for b in easy[: n - len(hard)]]
+    out = []
+    for b, tier in picked:
+        h = last[b]
+        out.append({"burst_id": b, "sample_id": sample_id(b), "tier": tier, "human_label": h["label"],
+                    "human_hand": h.get("hand"), "decision": h.get("decision"), "neon": pre[b],
+                    "neon_disagrees": b in dis, "crops_root": h.get("crops_root") or "", "match_id": h["match_id"],
+                    "arm": h["arm"], "t0": h["t0"], "t1": h["t1"]})
+    return out
+
+
+async def cmd_stage2_async(args: argparse.Namespace) -> int:
+    from google import genai
+    from rollmetrics.providers.base import parse_json_lenient
+    from rollmetrics.providers.gemini_cloud import extract_interaction_text
+
+    client = genai.Client(api_key=api_key(), http_options={"timeout": 600000})
+    STAGE2_DIR.mkdir(parents=True, exist_ok=True)
+    src_dir, cut_dir = STAGE2_DIR / "source_cache", STAGE2_DIR / "native_cuts"
+    src_dir.mkdir(exist_ok=True)
+    cut_dir.mkdir(exist_ok=True)
+    cal = calibration_sources()
+    if args.mode == "pilot":
+        items = stage2_pilot_set(args.n)
+        res_path = STAGE2_DIR / "pilot_results.jsonl"
+    else:  # escalate stage-1 teacher labels that are review-route or below 0.9 confidence
+        qmeta = {q["burst_id"]: q for q in read_jsonl(OUT_DIR / "queue_teacher_v1.jsonl")}
+        latest: dict[str, dict[str, Any]] = {}
+        for r in read_jsonl(PRELABELS):
+            latest[r["burst_id"]] = r
+        items = [{**qmeta[b], "neon": r} for b, r in latest.items()
+                 if r.get("teacher_stage") == 1 and b in qmeta and (r["route"] == "review" or r["confidence"] < 0.9)]
+        items.sort(key=lambda x: x.get("rank", 0))
+        res_path = STAGE2_DIR / "escalation_raw.jsonl"
+    if args.limit:
+        items = items[: args.limit]
+    prior = read_jsonl(res_path)
+    done = {r["burst_id"] for r in prior if r.get("status") == "ok"}
+    all_s2 = [r for p in sorted(STAGE2_DIR.glob("*.jsonl")) for r in read_jsonl(p)]
+    state = {"spent": sum(float(r.get("cost_docs", 0.0)) for r in all_s2), "reserved": 0.0, "aborted": False}
+    todo = [it for it in items if it["burst_id"] not in done]
+    print(f"[stage2 {args.mode}] {len(todo)} to run, {len(done)} done, stage-2 spend ${state['spent']:.4f} "
+          f"(docs list, cap ${args.budget:.2f})", flush=True)
+
+    by_sid = {sample_id(r["burst_id"]): r for r in v2_label_rows()}
+    shots = [by_sid[s] for s in FEWSHOT_IDS if s in by_sid]
+    prefix: list[dict[str, Any]] = [{"type": "text", "text": (
+        "Reference examples labeled by an expert reviewer follow (tracked side clips only). Each shows a clip and the "
+        "correct JSON answer. Match the reviewer's labeling policy.")}]
+    for i, s in enumerate(shots, 1):
+        m = v2_media(s)
+        if m is not None:
+            prefix += [{"type": "text", "text": f"Example {i}:"}, v2_video_item(m[0], m[1], PRELABEL_FEWSHOT_FPS),
+                       {"type": "text", "text": "Correct answer: " + json.dumps(v3_human_answer(s))}]
+    schema = prelabel_schema()
+    lock = asyncio.Lock()
+    dl_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+    sem = asyncio.Semaphore(args.concurrency)
+    fraw = res_path.open("a")
+    fpre = PRELABELS.open("a") if args.mode == "escalate" else None
+    reserve = 0.06
+
+    async def one(it: dict[str, Any]) -> None:
+        async with sem:
+            async with lock:
+                if state["aborted"] or state["spent"] + state["reserved"] + reserve > args.budget:
+                    state["aborted"] = True
+                    return
+                state["reserved"] += reserve
+            dcost, err, latency, kind, native = 0.0, "", 0.0, "", None
+            usage: dict[str, int] = {}
+            parsed: dict[str, Any] = {}
+            try:
+                q = {"burst_id": it["burst_id"], "crops_root": it["crops_root"], "side_mp4": it.get("side_mp4"),
+                     "gif": it.get("gif")}
+                media = await asyncio.to_thread(queue_media, q)
+                if media is None:
+                    raise FileNotFoundError("no side MP4 or GIF")
+                kind, blob = media
+                async with dl_locks[it["match_id"]]:
+                    native = await asyncio.to_thread(native_cut, it, src_dir, cut_dir, cal.get(it["match_id"], ""))
+                vids = [{"type": "text", "text": "Video A (tracked side clip):"},
+                        {"type": "video", "data": base64.b64encode(blob).decode("ascii"), "mime_type": "video/mp4",
+                         "resolution": "high", "processing": "agentic"}]
+                if native is not None:
+                    vids += [{"type": "text", "text": "Video B (native-resolution referee cut):"},
+                             {"type": "video", "data": base64.b64encode(native.read_bytes()).decode("ascii"),
+                              "mime_type": "video/mp4", "resolution": "high", "processing": "agentic"}]
+                hint = track_hint(q)
+                kwargs: dict[str, Any] = {
+                    "model": STAGE2_MODEL,
+                    "input": [{"type": "text", "text": stage2_prompt(kind)}, *prefix,
+                              {"type": "text", "text": "Now the clip to audit:"}, *vids,
+                              {"type": "text", "text": hint + ("" if native is not None else
+                               "Video B is unavailable for this clip; judge from Video A only.\n")
+                               + "Answer for this clip as JSON."}],
+                    "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
+                    "generation_config": {"thinking_level": args.thinking},
+                    "store": True,  # enables implicit caching of the shared prefix
+                }
+                inter = None
+                for attempt in range(4):
+                    t0 = time.perf_counter()
+                    try:
+                        inter = await asyncio.to_thread(client.interactions.create, **kwargs)
+                        latency = time.perf_counter() - t0
+                        break
+                    except Exception as exc:  # noqa: BLE001
+                        err = f"{type(exc).__name__}: {str(exc)[:300]}"
+                        if not is_transient(exc) or attempt == 3:
+                            break
+                        await asyncio.sleep(2.0 * (2**attempt) + random.random())
+                if inter is not None:
+                    usage = usage_detail(inter)
+                    dcost = docs_cost(STAGE2_MODEL, usage)
+                    parsed = parse_json_lenient(extract_interaction_text(inter))
+            except Exception as exc:  # noqa: BLE001
+                err = f"{type(exc).__name__}: {str(exc)[:300]}"
+            label = v2_vlm_label(parsed) if parsed else ""
+            rec = None
+            if parsed:
+                rec = {"burst_id": it["burst_id"], "sample_id": sample_id(it["burst_id"]), "signal": label,
+                       "hand": parsed.get("hand") if parsed.get("hand") in V2_HANDS else "unknown",
+                       "confidence": round(float(parsed.get("confidence", 0) or 0), 3),
+                       "gesture_id": parsed.get("gesture_id") or "none", "route": route_for(parsed, label),
+                       "why": short_why(parsed.get("why") or parsed.get("rationale", "")), "model": STAGE2_MODEL,
+                       "prompt_version": STAGE2_PROMPT_VERSION, "cost_guard": round(dcost, 6), "teacher_stage": 2}
+            raw = {"burst_id": it["burst_id"], "sample_id": sample_id(it["burst_id"]), "mode": args.mode,
+                   "tier": it.get("tier"), "human_label": it.get("human_label"), "human_hand": it.get("human_hand"),
+                   "neon": it.get("neon"), "status": "ok" if parsed else "error", "error": "" if parsed else err,
+                   "media": kind, "native": str(native.relative_to(REPO)) if native else None,
+                   "latency_sec": round(latency, 2), "usage": usage, "cost_docs": round(dcost, 6),
+                   "thinking_level": args.thinking, "record": rec, "response": parsed}
+            async with lock:
+                state["reserved"] -= reserve
+                state["spent"] += dcost
+                fraw.write(json.dumps(raw) + "\n")
+                fraw.flush()
+                if fpre is not None and rec is not None:
+                    fpre.write(json.dumps(rec) + "\n")
+                    fpre.flush()
+                nl = it.get("neon") or {}
+                print(f"[{raw['sample_id']}] {raw['status']} {'native' if native else 'side-only'} "
+                      f"human={it.get('human_label')} neon={nl.get('signal')} h2={label}/{rec and rec['hand']} "
+                      f"conf={rec and rec['confidence']} tool={usage.get('tool_use')} in={usage.get('input')} "
+                      f"out={usage.get('output')}+{usage.get('thought')} ${dcost:.4f} s2=${state['spent']:.4f} {err}",
+                      flush=True)
+
+    await asyncio.gather(*(one(it) for it in todo))
+    fraw.close()
+    if fpre is not None:
+        fpre.close()
+    print(f"[stage2 {args.mode}] done. stage-2 spend ${state['spent']:.4f}"
+          f"{'  STOPPED at cost cap' if state['aborted'] else ''}")
+    return 2 if state["aborted"] else 0
+
+
+def cmd_stage2_report(args: argparse.Namespace) -> int:
+    del args
+    rows = [r for r in read_jsonl(STAGE2_DIR / "pilot_results.jsonl") if r.get("status") == "ok"]
+    all_s2 = [r for p in sorted(STAGE2_DIR.glob("*.jsonl")) for r in read_jsonl(p)]
+    n = len(rows)
+    hum = lambda r: v2_norm_human(r["human_label"])
+    neon = lambda r: r["neon"]["signal"]
+    h2 = lambda r: r["record"]["signal"]
+    L = ["# Stage 2 pilot: Gemini 4 Hydrogen agentic (side clip + native referee cut) vs Neon stage-0 prelabel", "",
+         (f"Model `{STAGE2_MODEL}`, prompt `{STAGE2_PROMPT_VERSION}`, both videos with `processing: agentic` and "
+         "`resolution: high`, thinking medium, same 5 few-shot examples (side clips). Native cut: calibration source "
+         "match, [t0 - 1.5 s, t1 + 1.5 s], fixed square referee window anchored on the highest hand position, native "
+         "pixels, no upscaling. Ground truth: Kory's latest label. Neon = the stage-0 prelabel Kory saw while labeling "
+         "(v3 catalog + few-shot), so Neon has a confirmation bias advantage on 'confirmed' clips."), "",
+         (f"- Bursts: {n} ({sum(1 for r in rows if r['tier'] == 'hard')} hard, "
+         f"{sum(1 for r in rows if r['tier'] == 'control')} control); native cut available on "
+         f"{sum(1 for r in rows if r.get('native'))}"),
+         (f"- Hydrogen cost per clip: ${sum(r['cost_docs'] for r in rows) / max(1, n):.4f} (official list prices, "
+         f"agentic tool-use tokens billed as input); mean tool-use tokens "
+         f"{sum(r['usage'].get('tool_use', 0) for r in rows) // max(1, n)}, mean latency "
+         f"{sum(r['latency_sec'] for r in rows) / max(1, n):.1f}s; stage-2 spend incl. smoke test "
+         f"${sum(float(r.get('cost_docs', 0)) for r in all_s2):.3f}"), "",
+         "| subset | n | Neon exact | Hydrogen exact |", "|---|---|---|---|"]
+    subsets = {
+        "hard (Neon disagreed with Kory, or cant_tell / points_unclear / review route)": [r for r in rows if r["tier"] == "hard"],
+        "Neon was wrong (vs Kory)": [r for r in rows if neon(r) != hum(r)],
+        "Neon was right (vs Kory)": [r for r in rows if neon(r) == hum(r)],
+        "control (Neon accept route, agreed)": [r for r in rows if r["tier"] == "control"],
+        "Kory finger count (two/three/four)": [r for r in rows if hum(r) in FINGER_SIGNALS],
+        "Kory route-or-drop bucket": [r for r in rows if hum(r) in ROUTE],
+        "all": rows,
+    }
+    for name, rs in subsets.items():
+        L.append(f"| {name} | {len(rs)} | {_pct(sum(neon(r) == hum(r) for r in rs), len(rs))} | "
+                 f"{_pct(sum(h2(r) == hum(r) for r in rs), len(rs))} |")
+    hh = [r for r in rows if r.get("human_hand") in ("armband", "no_armband")]
+    L += ["", (f"- Signalling hand where Kory marked a side: Neon {_pct(sum(r['neon']['hand'] == r['human_hand'] for r in hh), len(hh))}, "
+          f"Hydrogen {_pct(sum(r['record']['hand'] == r['human_hand'] for r in hh), len(hh))}"), ""]
+    L += _confusion([(hum(r), h2(r)) for r in rows], "Hydrogen confusion (rows = Kory, cols = Hydrogen):")
+    L += ["", "| sample | tier | Kory | Neon | Hydrogen | conf | why |", "|---|---|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda x: (x["tier"], x["sample_id"])):
+        L.append(f"| {r['sample_id']} | {r['tier']} | {r['human_label']} | {neon(r)} | {h2(r)} | "
+                 f"{r['record']['confidence']} | {r['record']['why']} |")
+    (STAGE2_DIR / "pilot_report.md").write_text("\n".join(L) + "\n")
+    print("\n".join(L[:22]))
+    return 0
 
 
 def main() -> int:
@@ -1175,7 +1603,28 @@ def main() -> int:
     pl.add_argument("--budget", type=float, default=18.00, help="Cap for all prelabel calls (guard rates)")
     pl.add_argument("--concurrency", type=int, default=6)
     pl.add_argument("--limit", type=int, default=0)
+    pl.add_argument("--queue", default="", help="Queue jsonl (default queue_next300.jsonl)")
+    pl.add_argument("--raw", default="", help="Audit jsonl (default prelabels_v1_raw.jsonl)")
+    pl.add_argument("--teacher-stage", type=int, default=0, help="Adds teacher_stage to each record when > 0")
+    pl.add_argument("--budget-basis", default="guard", choices=["guard", "docs"],
+                    help="guard = $3/$15 no cache; docs = official list prices with implicit-cache discount")
+    tq = sub.add_parser("teacher-queue", help="build the teacher queue: all unlabeled, un-prelabeled bursts")
+    tq.add_argument("--out", default=str(OUT_DIR / "queue_teacher_v1.jsonl"))
+    s2 = sub.add_parser("stage2", help="Hydrogen agentic escalation (pilot on human labels, or escalate stage 1)")
+    s2.add_argument("--mode", default="pilot", choices=["pilot", "escalate"])
+    s2.add_argument("--n", type=int, default=40)
+    s2.add_argument("--budget", type=float, default=40.00, help="Stage-2 cap at official list prices")
+    s2.add_argument("--concurrency", type=int, default=4)
+    s2.add_argument("--thinking", default="medium", choices=["minimal", "low", "medium", "high"])
+    s2.add_argument("--limit", type=int, default=0)
+    sub.add_parser("stage2-report", help="Hydrogen agentic pilot vs Neon report -> stage2/pilot_report.md")
     args = ap.parse_args()
+    if args.cmd == "teacher-queue":
+        return cmd_teacher_queue(args)
+    if args.cmd == "stage2-report":
+        return cmd_stage2_report(args)
+    if args.cmd == "stage2":
+        return asyncio.run(cmd_stage2_async(args))
     if args.cmd == "prelabel":
         return asyncio.run(cmd_prelabel_async(args))
     if args.cmd == "run2":
