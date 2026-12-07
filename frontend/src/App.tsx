@@ -1534,6 +1534,17 @@ export function App() {
     togglePlayPause,
   ]);
 
+  useEffect(() => {
+    if (viewMode !== "rulebook" || !rulebookArticle || rulebookArticles.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector("[data-testid='rulebook-article-highlighted']");
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [viewMode, rulebookArticle, rulebookArticles.length]);
+
   const stopLiveSession = useCallback(() => {
     if (liveLoopTimerRef.current !== null) {
       window.clearInterval(liveLoopTimerRef.current);
@@ -2829,13 +2840,17 @@ export function App() {
   if (viewMode === "rulebook") {
     const targetNorm = rulebookArticle.toLowerCase();
     return (
-      <div className="app-shell">
+      <div className="app-shell legal-shell">
         <main className="legal-page" data-testid="rulebook-page">
           <div className="legal-header">
-            <div className="legal-brand">
+            <button
+              type="button"
+              className="legal-brand"
+              onClick={() => navigateViewMode("player")}
+            >
               <img src="/logo-mark.svg" alt="RollMetrics mark" style={{ width: 24, height: 24 }} />
-              <span>IBJJF Rulebook v6.1</span>
-            </div>
+              <span>RollMetrics</span>
+            </button>
             <button
               type="button"
               className="mini-btn"
@@ -2879,13 +2894,17 @@ export function App() {
   if (viewMode === "privacy" || viewMode === "terms") {
     const isPrivacy = viewMode === "privacy";
     return (
-      <div className="app-shell">
+      <div className="app-shell legal-shell">
         <main className="legal-page" data-testid={isPrivacy ? "privacy-page" : "terms-page"}>
           <div className="legal-header">
-            <div className="legal-brand">
+            <button
+              type="button"
+              className="legal-brand"
+              onClick={() => navigateViewMode("player")}
+            >
               <img src="/logo-mark.svg" alt="RollMetrics mark" style={{ width: 24, height: 24 }} />
               <span>RollMetrics</span>
-            </div>
+            </button>
             <button
               type="button"
               className="mini-btn"
@@ -2909,7 +2928,11 @@ export function App() {
               </p>
               <p>
                 Your private uploads remain scoped to your account, we never sell your data, and you
-                can request export or deletion of your account and videos at any time.
+                can request export or deletion of your account and videos at any time by emailing{" "}
+                <a href="mailto:privacy@rollmetrics.ca" style={{ color: "#93c5fd" }}>
+                  privacy@rollmetrics.ca
+                </a>
+                .
               </p>
             </article>
           ) : (
@@ -2931,7 +2954,8 @@ export function App() {
           <footer className="legal-footer">
             <button
               type="button"
-              className="legal-link-btn"
+              className={`legal-link-btn ${isPrivacy ? "active" : ""}`}
+              aria-current={isPrivacy ? "page" : undefined}
               onClick={() => navigateViewMode("privacy")}
             >
               Privacy
@@ -2939,7 +2963,8 @@ export function App() {
             <span>·</span>
             <button
               type="button"
-              className="legal-link-btn"
+              className={`legal-link-btn ${!isPrivacy ? "active" : ""}`}
+              aria-current={!isPrivacy ? "page" : undefined}
               onClick={() => navigateViewMode("terms")}
             >
               Terms
@@ -3174,6 +3199,11 @@ export function App() {
               value={activeMatch.id}
               onChange={(e) => handleSelectMatch(e.target.value)}
             >
+              {matches.length === 0 && (
+                <option value="" disabled>
+                  No matches yet
+                </option>
+              )}
               {matches.some((m) => m.bucket === "my_matches") && (
                 <optgroup label="My Matches">
                   {matches
@@ -3196,7 +3226,9 @@ export function App() {
               </optgroup>
             </select>
             <span className="match-select-chevron" aria-hidden="true">
-              ▾
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
             </span>
           </div>
           {liveSimActive || liveCameraActive ? (
@@ -3402,7 +3434,11 @@ export function App() {
                             </span>
                             <span className="study-row-title">{cleanTitle}</span>
                             {item.watched && <span className="study-row-watched">Watched</span>}
-                            {ts && <span className="study-row-ts">{ts}</span>}
+                            {ts ? (
+                              <span className="study-row-ts">{ts}</span>
+                            ) : (
+                              <span className="study-row-chevron" aria-hidden="true">›</span>
+                            )}
                           </button>
                         );
                       })}
@@ -3416,7 +3452,7 @@ export function App() {
                     {!isDemoUser && (
                       <button
                         type="button"
-                        className="analyze-trigger-btn"
+                        className="mini-btn home-add-btn"
                         data-testid="open-upload-modal-btn"
                         onClick={() => {
                           setUploadBucket("my_matches");
@@ -3436,57 +3472,56 @@ export function App() {
                         No matches yet. Add a match video to start your library.
                       </div>
                     ) : (
-                      myMatches.map((m) => (
-                        <button
+                      myMatches.map((m, mIdx) => (
+                        <div
                           key={m.id}
-                          type="button"
                           className="match-library-card match-poster-card"
                           data-testid={`home-match-${m.id}`}
                           onMouseEnter={() => prefetchMatchMedia(m)}
                           onPointerDown={() => prefetchMatchMedia(m)}
                           onClick={() => handleSelectMatch(m.id)}
                         >
-                          <div className="match-poster-frame">
-                            <img
-                              src={resolvePoster(m)}
-                              alt={m.pill}
-                              className="match-poster-img"
-                              loading="lazy"
-                              onError={(e) => {
-                                const img = e.currentTarget as HTMLImageElement;
-                                img.style.display = "none";
-                                img.parentElement?.classList.add("no-poster");
-                              }}
-                            />
-                            <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
-                            <span className={`poster-belt-stripe ${m.belt}`} aria-hidden="true" />
-                          </div>
+                          <button
+                            type="button"
+                            className="match-poster-open-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectMatch(m.id);
+                            }}
+                          >
+                            <div className="match-poster-frame">
+                              <img
+                                src={resolvePoster(m)}
+                                alt={m.pill}
+                                className="match-poster-img"
+                                loading={mIdx < 3 ? "eager" : "lazy"}
+                                onError={(e) => {
+                                  const img = e.currentTarget as HTMLImageElement;
+                                  img.style.display = "none";
+                                  img.parentElement?.classList.add("no-poster");
+                                }}
+                              />
+                              <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
+                              <span className={`poster-belt-stripe ${m.belt}`} aria-hidden="true" />
+                            </div>
+                          </button>
                           <div className="match-poster-foot">
                             <span className="match-poster-title">{m.pill}</span>
                             {!isDemoUser && (
                               <div className="match-poster-actions">
-                                <span
-                                  role="button"
-                                  tabIndex={0}
+                                <button
+                                  type="button"
                                   className="match-card-action-btn"
                                   data-testid={`move-match-${m.id}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     void handleMoveMatchBucket(m.id, "film_study");
                                   }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      void handleMoveMatchBucket(m.id, "film_study");
-                                    }
-                                  }}
                                 >
                                   → Film Study
-                                </span>
-                                <span
-                                  role="button"
-                                  tabIndex={0}
+                                </button>
+                                <button
+                                  type="button"
                                   aria-label={`Remove ${m.pill}`}
                                   title="Remove match"
                                   className="match-card-action-btn match-card-trash-btn danger"
@@ -3494,13 +3529,6 @@ export function App() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setPendingRemoveMatch(m);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setPendingRemoveMatch(m);
-                                    }
                                   }}
                                 >
                                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3510,11 +3538,11 @@ export function App() {
                                     <path d="M14 11v6" />
                                     <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
                                   </svg>
-                                </span>
+                                </button>
                               </div>
                             )}
                           </div>
-                        </button>
+                        </div>
                       ))
                     )}
                   </div>
@@ -3527,7 +3555,7 @@ export function App() {
                       {!isDemoUser && (
                         <button
                           type="button"
-                          className="mini-btn"
+                          className="mini-btn home-add-btn"
                           data-testid="add-film-study-btn"
                           onClick={() => {
                             setUploadBucket("film_study");
@@ -3537,7 +3565,7 @@ export function App() {
                             setUploadModalOpen(true);
                           }}
                         >
-                          + Add
+                          + Add Study
                         </button>
                       )}
                     </div>
@@ -3617,57 +3645,56 @@ export function App() {
                         No film study matches yet. Add a clip to start your study library.
                       </div>
                     ) : (
-                      filteredFilmStudyMatches.map((m) => (
-                        <button
+                      filteredFilmStudyMatches.map((m, mIdx) => (
+                        <div
                           key={m.id}
-                          type="button"
                           className="match-library-card match-poster-card"
                           data-testid={`home-match-${m.id}`}
                           onMouseEnter={() => prefetchMatchMedia(m)}
                           onPointerDown={() => prefetchMatchMedia(m)}
                           onClick={() => handleSelectMatch(m.id)}
                         >
-                          <div className="match-poster-frame">
-                            <img
-                              src={resolvePoster(m)}
-                              alt={m.pill}
-                              className="match-poster-img"
-                              loading="lazy"
-                              onError={(e) => {
-                                const img = e.currentTarget as HTMLImageElement;
-                                img.style.display = "none";
-                                img.parentElement?.classList.add("no-poster");
-                              }}
-                            />
-                            <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
-                            <span className={`poster-belt-stripe ${m.belt}`} aria-hidden="true" />
-                          </div>
+                          <button
+                            type="button"
+                            className="match-poster-open-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectMatch(m.id);
+                            }}
+                          >
+                            <div className="match-poster-frame">
+                              <img
+                                src={resolvePoster(m)}
+                                alt={m.pill}
+                                className="match-poster-img"
+                                loading={mIdx < 3 ? "eager" : "lazy"}
+                                onError={(e) => {
+                                  const img = e.currentTarget as HTMLImageElement;
+                                  img.style.display = "none";
+                                  img.parentElement?.classList.add("no-poster");
+                                }}
+                              />
+                              <span className="poster-win-badge">{compactWinBadge(m.win_label)}</span>
+                              <span className={`poster-belt-stripe ${m.belt}`} aria-hidden="true" />
+                            </div>
+                          </button>
                           <div className="match-poster-foot">
                             <span className="match-poster-title">{m.pill}</span>
                             {!isDemoUser && (
                               <div className="match-poster-actions">
-                                <span
-                                  role="button"
-                                  tabIndex={0}
+                                <button
+                                  type="button"
                                   className="match-card-action-btn"
                                   data-testid={`move-match-${m.id}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     void handleMoveMatchBucket(m.id, "my_matches");
                                   }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      void handleMoveMatchBucket(m.id, "my_matches");
-                                    }
-                                  }}
                                 >
                                   → My Matches
-                                </span>
-                                <span
-                                  role="button"
-                                  tabIndex={0}
+                                </button>
+                                <button
+                                  type="button"
                                   aria-label={`Remove ${m.pill}`}
                                   title="Remove match"
                                   className="match-card-action-btn match-card-trash-btn danger"
@@ -3675,13 +3702,6 @@ export function App() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setPendingRemoveMatch(m);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setPendingRemoveMatch(m);
-                                    }
                                   }}
                                 >
                                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3691,11 +3711,11 @@ export function App() {
                                     <path d="M14 11v6" />
                                     <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
                                   </svg>
-                                </span>
+                                </button>
                               </div>
                             )}
                           </div>
-                        </button>
+                        </div>
                       ))
                     )}
                   </div>
@@ -4051,6 +4071,7 @@ export function App() {
                           aria-label={`Jump to #${num} ${evActor} ${ev.call}`}
                           onClick={(e) => {
                             e.stopPropagation();
+                            setHoveredEventId(null);
                             handleSeekToEvent(ev);
                           }}
                         />
@@ -4335,7 +4356,7 @@ export function App() {
                       disabled={identityActionBusy}
                       onClick={() => void handleRepickActiveMatchIdentity()}
                     >
-                      {repickLoading ? "Finding athletes..." : "Re-pick Athletes"}
+                      {repickLoading ? "Finding athletes..." : "Re-pick athletes"}
                     </button>
                   </div>
                 )}
@@ -4434,7 +4455,11 @@ export function App() {
                       <span>{actorShort}</span>
                     </span>
                     <span className={`ev-call ${callToneClass(ev.call)}`}>{ev.call}</span>
-                    <span className="ev-detail">{ev.detail}</span>
+                    <span className="ev-detail">
+                      {ev.detail.trim().toLowerCase() === ev.call.trim().toLowerCase()
+                        ? "Positional exchange"
+                        : ev.detail}
+                    </span>
                     {ev.identity_confidence === "low" && (
                       <span className="verify-athlete-pill" data-testid={`verify-athlete-${ev.id}`}>
                         Verify athlete
@@ -4477,29 +4502,6 @@ export function App() {
                         )}
                       </div>
 
-                      {ctaPeekEventId === ev.id && (
-                        <div className="rule-peek-box" data-testid="cta-peek-box">
-                          <div className="rule-peek-title">
-                            {formatCurriculumTitle(ev.cta_info?.title || ev.detail)}
-                          </div>
-                          <p className="rule-peek-excerpt">
-                            {ev.cta_info?.excerpt ||
-                              `${academy?.academy_name || "Academy Library"} coaching reference for ${ev.detail}.`}
-                          </p>
-                          <EmbeddedReferenceVideo
-                            url={
-                              previewAsUser || ev.cta_info?.source_kind === "text"
-                                ? ev.cta_info?.doc_url || "local://bjj-curricula/ibjjf-adult-gi"
-                                : ev.cta_info?.video_url || ev.cta_url
-                            }
-                            title={ev.cta_info?.title || ev.detail}
-                            startSec={previewAsUser ? 0 : ev.cta_info?.start_sec}
-                            resolveVideoUrl={(u) => (shareToken ? u : withAuthUrl(u))}
-                            testId="cta-peek-video"
-                          />
-                        </div>
-                      )}
-
                       {rulePeekEventId === ev.id && (
                         <div className="rule-peek-box" data-testid="rule-peek-box">
                           <div className="rule-peek-title">
@@ -4541,6 +4543,29 @@ export function App() {
                               testId="ibjjf-rule-video"
                             />
                           )}
+                        </div>
+                      )}
+
+                      {ctaPeekEventId === ev.id && (
+                        <div className="rule-peek-box" data-testid="cta-peek-box">
+                          <div className="rule-peek-title">
+                            {formatCurriculumTitle(ev.cta_info?.title || ev.detail)}
+                          </div>
+                          <p className="rule-peek-excerpt">
+                            {ev.cta_info?.excerpt ||
+                              `${academy?.academy_name || "Academy Library"} coaching reference for ${ev.detail}.`}
+                          </p>
+                          <EmbeddedReferenceVideo
+                            url={
+                              previewAsUser || ev.cta_info?.source_kind === "text"
+                                ? ev.cta_info?.doc_url || "local://bjj-curricula/ibjjf-adult-gi"
+                                : ev.cta_info?.video_url || ev.cta_url
+                            }
+                            title={ev.cta_info?.title || ev.detail}
+                            startSec={previewAsUser ? 0 : ev.cta_info?.start_sec}
+                            resolveVideoUrl={(u) => (shareToken ? u : withAuthUrl(u))}
+                            testId="cta-peek-video"
+                          />
                         </div>
                       )}
 
@@ -4689,13 +4714,13 @@ export function App() {
             aria-label="Connection and Model Config"
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
+              <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.02rem" }}>
                 {authConfig?.environment === "cloud" && (user?.is_admin === false || previewAsUser)
                   ? "Athlete Profile & Settings"
                   : "Profile, Connection & Model Config"}
               </strong>
-              <button type="button" className="mini-btn" onClick={closeSettings}>
+              <button type="button" className="mini-btn" onClick={closeSettings} style={{ flexShrink: 0 }}>
                 Close
               </button>
             </div>
@@ -4973,7 +4998,7 @@ export function App() {
                         <input
                           className="input-clean"
                           aria-label="Local Academy Notes Folder"
-                          placeholder="Local academy notes folder (.md / .txt)"
+                          placeholder="Notes folder (.md / .txt)"
                           value={localNotesFolderInput}
                           onChange={(e) => setLocalNotesFolderInput(e.target.value)}
                         />
@@ -5034,15 +5059,7 @@ export function App() {
             )}
 
             {/* Account & Save Footer */}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "0.75rem",
-                flexWrap: "wrap",
-              }}
-            >
+            <div className="settings-modal-footer">
               <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
                 Signed in as <strong style={{ color: "var(--text-primary)" }}>{user?.email}</strong>
                 {configSavedMsg ? ` · ${configSavedMsg}` : ""}
@@ -5055,7 +5072,7 @@ export function App() {
                   </span>
                 )}
               </div>
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <div className="settings-modal-footer-actions">
                 {user?.is_admin !== false && (
                   <button
                     type="button"
@@ -5101,7 +5118,7 @@ export function App() {
                 {authConfig?.environment !== "cloud" && (
                   <button
                     type="button"
-                    className="mini-btn"
+                    className="modal-primary-btn"
                     onClick={() => void handleSaveConfig()}
                   >
                     Save Settings
@@ -5197,6 +5214,7 @@ export function App() {
               <div className="upload-dest-pills">
                 <button
                   type="button"
+                  aria-pressed={uploadBucket === "my_matches"}
                   className={`mini-btn ${uploadBucket === "my_matches" ? "active" : ""}`}
                   onClick={() => setUploadBucket("my_matches")}
                 >
@@ -5204,6 +5222,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={uploadBucket === "film_study"}
                   className={`mini-btn ${uploadBucket === "film_study" ? "active" : ""}`}
                   onClick={() => setUploadBucket("film_study")}
                 >
@@ -5296,7 +5315,7 @@ export function App() {
                       <input
                         className="input-clean"
                         aria-label="Google Drive Video URL"
-                        placeholder="Paste Google Drive link or YouTube URL"
+                        placeholder="Google Drive or YouTube URL"
                         value={driveUrlInput || urlInput}
                         onChange={(e) => {
                           setDriveUrlInput(e.target.value);
@@ -5372,16 +5391,19 @@ export function App() {
             ) : (
               <div className="config-section" data-testid="live-camera-tab-panel">
                 <strong style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>Live Mat Referee &amp; Camera</strong>
-                <select
-                  aria-label="Live Ruleset"
-                  data-testid="live-ruleset-select"
-                  className="input-clean"
-                  value={liveRuleset}
-                  onChange={(e) => setLiveRuleset(e.target.value as RulesetId)}
-                >
-                  <option value="ibjjf_v6">IBJJF</option>
-                  <option value="adcc">ADCC</option>
-                </select>
+                <label className="modal-field-label">
+                  <span>Ruleset</span>
+                  <select
+                    aria-label="Live Ruleset"
+                    data-testid="live-ruleset-select"
+                    className="input-clean"
+                    value={liveRuleset}
+                    onChange={(e) => setLiveRuleset(e.target.value as RulesetId)}
+                  >
+                    <option value="ibjjf_v6">IBJJF</option>
+                    <option value="adcc">ADCC</option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   className="analyze-trigger-btn"
@@ -5390,18 +5412,21 @@ export function App() {
                 >
                   Use Live Camera
                 </button>
-                <select
-                  aria-label="Live Sim Match Selector"
-                  className="input-clean"
-                  value={simMatchId}
-                  onChange={(e) => setSimMatchId(e.target.value)}
-                >
-                  {matches.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.pill}
-                    </option>
-                  ))}
-                </select>
+                <label className="modal-field-label">
+                  <span>Simulation Match</span>
+                  <select
+                    aria-label="Live Sim Match Selector"
+                    className="input-clean"
+                    value={simMatchId}
+                    onChange={(e) => setSimMatchId(e.target.value)}
+                  >
+                    {matches.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.pill}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <button
                   type="button"
                   className="mini-btn"

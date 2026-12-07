@@ -156,6 +156,7 @@ describe("AdminCurriculaView", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
+    Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
     const onBack = vi.fn();
     render(<AdminCurriculaView onBack={onBack} />);
 

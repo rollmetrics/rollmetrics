@@ -67,12 +67,12 @@ export function AppAdminView({
               <table className="admin-table" data-testid="admin-users-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "24%" }}>Athlete</th>
+                    <th style={{ width: "22%" }}>Athlete</th>
                     <th style={{ width: "10%" }}>Role</th>
-                    <th style={{ width: "18%" }}>Teams</th>
-                    <th style={{ width: "18%" }}>Curriculum</th>
-                    <th style={{ width: "8%" }}>Matches</th>
-                    <th style={{ width: "8%" }}>Uploads</th>
+                    <th style={{ width: "16%" }}>Teams</th>
+                    <th style={{ width: "18%" }}>Academy / Curriculum</th>
+                    <th style={{ width: "10%" }}>Matches</th>
+                    <th style={{ width: "10%" }}>Uploads</th>
                     <th style={{ width: "14%" }}>Last Seen</th>
                   </tr>
                 </thead>
@@ -87,7 +87,7 @@ export function AppAdminView({
                       </td>
                       <td>
                         {u.role && u.role !== "member" ? (
-                          <span className="gameplan-pos-pill">{u.role}</span>
+                          <span className="gameplan-pos-pill admin-role-pill">{u.role}</span>
                         ) : (
                           <span className="admin-cell-muted">{u.role || "member"}</span>
                         )}

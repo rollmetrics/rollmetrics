@@ -107,9 +107,9 @@ export function LandingPage({
 }: LandingPageProps) {
   const previewCardRef = useRef<HTMLDivElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [activeIdx, setActiveIdx] = useState(1);
-  const [progressPct, setProgressPct] = useState(LANDING_MOMENTS[1].leftPct);
-  const [liveClock, setLiveClock] = useState(LANDING_MOMENTS[1].clock);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [progressPct, setProgressPct] = useState(LANDING_MOMENTS[0].leftPct);
+  const [liveClock, setLiveClock] = useState(LANDING_MOMENTS[0].clock);
 
   const [otpEmail, setOtpEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");

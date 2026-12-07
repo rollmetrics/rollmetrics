@@ -221,17 +221,17 @@ describe("Wave 3 100% Frontend Coverage", () => {
     // Interactive landing page video preview (#288): static list of all 4 moments + two-way sync with timeline diamonds
     expect(screen.queryByTestId("landing-slowmo-toggle")).not.toBeInTheDocument();
     expect(screen.getByTestId("landing-footer-version")).toHaveTextContent(/^RollMetrics$/);
-    expect(screen.getByTestId("landing-moment-0")).toBeInTheDocument();
-    expect(screen.getByTestId("landing-moment-1")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-moment-0")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-moment-1")).toBeInTheDocument();
     expect(screen.getByTestId("landing-moment-2")).toBeInTheDocument();
     expect(screen.getByTestId("landing-moment-3")).toBeInTheDocument();
-    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("622");
+    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("422");
     expect(screen.getByTestId("landing-score-b")).toHaveTextContent("422");
 
-    fireEvent.click(screen.getByTestId("landing-pin-0"));
-    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:18");
-    expect(screen.getByTestId("landing-moment-0")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("422");
+    fireEvent.click(screen.getByTestId("landing-pin-1"));
+    expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:11");
+    expect(screen.getByTestId("landing-moment-1")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("landing-score-a")).toHaveTextContent("622");
 
     fireEvent.click(screen.getByTestId("landing-pin-1"));
     expect(screen.getByTestId("landing-score-clock")).toHaveTextContent("01:11");
@@ -517,13 +517,13 @@ describe("Wave 3 100% Frontend Coverage", () => {
     fireEvent.click(screen.getByTestId("import-drive-btn"));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    // Keyboard Enter on Delete custom match -> opens confirm modal -> confirm delete error catch
+    // Click Delete custom match -> opens confirm modal -> confirm delete error catch
     const delBtn = screen.getByTestId("delete-match-custom_100");
-    fireEvent.keyDown(delBtn, { key: "Enter" });
+    fireEvent.click(delBtn);
     await waitFor(() => expect(screen.getByTestId("confirm-remove-match-modal")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("cancel-remove-match-btn"));
     await waitFor(() => expect(screen.queryByTestId("confirm-remove-match-modal")).not.toBeInTheDocument());
-    fireEvent.keyDown(delBtn, { key: "Enter" });
+    fireEvent.click(delBtn);
     await waitFor(() => expect(screen.getByTestId("confirm-remove-match-btn")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("confirm-remove-match-btn"));
   }, 20000);

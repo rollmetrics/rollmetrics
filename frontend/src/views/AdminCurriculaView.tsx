@@ -96,8 +96,12 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [expandedLessons, setExpandedLessons] = useState<Record<string, boolean>>({});
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(true);
-  const [rightSidebarOpen, setRightSidebarOpen] = useState<boolean>(true);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 960 : true,
+  );
+  const [rightSidebarOpen, setRightSidebarOpen] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1200 : true,
+  );
   const [rightPanelsOpen, setRightPanelsOpen] = useState<Record<RightPanelKey, boolean>>({
     transcript: true,
     details: false,
@@ -403,7 +407,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
           </button>
           <select
             id="curricula-switcher"
-            className="input-clean"
+            className="input-clean curricula-switcher-select"
             data-testid="curricula-switcher"
             aria-label="Select curriculum"
             value={selectedCurriculum}
@@ -414,7 +418,6 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
               setSearchQuery("");
               setSelectedId("");
             }}
-            style={{ width: "auto", minWidth: "220px", padding: "0.32rem 0.6rem" }}
           >
             {(totalCta > 0 || selectedCurriculum === "cta") && (
               <option value="cta">
@@ -556,7 +559,8 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                               flexShrink: 0,
                             }}
                           >
-                            {sec.lessons.length} lessons · {sec.videoCount} videos
+                            {sec.lessons.length} {sec.lessons.length === 1 ? "lesson" : "lessons"} · {sec.videoCount}{" "}
+                            {sec.videoCount === 1 ? "video" : "videos"}
                           </span>
                         </button>
 

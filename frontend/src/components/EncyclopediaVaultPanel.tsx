@@ -162,7 +162,7 @@ export function EncyclopediaVaultPanel() {
             Private GCS vault (<code>gs://rollmetrics-ibjjf-vault</code>) and FTS5 match catalog for evals, segmentation, and tagging.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
           <a
             href="/annotate"
             className="mini-btn"
@@ -194,61 +194,56 @@ export function EncyclopediaVaultPanel() {
         </div>
       )}
 
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-          alignItems: "center",
-          marginBottom: "0.75rem",
-        }}
-      >
+      <div className="vault-filter-bar">
         <input
           type="text"
-          className="input-clean"
+          className="input-clean vault-filter-search"
           placeholder="Search athletes, guard, technique, event, tags..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          style={{ flex: "1 1 220px", minWidth: "180px" }}
           data-testid="encyclopedia-search-input"
         />
-        <select className="input-clean" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: "auto" }}>
-          <option value="">All Sources</option>
-          <option value="IBJJF">IBJJF</option>
-          <option value="FloGrappling">FloGrappling</option>
-          <option value="YouTube_ColoredBelt">Colored Belt</option>
-        </select>
-        <select className="input-clean" value={belt} onChange={(e) => setBelt(e.target.value)} style={{ width: "auto" }}>
-          <option value="">All Belts</option>
-          <option value="white">White</option>
-          <option value="blue">Blue</option>
-          <option value="purple">Purple</option>
-          <option value="brown">Brown</option>
-          <option value="black">Black</option>
-          <option value="unknown">Unknown</option>
-        </select>
-        <select className="input-clean" value={uniform} onChange={(e) => setUniform(e.target.value)} style={{ width: "auto" }}>
-          <option value="">Gi + No-Gi</option>
-          <option value="gi">Gi</option>
-          <option value="nogi">No-Gi</option>
-        </select>
-        <select className="input-clean" value={footageType} onChange={(e) => setFootageType(e.target.value)} style={{ width: "auto" }}>
-          <option value="">All Cameras</option>
-          <option value="broadcast_scoreboard">Broadcast</option>
-          <option value="matside_raw">Matside HD</option>
-        </select>
-        <label style={{ fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "0.25rem" }}>
-          <input type="checkbox" checked={gcsOnly} onChange={(e) => setGcsOnly(e.target.checked)} />
-          GCS
-        </label>
-        <label style={{ fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "0.25rem" }}>
-          <input type="checkbox" checked={segmentedOnly} onChange={(e) => setSegmentedOnly(e.target.checked)} />
-          Segmented
-        </label>
-        <label style={{ fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "0.25rem" }}>
-          <input type="checkbox" checked={annotatedOnly} onChange={(e) => setAnnotatedOnly(e.target.checked)} />
-          4-Layer
-        </label>
+        <div className="vault-filter-selects">
+          <select className="input-clean" value={source} onChange={(e) => setSource(e.target.value)}>
+            <option value="">All Sources</option>
+            <option value="IBJJF">IBJJF</option>
+            <option value="FloGrappling">FloGrappling</option>
+            <option value="YouTube_ColoredBelt">Colored Belt</option>
+          </select>
+          <select className="input-clean" value={belt} onChange={(e) => setBelt(e.target.value)}>
+            <option value="">All Belts</option>
+            <option value="white">White</option>
+            <option value="blue">Blue</option>
+            <option value="purple">Purple</option>
+            <option value="brown">Brown</option>
+            <option value="black">Black</option>
+            <option value="unknown">Unknown</option>
+          </select>
+          <select className="input-clean" value={uniform} onChange={(e) => setUniform(e.target.value)}>
+            <option value="">Gi + No-Gi</option>
+            <option value="gi">Gi</option>
+            <option value="nogi">No-Gi</option>
+          </select>
+          <select className="input-clean" value={footageType} onChange={(e) => setFootageType(e.target.value)}>
+            <option value="">All Cameras</option>
+            <option value="broadcast_scoreboard">Broadcast</option>
+            <option value="matside_raw">Matside HD</option>
+          </select>
+        </div>
+        <div className="vault-filter-checks">
+          <label className="vault-check-label">
+            <input type="checkbox" checked={gcsOnly} onChange={(e) => setGcsOnly(e.target.checked)} />
+            GCS
+          </label>
+          <label className="vault-check-label">
+            <input type="checkbox" checked={segmentedOnly} onChange={(e) => setSegmentedOnly(e.target.checked)} />
+            Segmented
+          </label>
+          <label className="vault-check-label">
+            <input type="checkbox" checked={annotatedOnly} onChange={(e) => setAnnotatedOnly(e.target.checked)} />
+            4-Layer
+          </label>
+        </div>
       </div>
 
       {error && (
@@ -285,7 +280,7 @@ export function EncyclopediaVaultPanel() {
                       </div>
                       <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
                         {row.event_name} {row.event_year || ""} · {row.source} ·{" "}
-                        <a href={row.url} target="_blank" rel="noreferrer" style={{ color: "#93c5fd" }}>
+                        <a href={row.url} target="_blank" rel="noreferrer" className="vault-yt-link">
                           YouTube
                         </a>
                       </div>

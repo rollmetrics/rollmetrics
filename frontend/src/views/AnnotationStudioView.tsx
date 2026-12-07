@@ -337,10 +337,9 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
     <main data-testid="annotation-studio-view" className="annotate-shell">
       <header className="annotate-header">
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", minWidth: 0 }}>
-          <img src="/logo-mark.svg" alt="" width={24} height={24} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: "0.98rem", letterSpacing: "-0.01em" }}>
-              RollMetrics Annotation Studio
+              Annotation Studio
             </div>
             <div className="annotate-subtitle">
               Left athlete = A, Right athlete = B at match start
@@ -551,8 +550,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                   Finish ({fmtTime(Math.max(0, active.end_sec - 4))})
                 </button>
                 {!useYoutubeEmbed && (
-                  <>
-                    <span style={{ fontSize: "0.75rem", color: "#94A3B8", marginLeft: "0.3rem" }}>Speed:</span>
+                  <span className="annotate-control-cluster">
+                    <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>Speed:</span>
                     {[0.5, 1, 1.5, 2].map((r) => (
                       <button
                         key={r}
@@ -567,7 +566,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                         {r}x
                       </button>
                     ))}
-                  </>
+                  </span>
                 )}
               </div>
               <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
@@ -585,7 +584,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                   href={`${active.youtube_url}${active.youtube_url.includes("?") ? "&" : "?"}t=${Math.round(active.start_sec)}s`}
                   target="_blank"
                   rel="noreferrer"
-                  style={{ fontSize: "0.76rem", color: "#93C5FD" }}
+                  className="mini-btn"
+                  style={{ textDecoration: "none" }}
                 >
                   YouTube Tab
                 </a>
@@ -607,7 +607,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                       className="mini-btn"
                       onClick={() => seekTo(Math.max(0, m.video_sec - 3), true)}
                     >
-                      {fmtTime(m.video_sec)} · {m.label}
+                      {fmtTime(m.video_sec)} · {m.label.replace(/_/g, " ")}
                     </button>
                   ))
                 )}
@@ -618,16 +618,19 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
                 Stamp call at playhead ({fmtTime(curTime)}):
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 2, true)}>A +2</button>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 3, true)}>A +3</button>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 4, true)}>A +4</button>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("A", "adv", 1, true)}>A +Adv</button>
-                <span style={{ color: "#475569", alignSelf: "center" }}>|</span>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 2, true)}>B +2</button>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 3, true)}>B +3</button>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 4, true)}>B +4</button>
-                <button type="button" className="mini-btn" onClick={() => bumpScore("B", "adv", 1, true)}>B +Adv</button>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+                <span className="annotate-control-cluster">
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 2, true)}>A +2</button>
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 3, true)}>A +3</button>
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 4, true)}>A +4</button>
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("A", "adv", 1, true)}>A +Adv</button>
+                </span>
+                <span className="annotate-control-cluster">
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 2, true)}>B +2</button>
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 3, true)}>B +3</button>
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("B", "pts", 4, true)}>B +4</button>
+                  <button type="button" className="mini-btn" onClick={() => bumpScore("B", "adv", 1, true)}>B +Adv</button>
+                </span>
               </div>
               {stamped.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", marginTop: "0.4rem" }}>
@@ -728,7 +731,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                 type="button"
                 className="mini-btn"
                 onClick={() => setShowAppearanceChips((v) => !v)}
-                style={{ marginLeft: "auto", fontSize: "0.7rem", padding: "0.15rem 0.45rem", minHeight: "26px" }}
+                style={{ marginLeft: "auto", flexShrink: 0, whiteSpace: "nowrap" }}
               >
                 {showAppearanceChips ? "Hide Colors" : "Edit Colors"}
               </button>
@@ -752,11 +755,11 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             )}
 
             <div className="annotate-flat-section">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
-                <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700, minWidth: 0 }}>
                   A · {active.athlete_a_name || "Athlete A (Left)"}
                   {!showAppearanceChips && appA ? (
-                    <span style={{ fontWeight: 400, color: "#94A3B8", marginLeft: "0.4rem", fontSize: "0.75rem" }}>
+                    <span style={{ fontWeight: 400, color: "var(--text-secondary)", marginLeft: "0.4rem", fontSize: "0.75rem" }}>
                       ({appA})
                     </span>
                   ) : null}
@@ -766,7 +769,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                   className="mini-btn"
                   onClick={swapAthletesAppearance}
                   data-testid="btn-swap-appearance"
-                  style={{ fontSize: "0.7rem", padding: "0.15rem 0.45rem", minHeight: "26px" }}
+                  style={{ flexShrink: 0, whiteSpace: "nowrap" }}
                 >
                   Swap Colors
                 </button>
@@ -935,7 +938,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               className="input-clean"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional referee note (e.g. 'sweep at 2:10, triangle tap at 2:50')"
+              placeholder="Optional referee note (e.g. sweep 2:10, tap 2:50)"
               style={{ width: "100%", fontSize: "0.78rem" }}
             />
 

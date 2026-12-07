@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface ParsedReferenceMedia {
   kind: "youtube" | "video" | "text" | "link";
@@ -107,6 +107,11 @@ export function EmbeddedReferenceVideo({
 }: EmbeddedReferenceVideoProps) {
   const media = parseReferenceMedia(url, startSec);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [media.videoUrl]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -147,6 +152,14 @@ export function EmbeddedReferenceVideo({
 
   if (media.kind === "video" && media.videoUrl) {
     const src = resolveVideoUrl ? resolveVideoUrl(media.videoUrl) : media.videoUrl;
+    if (videoFailed) {
+      return (
+        <div className="embed-link-fallback" data-testid={testId} data-media-kind="video-unavailable">
+          {excerpt && <p className="rule-peek-excerpt">{excerpt}</p>}
+          <span className="embed-unavailable-note">Reference video unavailable.</span>
+        </div>
+      );
+    }
     return (
       <div className="embed-video-wrap" data-testid={testId} data-media-kind="video">
         <div className="embed-video-frame">
@@ -157,6 +170,7 @@ export function EmbeddedReferenceVideo({
             controls
             playsInline
             preload="metadata"
+            onError={() => setVideoFailed(true)}
           />
         </div>
       </div>
