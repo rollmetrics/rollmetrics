@@ -2070,7 +2070,7 @@ def test_probe_video_fps_and_parser_fallbacks(
 def test_before_after_windows_full_height_crop_and_smooth_gimbal() -> None:
     from rollmetrics.video import highlight_reel as hr
 
-    # 1. Exact before/after windows (lead_in=5.5/6.5, tail=4.0/4.5) and +1.5s merge threshold
+    # 1. Exact before/after windows (lead_in=5.5/6.5, tail=4.0/5.5) and +1.5s merge threshold
     events = [
         {"id": "std", "video_sec": 20.0, "actor": "A", "call": "TAKEDOWN (+2)", "pts_a": 2, "pts_b": 0},
         {"id": "fin", "video_sec": 60.0, "actor": "A", "call": "SUBMISSION", "is_finish": True},
@@ -2078,7 +2078,7 @@ def test_before_after_windows_full_height_crop_and_smooth_gimbal() -> None:
     clips = select_highlight_clips(events, video_duration_sec=100.0)
     assert len(clips) == 2
     assert clips[0].start_sec == 14.5 and clips[0].end_sec == 24.0
-    assert clips[1].start_sec == 53.5 and clips[1].end_sec == 64.5
+    assert clips[1].start_sec == 53.5 and clips[1].end_sec == 65.5
 
     # Two standard events separated by 11.0s have [14.5, 24.0] and [25.5, 35.0] -> gap 1.5s merges
     merged_boundary = select_highlight_clips(

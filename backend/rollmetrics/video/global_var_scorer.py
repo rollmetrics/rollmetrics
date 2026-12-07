@@ -390,7 +390,8 @@ def _build_global_proposal_prompt(
         "2. NO DOUBLE-COUNTING HELD POSITIONS: Once an athlete scores `guard_pass`, `mount`, or `back_control`, do NOT emit it again while they remain on top unless the opponent first recovered guard or escaped.\n"
         "3. EXACT TIMESTAMPING: Set `entry_sec` to when the transition begins, and set `timestamp_sec` to the EXACT second the 3.0s stabilization completes (or referee signals).\n"
         "4. ANTI-HALLUCINATION SUBMISSION RULE: NEVER emit `submission` on mid-match out-of-bounds resets ('Parou!') or when the `:00` regulation horn ends the match! "
-        "Emit `submission` ONLY if an unmistakable physical tap or match-ending choke/joint stoppage permanently ends the bout.\n"
+        "Emit `submission` ONLY if an unmistakable physical tap or match-ending choke/joint stoppage permanently ends the bout. "
+        "Always inspect the final 60 seconds closely for late submissions (armbar, choke, leg lock, kimura) happening right before athletes stand up, re-tie belts, or receive the referee hand raise, since tournament videos often include 20 to 35 seconds of post-tapout wrap-up at the end.\n"
         "5. PENALTY CASCADE RULE: On a 2nd or 3rd stalling/foul penalty, emit ONLY `minor_foul` (or `double_stalling`) on the penalized athlete; NEVER emit a separate `takedown`/`sweep`/`advantage` for the automatic referee penalty-bonus signal.\n"
         "6. Set `positional_dominance_leader` ('A' or 'B') ONLY if one athlete clearly initiated more real attacks across regulation; otherwise set 'even'.\n"
         "Return strict JSON matching the schema."
@@ -525,7 +526,7 @@ def cluster_candidate_windows(
 ) -> list[CandidateCluster]:
     """Merges candidate point-scoring and terminal finish proposals into zoomed VAR windows."""
     intervals: list[tuple[float, float, str, dict[str, Any]]] = []
-    terminal_cutoff = max(0.0, total_dur - 45.0)
+    terminal_cutoff = max(0.0, total_dur - 55.0)
 
     all_grappling_ts: list[float] = []
     for _m_tag, evs in model_events:
@@ -562,22 +563,39 @@ def cluster_candidate_windows(
                     intervals.append((round(w0, 1), round(w1, 1), model_tag, raw))
 
     if force_terminal_check and total_dur >= 20.0:
-        w0_term = round(max(0.0, total_dur - 18.0), 1)
-        has_term = any(w1 >= total_dur - 4.0 for _w0, w1, _m, _r in intervals)
+        last_grapple_ts = max(all_grappling_ts) if all_grappling_ts else 0.0
+        has_late_grapple = (total_dur - 55.0) <= last_grapple_ts <= (total_dur - 6.0)
+        if has_late_grapple:
+            w0_term = round(max(0.0, min(last_grapple_ts - 4.0, total_dur - 48.0)), 1)
+            w1_term = round(total_dur, 1)
+            if w1_term - w0_term > 50.0:
+                w0_term = round(w1_term - 50.0, 1)
+            has_term = any(
+                w0 <= last_grapple_ts + 2.0 and w1 >= total_dur - 4.0 for w0, w1, _m, _r in intervals
+            )
+            probe_ts = round(min(w1_term - 1.0, last_grapple_ts + 8.0), 1)
+        else:
+            w0_term = round(max(0.0, total_dur - 48.0), 1)
+            w1_term = round(total_dur, 1)
+            has_term = any(
+                w0 <= max(0.0, total_dur - 36.0) and w1 >= total_dur - 4.0
+                for w0, w1, _m, _r in intervals
+            )
+            probe_ts = round(max(w0_term + 1.0, total_dur - 20.0), 1)
         if not has_term:
             intervals.append(
                 (
                     w0_term,
-                    round(total_dur, 1),
+                    w1_term,
                     "terminal_probe",
                     {
-                        "timestamp_sec": round(total_dur - 3.0, 1),
+                        "timestamp_sec": probe_ts,
                         "actor": "A",
                         "kind": "submission",
                         "hold_duration_sec": 1.0,
                         "in_bounds": True,
                         "confidence": 0.5,
-                        "summary": "Non-standard bout duration end-of-clip finish verification",
+                        "summary": "End-of-bout submission and stoppage verification",
                     },
                 )
             )
@@ -1027,7 +1045,6 @@ def score_video_global_var(
             tiebreak_leader = dom_votes[0]
 
         # Stage 2: Cluster candidate windows + Zoomed Active-Mat Video VAR
-        non_standard_dur = not _is_near_standard_regulation(total_dur)
         cluster_inputs = list(model_proposals)
         cv_proposals = cv_events_to_anchor_proposals(cv_events, allow_referee_signals=allow_ref)
         if cv_proposals:
@@ -1035,10 +1052,10 @@ def score_video_global_var(
         clusters = cluster_candidate_windows(
             cluster_inputs,
             total_dur=total_dur,
-            force_terminal_check=non_standard_dur,
+            force_terminal_check=(total_dur >= 20.0),
         )
         if use_windowed_reanchor and len(clusters) > 12:
-            clusters = clusters[:12]
+            clusters = [*clusters[:11], clusters[-1]]
 
         var_verified_events: list[RawObservedEvent] = []
         if clusters and var_model.strip():
@@ -1052,30 +1069,34 @@ def score_video_global_var(
                 if crop_box is not None:
                     cx, cy, cw, ch = crop_box
                     vf_parts.append(f"crop={cw}:{ch}:{cx}:{cy}")
-                vf_parts.append("scale=-2:540")
+                vf_parts.append("scale=-2:720" if cl.is_terminal_window else "scale=-2:540")
                 vf_arg = ",".join(vf_parts)
 
+                var_cmd = [
+                    ffmpeg,
+                    "-y",
+                    "-ss",
+                    f"{cl.start_sec:.2f}",
+                    "-i",
+                    str(video_path),
+                    "-t",
+                    f"{clip_dur:.2f}",
+                    "-vf",
+                    vf_arg,
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "21" if cl.is_terminal_window else "20",
+                ]
+                if cl.is_terminal_window:
+                    var_cmd.extend(["-map", "0:v:0", "-map", "0:a:0?", "-c:a", "aac", "-b:a", "64k"])
+                else:
+                    var_cmd.append("-an")
+                var_cmd.append(str(var_mp4))
                 subprocess.run(
-                    [
-                        ffmpeg,
-                        "-y",
-                        "-ss",
-                        f"{cl.start_sec:.2f}",
-                        "-i",
-                        str(video_path),
-                        "-t",
-                        f"{clip_dur:.2f}",
-                        "-vf",
-                        vf_arg,
-                        "-c:v",
-                        "libx264",
-                        "-preset",
-                        "veryfast",
-                        "-crf",
-                        "20",
-                        "-an",
-                        str(var_mp4),
-                    ],
+                    var_cmd,
                     check=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -1105,18 +1126,27 @@ def score_video_global_var(
                     props_block = "\n".join(prop_lines)
 
                     distinct_models = {m_tag for m_tag, _ in cl.proposals if m_tag != "terminal_probe"}
+                    is_terminal_probe_only = cl.is_terminal_window and not distinct_models
                     is_consensus_cluster = len(distinct_models) >= 2 or len(stage1_models) == 1
-                    consensus_header = (
-                        "CONSENSUS SCORING WINDOW (BOTH independent global models detected a score here): "
-                        "Determine the exact dominant actor (A vs B) and exact IBJJF point value (2, 3, 4, or cumulative 3+4=7 / 2+4=6); "
-                        "downgrade to `advantage` ONLY if you clearly observe <3.0s escape, trapped quarter-guard/single-hook, or horizontal-only referee advantage signal."
-                        if is_consensus_cluster
-                        else (
+                    if is_terminal_probe_only:
+                        consensus_header = (
+                            "END-OF-BOUT VERIFICATION WINDOW (closing sequence through stoppage and referee hand raise): "
+                            "Inspect both video and audio carefully to detect any late scoring transition, "
+                            "locked submission (armbar, choke, leg lock, kimura) with a tapout and referee stoppage, "
+                            "or a regulation horn finish."
+                        )
+                    elif is_consensus_cluster:
+                        consensus_header = (
+                            "CONSENSUS SCORING WINDOW (BOTH independent global models detected a score here): "
+                            "Determine the exact dominant actor (A vs B) and exact IBJJF point value (2, 3, 4, or cumulative 3+4=7 / 2+4=6); "
+                            "downgrade to `advantage` ONLY if you clearly observe <3.0s escape, trapped quarter-guard/single-hook, or horizontal-only referee advantage signal."
+                        )
+                    else:
+                        consensus_header = (
                             "SINGLE-MODEL CANDIDATE WINDOW (high false-positive risk - the companion model saw 0 points here): "
                             "Award 2/3/4 points ONLY if you clearly verify >=3.0s uninterrupted top/back stabilization free of leg entanglement "
                             "(or an explicit 2/3/4-finger foreground referee signal); reject guard pulls and scrambles (`verified_events: []`)."
                         )
-                    )
 
                     ref_var_rule = (
                         "- Check BOTH 3.0s grappling stabilization in-bounds AND any visible foreground center referee signal:\n"
@@ -1129,10 +1159,9 @@ def score_video_global_var(
                     )
                     terminal_rule = (
                         f"TERMINAL FINISH CHECK (clip ends at global {cl.end_sec:.1f}s / total bout {total_dur:.1f}s):\n"
-                        "- Set `confirmed_match_ending_tap_or_dq: true` and emit `submission` (or `serious_foul`) ONLY if an athlete "
-                        "visibly taps (repeated hand/foot pat, verbal tap, or limp stoppage) or receives a 4th-penalty/DQ wave-off AND both athletes permanently stop competing (handshake/stand-up/celebration).\n"
-                        "- If the athletes stop because the `:00` regulation horn sounded without a tap, or reset in the center to continue grappling, "
-                        "set `ended_by_regulation_horn_without_tap: true` and DO NOT emit `submission`!\n"
+                        "- Inspect BOTH video and audio. Set `confirmed_match_ending_tap_or_dq: true` and emit `submission` (or `serious_foul`) ONLY if an athlete "
+                        "is caught in a submission and visibly or audibly taps (repeated hand/foot pat, verbal tap, or limp stoppage) or receives a 4th-penalty/DQ wave-off AND both athletes permanently stop competing (stand-up/belt adjustment/referee hand raise).\n"
+                        "- Set `ended_by_regulation_horn_without_tap: true` and DO NOT emit `submission` ONLY if the athletes stop without a locked submission or tap because the `:00` regulation buzzer ended time, or reset in the center to continue grappling.\n"
                         if cl.is_terminal_window
                         else "- Mid-match clip (match continues afterward): NEVER emit `submission` or `serious_foul`! An escaped deep submission attempt is `advantage`.\n"
                     )
@@ -1161,7 +1190,14 @@ def score_video_global_var(
                     v_items: list[dict[str, Any]] = []
                     if anchor_b64:
                         v_items.append({"type": "image", "data": anchor_b64, "mime_type": "image/jpeg"})
-                    v_items.append({"type": "video", "uri": up_var.uri, "mime_type": "video/mp4", "processing": "agentic"})
+                    var_vid_item: dict[str, Any] = {
+                        "type": "video",
+                        "uri": up_var.uri,
+                        "mime_type": "video/mp4",
+                    }
+                    if not cl.is_terminal_window:
+                        var_vid_item["processing"] = "agentic"
+                    v_items.append(var_vid_item)
                     v_items.append({"type": "text", "text": var_prompt})
 
                     v_kwargs: dict[str, Any] = {

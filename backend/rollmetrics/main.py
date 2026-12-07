@@ -2648,6 +2648,24 @@ def _persist_analyzed_match(
     if ath_b_obj.get("crop_asset_key"):
         ath_b_obj["avatar_url"] = f"/api/matches/{match_id}/athlete-crop/b"
 
+    raw_source_meta = analysis_res.get("source_meta")
+    raw_vid_meta = (
+        raw_source_meta.get("video_metadata")
+        if isinstance(raw_source_meta, dict) and isinstance(raw_source_meta.get("video_metadata"), dict)
+        else {}
+    )
+    probed_dur = float(raw_vid_meta.get("duration_sec") or 0.0)
+    raw_div = snap.get("division") if isinstance(snap.get("division"), dict) else {}
+    reg_sec = float(raw_div.get("duration_sec") or 300.0)
+    real_vid_dur = round(
+        max(
+            probed_dur,
+            (events[-1]["video_sec"] + 15.0) if events else 0.0,
+            reg_sec,
+        ),
+        2,
+    )
+
     match_entry: dict[str, Any] = {
         "id": match_id,
         "pill": clean_title[:48],
@@ -2659,10 +2677,10 @@ def _persist_analyzed_match(
         "owner_email": owner_email.strip().lower(),
         "private_to_owner": True,
         "identity_needs_confirm": identity_needs_confirm,
-        "regulation_sec": 300.0,
-        "video_duration_sec": max(300.0, (events[-1]["video_sec"] + 15.0) if events else 300.0),
+        "regulation_sec": reg_sec,
+        "video_duration_sec": real_vid_dur,
         "video_start_sec": 0.0,
-        "video_end_sec": 300.0,
+        "video_end_sec": real_vid_dur,
         "athlete_a": ath_a_obj,
         "athlete_b": ath_b_obj,
         "winner": "B" if str(snap.get("winner") or "A") == "B" else "A",
@@ -3435,6 +3453,15 @@ async def _finalize_attached_local_video(
     existing_yt = _extract_match_youtube_url(match_entry)
     if existing_yt:
         match_entry["youtube_url"] = existing_yt
+
+    with contextlib.suppress(Exception):
+        from rollmetrics.video.ingest import validate_video_file
+
+        probed_meta = await asyncio.to_thread(validate_video_file, tmp_dest)
+        probed_dur = float(probed_meta.duration_sec or 0.0)
+        if probed_dur > 1.0:
+            match_entry["video_duration_sec"] = round(probed_dur, 2)
+            match_entry["video_end_sec"] = round(probed_dur, 2)
 
     bucket = app_cfg.gcs_bucket.strip()
     old_obj = str(match_entry.get("gcs_object") or "").strip()
