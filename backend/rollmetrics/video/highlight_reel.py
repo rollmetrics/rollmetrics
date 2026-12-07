@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -1400,6 +1401,9 @@ def render_highlight_reel(
         if progress_cb:
             progress_cb(88, "Stitching final highlight reel")
 
+        music_path = resolve_music_track_path(music_track)
+        stitch_dest = (tmp_dir / "stitched_pre_music.mp4") if music_path is not None else out
+
         xfade_d = 0.22
         use_xfade = len(part_paths) >= 2 and min(part_durs) >= 1.2
         if use_xfade:
@@ -1442,7 +1446,7 @@ def render_highlight_reel(
                     "30",
                     "-movflags",
                     "+faststart",
-                    str(out),
+                    str(stitch_dest),
                 ]
             )
             proc_concat = subprocess.run(stitch_cmd, capture_output=True, text=True, check=False)
@@ -1466,18 +1470,15 @@ def render_highlight_reel(
                 "copy",
                 "-movflags",
                 "+faststart",
-                str(out),
+                str(stitch_dest),
             ]
             proc_concat = subprocess.run(concat_cmd, capture_output=True, text=True, check=False)
-        if proc_concat.returncode != 0 or not out.is_file():
+        if proc_concat.returncode != 0 or not stitch_dest.is_file():
             raise RuntimeError(f"Highlight reel concat failed: {proc_concat.stderr.strip()[-400:]}")
 
-        music_path = resolve_music_track_path(music_track)
         if music_path is not None:
             if progress_cb:
                 progress_cb(93, "Mixing soundtrack")
-            stitched_no_music = tmp_dir / "stitched_pre_music.mp4"
-            out.replace(stitched_no_music)
             fade_out_d = min(1.8, max(0.3, total_duration * 0.25))
             fade_out_st = max(0.0, total_duration - fade_out_d)
             music_chain = (
@@ -1499,7 +1500,7 @@ def render_highlight_reel(
                 ffmpeg_bin,
                 "-y",
                 "-i",
-                str(stitched_no_music),
+                str(stitch_dest),
                 "-stream_loop",
                 "-1",
                 "-i",
@@ -1527,8 +1528,8 @@ def render_highlight_reel(
             ]
             proc_mix = subprocess.run(mix_cmd, capture_output=True, text=True, check=False)
             if proc_mix.returncode != 0 or not out.is_file():
-                # Graceful fallback: preserve video if soundtrack mix fails
-                stitched_no_music.replace(out)
+                # Graceful fallback: copy across filesystems if soundtrack mix fails
+                shutil.copy2(stitch_dest, out)
 
     if progress_cb:
         progress_cb(98, "Finalizing")
