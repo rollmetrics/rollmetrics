@@ -28,6 +28,12 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 #bar button small{display:block;font-size:12px;font-weight:500;color:#CBD5E1;margin-top:1px}
 #bar button.pts{background:#14532D;border-color:#22C55E;font-size:19px}
 #bar button.pts.unclear{background:#1E293B;border-color:#22C55E;font-size:15px}
+#bar #guess{grid-column:span 12;display:none;align-items:center;gap:8px;background:#172554;border:1px solid #3B82F6;border-radius:9px;padding:5px 6px}
+#bar #guess.on{display:flex} #bar #guess.drop{background:#422006;border-color:#F59E0B} #bar #guess.review{background:#1E1B4B;border-color:#818CF8}
+#gtxt{flex:1;font-size:13px;line-height:1.25;color:#E2E8F0} #gtxt b{color:#FFF}
+#bar button#confirm{flex:0 0 auto;background:#15803D;border-color:#4ADE80;font-size:16px;padding:9px 14px}
+#bar button#confirm small{color:#F0FDF4}
+#bar button.guessed{outline:3px solid #60A5FA;outline-offset:1px}
 #bar button.hand{background:#0F172A;color:#CBD5E1;font-size:13px}
 #bar button.hand.sel{background:#1D4ED8;border-color:#93C5FD;color:#FFF}
 #bar button.dim{background:#0F172A;color:#94A3B8}
@@ -45,6 +51,7 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 <div id="ftoggle">show still frames</div><div id="frames"></div>
 <div id="help">Keys: hand a/z/c &nbsp; 2 3 4, u points but can't count, v advantage, p penalty, e deduction, q DQ, g procedural, d wave off, w winner, n not a signal, r ref not tracked, h hand not in crop, x too blurry, s skip, b back</div>
 <div id="bar">
+<div id="guess"><span id="gtxt"></span><button id="confirm">&#10003; Confirm<small>Enter</small></button></div>
 <div class="sec">1. Signalling hand (band = referee's coloured wristband)</div>
 <button class="hand" data-h="armband">Armband hand<small>(a)</small></button><button class="hand" data-h="no_armband">No-armband hand<small>(z)</small></button><button class="hand" data-h="unknown">Can't see band<small>(c)</small></button>
 <div class="sec">2. Points (fingers up, arm raised)</div>
@@ -60,6 +67,16 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 </div>
 <script>
 let cur=null, busy=false, showFrames=false, backK=0, hand='unknown';
+const NAMES={two:'+2',three:'+3',four:'+4',points_unclear:'+? (count unclear)',advantage:'Advantage',penalty:'Penalty / stall',deduction:'Deduction',dq:'DQ',winner_raise:'Winner',cancel_score:'Wave off',procedural:'Procedural',not_signal:'Not a signal',cant_tell:'Too blurry',hand_not_visible:'Hand not in crop',ref_not_tracked:'Ref not tracked'};
+const HANDN={armband:'armband hand',no_armband:'no-armband hand',unknown:'band not visible'};
+function showGuess(){const g=cur&&cur.guess, el=document.getElementById('guess');
+ document.querySelectorAll('#bar button[data-l]').forEach(b=>b.classList.toggle('guessed',!!g&&b.dataset.l===g.signal));
+ el.className='';if(!g){return;}
+ el.classList.add('on');if(g.route==='drop')el.classList.add('drop');else if(g.route==='review')el.classList.add('review');
+ const pct=g.confidence!=null?` ${Math.round(100*g.confidence)}%`:'';
+ const lead=g.route==='drop'?'Neon thinks unusable:':g.route==='review'?'Neon unsure, best guess:':'Neon guess:';
+ document.getElementById('gtxt').innerHTML=`${lead} <b>${NAMES[g.signal]||g.signal}</b>, ${HANDN[g.hand||'unknown']}${pct}${g.why?'<br>'+g.why.replace(/[<>&]/g,''):''}`;}
+function confirmGuess(){if(cur&&cur.guess)send(cur.guess.signal);}
 function setHand(h){hand=h;document.querySelectorAll('#bar button.hand').forEach(b=>b.classList.toggle('sel',b.dataset.h===h));}
 function renderFrames(){const el=document.getElementById('frames');
  if(!cur||cur.done){el.innerHTML='';return;}
@@ -79,7 +96,7 @@ async function show(d){cur=d;const rv=document.getElementById('review');
  document.getElementById('meta').innerHTML=`<span id="sid">${cur.sample_id}</span>  |  #${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  tracked: ${armTxt}`;
  if(cur.review){rv.style.display='block';rv.textContent=`Reviewing earlier sample (${backK} back). Current: ${cur.label}${cur.hand?' / '+cur.hand:''}. Tap to change, or Newest to return.`;}
  else{rv.style.display='none';}
- document.getElementById('comment').value=cur.comment||'';setHand(cur.hand||'unknown');
+ document.getElementById('comment').value=cur.comment||'';setHand(cur.hand||(cur.guess&&cur.guess.hand)||'unknown');showGuess();
  setMedia();renderFrames();window.scrollTo(0,0);fit();}
 function fit(){const bar=document.getElementById('bar'),r=document.documentElement.style;
  r.setProperty('--barh',(bar.offsetHeight+8)+'px');
@@ -99,6 +116,7 @@ async function send(label){if(!cur||cur.done||busy)return;busy=true;
  if(cur.review&&backK>1){backK-=1;const r=await fetch('/back?k='+backK);await show(await r.json());}else{await next();}}finally{busy=false;}}
 document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
 document.querySelectorAll('#bar button.hand').forEach(b=>b.addEventListener('click',()=>setHand(b.dataset.h)));
+document.getElementById('confirm').addEventListener('click',confirmGuess);
 document.getElementById('back').addEventListener('click',back);
 document.getElementById('fwd').addEventListener('click',next);
 document.getElementById('replay').addEventListener('click',()=>{['vstack','vside'].forEach(id=>{const v=document.getElementById(id);try{v.currentTime=0;v.play();}catch(e){}});});
@@ -106,6 +124,6 @@ document.getElementById('comment').addEventListener('keydown',e=>{if(e.key==='En
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='comment')return;
  const hk={'a':'armband','z':'no_armband','c':'unknown'};
  const m={'2':'two','3':'three','4':'four','u':'points_unclear','v':'advantage','p':'penalty','e':'deduction','q':'dq','g':'procedural','d':'cancel_score','w':'winner_raise','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
- if(hk[e.key])setHand(hk[e.key]); else if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
+ if(e.key==='Enter'){e.preventDefault();confirmGuess();} else if(hk[e.key])setHand(hk[e.key]); else if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
 next();
 </script></body></html>

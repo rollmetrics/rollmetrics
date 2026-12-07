@@ -108,6 +108,8 @@ def main() -> int:
     ap.add_argument("--host", type=str, default="127.0.0.1", help="Use 0.0.0.0 to reach it from a phone on the same Wi-Fi")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--gif-only", action="store_true", help="Serve bursts that already have a rendered GIF first")
+    ap.add_argument("--prelabels", type=Path, default=Path("data/runtime/hand_crops/vlm_pilot_v1/prelabels_v1.jsonl"),
+                    help="VLM best guesses (read live); guessed clips are served first for confirm / modify")
     args = ap.parse_args()
     roots: list[Path] = list(args.crops)
     pools = [[{**b, "root": ri} for b in build_bursts(r, args.seed)] for ri, r in enumerate(roots)]
@@ -126,6 +128,19 @@ def main() -> int:
 
     def has_media(b: dict[str, Any]) -> bool:
         return video_path(b, "side").exists() or gif_path(b).exists()
+
+    def guesses() -> dict[str, dict[str, Any]]:
+        """Latest VLM guess per burst (file grows while the pre-label run is in progress)."""
+        out: dict[str, dict[str, Any]] = {}
+        if args.prelabels.exists():
+            for x in args.prelabels.read_text().splitlines():
+                try:
+                    r = json.loads(x)
+                except json.JSONDecodeError:
+                    continue  # partially written last line
+                if r.get("burst_id") in by_id and r.get("signal"):
+                    out[r["burst_id"]] = {k: r.get(k) for k in ("signal", "hand", "confidence", "route", "why", "gesture_id")}
+        return out
     done: list[str] = []
     if args.out.exists():
         done = [json.loads(x)["burst_id"] for x in args.out.read_text().splitlines() if x.strip()]
@@ -152,12 +167,15 @@ def main() -> int:
                 pending = [b for b in bursts if b["burst_id"] not in done_set]
                 if args.gif_only:
                     pending = [b for b in pending if has_media(b)] or pending
+                g = guesses()
+                pending = [b for b in pending if b["burst_id"] in g] + [b for b in pending if b["burst_id"] not in g]
                 nxt = pending[0] if pending else None
                 payload = {"done": True} if nxt is None else {
                     "done": False, "burst_id": nxt["burst_id"], "sample_id": sample_id(nxt["burst_id"]),
                     "frames": [f"{nxt['root']}/{f}" for f in nxt["frames"]],
                     "venue": nxt["venue"], "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set),
-                    "n_total": len(bursts), "has_gif": gif_path(nxt).exists(),
+                    "n_total": len(bursts), "has_gif": gif_path(nxt).exists(), "guess": g.get(nxt["burst_id"]),
+                    "n_guessed_left": sum(1 for b in pending if b["burst_id"] in g),
                     "has_video": video_path(nxt, "side").exists() and video_path(nxt, "stack").exists()}
                 self._send(200, json.dumps(payload).encode(), "application/json")
             elif u.path == "/back":
@@ -174,7 +192,8 @@ def main() -> int:
                            "n_frames": b["n_frames"], "n_done": len(done_set) - k, "n_total": len(bursts),
                            "has_gif": gif_path(b).exists(),
                            "has_video": video_path(b, "side").exists() and video_path(b, "stack").exists(),
-                           "label": r.get("label"), "hand": r.get("hand", "unknown"), "comment": r.get("comment", "")}
+                           "label": r.get("label"), "hand": r.get("hand", "unknown"), "comment": r.get("comment", ""),
+                           "guess": r.get("vlm_guess")}
                 self._send(200, json.dumps(payload).encode(), "application/json")
             elif u.path == "/video":
                 q = parse_qs(u.query)
@@ -239,6 +258,10 @@ def main() -> int:
                         "label": body["label"], "hand": body.get("hand") if body.get("hand") in HANDS else "unknown",
                         "comment": str(body.get("comment") or "")[:500], "frames": b["frames"],
                         "crops_root": str(roots[b["root"]]), "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                    gs = guesses().get(b["burst_id"])
+                    if gs:
+                        same = gs.get("signal") == rec["label"] and (gs.get("hand") or "unknown") == rec["hand"]
+                        rec |= {"vlm_guess": gs, "decision": "confirmed" if same else "modified"}
                     if b["burst_id"] in done_set:
                         # Re-label from Back: replace in place, keep history order
                         lines = [x for x in args.out.read_text().splitlines() if x.strip()]
