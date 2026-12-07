@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HighlightReelModal } from "../components/HighlightReelModal";
 import { api } from "../api";
+import { pickGooglePhotosVideo, requestGooglePhotosAccessToken } from "../googlePhotos";
 import type { ShowcaseMatch } from "../types";
 
 const SAMPLE_MATCH: ShowcaseMatch = {
@@ -30,6 +31,10 @@ describe("HighlightReelModal", () => {
 
   afterEach(() => {
     cleanup();
+    delete window.google;
+    document
+      .querySelectorAll('script[src*="accounts.google.com/gsi/client"]')
+      .forEach((el) => el.remove());
   });
 
   it("loads auto-selected clips, toggles options, renders reel, and shows preview", async () => {
@@ -519,6 +524,677 @@ describe("HighlightReelModal", () => {
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() => {
       expect(screen.getByTestId("reel-error")).toHaveTextContent(/Direct upload failed \(500\)/i);
+    });
+  });
+
+  it("attaches a video from Google Photos via lazy auth config, picker polling, and auto-renders reel", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "youtube",
+      youtube_url: "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    const authConfigSpy = vi.spyOn(api, "getAuthConfig").mockResolvedValue({
+      environment: "cloud",
+      google_client_id: "client-123.apps.googleusercontent.com",
+      allow_local_dev_bypass: false,
+      auth_required: true,
+      public_url: "https://rollmetrics.ca",
+      default_profile: "cloud",
+    });
+    const initTokenClient = vi.fn((cfg: {
+      client_id: string;
+      scope: string;
+      callback: (resp: { access_token?: string }) => void;
+    }) => ({
+      requestAccessToken: () => {
+        cfg.callback({ access_token: "ya29.photos-token-123" });
+      },
+    }));
+    window.google = { accounts: { oauth2: { initTokenClient } } };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    const createSessionSpy = vi.spyOn(api, "createGooglePhotosSession").mockResolvedValue({
+      session_id: "sess_photos_1",
+      picker_uri: "https://photospicker.google.com/v1/session/sess_photos_1",
+    });
+    const pollSessionSpy = vi
+      .spyOn(api, "pollGooglePhotosSession")
+      .mockResolvedValueOnce({
+        session_id: "sess_photos_1",
+        media_items_set: false,
+        item: null,
+      })
+      .mockResolvedValueOnce({
+        session_id: "sess_photos_1",
+        media_items_set: true,
+        item: {
+          id: "item_1",
+          type: "VIDEO",
+          filename: "semifinal_mat_cam.mp4",
+          mime_type: "video/mp4",
+          base_url: "https://lh3.googleusercontent.com/lr/video-123",
+        },
+      });
+    const attachPhotosSpy = vi.spyOn(api, "attachMatchVideoGooglePhotos").mockResolvedValue({
+      match: {
+        ...SAMPLE_MATCH,
+        video_url: "/api/matches/mc9_semifinal/video",
+        video_path: "/tmp/semifinal_mat_cam.mp4",
+      },
+      video_source: "gcs",
+      youtube_url: "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+    });
+    const createReelSpy = vi.spyOn(api, "createHighlightReel").mockResolvedValue({
+      job_id: "reel_photos_1",
+      match_id: "mc9_semifinal",
+      status: "completed",
+      progress: 100,
+      stage: "Ready",
+      cached: false,
+      filename: "reel_photos_1.mp4",
+      url: "/api/media/reels/reel_photos_1.mp4",
+      download_url: "/api/media/reels/reel_photos_1.mp4?download=1",
+      aspect_ratio: "9:16",
+      clip_count: 1,
+      duration_sec: 6.0,
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("reel-attach-btn")).toHaveLength(1);
+      expect(screen.getAllByTestId("reel-attach-photos-btn")).toHaveLength(1);
+      expect(screen.getAllByTestId("reel-attach-drive-btn")).toHaveLength(1);
+    });
+
+    fireEvent.click(screen.getByTestId("reel-attach-photos-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-photos-picker-link")).toHaveAttribute(
+        "href",
+        "https://photospicker.google.com/v1/session/sess_photos_1",
+      );
+    });
+    expect(screen.getByTestId("reel-attach-progress")).toHaveTextContent(
+      "Select a video in Google Photos, then return here.",
+    );
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://photospicker.google.com/v1/session/sess_photos_1",
+      "_blank",
+      "noopener,noreferrer",
+    );
+
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => {
+      expect(pollSessionSpy).toHaveBeenCalledTimes(1);
+    });
+
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-preview-box")).toBeInTheDocument();
+    });
+    expect(authConfigSpy).toHaveBeenCalledTimes(1);
+    expect(initTokenClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        client_id: "client-123.apps.googleusercontent.com",
+        scope: "https://www.googleapis.com/auth/photospicker.mediaitems.readonly",
+      }),
+    );
+    expect(createSessionSpy).toHaveBeenCalledWith("ya29.photos-token-123");
+    expect(attachPhotosSpy).toHaveBeenCalledWith("mc9_semifinal", {
+      access_token: "ya29.photos-token-123",
+      base_url: "https://lh3.googleusercontent.com/lr/video-123",
+      filename: "semifinal_mat_cam.mp4",
+    });
+    expect(createReelSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match_id: "mc9_semifinal",
+        video_path: "/tmp/semifinal_mat_cam.mp4",
+      }),
+    );
+    expect(screen.getByTestId("reel-attach-success")).toHaveTextContent(
+      "Source MP4 attached. Your existing timestamps are preserved.",
+    );
+  });
+
+  it("shows errors when Google Photos client ID is missing or OAuth fails", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "unavailable",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    vi.spyOn(api, "getAuthConfig")
+      .mockResolvedValueOnce({
+        environment: "local",
+        google_client_id: "",
+        allow_local_dev_bypass: true,
+        auth_required: false,
+        public_url: "http://localhost:8090",
+        default_profile: "cloud",
+      })
+      .mockResolvedValueOnce({
+        environment: "cloud",
+        google_client_id: "client-oauth-err.apps.googleusercontent.com",
+        allow_local_dev_bypass: false,
+        auth_required: true,
+        public_url: "https://rollmetrics.ca",
+        default_profile: "cloud",
+      });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-attach-photos-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("reel-attach-photos-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-error")).toHaveTextContent(
+        "Google Photos import is not configured on this server.",
+      );
+    });
+    expect(screen.getAllByTestId("reel-attach-photos-btn")).toHaveLength(1);
+
+    window.google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: (cfg) => ({
+            requestAccessToken: () => {
+              cfg.error_callback?.({ type: "popup_closed", message: "Popup closed by user." });
+            },
+          }),
+        },
+      },
+    };
+
+    fireEvent.click(screen.getByTestId("reel-attach-photos-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-error")).toHaveTextContent("Popup closed by user.");
+    });
+  });
+
+  it("cancels Google Photos picker cleanly while waiting and on modal unmount", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "youtube",
+      youtube_url: "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    const authConfigSpy = vi.spyOn(api, "getAuthConfig");
+    window.google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: (cfg) => ({
+            requestAccessToken: () => {
+              cfg.callback({ access_token: "ya29.cancel-token" });
+            },
+          }),
+        },
+      },
+    };
+    vi.spyOn(window, "open").mockReturnValue(null);
+    vi.spyOn(api, "createGooglePhotosSession").mockResolvedValue({
+      session_id: "sess_cancel",
+      picker_uri: "https://photospicker.google.com/v1/session/sess_cancel",
+    });
+    const attachSpy = vi.spyOn(api, "attachMatchVideoGooglePhotos");
+
+    const { unmount } = render(
+      <HighlightReelModal
+        match={SAMPLE_MATCH}
+        onClose={vi.fn()}
+        googleClientId="prop-client-id.apps.googleusercontent.com"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-attach-photos-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("reel-attach-photos-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-photos-cancel-btn")).toBeInTheDocument();
+    });
+    expect(authConfigSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("reel-photos-cancel-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("reel-attach-progress")).not.toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("reel-error")).not.toBeInTheDocument();
+    expect(attachSpy).not.toHaveBeenCalled();
+
+    // Start again and unmount mid-wait to verify unmount cancellation
+    fireEvent.click(screen.getByTestId("reel-attach-photos-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-photos-picker-link")).toBeInTheDocument();
+    });
+    unmount();
+    expect(attachSpy).not.toHaveBeenCalled();
+  });
+
+  it("attaches a Google Drive video link via inline form and auto-renders reel", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "youtube",
+      youtube_url: "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    let resolveDrive: ((val: {
+      match: ShowcaseMatch;
+      video_source: "local" | "gcs" | "youtube" | "unavailable";
+      youtube_url?: string;
+    }) => void) | null = null;
+    const attachDriveSpy = vi.spyOn(api, "attachMatchVideoGoogleDrive").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDrive = resolve;
+        }),
+    );
+    const createReelSpy = vi.spyOn(api, "createHighlightReel").mockResolvedValue({
+      job_id: "reel_drive_1",
+      match_id: "mc9_semifinal",
+      status: "completed",
+      progress: 100,
+      stage: "Ready",
+      cached: false,
+      filename: "reel_drive_1.mp4",
+      url: "/api/media/reels/reel_drive_1.mp4",
+      download_url: "/api/media/reels/reel_drive_1.mp4?download=1",
+      aspect_ratio: "9:16",
+      clip_count: 1,
+      duration_sec: 6.0,
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-attach-drive-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("reel-attach-drive-btn"));
+    expect(screen.getByTestId("reel-attach-drive-form")).toBeInTheDocument();
+    expect(screen.getByTestId("reel-attach-drive-input")).toHaveAttribute(
+      "placeholder",
+      "Paste shared Google Drive video link...",
+    );
+
+    // Cancel closes and clears the inline form
+    fireEvent.change(screen.getByTestId("reel-attach-drive-input"), {
+      target: { value: "https://drive.google.com/file/d/draft/view" },
+    });
+    fireEvent.click(screen.getByTestId("reel-attach-drive-cancel"));
+    expect(screen.queryByTestId("reel-attach-drive-form")).not.toBeInTheDocument();
+
+    // Re-open, enter Drive link, and submit
+    fireEvent.click(screen.getByTestId("reel-attach-drive-btn"));
+    expect(screen.getByTestId("reel-attach-drive-input")).toHaveValue("");
+    fireEvent.change(screen.getByTestId("reel-attach-drive-input"), {
+      target: { value: "  https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing  " },
+    });
+    fireEvent.click(screen.getByTestId("reel-attach-drive-submit"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-attach-progress")).toHaveTextContent(
+        "Downloading video from Google Drive...",
+      );
+    });
+    expect(attachDriveSpy).toHaveBeenCalledWith("mc9_semifinal", {
+      drive_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing",
+    });
+
+    await act(async () => {
+      resolveDrive?.({
+        match: { ...SAMPLE_MATCH, video_path: "/tmp/mc9_drive.mp4" },
+        video_source: "local",
+        youtube_url: "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-preview-box")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("reel-attach-drive-form")).not.toBeInTheDocument();
+    expect(screen.getByTestId("reel-attach-success")).toHaveTextContent(
+      "Source MP4 attached. Your existing timestamps are preserved.",
+    );
+    expect(createReelSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match_id: "mc9_semifinal",
+        video_path: "/tmp/mc9_drive.mp4",
+      }),
+    );
+  });
+
+  it("validates empty Google Drive link and displays API errors cleanly", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "unavailable",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    const attachDriveSpy = vi
+      .spyOn(api, "attachMatchVideoGoogleDrive")
+      .mockRejectedValue(
+        new Error(
+          "Could not download from Google Drive. Make sure link sharing is set to 'Anyone with the link'.",
+        ),
+      );
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-attach-drive-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("reel-attach-drive-btn"));
+    fireEvent.click(screen.getByTestId("reel-attach-drive-submit"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-error")).toHaveTextContent(
+        "Paste a shared Google Drive video link.",
+      );
+    });
+    expect(attachDriveSpy).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId("reel-attach-drive-form")).toHaveLength(1);
+
+    fireEvent.change(screen.getByTestId("reel-attach-drive-input"), {
+      target: { value: "https://drive.google.com/file/d/private123/view" },
+    });
+    fireEvent.click(screen.getByTestId("reel-attach-drive-submit"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-error")).toHaveTextContent(
+        /Make sure link sharing is set to 'Anyone with the link'/i,
+      );
+    });
+  });
+
+  it("calls attachMatchVideoGooglePhotos and attachMatchVideoGoogleDrive API endpoints with exact contract", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            match: SAMPLE_MATCH,
+            video_source: "gcs",
+            youtube_url: "https://www.youtube.com/watch?v=abc",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            match: SAMPLE_MATCH,
+            video_source: "local",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const photosRes = await api.attachMatchVideoGooglePhotos("mc9_semifinal", {
+      access_token: "ya29.token",
+      base_url: "https://lh3.googleusercontent.com/lr/abc",
+      filename: "clip.mp4",
+    });
+    expect(photosRes.video_source).toBe("gcs");
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      "/api/matches/mc9_semifinal/attach-video/google-photos",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          access_token: "ya29.token",
+          base_url: "https://lh3.googleusercontent.com/lr/abc",
+          filename: "clip.mp4",
+        }),
+      }),
+    );
+
+    const driveRes = await api.attachMatchVideoGoogleDrive("mc9_semifinal", {
+      drive_url: "https://drive.google.com/file/d/12345/view",
+    });
+    expect(driveRes.video_source).toBe("local");
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      "/api/matches/mc9_semifinal/attach-video/google-drive",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          drive_url: "https://drive.google.com/file/d/12345/view",
+        }),
+      }),
+    );
+  });
+});
+
+describe("googlePhotos helper", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    delete window.google;
+    document
+      .querySelectorAll('script[src*="accounts.google.com/gsi/client"]')
+      .forEach((el) => el.remove());
+  });
+
+  it("injects the GIS script, handles load/error, and rejects when oauth2 is unavailable or denied", async () => {
+    // Script injection error path
+    const errPromise = requestGooglePhotosAccessToken("cid-1");
+    const injectedErr = document.querySelector(
+      'script[src*="accounts.google.com/gsi/client"]',
+    ) as HTMLScriptElement;
+    expect(injectedErr).toBeTruthy();
+    injectedErr.onerror?.(new Event("error"));
+    await expect(errPromise).rejects.toThrow("Could not load Google sign-in script.");
+    injectedErr.remove();
+
+    // Script injection load with missing oauth2
+    const missingPromise = requestGooglePhotosAccessToken("cid-2");
+    const injectedOk = document.querySelector(
+      'script[src*="accounts.google.com/gsi/client"]',
+    ) as HTMLScriptElement;
+    injectedOk.onload?.(new Event("load"));
+    await expect(missingPromise).rejects.toThrow(
+      "Google Photos sign-in is not available in this browser.",
+    );
+
+    // Existing script element waits for load event and handles callback error
+    const existingPromise = requestGooglePhotosAccessToken("cid-3");
+    window.google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: (cfg) => ({
+            requestAccessToken: () => {
+              cfg.callback({ error: "access_denied" });
+            },
+          }),
+        },
+      },
+    };
+    injectedOk.dispatchEvent(new Event("load"));
+    await expect(existingPromise).rejects.toThrow("access_denied");
+  });
+
+  it("handles missing picker session, timer polling, timeout, and cancellation in pickGooglePhotosVideo", async () => {
+    window.google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: (cfg) => ({
+            requestAccessToken: () => {
+              cfg.callback({ access_token: "ya29.helper-token" });
+            },
+          }),
+        },
+      },
+    };
+    vi.spyOn(window, "open").mockReturnValue(null);
+
+    // Already cancelled before start
+    await expect(
+      pickGooglePhotosVideo({ clientId: "cid", isCancelled: () => true }),
+    ).resolves.toBeNull();
+
+    // Missing picker_uri / session_id
+    vi.spyOn(api, "createGooglePhotosSession").mockResolvedValueOnce({
+      session_id: "",
+      picker_uri: "",
+    });
+    await expect(
+      pickGooglePhotosVideo({ clientId: "cid", isCancelled: () => false }),
+    ).rejects.toThrow("Google Photos did not return a picker session.");
+
+    // Timeout while polling via interval
+    vi.spyOn(api, "createGooglePhotosSession").mockResolvedValueOnce({
+      session_id: "sess_timeout",
+      picker_uri: "https://photospicker.google.com/v1/session/sess_timeout",
+    });
+    vi.spyOn(api, "pollGooglePhotosSession").mockResolvedValue({
+      session_id: "sess_timeout",
+      media_items_set: false,
+      item: null,
+    });
+    await expect(
+      pickGooglePhotosVideo({
+        clientId: "cid",
+        isCancelled: () => false,
+        pollIntervalMs: 5,
+        timeoutMs: 25,
+      }),
+    ).rejects.toThrow("Timed out waiting for a video selection in Google Photos.");
+
+    // Timer-driven happy path without visibilitychange
+    vi.spyOn(api, "createGooglePhotosSession").mockResolvedValueOnce({
+      session_id: "sess_ok",
+      picker_uri: "https://photospicker.google.com/v1/session/sess_ok",
+    });
+    vi.spyOn(api, "pollGooglePhotosSession").mockResolvedValueOnce({
+      session_id: "sess_ok",
+      media_items_set: true,
+      item: {
+        id: "vid_1",
+        type: "VIDEO",
+        filename: "finals.mp4",
+        mime_type: "video/mp4",
+        base_url: "https://lh3.googleusercontent.com/lr/finals",
+      },
+    });
+    const onPickerReady = vi.fn();
+    const res = await pickGooglePhotosVideo({
+      clientId: "cid",
+      isCancelled: () => false,
+      onPickerReady,
+      pollIntervalMs: 5,
+      timeoutMs: 500,
+    });
+    expect(onPickerReady).toHaveBeenCalledWith(
+      "https://photospicker.google.com/v1/session/sess_ok",
+    );
+    expect(res).toEqual({
+      accessToken: "ya29.helper-token",
+      item: {
+        id: "vid_1",
+        type: "VIDEO",
+        filename: "finals.mp4",
+        mime_type: "video/mp4",
+        base_url: "https://lh3.googleusercontent.com/lr/finals",
+      },
     });
   });
 });

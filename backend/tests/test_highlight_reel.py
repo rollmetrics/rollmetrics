@@ -1499,3 +1499,511 @@ def test_attach_match_video_init_gcs_and_multipart_flows(
     assert resp_cloud_file.status_code == 200
     assert resp_cloud_file.json()["video_source"] == "gcs"
     assert ("rm-test-bucket", res_data["gcs_object"]) not in main_mod._GCS_OBJECT_SIZE_CACHE
+
+
+def test_attach_match_video_google_photos_and_drive_flows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import hashlib
+    import json
+    from collections.abc import AsyncIterator
+
+    import rollmetrics.auth as auth_mod
+    import rollmetrics.main as main_mod
+    import rollmetrics.video.google_photos as gp_mod
+    from rollmetrics.storage import RuntimeStateStore
+
+    rt = tmp_path / "runtime_cloud_attach"
+    matches_dir = rt / "matches"
+    matches_dir.mkdir(parents=True, exist_ok=True)
+    email = "coach@example.com"
+    user_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:12]
+    yt_url = "https://www.youtube.com/watch?v=7IAgX1R-Da8"
+    valid_gp_url = "https://lh3.googleusercontent.com/lr/sample-match-video-url"
+    drive_file_id = "1AbCdEfGhIjKlMnOpQrStUvWxYz"
+    drive_share_url = f"https://drive.google.com/file/d/{drive_file_id}/view?usp=sharing"
+
+    # Attaching source videos must never touch daily analysis quota
+    def _no_quota(*_a: object, **_kw: object) -> dict[str, Any]:
+        raise AssertionError("Attach endpoints must not consume analysis quota")
+
+    monkeypatch.setattr(main_mod, "check_and_record_daily_quota", _no_quota)
+
+    cfg_local = Settings(
+        environment="local",
+        runtime_dir=rt,
+        gcs_bucket="",
+        allow_local_dev_bypass=True,
+    )
+    (matches_dir / "ytLocalGp1.json").write_text(
+        json.dumps(
+            {
+                "id": "ytLocalGp1",
+                "title": "YouTube Match Photos",
+                "owner_email": email,
+                "video_url": yt_url,
+                "athlete_a": {"name": "Alex"},
+                "athlete_b": {"name": "Rival"},
+                "events": [{"id": "e1", "video_sec": 12.0, "actor": "A", "call": "+2 PTS"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (matches_dir / "plainLocal1.json").write_text(
+        json.dumps(
+            {
+                "id": "plainLocal1",
+                "title": "Plain Match Drive",
+                "owner_email": email,
+                "video_url": "/api/matches/plainLocal1/video",
+                "athlete_a": {"name": "Alex"},
+                "athlete_b": {"name": "Rival"},
+                "events": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    app_local = create_app(cfg_local)
+    client_local = TestClient(app_local)
+
+    # Demo user receives 403 on both attach endpoints
+    demo_hdrs = {"Authorization": f"Bearer {auth_mod.DEMO_USER_TOKEN}"}
+    assert (
+        client_local.post(
+            "/api/matches/ytLocalGp1/attach-video/google-photos",
+            headers=demo_hdrs,
+            json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+        ).status_code
+        == 403
+    )
+    assert (
+        client_local.post(
+            "/api/matches/ytLocalGp1/attach-video/google-drive",
+            headers=demo_hdrs,
+            json={"drive_url": drive_share_url},
+        ).status_code
+        == 403
+    )
+
+    # Google Photos: 400 invalid base_url
+    bad_gp_url = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": "https://evil.example.com/video.mp4"},
+    )
+    assert bad_gp_url.status_code == 400
+    assert bad_gp_url.json()["detail"] == "Invalid Google Photos media URL."
+
+    # Google Photos: 400 ValueError cleans up temp file
+    async def _gp_value_err(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
+        dest.write_bytes(b"partial")
+        raise ValueError("Invalid Google Photos stream")
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_value_err)
+    resp_gp_val = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": valid_gp_url, "filename": "clip.avi"},
+    )
+    assert resp_gp_val.status_code == 400
+    assert "Invalid Google Photos stream" in resp_gp_val.json()["detail"]
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+
+    # Google Photos: streaming max_bytes ValueError maps to 413 and cleans up temp file
+    async def _gp_stream_too_large(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
+        dest.write_bytes(b"partial")
+        raise ValueError("Google Photos video exceeds maximum supported size.")
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_stream_too_large)
+    resp_gp_stream_413 = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+    )
+    assert resp_gp_stream_413.status_code == 413
+    assert resp_gp_stream_413.json()["detail"] == "Google Photos video exceeds 500 MiB limit."
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+
+    # Google Photos: 502 httpx.HTTPError cleans up temp file
+    async def _gp_http_err(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
+        dest.write_bytes(b"partial")
+        raise httpx.ConnectError("upstream down")
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_http_err)
+    resp_gp_502 = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+    )
+    assert resp_gp_502.status_code == 502
+    assert (
+        resp_gp_502.json()["detail"]
+        == "Failed to download video from Google Photos. Please try again."
+    )
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+
+    # Google Photos: 400 empty downloaded file
+    async def _gp_empty(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
+        dest.write_bytes(b"")
+        return 0
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_empty)
+    resp_gp_empty = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+    )
+    assert resp_gp_empty.status_code == 400
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+
+    # Google Photos: 413 post-download oversized file check (defense in depth)
+    async def _gp_big(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == 16
+        dest.write_bytes(b"x" * 64)
+        return 64
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_big)
+    monkeypatch.setattr(main_mod, "ATTACH_VIDEO_MAX_BYTES", 16)
+    resp_gp_413 = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+    )
+    assert resp_gp_413.status_code == 413
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+    monkeypatch.setattr(main_mod, "ATTACH_VIDEO_MAX_BYTES", 500 * 1024 * 1024)
+
+    # Google Photos: happy path preserves youtube_url, updates video_source, handles valid .mov suffix
+    gp_payload = b"G" * 2048
+    seen_gp_calls: list[tuple[str, str, str, int]] = []
+
+    async def _gp_ok(tok: str, url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        seen_gp_calls.append((tok, url, dest.suffix, max_bytes))
+        dest.write_bytes(gp_payload)
+        return len(gp_payload)
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_ok)
+    stale_local = matches_dir / "ytLocalGp1.mp4"
+    stale_local.write_bytes(b"old-stale-bytes")
+    resp_gp_ok = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={
+            "access_token": "gp-token-1234567890",
+            "base_url": valid_gp_url,
+            "filename": "match_clip.MOV",
+        },
+    )
+    assert resp_gp_ok.status_code == 200
+    gp_body = resp_gp_ok.json()
+    assert seen_gp_calls == [
+        ("gp-token-1234567890", valid_gp_url, ".mov", main_mod.ATTACH_VIDEO_MAX_BYTES)
+    ]
+    assert gp_body["video_source"] == "local"
+    assert gp_body["youtube_url"] == yt_url
+    assert gp_body["match"]["youtube_url"] == yt_url
+    assert gp_body["match"]["video_url"] == "/api/matches/ytLocalGp1/video"
+    assert (matches_dir / "ytLocalGp1.mp4").read_bytes() == gp_payload
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+
+    # Google Drive: 400 invalid Drive URL (HTTP URL and hyphenated slug)
+    for bad_drive_input in (
+        "https://example.com/not-a-drive-link",
+        "not-a-drive-url",
+        "not-a-valid-drive-url",
+    ):
+        resp_gd_bad = client_local.post(
+            "/api/matches/ytLocalGp1/attach-video/google-drive",
+            json={"drive_url": bad_drive_input},
+        )
+        assert resp_gd_bad.status_code == 400
+        assert (
+            resp_gd_bad.json()["detail"]
+            == "Provide a valid shared Google Drive video URL or file ID."
+        )
+
+    # Reusable fake streaming httpx.AsyncClient for Google Drive tests
+    recorded_drive_reqs: list[dict[str, Any]] = []
+    drive_behavior: dict[str, Any] = {
+        "status_code": 200,
+        "headers": {"content-type": "video/mp4"},
+        "chunks": [b"D" * 2048],
+        "error": None,
+    }
+
+    class _FakeDriveStreamResponse:
+        def __init__(self, req_url: str) -> None:
+            self.status_code = int(drive_behavior["status_code"])
+            self.headers = dict(drive_behavior["headers"])
+            self._req = httpx.Request("GET", req_url)
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                resp = httpx.Response(self.status_code, request=self._req)
+                raise httpx.HTTPStatusError("drive error", request=self._req, response=resp)
+
+        async def aiter_bytes(self, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]:
+            assert chunk_size == 1024 * 1024
+            if drive_behavior["error"] is not None:
+                raise drive_behavior["error"]
+            for ch in drive_behavior["chunks"]:
+                yield ch
+
+    class _FakeDriveAsyncClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self.kwargs = kwargs
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+        def stream(
+            self,
+            method: str,
+            url: str,
+            headers: dict[str, str] | None = None,
+        ) -> _FakeDriveStreamResponse:
+            recorded_drive_reqs.append(
+                {
+                    "method": method,
+                    "url": url,
+                    "headers": dict(headers or {}),
+                    "client_kwargs": dict(self.kwargs),
+                }
+            )
+            return _FakeDriveStreamResponse(url)
+
+    monkeypatch.setattr(main_mod.httpx, "AsyncClient", _FakeDriveAsyncClient)
+
+    # Google Drive: 400 HTML interstitial / non-shared page
+    drive_behavior.update(
+        {
+            "status_code": 200,
+            "headers": {"content-type": "text/html; charset=utf-8"},
+            "chunks": [b"<html>Sign in</html>"],
+            "error": None,
+        }
+    )
+    resp_gd_html = client_local.post(
+        "/api/matches/plainLocal1/attach-video/google-drive",
+        json={"drive_url": drive_share_url},
+    )
+    assert resp_gd_html.status_code == 400
+    assert (
+        resp_gd_html.json()["detail"]
+        == "Could not download from Google Drive. Make sure link sharing is set to 'Anyone with the link'."
+    )
+    assert list(matches_dir.glob("plainLocal1.*.gdrive.mp4")) == []
+
+    # Google Drive: 400 empty stream
+    drive_behavior.update(
+        {
+            "status_code": 200,
+            "headers": {"content-type": "video/mp4"},
+            "chunks": [],
+            "error": None,
+        }
+    )
+    resp_gd_empty = client_local.post(
+        "/api/matches/plainLocal1/attach-video/google-drive",
+        json={"drive_url": drive_share_url},
+    )
+    assert resp_gd_empty.status_code == 400
+    assert resp_gd_empty.json()["detail"] == "Google Drive file returned empty content."
+    assert list(matches_dir.glob("plainLocal1.*.gdrive.mp4")) == []
+
+    # Google Drive: 413 oversized stream
+    drive_behavior.update(
+        {
+            "status_code": 200,
+            "headers": {"content-type": "video/mp4"},
+            "chunks": [b"1" * 10, b"2" * 10],
+            "error": None,
+        }
+    )
+    monkeypatch.setattr(main_mod, "ATTACH_VIDEO_MAX_BYTES", 15)
+    resp_gd_413 = client_local.post(
+        "/api/matches/plainLocal1/attach-video/google-drive",
+        json={"drive_url": drive_share_url},
+    )
+    assert resp_gd_413.status_code == 413
+    assert list(matches_dir.glob("plainLocal1.*.gdrive.mp4")) == []
+    monkeypatch.setattr(main_mod, "ATTACH_VIDEO_MAX_BYTES", 500 * 1024 * 1024)
+
+    # Google Drive: 502 httpx.HTTPStatusError (404 from Drive) and ConnectError during stream
+    drive_behavior.update(
+        {
+            "status_code": 404,
+            "headers": {"content-type": "application/json"},
+            "chunks": [],
+            "error": None,
+        }
+    )
+    resp_gd_502_status = client_local.post(
+        "/api/matches/plainLocal1/attach-video/google-drive",
+        json={"drive_url": drive_share_url},
+    )
+    assert resp_gd_502_status.status_code == 502
+    assert resp_gd_502_status.json()["detail"] == "Failed to download Google Drive video."
+
+    drive_behavior.update(
+        {
+            "status_code": 200,
+            "headers": {"content-type": "video/mp4"},
+            "chunks": [],
+            "error": httpx.ConnectError("stream interrupted"),
+        }
+    )
+    resp_gd_502_net = client_local.post(
+        "/api/matches/plainLocal1/attach-video/google-drive",
+        json={"drive_url": drive_share_url},
+    )
+    assert resp_gd_502_net.status_code == 502
+    assert resp_gd_502_net.json()["detail"] == "Failed to download Google Drive video."
+    assert list(matches_dir.glob("plainLocal1.*.gdrive.mp4")) == []
+
+    # Google Drive: shared link happy path (no access_token, non-YouTube match)
+    drive_bytes = b"V" * 2048
+    drive_behavior.update(
+        {
+            "status_code": 200,
+            "headers": {"content-type": "video/mp4"},
+            "chunks": [drive_bytes[:1024], drive_bytes[1024:]],
+            "error": None,
+        }
+    )
+    recorded_drive_reqs.clear()
+    resp_gd_shared = client_local.post(
+        "/api/matches/plainLocal1/attach-video/google-drive",
+        json={"drive_url": drive_share_url},
+    )
+    assert resp_gd_shared.status_code == 200
+    gd_shared_body = resp_gd_shared.json()
+    assert gd_shared_body["video_source"] == "local"
+    assert gd_shared_body["youtube_url"] == ""
+    assert (matches_dir / "plainLocal1.mp4").read_bytes() == drive_bytes
+    assert recorded_drive_reqs == [
+        {
+            "method": "GET",
+            "url": (
+                f"https://drive.usercontent.google.com/download"
+                f"?id={drive_file_id}&export=download&confirm=t"
+            ),
+            "headers": {},
+            "client_kwargs": {"timeout": 180.0, "follow_redirects": True},
+        }
+    ]
+
+    # Cloud mode: 401 unauth + OAuth Bearer Drive happy path + Photos cloud GCS cache clearing
+    monkeypatch.setattr(
+        auth_mod.google_id_token,
+        "verify_oauth2_token",
+        lambda *_a, **_kw: {"email": email, "name": "Coach", "email_verified": True},
+    )
+    cfg_cloud = Settings(
+        environment="cloud",
+        runtime_dir=rt,
+        gcs_bucket="rm-attach-bucket",
+        google_client_id="test-client-id",
+        allow_open_signup=True,
+        allow_local_dev_bypass=False,
+    )
+    old_gcs_obj = f"uploads/{user_hash}/legacy.mp4"
+    RuntimeStateStore(cfg_cloud).put_record(
+        "matches",
+        "ytCloudAttach1",
+        {
+            "id": "ytCloudAttach1",
+            "title": "Cloud Match Attach",
+            "owner_email": email,
+            "gcs_object": old_gcs_obj,
+            "video_url": yt_url,
+            "athlete_a": {"name": "Alex"},
+            "athlete_b": {"name": "Rival"},
+            "events": [{"id": "e1", "video_sec": 8.0, "actor": "A", "call": "+2 PTS"}],
+        },
+    )
+    app_cloud = create_app(cfg_cloud)
+    client_cloud = TestClient(app_cloud)
+    auth_hdrs = {"Authorization": "Bearer cloud-attach-tok"}
+
+    # 401 unauthenticated in cloud mode for both routes
+    assert (
+        client_cloud.post(
+            "/api/matches/ytCloudAttach1/attach-video/google-photos",
+            json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+        ).status_code
+        == 401
+    )
+    assert (
+        client_cloud.post(
+            "/api/matches/ytCloudAttach1/attach-video/google-drive",
+            json={"drive_url": drive_share_url},
+        ).status_code
+        == 401
+    )
+
+    monkeypatch.setattr(
+        main_mod,
+        "_upload_match_mp4_to_gcs",
+        lambda _p, mid, _s: f"matches/{mid}.mp4",
+    )
+
+    # Drive OAuth Bearer happy path in cloud mode preserves youtube_url and clears GCS cache
+    main_mod._GCS_OBJECT_SIZE_CACHE[("rm-attach-bucket", old_gcs_obj)] = 1111
+    main_mod._GCS_OBJECT_SIZE_CACHE[("rm-attach-bucket", "matches/ytCloudAttach1.mp4")] = 2222
+    stale_cloud_mp4 = matches_dir / "ytCloudAttach1.mp4"
+    stale_cloud_mp4.write_bytes(b"stale-local-copy")
+    recorded_drive_reqs.clear()
+
+    resp_gd_oauth = client_cloud.post(
+        "/api/matches/ytCloudAttach1/attach-video/google-drive",
+        headers=auth_hdrs,
+        json={"drive_url": drive_file_id, "access_token": "drive-oauth-secret-123"},
+    )
+    assert resp_gd_oauth.status_code == 200
+    gd_oauth_body = resp_gd_oauth.json()
+    assert gd_oauth_body["video_source"] == "gcs"
+    assert gd_oauth_body["youtube_url"] == yt_url
+    assert gd_oauth_body["match"]["youtube_url"] == yt_url
+    assert gd_oauth_body["match"]["gcs_object"] == "matches/ytCloudAttach1.mp4"
+    assert gd_oauth_body["match"]["video_url"] == "/api/matches/ytCloudAttach1/video"
+    assert not stale_cloud_mp4.exists()
+    assert ("rm-attach-bucket", old_gcs_obj) not in main_mod._GCS_OBJECT_SIZE_CACHE
+    assert ("rm-attach-bucket", "matches/ytCloudAttach1.mp4") not in main_mod._GCS_OBJECT_SIZE_CACHE
+    assert recorded_drive_reqs == [
+        {
+            "method": "GET",
+            "url": f"https://www.googleapis.com/drive/v3/files/{drive_file_id}?alt=media",
+            "headers": {"Authorization": "Bearer drive-oauth-secret-123"},
+            "client_kwargs": {"timeout": 180.0, "follow_redirects": True},
+        }
+    ]
+
+    # Photos happy path in cloud mode with fallback suffix (.unknown -> .mp4)
+    seen_gp_calls.clear()
+    main_mod._GCS_OBJECT_SIZE_CACHE[("rm-attach-bucket", "matches/ytCloudAttach1.mp4")] = 3333
+    resp_gp_cloud = client_cloud.post(
+        "/api/matches/ytCloudAttach1/attach-video/google-photos",
+        headers=auth_hdrs,
+        json={
+            "access_token": "gp-cloud-token-1234",
+            "base_url": valid_gp_url,
+            "filename": "match_video.unknown",
+        },
+    )
+    assert resp_gp_cloud.status_code == 200
+    gp_cloud_body = resp_gp_cloud.json()
+    assert seen_gp_calls == [
+        ("gp-cloud-token-1234", valid_gp_url, ".mp4", main_mod.ATTACH_VIDEO_MAX_BYTES)
+    ]
+    assert gp_cloud_body["video_source"] == "gcs"
+    assert gp_cloud_body["youtube_url"] == yt_url
+    assert ("rm-attach-bucket", "matches/ytCloudAttach1.mp4") not in main_mod._GCS_OBJECT_SIZE_CACHE

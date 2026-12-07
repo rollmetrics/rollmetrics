@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, withAuthUrl } from "../api";
+import { pickGooglePhotosVideo } from "../googlePhotos";
 import {
   acquireUploadWakeLock,
   formatUploadProgressLabel,
@@ -25,6 +26,7 @@ interface HighlightReelModalProps {
   match: ShowcaseMatch;
   onClose: () => void;
   onReelReady?: (matchId: string, reel: HighlightReelJobResponse) => void;
+  googleClientId?: string;
 }
 
 function fmtSec(sec: number): string {
@@ -34,7 +36,12 @@ function fmtSec(sec: number): string {
   return `${mins}:${rem.toString().padStart(2, "0")}`;
 }
 
-export function HighlightReelModal({ match, onClose, onReelReady }: HighlightReelModalProps) {
+export function HighlightReelModal({
+  match,
+  onClose,
+  onReelReady,
+  googleClientId,
+}: HighlightReelModalProps) {
   const [athleteFilter, setAthleteFilter] = useState<HighlightAthleteFilter>("both");
   const [aspectRatio, setAspectRatio] = useState<HighlightAspectRatio>("9:16");
   const [smartCrop, setSmartCrop] = useState<boolean>(true);
@@ -62,8 +69,16 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
   const [attachStage, setAttachStage] = useState<string>("");
   const [attachedNotice, setAttachedNotice] = useState<string>("");
   const [attachedVideoPath, setAttachedVideoPath] = useState<string | null>(null);
+  const [resolvedGoogleClientId, setResolvedGoogleClientId] = useState<string>(
+    googleClientId?.trim() || "",
+  );
+  const [photosPickerUri, setPhotosPickerUri] = useState<string>("");
+  const [driveFormOpen, setDriveFormOpen] = useState<boolean>(false);
+  const [driveUrl, setDriveUrl] = useState<string>("");
   const attachInputRef = useRef<HTMLInputElement | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const photosCancelRef = useRef<boolean>(false);
+  const photosAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef<boolean>(true);
   const onReelReadyRef = useRef(onReelReady);
   onReelReadyRef.current = onReelReady;
@@ -82,6 +97,8 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
     setRenderError("");
     setAttachedNotice("");
     setAttachedVideoPath(null);
+    setDriveFormOpen(false);
+    setDriveUrl("");
     setLoadingPlan(true);
     setPlanError("");
     api
@@ -117,6 +134,9 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      photosCancelRef.current = true;
+      photosAbortRef.current?.abort();
+      photosAbortRef.current = null;
       clearPoll();
     };
   }, []);
@@ -246,11 +266,151 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
     }
   };
 
+  const applyAttachedVideoResult = (attached: {
+    match: ShowcaseMatch;
+    video_source: "local" | "gcs" | "youtube" | "unavailable";
+    youtube_url?: string;
+  }) => {
+    const nextVideoPath = attached.match?.video_path || "";
+    setVideoSource(attached.video_source);
+    if (attached.youtube_url) {
+      setYoutubeUrl(attached.youtube_url);
+    }
+    setAttachedVideoPath(nextVideoPath);
+    setAttachProgress(100);
+    setAttachedNotice("Source MP4 attached. Your existing timestamps are preserved.");
+    setAttaching(false);
+    if (selectedClips.length > 0) {
+      void handleGenerate(nextVideoPath);
+    }
+  };
+
+  const handleCancelGooglePhotos = () => {
+    photosCancelRef.current = true;
+    photosAbortRef.current?.abort();
+    photosAbortRef.current = null;
+    setPhotosPickerUri("");
+    setAttaching(false);
+    setAttachProgress(0);
+    setAttachStage("");
+  };
+
+  const handleAttachGooglePhotos = async () => {
+    clearPoll();
+    photosAbortRef.current?.abort();
+    const controller = new AbortController();
+    photosAbortRef.current = controller;
+    photosCancelRef.current = false;
+    setDriveFormOpen(false);
+    setAttaching(true);
+    setAttachProgress(10);
+    setAttachStage("Connecting to Google Photos...");
+    setPhotosPickerUri("");
+    setRenderError("");
+    setAttachedNotice("");
+    const releaseWakeLock = acquireUploadWakeLock();
+    try {
+      let clientId = (googleClientId || resolvedGoogleClientId).trim();
+      if (!clientId) {
+        const authCfg = await api.getAuthConfig();
+        if (!mountedRef.current || photosCancelRef.current || controller.signal.aborted) return;
+        clientId = authCfg?.google_client_id?.trim() || "";
+        if (clientId) {
+          setResolvedGoogleClientId(clientId);
+        }
+      }
+      if (!clientId) {
+        throw new Error("Google Photos import is not configured on this server.");
+      }
+
+      const picked = await pickGooglePhotosVideo({
+        clientId,
+        isCancelled: () =>
+          photosCancelRef.current || !mountedRef.current || controller.signal.aborted,
+        signal: controller.signal,
+        onPickerReady: (pickerUri) => {
+          if (!mountedRef.current || photosCancelRef.current || controller.signal.aborted) return;
+          setPhotosPickerUri(pickerUri);
+          setAttachProgress(25);
+          setAttachStage("Select a video in Google Photos, then return here.");
+        },
+      });
+
+      if (!mountedRef.current || photosCancelRef.current || controller.signal.aborted || !picked) {
+        return;
+      }
+
+      const filename = picked.item.filename || "google_photos_match.mp4";
+      setPhotosPickerUri("");
+      setAttachProgress(60);
+      setAttachStage(`Importing ${filename} from Google Photos...`);
+
+      const attached = await api.attachMatchVideoGooglePhotos(match.id, {
+        access_token: picked.accessToken,
+        base_url: picked.item.base_url,
+        filename,
+      });
+
+      if (!mountedRef.current || photosCancelRef.current || controller.signal.aborted) return;
+      applyAttachedVideoResult(attached);
+    } catch (err) {
+      if (mountedRef.current && !photosCancelRef.current && !controller.signal.aborted) {
+        setRenderError((err as Error)?.message || "Could not attach video from Google Photos.");
+      }
+    } finally {
+      releaseWakeLock();
+      if (photosAbortRef.current === controller) {
+        photosAbortRef.current = null;
+      }
+      if (mountedRef.current && photosAbortRef.current === null) {
+        setPhotosPickerUri("");
+        setAttaching(false);
+      }
+    }
+  };
+
+  const handleAttachGoogleDrive = async (e?: FormEvent) => {
+    e?.preventDefault();
+    const trimmedUrl = driveUrl.trim();
+    if (!trimmedUrl) {
+      setRenderError("Paste a shared Google Drive video link.");
+      return;
+    }
+    clearPoll();
+    setAttaching(true);
+    setAttachProgress(35);
+    setAttachStage("Downloading video from Google Drive...");
+    setPhotosPickerUri("");
+    setRenderError("");
+    setAttachedNotice("");
+    const releaseWakeLock = acquireUploadWakeLock();
+    try {
+      const attached = await api.attachMatchVideoGoogleDrive(match.id, {
+        drive_url: trimmedUrl,
+      });
+      if (!mountedRef.current) return;
+      setDriveUrl("");
+      setDriveFormOpen(false);
+      applyAttachedVideoResult(attached);
+    } catch (err) {
+      if (mountedRef.current) {
+        setRenderError((err as Error)?.message || "Could not attach video from Google Drive.");
+      }
+    } finally {
+      releaseWakeLock();
+      if (mountedRef.current) {
+        setAttaching(false);
+      }
+    }
+  };
+
   const handleAttachFile = async (file: File) => {
     clearPoll();
+    setDriveFormOpen(false);
     setAttaching(true);
     setAttachProgress(0);
     setAttachStage("Preparing video upload...");
+    setPhotosPickerUri("");
     setRenderError("");
     setAttachedNotice("");
     const releaseWakeLock = acquireUploadWakeLock();
@@ -307,18 +467,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
       }
 
       if (!mountedRef.current) return;
-      const nextVideoPath = attached.match?.video_path || "";
-      setVideoSource(attached.video_source);
-      if (attached.youtube_url) {
-        setYoutubeUrl(attached.youtube_url);
-      }
-      setAttachedVideoPath(nextVideoPath);
-      setAttachProgress(100);
-      setAttachedNotice("Source MP4 attached. Your existing timestamps are preserved.");
-      setAttaching(false);
-      if (selectedClips.length > 0) {
-        void handleGenerate(nextVideoPath);
-      }
+      applyAttachedVideoResult(attached);
     } catch (err) {
       if (mountedRef.current) {
         setRenderError((err as Error)?.message || "Could not attach source video.");
@@ -336,6 +485,97 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
 
   const isRendering = submitting || job?.status === "queued" || job?.status === "rendering";
   const isReady = job?.status === "completed" && Boolean(job.url);
+
+  const renderAttachActions = (opts?: { showYoutubeLink?: boolean; disabled?: boolean }) => {
+    const isDisabled = Boolean(opts?.disabled || attaching || isRendering);
+    return (
+      <>
+        <div className="highlight-banner-actions">
+          <button
+            type="button"
+            className="mini-btn highlight-attach-btn"
+            data-testid="reel-attach-btn"
+            disabled={isDisabled}
+            onClick={() => attachInputRef.current?.click()}
+          >
+            Attach MP4
+          </button>
+          <button
+            type="button"
+            className="mini-btn highlight-attach-btn"
+            data-testid="reel-attach-photos-btn"
+            disabled={isDisabled}
+            onClick={() => void handleAttachGooglePhotos()}
+          >
+            Google Photos
+          </button>
+          <button
+            type="button"
+            className={`mini-btn highlight-attach-btn ${driveFormOpen ? "active-pill" : ""}`}
+            data-testid="reel-attach-drive-btn"
+            disabled={isDisabled}
+            onClick={() => setDriveFormOpen((prev) => !prev)}
+          >
+            Google Drive
+          </button>
+          {opts?.showYoutubeLink && youtubeUrl && (
+            <a
+              href={youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="highlight-error-link"
+              data-testid="reel-error-youtube-link"
+            >
+              Open YouTube source
+            </a>
+          )}
+        </div>
+        {driveFormOpen && (
+          <form
+            className="highlight-drive-row"
+            data-testid="reel-attach-drive-form"
+            onSubmit={(e) => void handleAttachGoogleDrive(e)}
+          >
+            <input
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              className="highlight-drive-input"
+              aria-label="Google Drive video link"
+              placeholder="Paste shared Google Drive video link..."
+              data-testid="reel-attach-drive-input"
+              value={driveUrl}
+              disabled={isDisabled}
+              onChange={(e) => setDriveUrl(e.target.value)}
+            />
+            <div className="highlight-drive-actions">
+              <button
+                type="submit"
+                className="mini-btn highlight-attach-btn"
+                data-testid="reel-attach-drive-submit"
+                disabled={isDisabled}
+              >
+                Attach
+              </button>
+              <button
+                type="button"
+                className="mini-btn"
+                data-testid="reel-attach-drive-cancel"
+                disabled={isDisabled}
+                onClick={() => {
+                  setDriveFormOpen(false);
+                  setDriveUrl("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="overlay-backdrop" onClick={onClose}>
@@ -611,6 +851,27 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
                 style={{ width: `${Math.max(5, attachProgress)}%` }}
               />
             </div>
+            {photosPickerUri && (
+              <div className="highlight-photos-actions">
+                <a
+                  href={photosPickerUri}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mini-btn highlight-attach-btn"
+                  data-testid="reel-photos-picker-link"
+                >
+                  Open Google Photos
+                </a>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  data-testid="reel-photos-cancel-btn"
+                  onClick={handleCancelGooglePhotos}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -646,22 +907,14 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
               <div>
                 Optional: attach a local MP4 for faster rendering.
               </div>
-              <div className="highlight-banner-actions">
-                <button
-                  type="button"
-                  className="mini-btn highlight-attach-btn"
-                  data-testid="reel-attach-btn"
-                  onClick={() => attachInputRef.current?.click()}
-                >
-                  Attach MP4
-                </button>
-              </div>
+              {renderAttachActions()}
             </div>
           )}
 
         {!loadingPlan &&
           !planError &&
           !attaching &&
+          !isRendering &&
           !isReady &&
           !renderError &&
           videoSource === "unavailable" && (
@@ -670,44 +923,14 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
                 Source MP4 is unavailable for this match. Attach the MP4 file directly to generate a
                 highlight reel.
               </div>
-              <div className="highlight-banner-actions">
-                <button
-                  type="button"
-                  className="mini-btn highlight-attach-btn"
-                  data-testid="reel-attach-btn"
-                  onClick={() => attachInputRef.current?.click()}
-                >
-                  Attach MP4
-                </button>
-              </div>
+              {renderAttachActions()}
             </div>
           )}
 
         {renderError && (
           <div className="highlight-error-banner" role="alert" data-testid="reel-error">
             <div>{renderError}</div>
-            <div className="highlight-banner-actions">
-              <button
-                type="button"
-                className="mini-btn highlight-attach-btn"
-                data-testid="reel-attach-btn"
-                disabled={attaching || isRendering}
-                onClick={() => attachInputRef.current?.click()}
-              >
-                Attach MP4
-              </button>
-              {youtubeUrl && (
-                <a
-                  href={youtubeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="highlight-error-link"
-                  data-testid="reel-error-youtube-link"
-                >
-                  Open YouTube source
-                </a>
-              )}
-            </div>
+            {renderAttachActions({ showYoutubeLink: true, disabled: attaching || isRendering })}
           </div>
         )}
 

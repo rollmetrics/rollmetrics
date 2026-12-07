@@ -4014,7 +4014,7 @@ body {
 .highlight-banner-actions {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
@@ -4025,8 +4025,68 @@ body {
   font-weight: 600;
 }
 
-.highlight-attach-btn:hover {
+.highlight-attach-btn:hover:not(:disabled) {
   background: rgba(248, 250, 252, 0.2);
+}
+
+.highlight-attach-btn.active-pill {
+  background: rgba(37, 99, 235, 0.28);
+  border-color: #60a5fa;
+  color: #f8fafc;
+}
+
+.highlight-photos-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+}
+
+.highlight-photos-actions a.mini-btn {
+  text-decoration: none;
+}
+
+.highlight-drive-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 0.2rem;
+  box-sizing: border-box;
+}
+
+.highlight-drive-input {
+  flex: 1 1 210px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: #0b0e13;
+  border: 1px solid rgba(248, 250, 252, 0.24);
+  border-radius: 6px;
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  padding: 0.38rem 0.6rem;
+}
+
+.highlight-drive-input::placeholder {
+  color: #94a3b8;
+}
+
+.highlight-drive-input:focus {
+  outline: none;
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+}
+
+.highlight-drive-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
 }
 
 .highlight-empty-state {
@@ -4099,6 +4159,21 @@ body {
 @media (max-width: 520px) {
   .highlight-toggles {
     grid-template-columns: 1fr;
+  }
+
+  .highlight-drive-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .highlight-drive-input {
+    flex: 1 1 auto;
+    font-size: 16px;
+  }
+
+  .highlight-drive-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 
