@@ -130,6 +130,13 @@ def main() -> int:
     def has_media(b: dict[str, Any]) -> bool:
         return video_path(b, "side").exists() or gif_path(b).exists()
 
+    def track_flags(b: dict[str, Any]) -> dict[str, Any] | None:
+        p = roots[b["root"]] / "videos" / f"{_safe(b['burst_id'])}_track.json"
+        try:
+            return json.loads(p.read_text()) if p.exists() else None
+        except (json.JSONDecodeError, OSError):
+            return None
+
     def guesses() -> dict[str, dict[str, Any]]:
         """Latest VLM guess per burst (file grows while the pre-label run is in progress)."""
         out: dict[str, dict[str, Any]] = {}
@@ -167,7 +174,8 @@ def main() -> int:
                     swaps[f"{gs.get('signal')} > {r['label']}"] += 1
         renders = []
         for root in roots:
-            log = root / "mp4_render_v3.log"
+            logs = sorted(root.glob("mp4_render_v*.log"), key=lambda p: p.stat().st_mtime)
+            log = logs[-1] if logs else root / "none.log"
             since = log.stat().st_birthtime if log.exists() and hasattr(log.stat(), "st_birthtime") else 0.0
             vids = list((root / "videos").glob("*_side.mp4")) if (root / "videos").exists() else []
             renders.append({"pool": root.name, "isolated": sum(1 for p in vids if p.stat().st_mtime >= since),
@@ -214,6 +222,7 @@ def main() -> int:
                     "frames": [f"{nxt['root']}/{f}" for f in nxt["frames"]],
                     "venue": nxt["venue"], "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set),
                     "n_total": len(bursts), "has_gif": gif_path(nxt).exists(), "guess": g.get(nxt["burst_id"]),
+                    "flags": track_flags(nxt),
                     "n_guessed_left": sum(1 for b in pending if b["burst_id"] in g),
                     "has_video": video_path(nxt, "side").exists() and video_path(nxt, "stack").exists()}
                 self._send(200, json.dumps(payload).encode(), "application/json")
@@ -232,7 +241,7 @@ def main() -> int:
                            "has_gif": gif_path(b).exists(),
                            "has_video": video_path(b, "side").exists() and video_path(b, "stack").exists(),
                            "label": r.get("label"), "hand": r.get("hand", "unknown"), "comment": r.get("comment", ""),
-                           "guess": r.get("vlm_guess")}
+                           "guess": r.get("vlm_guess"), "flags": track_flags(b)}
                 self._send(200, json.dumps(payload).encode(), "application/json")
             elif u.path == "/video":
                 q = parse_qs(u.query)

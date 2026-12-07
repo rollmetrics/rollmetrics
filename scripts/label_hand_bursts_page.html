@@ -8,6 +8,7 @@ h1{font-size:14px;margin:0 0 2px} #meta{color:#94A3B8;font-size:12px;margin-bott
 #nav button{font-size:13px;font-weight:600;padding:6px 4px;border-radius:8px;border:1px solid #475569;background:#0F172A;color:#CBD5E1;touch-action:manipulation}
 #sid{color:#FDE047;font-weight:700;font-family:ui-monospace,Menlo,monospace}
 #review{display:none;color:#FDE047;font-size:13px;margin:4px 0 6px}
+#autoflag{display:none;color:#FCD34D;font-size:13px;margin:0 0 4px}
 .media{display:block;margin:0 auto;border:1px solid #334155;border-radius:8px;background:#000}
 #vstack{max-width:100%;height:var(--mh,60vh);width:auto} #vside{display:none;max-width:100%;height:var(--mh,60vh);width:auto}
 #gif{max-width:100%;height:var(--mh,60vh);width:auto}
@@ -42,6 +43,7 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 </style></head><body>
 <h1>What is the referee signalling, and with which hand?</h1>
 <div id="review"></div>
+<div id="autoflag"></div>
 <div id="meta">loading...</div>
 <div id="nav"><button id="back">&#9664; Back (b)</button><button id="replay">Replay</button><button id="fwd">Newest &#9654;</button></div>
 <video id="vstack" class="media" autoplay loop muted playsinline></video>
@@ -96,6 +98,9 @@ async function show(d){cur=d;const rv=document.getElementById('review');
  document.getElementById('meta').innerHTML=`<span id="sid">${cur.sample_id}</span>  |  #${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  tracked: ${armTxt}`;
  if(cur.review){rv.style.display='block';rv.textContent=`Reviewing earlier sample (${backK} back). Current: ${cur.label}${cur.hand?' / '+cur.hand:''}. Tap to change, or Newest to return.`;}
  else{rv.style.display='none';}
+ const af=document.getElementById('autoflag'), fl=cur.flags||{};
+ if((fl.hand_out_of_frame||0)>=0.3){af.style.display='block';af.textContent=`Auto check: the hand leaves the camera frame in ${Math.round(100*fl.hand_out_of_frame)}% of the held frames. If you can't read it, use Hand not in crop.`;}
+ else{af.style.display='none';}
  document.getElementById('comment').value=cur.comment||'';setHand(cur.hand||(cur.guess&&cur.guess.hand)||'unknown');showGuess();
  setMedia();renderFrames();window.scrollTo(0,0);fit();}
 function fit(){const bar=document.getElementById('bar'),r=document.documentElement.style;
