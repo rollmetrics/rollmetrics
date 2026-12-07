@@ -594,7 +594,10 @@ class CoupledMatchStateMachine:
         if self.position == "STANDING" and ref_signal in ("3_PTS", "4_PTS"):
             return None
 
-        if ref_signal == "POINT_DEDUCTION" and self.transitions:
+        if ref_signal == "POINT_DEDUCTION":
+            # Nothing scored yet means nothing to deduct (previously fell through to pts_map and raised KeyError)
+            if not self.transitions:
+                return None
             last = self.transitions[-1]
             if last.get("arm") == "left":
                 self.pts_left = max(0, self.pts_left - int(last.get("pts", 0)))

@@ -170,7 +170,7 @@ class HandStudentClassifier:
 def _load_torch_student(path: Path, device: str) -> tuple[Any, str]:  # pragma: no cover - needs torch + hub repo
     import torch
 
-    hub_dir = Path(os.environ.get("TORCH_HOME", Path.home() / ".cache" / "torch")) / "hub" / "facebookresearch_dinov2_main"
+    hub_dir = Path(torch.hub.get_dir()) / "facebookresearch_dinov2_main"
 
     class _Student(torch.nn.Module):
         def __init__(self) -> None:

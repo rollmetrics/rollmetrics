@@ -162,3 +162,10 @@ def test_benchmark_manifests_valid() -> None:
     assert len(micro_rows) == 10
     assert len(held_rows) == 252
     assert all(r["split"] == "heldout" for r in held_rows)
+
+
+def test_point_deduction_before_any_score_is_ignored() -> None:
+    fsm = CoupledMatchStateMachine()
+    fsm.position = "GUARD"
+    assert fsm.step(10.0, PoseObservables(), "POINT_DEDUCTION", 0.9, "right") is None
+    assert (fsm.pts_right, fsm.pts_left, fsm.deduction_count) == (0, 0, 0)

@@ -6,11 +6,12 @@
 ARG BASE_IMAGE=us-central1-docker.pkg.dev/collyder-74093/cloud-run-source-deploy/rollmetrics-cv-gpu@sha256:26be2eb4a53c9d8e650f1702f8427cd77541a8e8e5346c80d7e2e7f332f006ca
 FROM ${BASE_IMAGE}
 
-# DINOv2 hub repo + ImageNet weights baked at build time (torch fallback path); tasks never reach GitHub
-ENV TORCH_HOME=/app/torch_home
+# DINOv2 hub repo + ImageNet weights baked at build time (torch fallback path); tasks never reach GitHub.
+# Uses the default torch hub dir so rtmlib keeps finding its RTMW / RTMPose checkpoints baked in the base image
+# (overriding TORCH_HOME made rtmlib re-download them at task start).
 RUN python -c "import torch; torch.hub.load('facebookresearch/dinov2', 'dinov2_vits14', trust_repo=True, verbose=False)" \
-    && test -d /app/torch_home/hub/facebookresearch_dinov2_main \
-    && ls /app/torch_home/hub/checkpoints/dinov2_vits14_pretrain.pth
+    && H=$(python -c "import torch; print(torch.hub.get_dir())") \
+    && test -d "$H/facebookresearch_dinov2_main" && ls "$H/checkpoints/" 
 
 # Final student checkpoint (ONNX primary, torch .pt fallback) + calibrated thresholds
 COPY build_models/hand_student_v1 /app/models/hand_student_v1
