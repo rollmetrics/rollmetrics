@@ -175,6 +175,20 @@ def test_cluster_rescore_and_non_var_merge_rules() -> None:
     assert len(sub_clusters) == 1 and sub_clusters[0].is_terminal_window is True
     assert gvs.cluster_candidate_windows([], total_dur=600.0, force_terminal_check=False) == []
 
+    # Late grappling event 30-53s before video end triggers closing finish probe (post-tapout hand raise)
+    late_clusters = gvs.cluster_candidate_windows(
+        [("m1", [{"timestamp_sec": 310.0, "actor": "A", "kind": "sweep", "hold_duration_sec": 3.5}])],
+        total_dur=350.0,
+        force_terminal_check=True,
+    )
+    assert any(cl.is_terminal_window and cl.start_sec <= 310.0 and cl.end_sec >= 330.0 for cl in late_clusters)
+    capped_late = gvs.cluster_candidate_windows(
+        [("m1", [{"timestamp_sec": 297.0, "actor": "A", "kind": "sweep", "hold_duration_sec": 3.5}])],
+        total_dur=350.0,
+        force_terminal_check=True,
+    )
+    assert any(cl.is_terminal_window and cl.end_sec == 350.0 and (cl.end_sec - cl.start_sec) <= 50.0 for cl in capped_late)
+
     # enforce_ibjjf_rescore_rules: mid-match submission -> advantage, mid-match serious_foul dropped,
     # duplicate pass suppressed unless opponent sweeps in between, duplicate adv/pen suppressed
     raw_evs = [

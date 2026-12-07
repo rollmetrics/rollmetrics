@@ -138,7 +138,7 @@ def select_highlight_clips(
             ts = 0.0
 
         lead_in = 6.5 if priority >= 90 else 5.5
-        tail = 4.5 if priority >= 90 else 4.0
+        tail = 5.5 if priority >= 90 else 4.0
         start_sec = max(0.0, round(ts - lead_in, 2))
         end_sec = round(ts + tail, 2)
         if video_duration_sec is not None and video_duration_sec > 1.0:

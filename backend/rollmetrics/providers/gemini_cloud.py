@@ -715,10 +715,14 @@ class GeminiCloudProvider(VisionProvider):
         tracker_model = self._tracker_model_id()
         prompt = (
             f"{build_division_context_prompt(division)}\n"
-            "Inspect the full BJJ match video chronologically. Detect every IBJJF scoring transition "
+            "Inspect the full BJJ match video chronologically all the way through the final stoppage, "
+            "tapout, or referee hand raise. Detect every IBJJF scoring transition "
             "(takedown, sweep, knee_on_belly, guard_pass, mount, back_control), exact in-bounds "
             "stabilization duration in seconds (3.0s threshold), advantages, minor or serious technical "
-            "fouls with canonical technique_slug, and submissions. Also generate CTA professor "
+            "fouls with canonical technique_slug, and match-ending submissions. Pay special attention to "
+            "the final 60 seconds for late submissions (armbar, choke, leg lock, kimura) followed by "
+            "post-match stand-up, belt re-tying, and referee hand raising, and emit kind='submission' "
+            "at the exact tapout or referee stoppage timestamp. Also generate CTA professor "
             "coaching_notes keyed to exact timestamps."
         )
         interaction, tracker_tel = await self._create_interaction(
@@ -727,7 +731,7 @@ class GeminiCloudProvider(VisionProvider):
                 {"type": "video", "uri": youtube_url},
                 {"type": "text", "text": prompt},
             ],
-            thinking_level="low",
+            thinking_level="medium",
             schema=VIDEO_ANALYSIS_JSON_SCHEMA,
             service_tier="standard",
         )
