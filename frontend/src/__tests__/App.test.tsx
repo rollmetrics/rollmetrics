@@ -894,7 +894,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     expect(screen.getByTestId("rule-peek-box")).toHaveTextContent(
       "Placing fingers inside the opponent's sleeve or pant cuff is a technical penalty.",
     );
-    expect(screen.getByTestId("rulebook-link")).toHaveTextContent("IBJJF Rulebook v6.1 ->");
+    expect(screen.getByTestId("rulebook-link")).toHaveTextContent("IBJJF Rulebook v6.1 →");
     fireEvent.click(screen.getByTestId("rulebook-link"));
     await waitFor(() => {
       expect(screen.getByTestId("rulebook-page")).toBeInTheDocument();
@@ -967,7 +967,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     // Verify <3.0s hold downgrade bar (#63) + Bow-and-Arrow Choke attribution (#70)
     fireEvent.click(screen.getByText("Turtle Breakdown"));
     expect(screen.getByTestId("hold-downgrade-bar")).toHaveTextContent(
-      "Hold 1.8s / 3.0s needed -> Advantage",
+      "Hold 1.8s / 3.0s needed → Advantage",
     );
     fireEvent.click(screen.getByText("Bow-and-Arrow Choke"));
     expect(screen.getByText(/Won by Vitor/i)).toBeInTheDocument();
@@ -1021,9 +1021,9 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       expect(screen.getByText(/42.5ms/i)).toBeInTheDocument();
     });
 
-    // Offline Desktop Library inside Local settings (#179)
+    // Offline Desktop Library inside Local settings (#179): no static badge when ready
     expect(screen.getByTestId("offline-desktop-section")).toBeInTheDocument();
-    expect(screen.getByTestId("offline-hardware-badge")).toHaveTextContent("Offline Ready");
+    expect(screen.queryByTestId("offline-hardware-badge")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("scan-local-folder-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("local-folder-list")).toHaveTextContent("local_roll.mp4");
@@ -1556,7 +1556,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     });
     expect(screen.getByText("3.0s CONTROL · 1.8s")).toBeInTheDocument();
     expect(screen.getByTestId("live-telemetry-strip")).toHaveTextContent(
-      "Causal · Last inference: 2.4s · gemma4:e2b-it-q4_K_M",
+      "Live scoring active",
     );
     expect(screen.getByLabelText("Match Moments")).toHaveTextContent("Mount");
 
@@ -1617,7 +1617,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
         testId="doc-link-embed"
       />,
     );
-    expect(screen.getByTestId("doc-link-embed")).toHaveTextContent("IBJJF Docs ->");
+    expect(screen.getByTestId("doc-link-embed")).toHaveTextContent("IBJJF Docs");
     unmountLink();
 
     // Verify Coach Tab inline embed + Overview Home Gameplan & Film Study Scouting modals
@@ -1675,7 +1675,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     // 2. Moment Feedback (Feedback -> note -> Submit -> Feedback saved, plus Cancel)
     expect(screen.queryByTestId("add-moment-btn")).not.toBeInTheDocument();
     expect(screen.queryByTestId("film-ruleset-select")).not.toBeInTheDocument();
-    expect(screen.getByTestId("match-ruleset-pill")).toHaveTextContent("IBJJF");
+    expect(screen.queryByTestId("match-ruleset-pill")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("moment-feedback-btn"));
     expect(screen.getByTestId("moment-feedback-form")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -1724,7 +1724,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     fireEvent.click(screen.getByTestId("home-match-mc9_semifinal"));
     await waitFor(() => {
       expect(screen.getByTestId("rail-resize-handle")).toBeInTheDocument();
-      expect(screen.getByTestId("match-ruleset-pill")).toHaveTextContent("IBJJF");
+      expect(screen.queryByTestId("match-ruleset-pill")).not.toBeInTheDocument();
     });
     expect(screen.queryByTestId("tap-to-identify-toggle")).not.toBeInTheDocument();
     const resizeHandle = screen.getByTestId("rail-resize-handle");
@@ -2040,7 +2040,7 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     const refEl = screen.getByTestId("ibjjf-text-ref");
     expect(refEl).toHaveAttribute("data-media-kind", "text");
     expect(refEl).toHaveTextContent("Climb high guard");
-    expect(refEl).toHaveTextContent("Open-Source IBJJF Gi Curriculum · Text Reference");
+    expect(refEl).toHaveTextContent("IBJJF Gi Curriculum");
     expect(refEl.querySelector("iframe")).toBeNull();
     expect(refEl.querySelector("a")).toBeNull();
     unmount();

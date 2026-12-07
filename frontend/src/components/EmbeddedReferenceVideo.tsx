@@ -138,7 +138,7 @@ export function EmbeddedReferenceVideo({
         </div>
         <div className="embed-video-caption" style={{ justifyContent: "flex-end" }}>
           <a href={media.originalUrl} target="_blank" rel="noreferrer" className="embed-source-link">
-            Watch on YouTube -&gt;
+            Watch on YouTube
           </a>
         </div>
       </div>
@@ -177,7 +177,7 @@ export function EmbeddedReferenceVideo({
             color: "var(--text-secondary)",
           }}
         >
-          Open-Source IBJJF Gi Curriculum · Text Reference
+          IBJJF Gi Curriculum
         </span>
       </div>
     );
@@ -186,7 +186,7 @@ export function EmbeddedReferenceVideo({
   return (
     <div className="embed-link-fallback" data-testid={testId} data-media-kind="link">
       <a href={media.originalUrl} target="_blank" rel="noreferrer" className="cta-jump">
-        {title || "Open reference"} -&gt;
+        {title || "Open reference"}
       </a>
     </div>
   );

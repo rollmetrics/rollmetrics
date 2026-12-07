@@ -224,6 +224,12 @@ export function IdentityConfirmCard({
         )}
       </div>
 
+      {tapMode && (
+        <div className="identity-tap-hint" role="status">
+          {tapPointA ? "Now tap Athlete B on the frame." : "Tap Athlete A on the frame."}
+        </div>
+      )}
+
       <div className="identity-keyframe-tools">
         <button
           type="button"
@@ -245,11 +251,7 @@ export function IdentityConfirmCard({
             setTapPointA(null);
           }}
         >
-          {tapMode
-            ? tapPointA
-              ? "Now tap Athlete B"
-              : "Tap Athlete A on frame"
-            : "Wrong pair? Tap both"}
+          {tapMode ? "Cancel tap" : "Pick manually"}
         </button>
       </div>
 

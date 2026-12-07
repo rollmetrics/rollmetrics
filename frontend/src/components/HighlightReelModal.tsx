@@ -441,7 +441,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
                   data-testid="reel-toggle-crop"
                   onChange={(e) => setSmartCrop(e.target.checked)}
                 />
-                <span>Smart action zoom</span>
+                <span>Follow action</span>
               </label>
               <label className="highlight-toggle-item">
                 <input
@@ -468,7 +468,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
                   data-testid="reel-toggle-watermark"
                   onChange={(e) => setShowWatermark(e.target.checked)}
                 />
-                <span>Top RollMetrics badge</span>
+                <span>RollMetrics watermark</span>
               </label>
               <label className="highlight-toggle-item">
                 <input
@@ -644,8 +644,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
           videoSource === "youtube" && (
             <div className="highlight-info-banner" data-testid="reel-source-notice">
               <div>
-                YouTube match: RollMetrics will fetch the source video automatically when rendering,
-                or attach the MP4 file now to keep your existing analysis.
+                Optional: attach a local MP4 for faster rendering.
               </div>
               <div className="highlight-banner-actions">
                 <button
@@ -742,8 +741,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
             />
             <div className="highlight-preview-actions">
               <span className="highlight-ready-meta">
-                {job.cached ? "Loaded from cache" : "Rendered"} · {job.clip_count} clips ·{" "}
-                {job.duration_sec.toFixed(1)}s
+                {job.clip_count} clips · {job.duration_sec.toFixed(1)}s
               </span>
               <a
                 href={withAuthUrl(job.download_url)}

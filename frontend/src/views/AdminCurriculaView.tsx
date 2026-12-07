@@ -422,7 +422,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
               </option>
             )}
             <option value="ibjjf-adult-gi">
-              IBJJF Gi Text (Open Source){totalIbjjf > 0 ? ` (${totalIbjjf})` : ""}
+              IBJJF Gi Curriculum{totalIbjjf > 0 ? ` (${totalIbjjf})` : ""}
             </option>
           </select>
         </div>
@@ -460,7 +460,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
             data-testid="curricula-back-btn"
             onClick={onBack}
           >
-            &lt;- Back
+            ← Back
           </button>
         </div>
       </header>
@@ -556,7 +556,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                               flexShrink: 0,
                             }}
                           >
-                            {sec.lessons.length}L · {sec.videoCount}V
+                            {sec.lessons.length} lessons · {sec.videoCount} videos
                           </span>
                         </button>
 
@@ -788,7 +788,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       disabled={!prevItem}
                       onClick={() => prevItem && setSelectedId(prevItem.doc_id)}
                     >
-                      &lt;- Prev
+                      ← Prev
                     </button>
                     <button
                       type="button"
@@ -797,7 +797,7 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                       disabled={!nextItem}
                       onClick={() => nextItem && setSelectedId(nextItem.doc_id)}
                     >
-                      Next -&gt;
+                      Next →
                     </button>
                   </div>
                 </div>
@@ -831,40 +831,16 @@ export function AdminCurriculaView({ onBack }: AdminCurriculaViewProps) {
                 {(active.description || active.text) && (
                   <div
                     data-testid="curricula-description"
-                    style={{
-                      padding: "0.85rem 0.95rem",
-                      borderRadius: "8px",
-                      background: "rgba(248, 250, 252, 0.035)",
-                      border: "1px solid rgba(248, 250, 252, 0.08)",
-                    }}
+                    className="curricula-description-block"
                   >
-                    <div
-                      style={{
-                        fontSize: "0.7rem",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.06em",
-                        color: "var(--text-muted)",
-                        marginBottom: "0.4rem",
-                      }}
-                    >
-                      Description
-                    </div>
-                    <p style={{ margin: 0, fontSize: "0.88rem", lineHeight: 1.58, whiteSpace: "pre-wrap" }}>
+                    <p className="curricula-description-text">
                       {active.description || active.text}
                     </p>
                     {active.curriculum_id === "ibjjf-adult-gi" &&
                       active.text &&
                       active.description &&
                       active.text !== active.description && (
-                        <p
-                          style={{
-                            margin: "0.65rem 0 0",
-                            fontSize: "0.84rem",
-                            lineHeight: 1.58,
-                            color: "var(--text-muted)",
-                            whiteSpace: "pre-wrap",
-                          }}
-                        >
+                        <p className="curricula-description-sub">
                           {active.text}
                         </p>
                       )}

@@ -5531,7 +5531,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "owner_email": email,
             "status": "queued",
             "progress": 10,
-            "stage": "Queued for analysis",
+            "stage": "Starting analysis",
             "match": None,
             "error": "",
         }
@@ -8055,7 +8055,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "match_id": payload.match_id,
                 "status": "completed",
                 "progress": 100,
-                "stage": "Ready from cache",
+                "stage": "Ready",
                 "cached": True,
                 "filename": filename,
                 "url": reel_url,
@@ -8091,7 +8091,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "owner_email": email,
             "status": "queued",
             "progress": 5,
-            "stage": "Queued for rendering",
+            "stage": "Starting render",
             "cached": False,
             "filename": filename,
             "url": reel_url,
@@ -8116,7 +8116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             try:
                 src_video = local_src_video
                 if src_video is None and app_cfg.gcs_bucket.strip():
-                    _update(6, "Fetching match video from cloud storage")
+                    _update(6, "Loading match video")
                     src_video = _download_gcs_match_to_cache(
                         payload.match_id,
                         app_cfg,

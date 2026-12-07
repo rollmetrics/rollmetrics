@@ -372,10 +372,11 @@ body {
 }
 
 .config-section {
-  background: var(--bg-tatami);
-  border: 1px solid var(--border-hairline);
-  border-radius: 10px;
-  padding: 0.85rem 0.95rem;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-hairline);
+  border-radius: 0;
+  padding: 0.85rem 0 0;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -553,13 +554,12 @@ body {
   height: 60px;
   border-radius: 50%;
   border: 1px solid rgba(248, 250, 252, 0.28);
-  background: rgba(11, 14, 19, 0.62);
+  background: rgba(11, 14, 19, 0.72);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  backdrop-filter: blur(4px);
   transition: transform 0.14s ease, background 0.14s ease;
 }
 
@@ -1097,12 +1097,10 @@ body {
 }
 
 .coach-section-label {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
   margin-bottom: 0.3rem;
 }
 
@@ -1114,10 +1112,11 @@ body {
 }
 
 .coach-athlete-card {
-  background: var(--bg-tatami);
-  border: 1px solid var(--border-hairline);
-  border-radius: 8px;
-  padding: 0.68rem 0.75rem;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-hairline);
+  border-radius: 0;
+  padding: 0.7rem 0 0;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
@@ -1615,8 +1614,7 @@ body {
 .overlay-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(5, 7, 10, 0.78);
-  backdrop-filter: blur(6px);
+  background: rgba(5, 7, 10, 0.84);
   z-index: 60;
   display: flex;
   align-items: center;
@@ -2088,7 +2086,7 @@ body {
 }
 
 .scouting-card {
-  background: linear-gradient(180deg, rgba(19, 25, 34, 0.96), rgba(14, 19, 27, 0.96));
+  background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 0.95rem 1.05rem;
@@ -2312,10 +2310,10 @@ select option {
 }
 
 .rule-peek-box {
-  background: rgba(11, 14, 19, 0.85);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 0.58rem 0.72rem;
+  background: rgba(11, 14, 19, 0.65);
+  border: none;
+  border-radius: 6px;
+  padding: 0.52rem 0.72rem;
   display: flex;
   flex-direction: column;
   gap: 0.36rem;
@@ -2796,9 +2794,7 @@ body:has(.landing-page) {
   top: 0;
   z-index: 20;
   border-bottom: 1px solid var(--border-hairline);
-  background: rgba(11, 14, 19, 0.94);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--bg-tatami);
 }
 
 .landing-header-inner,
@@ -3109,10 +3105,9 @@ body:has(.landing-page) {
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
@@ -3821,11 +3816,9 @@ body {
 }
 
 .highlight-control-label {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #94a3b8;
-  font-weight: 600;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
 .highlight-pill-row {
@@ -3942,11 +3935,9 @@ body {
 }
 
 .highlight-trim-label {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #64748b;
-  font-weight: 600;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .highlight-trim-btn {
@@ -4236,10 +4227,8 @@ body {
   border: none;
   color: var(--text-primary);
   cursor: pointer;
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   text-align: left;
 }
 
@@ -4642,9 +4631,7 @@ body {
   aspect-ratio: 16 / 9;
   border-radius: 9px;
   border: 1px solid var(--border-hairline);
-  background:
-    radial-gradient(circle at 50% 42%, rgba(37, 99, 235, 0.18), transparent 62%),
-    linear-gradient(155deg, #161d2b 0%, #0d1118 100%);
+  background: var(--bg-card);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4723,7 +4710,7 @@ body {
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border-hairline);
-  background: linear-gradient(155deg, #151c29 0%, #0b0e13 100%);
+  background: var(--bg-card);
   transition: border-color 140ms ease, transform 140ms ease;
 }
 
@@ -5526,4 +5513,122 @@ body {
   100% {
     transform: translateX(260%);
   }
+}
+
+/* Clean semantic classes for flattened cards, vault strip, and quiet labels */
+.upload-dest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.upload-dest-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.upload-dest-pills {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.settings-build-stamp {
+  margin-left: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.offline-warn-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--signal-adv);
+}
+
+.identity-tap-hint {
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  padding: 0.4rem 0.65rem;
+  background: rgba(37, 99, 235, 0.12);
+  border-radius: 6px;
+}
+
+.admin-cell-muted {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.vault-kpi-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  margin: 0.75rem 0;
+}
+
+.vault-kpi-cell {
+  flex: 1 1 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  border-right: 1px solid var(--border-hairline);
+}
+
+.vault-kpi-cell:last-child {
+  border-right: none;
+}
+
+.vault-kpi-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.vault-kpi-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.curricula-description-block {
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.curricula-description-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.58;
+  white-space: pre-wrap;
+}
+
+.curricula-description-sub {
+  margin: 0.65rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.58;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
+.annotate-subtitle {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.annotate-loop-label {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.annotate-flat-section {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-hairline);
 }

@@ -220,7 +220,7 @@ describe("Wave 3 100% Frontend Coverage", () => {
     });
     // Interactive landing page video preview (#288): static list of all 4 moments + two-way sync with timeline diamonds
     expect(screen.queryByTestId("landing-slowmo-toggle")).not.toBeInTheDocument();
-    expect(screen.getByTestId("landing-footer-version")).toHaveTextContent("RollMetrics v");
+    expect(screen.getByTestId("landing-footer-version")).toHaveTextContent(/^RollMetrics$/);
     expect(screen.getByTestId("landing-moment-0")).toBeInTheDocument();
     expect(screen.getByTestId("landing-moment-1")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("landing-moment-2")).toBeInTheDocument();
@@ -645,8 +645,8 @@ describe("Wave 3 100% Frontend Coverage", () => {
     fireEvent.click(screen.getByTestId("revoke-share-btn"));
     await waitFor(() => expect(screen.getByTestId("share-match-btn")).toHaveTextContent("Revoke failed"));
 
-    // Read-only ruleset pill check (#267)
-    expect(screen.getByTestId("match-ruleset-pill")).toBeInTheDocument();
+    // Default IBJJF ruleset does not show a static ruleset pill
+    expect(screen.queryByTestId("match-ruleset-pill")).not.toBeInTheDocument();
 
     // Upload file error catch (L1470)
     fireEvent.click(screen.getByRole("button", { name: /Analyze or Live Camera/i }));

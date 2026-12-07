@@ -124,7 +124,7 @@ describe("LandingPage Email OTP & GIS fallback", () => {
       "Google Sign-In unavailable in this browser. Use Email Code below.",
     );
     expect(screen.getByTestId("landing-footer-version")).toHaveTextContent(
-      "RollMetrics v0.1.0 · 76c3338",
+      /^RollMetrics$/,
     );
 
     const scrubber = screen.getByTestId("landing-timeline");

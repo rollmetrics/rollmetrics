@@ -177,35 +177,18 @@ export function EncyclopediaVaultPanel() {
       </div>
 
       {stats && stats.available && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))",
-            gap: "0.55rem",
-            margin: "0.75rem 0",
-          }}
-        >
+        <div className="vault-kpi-strip" data-testid="vault-kpi-strip">
           {[
-            { label: "Cataloged Matches", val: stats.total_matches },
-            { label: "GCS Raw Clips", val: stats.gcs_ingested_raw ?? 0 },
-            { label: "Masked Clips", val: stats.gcs_ingested_masked ?? 0 },
-            { label: "Time+Space Seg", val: stats.gcs_segmented ?? 0 },
+            { label: "Cataloged", val: stats.total_matches },
+            { label: "Raw Clips", val: stats.gcs_ingested_raw ?? 0 },
+            { label: "Masked", val: stats.gcs_ingested_masked ?? 0 },
+            { label: "Segmented", val: stats.gcs_segmented ?? 0 },
             { label: "OCR Labels", val: stats.ocr_labels ?? 0 },
-            { label: "4-Layer Annotated", val: stats.annotated_matches ?? 0 },
+            { label: "Annotated", val: stats.annotated_matches ?? 0 },
           ].map((kpi) => (
-            <div
-              key={kpi.label}
-              style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid var(--border-subtle)",
-                borderRadius: "8px",
-                padding: "0.55rem 0.7rem",
-              }}
-            >
-              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{kpi.label}</div>
-              <div style={{ fontFamily: "var(--font-mono)", fontSize: "1.1rem", fontWeight: 600 }}>
-                {kpi.val}
-              </div>
+            <div key={kpi.label} className="vault-kpi-cell">
+              <span className="vault-kpi-label">{kpi.label}</span>
+              <span className="vault-kpi-val">{kpi.val}</span>
             </div>
           ))}
         </div>
@@ -330,27 +313,30 @@ export function EncyclopediaVaultPanel() {
                           </select>
                         </div>
                       ) : (
-                        <>
-                          <span className="gameplan-pos-pill">{row.belt}</span>{" "}
-                          <span className="gameplan-pos-pill">{row.uniform}</span>
-                        </>
+                        <span className="admin-cell-muted">
+                          {row.belt} · {row.uniform}
+                        </span>
                       )}
                     </td>
                     <td>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem" }}>
-                        {row.gcs_raw_uri && <span className="gameplan-pos-pill">GCS</span>}
-                        {row.gcs_masked_uri && <span className="gameplan-pos-pill">MASK</span>}
-                        {row.gcs_segmented_uri && <span className="gameplan-pos-pill">SEG</span>}
-                        {row.has_ocr && <span className="gameplan-pos-pill">OCR ({row.ocr_events})</span>}
-                        {row.has_annotation && <span className="gameplan-pos-pill">4-LAYER</span>}
-                      </div>
+                      <span className="mono-cell admin-cell-muted">
+                        {[
+                          row.gcs_raw_uri && "GCS",
+                          row.gcs_masked_uri && "MASK",
+                          row.gcs_segmented_uri && "SEG",
+                          row.has_ocr && `OCR (${row.ocr_events})`,
+                          row.has_annotation && "4-LAYER",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "-"}
+                      </span>
                     </td>
                     <td className="mono-cell" style={{ fontSize: "0.7rem" }}>
                       <div>
                         Bout:{" "}
                         {row.active_bout_start_sec !== null && row.active_bout_end_sec !== null
-                          ? `${fmtSec(row.active_bout_start_sec)} -> ${fmtSec(row.active_bout_end_sec)}`
-                          : `0:00 -> ${fmtSec(row.duration_sec)}`}
+                          ? `${fmtSec(row.active_bout_start_sec)} → ${fmtSec(row.active_bout_end_sec)}`
+                          : `0:00 → ${fmtSec(row.duration_sec)}`}
                       </div>
                       <div style={{ color: "var(--text-muted)" }}>
                         Crop: {row.crop_box_json ? "Mat ROI" : "Full frame"}

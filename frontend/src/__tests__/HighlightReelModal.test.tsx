@@ -317,12 +317,11 @@ describe("HighlightReelModal", () => {
     render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("reel-source-notice")).toBeInTheDocument();
+      expect(screen.getByTestId("reel-generate-btn")).not.toBeDisabled();
     });
     expect(screen.getByTestId("reel-source-notice")).toHaveTextContent(
-      /YouTube match: RollMetrics will fetch the source video automatically/i,
+      /attach a local MP4/i,
     );
-    expect(screen.getByTestId("reel-generate-btn")).not.toBeDisabled();
 
     fireEvent.click(screen.getByTestId("reel-generate-btn"));
     await waitFor(() => {

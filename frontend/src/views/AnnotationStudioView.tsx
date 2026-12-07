@@ -342,8 +342,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             <div style={{ fontWeight: 700, fontSize: "0.98rem", letterSpacing: "-0.01em" }}>
               RollMetrics Annotation Studio
             </div>
-            <div style={{ fontSize: "0.73rem", color: "#94A3B8" }}>
-              Athlete A = LEFT at t=0s · Athlete B = RIGHT at t=0s
+            <div className="annotate-subtitle">
+              Left athlete = A, Right athlete = B at match start
             </div>
           </div>
         </div>
@@ -361,7 +361,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             onClick={() => setQueue("scoreboard_ocr")}
             data-testid="queue-ocr-btn"
           >
-            Scoreboard OCR Verify (Fast)
+            Scoreboard OCR
           </button>
           <button
             type="button"
@@ -374,7 +374,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             onClick={() => setQueue("matside")}
             data-testid="queue-matside-btn"
           >
-            1. Matside No-Scoreboard (Needs Points)
+            Matside
           </button>
           <button
             type="button"
@@ -387,7 +387,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
             onClick={() => setQueue("heldout")}
             data-testid="queue-heldout-btn"
           >
-            2. Gold Heldout Audit (25 Broadcast)
+            Heldout Audit
           </button>
           <span
             style={{
@@ -457,8 +457,8 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                       padding: "0.4rem 0.55rem",
                     }}
                   >
-                    <div style={{ fontSize: "0.7rem", color: "#94A3B8", marginBottom: "0.25rem", fontWeight: 600 }}>
-                      FINAL MOMENTS LOOP (Tap / Horn / Hand Raise)
+                    <div className="annotate-loop-label">
+                      Final moments
                     </div>
                     <img
                       key={`gif-${active.match_id}`}
@@ -592,16 +592,9 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            <div
-              style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(255,255,255,0.08)",
-                borderRadius: "8px",
-                padding: "0.55rem 0.7rem",
-              }}
-            >
-              <div style={{ fontSize: "0.72rem", color: "#94A3B8", marginBottom: "0.35rem" }}>
-                Jump to AI-detected exchanges (seeks 3s before each moment):
+            <div className="annotate-flat-section">
+              <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
+                Jump to detected exchanges (seeks 3s before each moment):
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
                 {active.moments.length === 0 ? (
@@ -621,16 +614,9 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            <div
-              style={{
-                background: "rgba(255,255,255,0.02)",
-                border: "1px solid rgba(255,255,255,0.07)",
-                borderRadius: "8px",
-                padding: "0.5rem 0.7rem",
-              }}
-            >
-              <div style={{ fontSize: "0.72rem", color: "#94A3B8", marginBottom: "0.35rem" }}>
-                Optional: Stamp call at current playhead ({fmtTime(curTime)}) &amp; add to score:
+            <div className="annotate-flat-section">
+              <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
+                Stamp call at playhead ({fmtTime(curTime)}):
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
                 <button type="button" className="mini-btn" onClick={() => bumpScore("A", "pts", 2, true)}>A +2</button>
@@ -765,14 +751,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             )}
 
-            <div
-              style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(255,255,255,0.09)",
-                borderRadius: "8px",
-                padding: "0.65rem",
-              }}
-            >
+            <div className="annotate-flat-section">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
                 <span style={{ fontSize: "0.82rem", fontWeight: 700 }}>
                   A · {active.athlete_a_name || "Athlete A (Left)"}
@@ -845,14 +824,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            <div
-              style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(255,255,255,0.09)",
-                borderRadius: "8px",
-                padding: "0.65rem",
-              }}
-            >
+            <div className="annotate-flat-section">
               <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.35rem" }}>
                 B · {active.athlete_b_name || "Athlete B (Right)"}
                 {!showAppearanceChips && appB ? (
@@ -985,7 +957,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
                   cursor: saving ? "wait" : "pointer",
                 }}
               >
-                {saving ? "Saving..." : "Confirm & Next ->"}
+                {saving ? "Saving..." : "Confirm & Next →"}
               </button>
             </div>
           </div>

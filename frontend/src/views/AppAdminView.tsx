@@ -50,7 +50,7 @@ export function AppAdminView({
             data-testid="admin-back-btn"
             onClick={onBackToApp}
           >
-            &lt;- Back to App
+            ← Back to App
           </button>
         </div>
       </div>
@@ -86,7 +86,11 @@ export function AppAdminView({
                         </div>
                       </td>
                       <td>
-                        <span className="gameplan-pos-pill">{u.role || "member"}</span>
+                        {u.role && u.role !== "member" ? (
+                          <span className="gameplan-pos-pill">{u.role}</span>
+                        ) : (
+                          <span className="admin-cell-muted">{u.role || "member"}</span>
+                        )}
                       </td>
                       <td>{(u.teams || []).join(", ") || "-"}</td>
                       <td>{u.academy_name || "-"}</td>
@@ -145,7 +149,7 @@ export function AppAdminView({
                   }
                 }}
               >
-                Open Curriculum Explorer -&gt;
+                Open Curriculum Explorer →
               </button>
             </div>
             <div className="admin-table-wrap">
@@ -164,9 +168,7 @@ export function AppAdminView({
                   {curricula.map((c) => (
                     <tr key={c.id}>
                       <td>{c.name}</td>
-                      <td>
-                        <span className="gameplan-pos-pill">{c.visibility}</span>
-                      </td>
+                      <td className="admin-cell-muted">{c.visibility}</td>
                       <td className="num-col">{c.doc_count}</td>
                       <td className="num-col">{c.video_backed_count}</td>
                       <td className="num-col">{c.text_only_count}</td>
@@ -198,9 +200,7 @@ export function AppAdminView({
                   {rulesets.map((rs) => (
                     <tr key={rs.id}>
                       <td>{rs.name}</td>
-                      <td>
-                        <span className="gameplan-pos-pill">{rs.status}</span>
-                      </td>
+                      <td className="admin-cell-muted">{rs.status}</td>
                       <td className="num-col">{rs.legality_cases}</td>
                       <td className="num-col">{rs.rule_docs}</td>
                       <td className="num-col">{rs.official_videos}</td>

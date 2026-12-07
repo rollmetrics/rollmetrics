@@ -104,8 +104,6 @@ export function LandingPage({
   demoLoginBusy,
   onEmailOtpSuccess,
   gisUnavailable,
-  appVersion,
-  buildSha,
 }: LandingPageProps) {
   const previewCardRef = useRef<HTMLDivElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -291,8 +289,6 @@ export function LandingPage({
     }
   };
 
-  const resolvedVersion = appVersion || "0.1.0";
-
   return (
     <div className="landing-page" data-testid="cloud-signin-gate">
       <header className="landing-header">
@@ -452,7 +448,6 @@ export function LandingPage({
             aria-label="Sample match analysis output"
           >
             <div className="landing-preview-top">
-              <span>Match Moments</span>
               <span>Worlds 2019 · Rooster QF</span>
             </div>
 
@@ -558,8 +553,7 @@ export function LandingPage({
       <footer className="landing-footer">
         <div className="landing-footer-inner">
           <span className="landing-footer-copy" data-testid="landing-footer-version">
-            RollMetrics v{resolvedVersion}
-            {buildSha ? ` · ${buildSha}` : ""}
+            RollMetrics
           </span>
           <div className="legal-links-row" data-testid="signin-legal-links">
             <button

@@ -2842,13 +2842,13 @@ export function App() {
               data-testid="rulebook-back-btn"
               onClick={() => navigateViewMode("player")}
             >
-              &lt;- Back to Match
+              ← Back to Match
             </button>
           </div>
           <article className="legal-body">
             <h1>IBJJF Rulebook v6.1</h1>
             <p className="legal-updated">
-              Versioned plaintext reference{rulebookArticle ? ` · Highlighting Art. ${rulebookArticle}` : ""}
+              Official IBJJF rules reference{rulebookArticle ? ` · Art. ${rulebookArticle}` : ""}
             </p>
             {rulebookArticles.map((art) => {
               const isMatch =
@@ -2868,7 +2868,7 @@ export function App() {
               );
             })}
             {rulebookArticles.length === 0 && (
-              <p>Loading IBJJF v6.1 plaintext rulebook articles...</p>
+              <p>Loading rulebook...</p>
             )}
           </article>
         </main>
@@ -2892,7 +2892,7 @@ export function App() {
               data-testid="legal-back-btn"
               onClick={() => navigateViewMode("player")}
             >
-              &lt;- Back
+              ← Back
             </button>
           </div>
           {isPrivacy ? (
@@ -3062,7 +3062,7 @@ export function App() {
         );
 
   const activeCoachSummary = activeMatch.coach_summary || {
-    overview: `${activeMatch.athlete_a.name} vs. ${activeMatch.athlete_b.name} (${activeMatch.belt_label}). Review each match call to inspect the key grip, stabilization, and finishing exchanges.`,
+    overview: `${activeMatch.athlete_a.name} vs. ${activeMatch.athlete_b.name} (${activeMatch.belt_label}).`,
     athlete_a: {
       name: activeMatch.athlete_a.name,
       gi: activeMatch.athlete_a.gi,
@@ -3707,9 +3707,7 @@ export function App() {
             data-testid="build-stamp-home"
             className="overview-footer-row"
           >
-            <span>
-              RollMetrics v{authConfig?.app_version || "0.2.0"} · {authConfig?.build_sha || "local"}
-            </span>
+            <span>RollMetrics</span>
             <span className="legal-links-row" data-testid="home-legal-links">
               <a
                 href="https://github.com/rollmetrics/rollmetrics/issues"
@@ -4186,11 +4184,9 @@ export function App() {
             {liveSimActive && (
               <div className="live-telemetry-strip" data-testid="live-telemetry-strip">
                 <span>
-                  Causal ·{" "}
-                  {liveTelemetry.latencyMs !== null
-                    ? `Last inference: ${(liveTelemetry.latencyMs / 1000).toFixed(1)}s`
-                    : "Streaming live frames..."}
-                  {liveTelemetry.modelId ? ` · ${liveTelemetry.modelId}` : ""}
+                  {liveTelemetry.latencyMs !== null && liveTelemetry.latencyMs > 4000
+                    ? `Slow connection (${(liveTelemetry.latencyMs / 1000).toFixed(1)}s delay)`
+                    : "Live scoring active"}
                 </span>
                 <span>{liveTelemetry.position}</span>
               </div>
@@ -4252,9 +4248,11 @@ export function App() {
                   Coach
                 </button>
               </div>
-              <span className="gameplan-pos-pill" data-testid="match-ruleset-pill">
-                {activeMatch.ruleset === "adcc" ? "ADCC" : "IBJJF"}
-              </span>
+              {activeMatch.ruleset && activeMatch.ruleset !== "ibjjf_v6" && (
+                <span className="gameplan-pos-pill" data-testid="match-ruleset-pill">
+                  {activeMatch.ruleset === "adcc" ? "ADCC" : activeMatch.ruleset.toUpperCase()}
+                </span>
+              )}
             </div>
             {!shareToken && (
               <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
@@ -4312,7 +4310,7 @@ export function App() {
                     disabled={identityActionBusy}
                     onClick={() => void handleSwapMatchAthletes("whole_match")}
                   >
-                    Swap A ↔ B
+                    Swap athletes
                   </button>
                 </div>
               </div>
@@ -4328,7 +4326,7 @@ export function App() {
                       disabled={identityActionBusy}
                       onClick={() => void handleSwapMatchAthletes("whole_match")}
                     >
-                      Swap A ↔ B (Whole Match)
+                      Swap athletes
                     </button>
                     <button
                       type="button"
@@ -4518,7 +4516,7 @@ export function App() {
                               data-testid="rulebook-link"
                               onClick={() => openRulebookArticle(ev.rule_info?.article || ev.rule)}
                             >
-                              IBJJF Rulebook v6.1 -&gt;
+                              IBJJF Rulebook v6.1 →
                             </button>
                             {ev.rule_info?.ibjjf_video_url && (
                               <button
@@ -4587,7 +4585,7 @@ export function App() {
                         (typeof ev.hold_sec === "number" || ev.detail.includes("<3")) && (
                           <div className="hold-mini-box" data-testid="hold-downgrade-bar">
                             <span>
-                              Hold {(ev.hold_sec ?? 1.8).toFixed(1)}s / 3.0s needed -&gt; Advantage
+                              Hold {(ev.hold_sec ?? 1.8).toFixed(1)}s / 3.0s needed → Advantage
                             </span>
                             <div className="hold-mini-track">
                               <div
@@ -4651,7 +4649,7 @@ export function App() {
                                     disabled={identityActionBusy}
                                     onClick={() => void handleSwapMatchAthletes("from_timestamp", ev.video_sec)}
                                   >
-                                    Swap A ↔ B from here
+                                    Swap athletes from here
                                   </button>
                                 )}
                                 <button
@@ -4767,7 +4765,7 @@ export function App() {
                   {user?.is_admin !== false && !previewAsUser && (
                     <option value="cta">Private Academy Curriculum</option>
                   )}
-                  <option value="osjj-roadmap">IBJJF Gi Curriculum (Open Source)</option>
+                  <option value="osjj-roadmap">IBJJF Gi Curriculum</option>
                 </select>
               </div>
               <div className="athlete-profile-meta-row" data-testid="athlete-profile-meta-row">
@@ -4826,10 +4824,10 @@ export function App() {
                     <div>
                       <strong style={{ fontSize: "0.82rem" }}>Cloud Connection</strong>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 2 }}>
-                        Gemini 4 Neon ·{" "}
-                        <span style={{ color: "var(--text-primary)" }}>
-                          {sysStatus?.gemini_key_configured !== false ? "Connected" : "Not configured"}
-                        </span>
+                        Gemini 4 Neon
+                        {sysStatus?.gemini_key_configured === false && (
+                          <span style={{ color: "var(--signal-pen)" }}> · Not configured</span>
+                        )}
                       </div>
                     </div>
                     <button
@@ -4858,7 +4856,7 @@ export function App() {
                   >
                     <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>Local (Ollama Gemma 4)</div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 4 }}>
-                      Runs on this machine ($0.00, no cloud API key needed)
+                      Runs locally via Ollama
                     </div>
                   </button>
 
@@ -4869,7 +4867,7 @@ export function App() {
                   >
                     <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>Cloud (Gemini 4 Neon)</div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 4 }}>
-                      gemini-4-neon video analysis and adjudication
+                      Cloud video analysis with Gemini 4 Neon
                     </div>
                   </button>
                 </div>
@@ -4924,20 +4922,14 @@ export function App() {
                     <div className="config-section" data-testid="offline-desktop-section" style={{ marginTop: "0.35rem" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <strong style={{ fontSize: "0.8rem" }}>Offline Desktop Library</strong>
-                        <span
-                          data-testid="offline-hardware-badge"
-                          style={{
-                            fontFamily: "var(--font-mono)",
-                            fontSize: "0.7rem",
-                            color: localHardware?.offline_ready ? "#a7f3d0" : "var(--text-muted)",
-                          }}
-                        >
-                          {localHardware
-                            ? `${localHardware.offline_ready ? "Offline Ready" : "Ollama Offline"} · ${
-                                localHardware.machine || localHardware.platform || "Local"
-                              }${localHardware.ram_gb ? ` · ${Math.round(localHardware.ram_gb)}GB` : ""}`
-                            : "Local Gemma 4"}
-                        </span>
+                        {localHardware && !localHardware.offline_ready && (
+                          <span
+                            data-testid="offline-hardware-badge"
+                            className="offline-warn-label"
+                          >
+                            Ollama Offline
+                          </span>
+                        )}
                       </div>
                       <div className="academy-row">
                         <input
@@ -5008,10 +5000,10 @@ export function App() {
                       <div>
                         <strong style={{ fontSize: "0.82rem" }}>Cloud Connection</strong>
                         <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 2 }}>
-                          Gemini 4 Neon ·{" "}
-                          <span style={{ color: "var(--text-primary)" }}>
-                            {sysStatus?.gemini_key_configured ? "Connected" : "Not configured"}
-                          </span>
+                          Gemini 4 Neon
+                          {sysStatus?.gemini_key_configured === false && (
+                            <span style={{ color: "var(--signal-pen)" }}> · Not configured</span>
+                          )}
                         </div>
                       </div>
                       <button
@@ -5026,7 +5018,7 @@ export function App() {
                     <input
                       type="password"
                       className="input-clean"
-                      placeholder="Optional runtime GEMINI_API_KEY override (local mode)"
+                      placeholder="Optional Gemini API key override"
                       value={geminiKeyInput}
                       onChange={(e) => setGeminiKeyInput(e.target.value)}
                     />
@@ -5054,17 +5046,14 @@ export function App() {
               <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
                 Signed in as <strong style={{ color: "var(--text-primary)" }}>{user?.email}</strong>
                 {configSavedMsg ? ` · ${configSavedMsg}` : ""}
-                <span
-                  data-testid="build-stamp-modal"
-                  style={{
-                    marginLeft: "0.5rem",
-                    fontFamily: "var(--font-mono)",
-                    fontSize: "0.68rem",
-                    color: "var(--text-muted)",
-                  }}
-                >
-                  RollMetrics v{authConfig?.app_version || "0.2.0"} · {authConfig?.build_sha || "local"}
-                </span>
+                {user?.is_admin !== false && !previewAsUser && (
+                  <span
+                    data-testid="build-stamp-modal"
+                    className="settings-build-stamp"
+                  >
+                    v{authConfig?.app_version || "0.3.0"} · {authConfig?.build_sha || "local"}
+                  </span>
+                )}
               </div>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 {user?.is_admin !== false && (
@@ -5101,7 +5090,7 @@ export function App() {
                       navigateViewMode("admin");
                     }}
                   >
-                    App Admin -&gt;
+                    App Admin →
                   </button>
                 )}
                 {(authConfig?.auth_required || user?.auth_mode === "google_id_token") && (
@@ -5136,7 +5125,7 @@ export function App() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem" }}>
-                {repickLoading || pendingIdentityJob ? "Who's Who?" : "+ Add Match"}
+                {repickLoading || pendingIdentityJob ? "Who's Who?" : "Add Match"}
               </strong>
               <button
                 type="button"
@@ -5179,10 +5168,7 @@ export function App() {
               </div>
             ) : repickLoading ? (
               <div className="repick-loading-card" data-testid="repick-loading-state">
-                <div className="repick-loading-title">Scanning match video for athletes...</div>
-                <p className="repick-loading-sub">
-                  Extracting clear frames and locating both grapplers (usually 5 to 10 seconds).
-                </p>
+                <div className="repick-loading-title">Locating both athletes in the video...</div>
                 <div className="repick-progress-track" role="progressbar" aria-label="Finding athletes">
                   <div className="repick-progress-bar" />
                 </div>
@@ -5206,21 +5192,24 @@ export function App() {
               />
             ) : (
             <>
-            <div className="rail-segmented" role="group" aria-label="Save match bucket">
-              <button
-                type="button"
-                className={`rail-seg-btn ${uploadBucket === "my_matches" ? "active" : ""}`}
-                onClick={() => setUploadBucket("my_matches")}
-              >
-                My Matches
-              </button>
-              <button
-                type="button"
-                className={`rail-seg-btn ${uploadBucket === "film_study" ? "active" : ""}`}
-                onClick={() => setUploadBucket("film_study")}
-              >
-                Film Study
-              </button>
+            <div className="upload-dest-row" role="group" aria-label="Save match bucket">
+              <span className="upload-dest-label">Save to</span>
+              <div className="upload-dest-pills">
+                <button
+                  type="button"
+                  className={`mini-btn ${uploadBucket === "my_matches" ? "active" : ""}`}
+                  onClick={() => setUploadBucket("my_matches")}
+                >
+                  My Matches
+                </button>
+                <button
+                  type="button"
+                  className={`mini-btn ${uploadBucket === "film_study" ? "active" : ""}`}
+                  onClick={() => setUploadBucket("film_study")}
+                >
+                  Film Study
+                </button>
+              </div>
             </div>
 
             <div className="rail-segmented" role="tablist" aria-label="Upload source">
