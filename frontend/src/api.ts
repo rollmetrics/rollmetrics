@@ -239,6 +239,8 @@ export function mapAdjudicatedSnapshotToMatch(
     }
 
     const rawKind = String(ev.raw_kind || "exchange");
+    const summaryText = String(ev.summary || "").trim();
+    const rulingText = String(ev.ruling_reason || "").trim();
     const call =
       addPts > 0
         ? `+${addPts} PTS`
@@ -246,7 +248,23 @@ export function mapAdjudicatedSnapshotToMatch(
           ? `+${addAdv} ADV`
           : addPen > 0
             ? `+${addPen} PEN`
-            : rawKind.replace(/_/g, " ").toUpperCase();
+            : rawKind === "position_change"
+              ? `${summaryText} ${rulingText}`.toLowerCase().includes("guard pull")
+                ? "GUARD PULL"
+                : `${summaryText} ${rulingText}`.toLowerCase().includes("scramble") || !summaryText
+                  ? "SCRAMBLE"
+                  : "TRANSITION"
+              : rawKind.replace(/_/g, " ").toUpperCase();
+    const detailText =
+      rawKind === "position_change"
+        ? summaryText && summaryText.toLowerCase() !== "position change"
+          ? summaryText.replace(/\.$/, "")
+          : call === "SCRAMBLE"
+            ? "Scramble"
+            : call === "GUARD PULL"
+              ? "Guard Pull"
+              : "Transition"
+        : rawKind.replace(/_/g, " ");
     const recs = (ev.cta_recommendations as Array<Record<string, unknown>>) || [];
     const ts = Number(ev.timestamp_sec || 0);
 
@@ -257,7 +275,7 @@ export function mapAdjudicatedSnapshotToMatch(
       clock_str: String(ev.match_clock_str || fmtSec(Math.max(0, 300 - ts))),
       actor,
       call,
-      detail: rawKind.replace(/_/g, " "),
+      detail: detailText,
       rule: String(ev.rule_article || "IBJJF Art. 4"),
       cta_url: String(recs[0]?.source_url || "local://bjj-curricula/ibjjf-adult-gi"),
       pts_a: ptsA,

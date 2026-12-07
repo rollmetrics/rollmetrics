@@ -22,6 +22,7 @@ ActorRole = Literal["top", "bottom", "neutral"]
 
 STATE_LABELS: dict[str, str] = {
     "standing": "Standing",
+    "scramble": "Scramble",
     "closed_guard": "Closed Guard",
     "open_guard": "Open Guard",
     "de_la_riva": "De La Riva",
@@ -56,6 +57,7 @@ _STATE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("mount", re.compile(r"\b(mount|s[\s-]?mount|technical\s+mount|high\s+mount)\b", re.IGNORECASE)),
     ("side_control", re.compile(r"\b(side\s+control|crossface|north[\s-]?south|kesa|scarf\s+hold)\b", re.IGNORECASE)),
     ("turtle", re.compile(r"\b(turtle)\b", re.IGNORECASE)),
+    ("scramble", re.compile(r"\b(scramble|scrambling)\b", re.IGNORECASE)),
     ("standing", re.compile(r"\b(standing|takedown|single\s+leg|double\s+leg|bodylock|osoto|seoi|uchimata|collar\s+drag|ankle\s+pick|snap\s+down|guard\s+pull)\b", re.IGNORECASE)),
 ]
 
@@ -88,6 +90,7 @@ _ESCAPE_RE = re.compile(
 _BACK_TAKE_RE = re.compile(r"\b(back\s+take|take\s+the\s+back|taking\s+the\s+back|back\s+control|back\s+mount)\b", re.IGNORECASE)
 _MOUNT_ADV_RE = re.compile(r"\b(mount|mounted|taking\s+mount)\b", re.IGNORECASE)
 _KOB_RE = re.compile(r"\b(knee\s+on\s+belly|kob)\b", re.IGNORECASE)
+_SCRAMBLE_RE = re.compile(r"\b(scramble|scrambling|neutral\s+exchange)\b", re.IGNORECASE)
 _GRIP_FOUL_LESSON_RE = re.compile(
     r"\b(grip\s+break|breaking\s+grips?|strip\s+grips?|cuff\s+grip|sleeve\s+grip|stalling|illegal|reaping|penalty|disqualification|rule)\b",
     re.IGNORECASE,
@@ -168,6 +171,8 @@ def _build_moment_narrative(
         return f"{actor_name} established {to_lbl} from {from_lbl}"
     if transition_type == "submission":
         return f"{actor_name} finished {clean_detail or 'Submission'} from {from_lbl}"
+    if transition_type == "scramble":
+        return f"{actor_name} scrambled from {from_lbl}" if from_state != "scramble" else f"{actor_name} scrambled"
     if from_state != to_state:
         return f"{actor_name} transitioned from {from_lbl} to {to_lbl}"
     return f"{actor_name} {clean_detail or call} in {from_lbl}"
@@ -279,6 +284,12 @@ def build_match_transition_graph(
             transition_type = "escape"
             actor_role = "bottom"
             to_state = next((s for s in mentions if s in GUARD_STATES or s == "standing"), "open_guard")
+        # 11) Scramble
+        elif _SCRAMBLE_RE.search(combined):
+            transition_type = "scramble"
+            actor_role = "neutral"
+            to_state = "scramble"
+            top_actor = None
         else:
             # Generic positional mention
             if mentions:

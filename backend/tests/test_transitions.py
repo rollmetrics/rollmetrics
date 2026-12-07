@@ -67,7 +67,7 @@ def test_build_match_transition_graph_covers_all_transition_types() -> None:
         "mount_advance",
         "back_take",
         "submission",
-        "control",
+        "scramble",
         "control",
     ]
     assert "takedown" in graph.edges[0].narrative.lower()
@@ -75,7 +75,7 @@ def test_build_match_transition_graph_covers_all_transition_types() -> None:
     assert "established" in graph.edges[3].narrative.lower()
     assert "advanced" in graph.edges[4].narrative.lower()
     assert "took" in graph.edges[5].narrative.lower()
-    assert "transitioned" in graph.edges[7].narrative.lower()
+    assert "scrambled" in graph.edges[7].narrative.lower()
     assert "Grip fight" in graph.edges[8].narrative
 
 

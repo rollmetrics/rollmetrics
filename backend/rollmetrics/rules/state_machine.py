@@ -353,7 +353,7 @@ class IBJJFRefereeEngine:
             raw_kind=ev.kind,
             needs_review=needs_review,
             confidence=ev.confidence,
-            rule_article="IBJJF Telemetry",
+            rule_article="IBJJF Art. 4 (Position)",
             ruling_reason="Positional transition logged.",
             summary=ev.summary or f"Transition to {self.current_position}.",
         )

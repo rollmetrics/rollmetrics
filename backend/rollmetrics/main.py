@@ -1222,7 +1222,7 @@ def _apply_curriculum_to_match(
     academy_id: str,
     allow_private_cta: bool,
 ) -> None:
-    from rollmetrics.rules.transitions import build_match_transition_graph
+    from rollmetrics.rules.transitions import build_match_transition_graph, state_label
 
     belt_str = str(m.get("belt") or "white").strip().lower() or "white"
     raw_events = [ev for ev in (m.get("events") or []) if isinstance(ev, dict)]
@@ -1242,6 +1242,20 @@ def _apply_curriculum_to_match(
         edge = edge_by_event_id.get(ev_id)
         if edge is not None:
             ev["transition"] = edge.model_dump()
+        # Normalize legacy POSITION CHANGE / IBJJF Telemetry labels for existing saved matches
+        raw_call = str(ev.get("call") or "").strip()
+        raw_detail = str(ev.get("detail") or "").strip()
+        if raw_call.upper() == "POSITION CHANGE":
+            if edge is not None and edge.from_state != edge.to_state and edge.to_state != "scramble":
+                ev["call"] = "TRANSITION"
+                if not raw_detail or raw_detail.lower() == "position change":
+                    ev["detail"] = f"{state_label(edge.from_state)} → {state_label(edge.to_state)}"
+            else:
+                ev["call"] = "SCRAMBLE"
+                if not raw_detail or raw_detail.lower() == "position change":
+                    ev["detail"] = "Scramble"
+        if str(ev.get("rule") or "").strip() == "IBJJF Telemetry":
+            ev["rule"] = "IBJJF Art. 4 (Position)"
         if ev.get("rule") and not ev.get("rule_info"):
             ev["rule_info"] = _resolve_rule_info(
                 str(ev.get("rule") or ""),
@@ -2547,14 +2561,35 @@ def _persist_analyzed_match(
             adv_a += opp_adv
 
         raw_kind = str(ev.get("raw_kind") or "exchange")
+        summary_text = str(ev.get("summary") or "").strip()
+        ruling_text = str(ev.get("ruling_reason") or "").strip()
         if add_pts > 0:
             call = f"+{add_pts} PTS"
         elif add_adv > 0:
             call = f"+{add_adv} ADV"
         elif add_pen > 0:
             call = f"+{add_pen} PEN"
+        elif raw_kind == "position_change":
+            combined_hint = f"{summary_text} {ruling_text}".lower()
+            if "guard pull" in combined_hint:
+                call = "GUARD PULL"
+            elif "scramble" in combined_hint or not summary_text:
+                call = "SCRAMBLE"
+            else:
+                call = "TRANSITION"
         else:
             call = raw_kind.replace("_", " ").upper()
+
+        detail_text = raw_kind.replace("_", " ").title()
+        if raw_kind == "position_change":
+            if summary_text and summary_text.lower() not in ("position change", "positional transition logged."):
+                detail_text = summary_text.rstrip(".")
+            elif call == "SCRAMBLE":
+                detail_text = "Scramble"
+            elif call == "GUARD PULL":
+                detail_text = "Guard Pull"
+            else:
+                detail_text = "Transition"
 
         ts = float(ev.get("timestamp_sec") or 0.0)
         m_ts, s_ts = divmod(max(0, round(ts)), 60)
@@ -2573,7 +2608,7 @@ def _persist_analyzed_match(
                 "clock_str": str(ev.get("match_clock_str") or f"{rem_m:02d}:{rem_s:02d}"),
                 "actor": actor,
                 "call": call,
-                "detail": raw_kind.replace("_", " ").title(),
+                "detail": detail_text,
                 "rule": str(ev.get("rule_article") or "IBJJF Art. 4"),
                 "cta_url": cta_url,
                 "pts_a": pts_a,

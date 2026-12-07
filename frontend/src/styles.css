@@ -1402,7 +1402,7 @@ body {
   color: inherit;
   padding: 0.58rem 0.78rem;
   display: grid;
-  grid-template-columns: 24px 86px 96px 1fr;
+  grid-template-columns: 24px 86px 96px minmax(0, 1fr);
   align-items: center;
   gap: 0.46rem;
   text-align: left;
@@ -1456,6 +1456,9 @@ body {
   letter-spacing: 0.02em;
   color: var(--text-primary);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ev-call.pen {
