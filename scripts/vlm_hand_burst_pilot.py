@@ -9,6 +9,8 @@ Subcommands:
   select  build the pilot set (human-labeled bursts + stratified fill) -> pilot_set.jsonl
   run     call Gemini on the pilot set (resumable, concurrency, retries, hard USD budget)
   report  agreement with human labels, HUD accuracy, cost, routing recommendation -> report.md
+  run2    v2 taxonomy + signaling-hand pass over human-labeled bursts (zeroshot or fewshot) -> v2/
+  report2 v2 agreement (signal, hand), confusion, routing simulation -> v2/report.md
 
 Usage:
   .venv/bin/python scripts/vlm_hand_burst_pilot.py select --n 80
@@ -466,6 +468,508 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+# ============================================================================= v2 taxonomy
+# Prompt v2: new human taxonomy (points_unclear, advantage, penalty, cancel_score, winner_raise),
+# signaling-hand wristband attribution, pose-tracked 30 fps side-by-side MP4s where present.
+# Runs only on human-labeled calibration bursts; outputs live in OUT_DIR/v2 (v1 outputs untouched).
+V2_DIR = OUT_DIR / "v2"
+V2_PROMPT_VERSION = "v2_taxonomy_hand"
+V2_SIGNALS = ["two", "three", "four", "points_unclear", "advantage", "penalty", "cancel_score", "winner_raise",
+              "not_signal", "unreadable"]
+V2_HANDS = ["armband", "no_armband", "unknown"]
+V2_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "referee_tracked": {"type": "boolean"},
+        "hand_visible": {"type": "boolean"},
+        "signal": {"type": "string", "enum": V2_SIGNALS},
+        "fingers_extended": {"type": ["integer", "null"]},
+        "wristband_visible": {"type": "boolean"},
+        "hand": {"type": "string", "enum": V2_HANDS},
+        "confidence": {"type": "number"},
+        "rationale": {"type": "string"},
+    },
+    "required": ["referee_tracked", "hand_visible", "signal", "fingers_extended", "wristband_visible", "hand",
+                 "confidence", "rationale"],
+}
+# Few-shot examples: Kory-labeled calibration bursts spanning the taxonomy (excluded from few-shot eval).
+FEWSHOT_IDS = ["HB-0604d016", "HB-c626cff1", "HB-3c571e69", "HB-a6b11af8", "HB-685a7b6e"]
+FEWSHOT_FPS = 2.5
+ROUTE = {"cant_tell", "hand_not_visible", "ref_not_tracked"}
+LEGACY = {"fist": "penalty", "open_palm": "advantage"}
+
+LAYOUT = {
+    "side": ("The video has two panels side by side.\n"
+             "- LEFT panel: a crop around the person our tracker believes is the center (mat) referee. The tracked "
+             "hand is circled in green.\n"
+             "- RIGHT panel: a zoomed crop that follows that hand (pose tracked). Its border is green while the arm "
+             "is raised and held, gray otherwise."),
+    "gif": ("The video has two tiles stacked vertically.\n"
+            "- TOP tile: a crop around the person our tracker believes is the center (mat) referee. The tracked hand "
+            "is circled in green.\n"
+            "- BOTTOM tile: a zoomed crop around that hand. Its border is green while the arm is raised and held, "
+            "gray otherwise."),
+}
+PANEL = {"side": ("LEFT panel", "RIGHT panel"), "gif": ("TOP tile", "BOTTOM tile")}
+
+PROMPT_V2 = """You are auditing a short clip (about 2 to 4 seconds) cut from a Brazilian Jiu-Jitsu match broadcast.
+{layout}
+
+Answer these questions about the whole clip.
+
+1. referee_tracked: true only if the {ref_panel} is centered on the center referee: standing, wearing referee
+attire (black, dark grey or dark navy shirt and trousers, sometimes with a lanyard or badge), near the athletes.
+false whenever the crop follows the wrong person: an athlete in a gi or rash guard, a coach, a table official,
+a spectator, a camera operator, or no clear person.
+
+2. hand_visible: true only if the referee's signaling hand (the circled one) is inside the {hand_panel} for at
+least part of the clip with the hand shape resolvable. false if that panel shows background, another person,
+the referee's head or body without the hand, or is too blurred to see a hand at all.
+
+3. signal: the clearest deliberate official IBJJF referee gesture made during the clip:
+- two / three / four: points. The arm is raised with 2, 3 or 4 fingers up (two = index and middle in a V,
+  2 points for takedown, sweep, knee on belly; three = index, middle and ring, 3 points for guard pass;
+  four = four fingers with the thumb folded, 4 points for mount or back control).
+- points_unclear: the arm is clearly raised and held for a points signal, but the number of fingers cannot be
+  counted (blur, low resolution, hand edge-on or partly occluded).
+- advantage: the arm is extended parallel to the mat (roughly horizontal) toward an athlete, open hand with
+  fingers together, palm facing forward.
+- penalty: the referee points at an athlete and then brings a clenched fist up to shoulder height (foul or
+  serious foul). A disqualification (forearms crossed overhead with fists) also counts as penalty.
+- cancel_score: the referee annuls a score or advantage just given, typically by repeating that gesture and
+  then waving the hand side to side or across the body.
+- winner_raise: at the end of the match the referee grips an athlete's wrist or hand and raises that athlete's
+  arm to declare the winner (not a scoring signal; the raised arm belongs to the athlete).
+- not_signal: the hand is visible but makes none of the gestures above (pointing only, gesturing athletes to
+  stand or move, adjusting clothing, touching hair or face, a single index finger, a thumbs up, arm resting).
+- unreadable: cannot judge the gesture at all, or referee_tracked or hand_visible is false.
+Count only fingers that are clearly extended and prefer frames where the arm is held still (green border).
+Never infer the finger count from context; if the arm is up for points but fingers cannot be counted, answer
+points_unclear.
+
+4. wristband_visible: true if a coloured wristband or armband (any colour, often green, yellow, red or blue,
+worn on the referee's wrist or forearm) is visible on the referee's signaling arm in any frame.
+
+5. hand: which of the referee's hands makes the gesture, relative to the coloured wristband the referee wears on
+one wrist (this decides which athlete scores):
+- armband: the signaling hand or arm wears the coloured wristband.
+- no_armband: the signaling arm is clearly bare (no wristband) while the referee does wear a wristband on the
+  other arm, or the signaling wrist is clearly visible with no band.
+- unknown: cannot tell (wrist not visible, blur, no gesture, wrong person tracked).
+For winner_raise, judge the referee's own hand that grips and lifts the athlete's arm.
+
+fingers_extended: the number of clearly extended fingers on the signaling hand (0 for a fist), or null.
+confidence: your probability from 0 to 1 that your signal answer is exactly right.
+rationale: one short sentence citing what you saw (which panel, which moment, hand shape, wristband)."""
+
+
+# ============================================================================= v3 catalog prompt
+# Prompt v3: gesture descriptions generated from the official IBJJF gesture catalog (Rules Video 16 cards),
+# adds deduction / dq / procedural labels and a gesture_id field.
+CATALOG = REPO / "knowledge_base/evals/ibjjf_official_playlist/gesture_catalog_v1.json"
+V3_PROMPT_VERSION = "v3_catalog"
+V3_EXTRA_DEFS = {
+    "points_unclear": "one arm clearly raised and held overhead for a points gesture (G8, G9 or G10) but the "
+                      "fingers cannot be counted (blur, low resolution, hand edge-on or partly occluded).",
+    "cancel_score": "the referee waves the signalling hand to annul a score, advantage or penalty just given (the "
+                    "G5-6 style wave; not an official standalone gesture).",
+    "not_signal": "the hand is visible but makes no catalog gesture (touching hair or face, adjusting clothing, "
+                  "talking with the hands, arm resting, a thumbs up).",
+    "unreadable": "cannot judge the gesture at all, or referee_tracked or hand_visible is false.",
+}
+
+
+def v3_catalog() -> dict[str, Any]:
+    return json.loads(CATALOG.read_text())
+
+
+def v3_signals() -> list[str]:
+    return [*v3_catalog()["labeler_mapping"].keys(), "not_signal", "unreadable"]
+
+
+def v3_schema() -> dict[str, Any]:
+    ids = [g["id"] for g in v3_catalog()["gestures"]]
+    schema = json.loads(json.dumps(V2_SCHEMA))
+    schema["properties"]["signal"]["enum"] = v3_signals()
+    schema["properties"]["gesture_id"] = {"type": "string", "enum": [*ids, "none"]}
+    schema["required"] = [*schema["required"], "gesture_id"]
+    return schema
+
+
+def v3_prompt(kind: str) -> str:
+    cat = v3_catalog()
+    names = {g["id"]: g["name"] for g in cat["gestures"]}
+    ref_p, hand_p = PANEL[kind]
+    lines = []
+    for g in cat["gestures"]:
+        conf = ", ".join(f"{c} {names.get(c, c)}" for c in g.get("confusers") or [])
+        lines.append(f"- {g['id']} {g['name']} -> signal `{g['label']}`: {g['official']} (arm height {g['arm_height']}; "
+                     f"hands {g['hands']}; hand shape {g['hand_shape']}; motion {g['motion']})."
+                     + (f" Often confused with {conf}." if conf else ""))
+    extra = "\n".join(f"- `{k}`: {v}" for k, v in V3_EXTRA_DEFS.items())
+    return f"""You are auditing a short clip (about 2 to 4 seconds) cut from a Brazilian Jiu-Jitsu match broadcast.
+{LAYOUT[kind]}
+
+Answer these questions about the whole clip.
+
+1. referee_tracked: true only if the {ref_p} is centered on the center referee: standing, wearing referee
+attire (black, dark grey or dark navy shirt and trousers, sometimes with a lanyard or badge), near the athletes.
+false whenever the crop follows the wrong person: an athlete in a gi or rash guard, a coach, a table official,
+a spectator, a camera operator, or no clear person.
+
+2. hand_visible: true only if the referee's signalling hand (the circled one) is inside the {hand_p} for at
+least part of the clip with the hand shape resolvable. false if that panel shows background, another person,
+the referee's head or body without the hand, or is too blurred to see a hand at all.
+
+3. gesture_id and signal: identify the clearest deliberate referee gesture in the clip using the official IBJJF
+referee gesture catalog (card text from IBJJF Rules Video 16). Each entry maps to one signal value:
+{chr(10).join(lines)}
+Additional signal values:
+{extra}
+Set gesture_id to the matching catalog id, or "none" for points_unclear, cancel_score, not_signal, unreadable.
+
+Critical distinctions:
+- advantage (G7) is the whole arm extended parallel to the mat, hand open, palm forward. deduction (G11) is the
+  hand held up at shoulder height with the palm open, arm bent rather than extended horizontally. A raised open
+  palm with all five fingers spread is deduction or procedural, never four.
+- Points (G8, G9, G10) are ONE arm raised overhead with a static finger count held still. Raised-arm procedural
+  gestures are common false positives for points: both arms up and beckoning (G1), both arms open at shoulder
+  height in a T (G3), open palms circling at shoulder height (G14), pointing at an athlete then lifting the arm
+  (G15). Label those procedural.
+- four (G10) has the thumb folded across the palm; count only fingers that are clearly extended and never infer
+  the count from context. If the arm is up for points but fingers cannot be counted, answer points_unclear.
+- winner_raise (G12): the raised arm belongs to the athlete; the referee grips and lifts it.
+
+4. wristband_visible: true if a coloured wristband or armband (often green, yellow, red or blue) is visible on
+the referee's signalling arm in any frame.
+
+5. hand: {cat['side_semantics']} Answer:
+- armband: the signalling hand or arm wears the coloured wristband.
+- no_armband: the signalling arm is clearly bare while the referee wears the wristband on the other arm, or the
+  signalling wrist is clearly visible with no band.
+- unknown: cannot tell (wrist not visible, blur, no gesture, wrong person tracked).
+For winner_raise, judge the referee's own hand that grips and lifts the athlete's arm.
+
+fingers_extended: the number of clearly extended fingers on the signalling hand (0 for a fist), or null.
+confidence: your probability from 0 to 1 that your signal answer is exactly right.
+rationale: one short sentence citing what you saw (which panel, which moment, hand shape, wristband)."""
+
+
+def v2_label_rows() -> list[dict[str, Any]]:
+    """Latest human label per burst (calibration labels only), skip excluded."""
+    last: dict[str, dict[str, Any]] = {}
+    for row in read_jsonl(LABELS):
+        if row.get("burst_id") and row.get("label"):
+            last[row["burst_id"]] = row
+    return [r for r in last.values() if r["label"] != "skip"]
+
+
+def v2_media(row: dict[str, Any]) -> tuple[str, Path] | None:
+    """Prefer the pose-tracked side-by-side MP4, fall back to the stacked GIF."""
+    sid = safe_id(row["burst_id"])
+    roots: list[Path] = []
+    if row.get("crops_root"):
+        roots.append(REPO / row["crops_root"])
+    roots += [p for p in POOLS.values() if p not in roots]
+    for root in roots:
+        side = root / "videos" / f"{sid}_side.mp4"
+        if side.exists():
+            return "side", side
+    for root in roots:
+        gif = root / "gifs" / f"{sid}.gif"
+        if gif.exists():
+            return "gif", gif
+    return None
+
+
+def v2_video_item(kind: str, path: Path, fps: float) -> dict[str, Any]:
+    if kind == "side":
+        data = base64.b64encode(path.read_bytes()).decode("ascii")
+    else:
+        data, _ = gif_to_mp4_b64(path)
+    return {"type": "video", "data": data, "mime_type": "video/mp4", "resolution": "high",
+            "processing": {"type": "static", "fps": fps, "content_layers": ["frames"]}}
+
+
+def v2_norm_human(label: str) -> str:
+    return LEGACY.get(label, label)
+
+
+def v2_human_answer(row: dict[str, Any]) -> dict[str, Any]:
+    """Kory's label rendered in the v2 output schema (used as the few-shot reference answer)."""
+    lab = v2_norm_human(row["label"])
+    tracked = lab != "ref_not_tracked"
+    visible = tracked and lab != "hand_not_visible"
+    sig = "unreadable" if lab in ROUTE else lab
+    hand = row.get("hand") or "unknown"
+    return {"referee_tracked": tracked, "hand_visible": visible, "signal": sig,
+            "fingers_extended": FINGER_SIGNALS.get(sig), "wristband_visible": hand in ("armband", "no_armband"),
+            "hand": hand, "confidence": 1.0, "rationale": row.get("comment") or f"Reference label: {row['label']}."}
+
+
+def v2_vlm_label(r: dict[str, Any]) -> str:
+    if not r.get("referee_tracked", True):
+        return "ref_not_tracked"
+    if not r.get("hand_visible", True):
+        return "hand_not_visible"
+    s = r.get("signal", "unreadable")
+    return "cant_tell" if s == "unreadable" else s
+
+
+def v2_bucket(label: str) -> str:
+    return "route" if label in ROUTE else label
+
+
+async def cmd_run2_async(args: argparse.Namespace) -> int:
+    from google import genai
+    from rollmetrics.providers.base import parse_json_lenient
+    from rollmetrics.providers.gemini_cloud import extract_interaction_text, extract_interaction_usage
+
+    client = genai.Client(api_key=api_key(), http_options={"timeout": 240000})
+    V2_DIR.mkdir(parents=True, exist_ok=True)
+    rows = v2_label_rows()
+    by_sid = {sample_id(r["burst_id"]): r for r in rows}
+    fewshot = args.variant == "fewshot"
+    v3 = args.prompt == "v3"
+    shots = [by_sid[s] for s in FEWSHOT_IDS if s in by_sid] if fewshot else []
+    targets = [r for r in rows if not (fewshot and sample_id(r["burst_id"]) in FEWSHOT_IDS)]
+    if v3:  # seeded order so a budget-capped partial run is still a random subset
+        random.Random(11).shuffle(targets)
+    if args.limit:
+        targets = targets[: args.limit]
+    schema = v3_schema() if v3 else V2_SCHEMA
+    prompt_version = V3_PROMPT_VERSION if v3 else V2_PROMPT_VERSION
+    res_path = V2_DIR / (f"results_v3_{args.variant}.jsonl" if v3 else f"results_{args.variant}.jsonl")
+    done = {r["burst_id"] for r in read_jsonl(res_path) if r.get("status") == "ok"}
+    round_rows = [r for p in sorted(V2_DIR.glob("results_*.jsonl")) for r in read_jsonl(p)]
+    state = {"spent": sum(float(r.get("est_cost_usd", 0.0)) for r in round_rows), "reserved": 0.0, "aborted": False}
+    todo = [r for r in targets if r["burst_id"] not in done]
+    print(f"[{args.variant}] {len(todo)} to run, {len(done)} done, round spend ${state['spent']:.4f} "
+          f"(guard rates, cap ${args.budget:.2f})", flush=True)
+
+    prefix: list[dict[str, Any]] = []
+    if shots:
+        prefix.append({"type": "text", "text": (
+            "Reference examples labeled by an expert reviewer follow. Each shows a clip and the correct JSON "
+            "answer. Match the reviewer's labeling policy.")})
+        for i, s in enumerate(shots, 1):
+            m = v2_media(s)
+            if m is None:
+                continue
+            prefix += [{"type": "text", "text": f"Example {i}:"}, v2_video_item(m[0], m[1], FEWSHOT_FPS),
+                       {"type": "text", "text": "Correct answer: " + json.dumps(v2_human_answer(s))}]
+        prefix.append({"type": "text", "text": "Now the clip to audit:"})
+
+    lock = asyncio.Lock()
+    sem = asyncio.Semaphore(args.concurrency)
+    fh = res_path.open("a")
+    reserve = RESERVE_PER_CALL_USD * (3 if shots else 1)
+
+    async def one(h: dict[str, Any]) -> None:
+        async with sem:
+            async with lock:
+                if state["spent"] + state["reserved"] + reserve > args.budget:
+                    state["aborted"] = True
+                    return
+                state["reserved"] += reserve
+            gcost = 0.0
+            sid = sample_id(h["burst_id"])
+            try:
+                media = v2_media(h)
+                if media is None:
+                    raise FileNotFoundError("no side MP4 or GIF")
+                kind, path = media
+                ref_p, hand_p = PANEL[kind]
+                prompt = (v3_prompt(kind) if v3 else
+                          PROMPT_V2.format(layout=LAYOUT[kind], ref_panel=ref_p, hand_panel=hand_p))
+                item = await asyncio.to_thread(v2_video_item, kind, path, FPS)
+                kwargs: dict[str, Any] = {
+                    "model": MODEL,
+                    "input": [{"type": "text", "text": prompt}, *prefix, item,
+                              {"type": "text", "text": "Answer for this clip as JSON."}],
+                    "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
+                    "generation_config": {"thinking_level": args.thinking},
+                    "store": False,
+                }
+                inter, err, attempts, latency = None, "", 0, 0.0
+                for attempt in range(4):
+                    attempts = attempt + 1
+                    t0 = time.perf_counter()
+                    try:
+                        inter = await asyncio.to_thread(client.interactions.create, **kwargs)
+                        latency = time.perf_counter() - t0
+                        break
+                    except Exception as exc:  # noqa: BLE001
+                        err = f"{type(exc).__name__}: {str(exc)[:300]}"
+                        if not is_transient(exc) or attempt == 3:
+                            break
+                        await asyncio.sleep(2.0 * (2**attempt) + random.random())
+                in_tok, out_tok, thought_tok = extract_interaction_usage(inter) if inter is not None else (0, 0, 0)
+                parsed = parse_json_lenient(extract_interaction_text(inter)) if inter is not None else {}
+                gcost = guard_cost(in_tok, out_tok)
+                row = {
+                    "burst_id": h["burst_id"], "sample_id": sid, "variant": args.variant,
+                    "prompt_version": prompt_version, "model": MODEL, "thinking_level": args.thinking,
+                    "fps": FPS, "media": kind, "media_path": str(path.relative_to(REPO)),
+                    "fewshot_ids": [sample_id(s["burst_id"]) for s in shots],
+                    "human_label": h["label"], "human_hand": h.get("hand"),
+                    "status": "ok" if parsed else "error", "error": "" if parsed else err, "attempts": attempts,
+                    "latency_sec": round(latency, 2), "input_tokens": in_tok, "output_tokens": out_tok,
+                    "thought_tokens": thought_tok, "est_cost_usd": round(gcost, 6),
+                    "est_cost_usd_list": round(list_cost(in_tok, out_tok), 6), "response": parsed,
+                }
+            except Exception as exc:  # noqa: BLE001
+                row = {"burst_id": h["burst_id"], "sample_id": sid, "variant": args.variant, "status": "error",
+                       "error": f"{type(exc).__name__}: {str(exc)[:300]}", "est_cost_usd": round(gcost, 6)}
+            async with lock:
+                state["reserved"] -= reserve
+                state["spent"] += gcost
+                fh.write(json.dumps(row) + "\n")
+                fh.flush()
+                r = row.get("response") or {}
+                print(f"[{sid}] {row['status']} human={h['label']}/{h.get('hand')} vlm={v2_vlm_label(r) if r else '-'}"
+                      f"/{r.get('hand')} conf={r.get('confidence')} in={row.get('input_tokens')} "
+                      f"out={row.get('output_tokens')} ${gcost:.4f} round=${state['spent']:.4f} {row.get('error', '')}",
+                      flush=True)
+
+    await asyncio.gather(*(one(h) for h in todo))
+    fh.close()
+    print(f"[{args.variant}] done. round spend ${state['spent']:.4f}{'  ABORTED at cap' if state['aborted'] else ''}")
+    return 2 if state["aborted"] else 0
+
+
+def _prf(pairs: list[tuple[str, str]], cls: str) -> tuple[int, int, int]:
+    tp = sum(1 for h, v in pairs if h == cls and v == cls)
+    return tp, sum(1 for _, v in pairs if v == cls), sum(1 for h, _ in pairs if h == cls)
+
+
+def _confusion(pairs: list[tuple[str, str]], title: str) -> list[str]:
+    cats = sorted({h for h, _ in pairs} | {v for _, v in pairs})
+    conf = Counter(pairs)
+    out = [title, "", "| human \\ vlm | " + " | ".join(cats) + " |", "|---" * (len(cats) + 1) + "|"]
+    for h in cats:
+        if any(hh == h for hh, _ in pairs):
+            out.append(f"| {h} | " + " | ".join(str(conf.get((h, v), "")) for v in cats) + " |")
+    return out
+
+
+def _v2_section(name: str, ok: list[dict[str, Any]], subset: set[str] | None = None) -> list[str]:
+    rows = [r for r in ok if subset is None or r["burst_id"] in subset]
+    n = len(rows)
+    pairs = [(v2_norm_human(r["human_label"]), v2_vlm_label(r["response"])) for r in rows]
+    bpairs = [(v2_bucket(h), v2_bucket(v)) for h, v in pairs]
+    L = [f"### {name} (n={n})", "",
+         (f"- Exact signal agreement: {_pct(sum(h == v for h, v in pairs), n)} (legacy fist/open_palm mapped to "
+         "penalty/advantage)"),
+         (f"- Agreement with the route-or-drop bucket collapsed (cant_tell, hand_not_visible, ref_not_tracked = route): "
+         f"{_pct(sum(h == v for h, v in bpairs), n)}")]
+    hp = [(r["human_hand"], r["response"].get("hand", "unknown")) for r in rows
+          if r.get("human_hand") in ("armband", "no_armband")]
+    L.append(f"- Hand agreement where Kory marked armband/no_armband: {_pct(sum(h == v for h, v in hp), len(hp))}; "
+             f"Neon answered unknown on {sum(1 for _, v in hp if v == 'unknown')}")
+    hp_known = [(h, v) for h, v in hp if v != "unknown"]
+    L.append(f"- Hand agreement when Neon committed to a side: {_pct(sum(h == v for h, v in hp_known), len(hp_known))}")
+    hu = [r for r in rows if r.get("human_hand") == "unknown"]
+    L.append(f"- Kory hand=unknown: Neon also unknown on {_pct(sum(1 for r in hu if r['response'].get('hand') == 'unknown'), len(hu))}")
+    L += ["", "| class | Neon says it: correct / total (precision) | Kory says it: Neon found / total (recall) |",
+          "|---|---|---|"]
+    for cls in sorted({b for b, _ in bpairs} | {v for _, v in bpairs}):
+        tp, npred, ntrue = _prf(bpairs, cls)
+        L.append(f"| {cls} | {_pct(tp, npred)} | {_pct(tp, ntrue)} |")
+    L += [""] + _confusion(pairs, "Signal confusion (rows = Kory, cols = Neon):") + [""]
+    return L
+
+
+def cmd_report2(args: argparse.Namespace) -> int:
+    del args
+    variants = {}
+    for v, fname in (("zeroshot", "results_zeroshot"), ("fewshot", "results_fewshot"),
+                     ("v3_zeroshot", "results_v3_zeroshot")):
+        rs = read_jsonl(V2_DIR / f"{fname}.jsonl")
+        ok: dict[str, dict[str, Any]] = {}
+        for r in rs:
+            if r.get("status") == "ok":
+                ok[r["burst_id"]] = r
+        variants[v] = (rs, list(ok.values()))
+    all_rows = [r for rs, _ in variants.values() for r in rs]
+    spent = sum(float(r.get("est_cost_usd", 0.0)) for r in all_rows)
+    spent_list = sum(float(r.get("est_cost_usd_list", 0.0)) for r in all_rows)
+    L = ["# Gemini 4 Neon hand-burst VLM pass v2/v3 (new taxonomy + signaling hand)", "",
+         (f"Prompts `{V2_PROMPT_VERSION}` (hand-written gesture text) and `{V3_PROMPT_VERSION}` (gesture text "
+          f"generated from {CATALOG.relative_to(REPO)}), model `{MODEL}`, thinking low, inline video at {FPS:g} fps "
+          "sampled, high per-frame resolution. Media: pose-tracked side-by-side MP4 where present, else the "
+          "stacked GIF. Calibration labels only (latest record per burst, skip excluded). v1 outputs are "
+          "untouched in the parent directory."), "",
+         "## Cost", "",
+         (f"- Round spend: ${spent:.3f} at guard rates ($3/$15 per 1M), ${spent_list:.3f} at list rates "
+         "($1.50/$10 per 1M); cap $5.00 at guard rates.")]
+    for v, (rs, ok) in variants.items():
+        if not ok:
+            continue
+        c = sum(float(r.get("est_cost_usd", 0.0)) for r in rs)
+        cl = sum(float(r.get("est_cost_usd_list", 0.0)) for r in rs)
+        lat = sorted(float(r["latency_sec"]) for r in ok)
+        L.append(f"- {v}: {len(ok)} ok / {len(rs)} calls, ${c / len(ok):.4f} per burst guard (${cl / len(ok):.4f} "
+                 f"list), mean input {sum(r['input_tokens'] for r in ok) // len(ok)} tok, mean output "
+                 f"{sum(r['output_tokens'] for r in ok) // len(ok)} tok, latency mean {sum(lat) / len(lat):.1f}s "
+                 f"median {lat[len(lat) // 2]:.1f}s; media {dict(Counter(r.get('media') for r in ok))}")
+    L += ["", "## Agreement with Kory", ""]
+    zs_ok, fs_ok = variants["zeroshot"][1], variants["fewshot"][1]
+    if zs_ok:
+        L += _v2_section("Zero-shot, all labeled bursts", zs_ok)
+    if fs_ok:
+        eval_ids = {r["burst_id"] for r in fs_ok}
+        L += _v2_section("Zero-shot, few-shot eval subset (examples left out)", zs_ok, eval_ids)
+        L += _v2_section(f"Few-shot ({len(FEWSHOT_IDS)} examples: {', '.join(FEWSHOT_IDS)}), examples left out",
+                         fs_ok)
+    v3_ok = variants["v3_zeroshot"][1]
+    if v3_ok:
+        v3_ids = {r["burst_id"] for r in v3_ok}
+        L += _v2_section("v3 catalog prompt, zero-shot (seeded random subset if budget-capped)", v3_ok)
+        L += _v2_section("v2 zero-shot on the same subset as v3", zs_ok, v3_ids)
+        both = v3_ids & {r["burst_id"] for r in fs_ok}
+        L += _v2_section("v3 catalog zero-shot, intersection with few-shot eval set", v3_ok, both)
+        L += _v2_section("v2 few-shot, intersection with v3 subset", fs_ok, both)
+        gid = Counter((r["response"].get("gesture_id"), v2_vlm_label(r["response"])) for r in v3_ok)
+        L += ["v3 gesture_id usage: " + ", ".join(f"{g}->{s} {c}" for (g, s), c in gid.most_common()), ""]
+    best = fs_ok or zs_ok
+    L += ["## Disagreements (best variant)", "", "| sample | Kory | Neon | Kory hand | Neon hand | conf | rationale |",
+          "|---|---|---|---|---|---|---|"]
+    for r in sorted(best, key=lambda x: x["sample_id"]):
+        h, v = v2_norm_human(r["human_label"]), v2_vlm_label(r["response"])
+        if h != v or (r.get("human_hand") in ("armband", "no_armband") and r["response"].get("hand") != r["human_hand"]):
+            rat = str(r["response"].get("rationale", "")).replace("|", "/")[:150]
+            L.append(f"| {r['sample_id']} | {r['human_label']} | {v} | {r.get('human_hand')} | "
+                     f"{r['response'].get('hand')} | {r['response'].get('confidence')} | {rat} |")
+    # Routing simulation on the labeled set
+    for title, res in (("v2 few-shot", fs_ok), ("v3 catalog zero-shot", v3_ok)):
+        if res:
+            L += _routing_table(title, res)
+    (V2_DIR / "report.md").write_text("\n".join(L) + "\n")
+    print("\n".join(L))
+    return 0
+
+
+def _routing_table(title: str, best: list[dict[str, Any]]) -> list[str]:
+    L = ["", f"## Routing simulation (labeled set, {title})", "",
+         ("Auto-accept when Neon's signal is in the accept set and confidence >= threshold; all else goes to Kory. "
+         "Correct = same label as Kory with the route-or-drop bucket collapsed."),
+         "", "| accept set | threshold | auto-accepted | accepted correct | Kory load per 1,000 |", "|---|---|---|---|---|"]
+    n = len(best)
+    definite = (set(V2_SIGNALS) | set(v3_signals())) - {"unreadable"}
+    for name, acc_set in (("two/three/advantage/winner_raise", {"two", "three", "advantage", "winner_raise"}),
+                          ("two/three/four/advantage/winner_raise", {"two", "three", "four", "advantage", "winner_raise"}),
+                          ("all definite signals", definite),
+                          ("definite + route bucket (drop)", definite | ROUTE)):
+        for thr in (0.8, 0.9, 0.95):
+            acc = [r for r in best if v2_bucket(v2_vlm_label(r["response"])) in ({v2_bucket(a) for a in acc_set})
+                   and float(r["response"].get("confidence", 0)) >= thr]
+            corr = sum(1 for r in acc if v2_bucket(v2_norm_human(r["human_label"])) == v2_bucket(v2_vlm_label(r["response"])))
+            L.append(f"| {name} | {thr} | {_pct(len(acc), n)} | {_pct(corr, len(acc))} | "
+                     f"{round(1000 * (n - len(acc)) / max(1, n))} |")
+    return L
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -478,7 +982,19 @@ def main() -> int:
     r.add_argument("--thinking", default="low", choices=["minimal", "low", "medium", "high"])
     r.add_argument("--limit", type=int, default=0)
     sub.add_parser("report")
+    r2 = sub.add_parser("run2", help="v2 taxonomy pass over human-labeled calibration bursts")
+    r2.add_argument("--variant", default="zeroshot", choices=["zeroshot", "fewshot"])
+    r2.add_argument("--prompt", default="v3", choices=["v2", "v3"], help="v3 = official gesture catalog prompt")
+    r2.add_argument("--budget", type=float, default=5.00, help="Cap for all v2 calls combined (guard rates)")
+    r2.add_argument("--concurrency", type=int, default=5)
+    r2.add_argument("--thinking", default="low", choices=["minimal", "low", "medium", "high"])
+    r2.add_argument("--limit", type=int, default=0)
+    sub.add_parser("report2")
     args = ap.parse_args()
+    if args.cmd == "run2":
+        return asyncio.run(cmd_run2_async(args))
+    if args.cmd == "report2":
+        return cmd_report2(args)
     if args.cmd == "select":
         return cmd_select(args)
     if args.cmd == "run":
