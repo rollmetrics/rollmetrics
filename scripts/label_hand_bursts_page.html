@@ -12,6 +12,7 @@ h1{font-size:14px;margin:0 0 2px} #meta{color:#94A3B8;font-size:12px;margin-bott
 #vstack{max-width:100%;height:var(--mh,60vh);width:auto} #vside{display:none;max-width:100%;height:var(--mh,60vh);width:auto}
 #gif{max-width:100%;height:var(--mh,60vh);width:auto}
 @media(min-width:900px){#vstack{display:none !important}#vside.on{display:block}}
+body.useSide #vstack{display:none !important} body.useSide #vside.on{display:block;height:auto;width:100%;max-height:var(--mh,60vh)}
 .legend{color:#94A3B8;font-size:12px;text-align:center;margin:4px 0}
 #frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:8px}
 #frames img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #334155;border-radius:6px}
@@ -42,15 +43,16 @@ h1{font-size:14px;margin:0 0 2px} #meta{color:#94A3B8;font-size:12px;margin-bott
 <img id="gif" class="media" alt="referee and hand burst" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="display:none">
 <div class="legend">left / top: referee (hand circled) &nbsp;|&nbsp; right / bottom: tracked hand (green border = arm held up)</div>
 <div id="ftoggle">show still frames</div><div id="frames"></div>
-<div id="help">Keys: hand a/z/c &nbsp; 2 3 4, u points but can't count, v advantage, p penalty, d cancel score, w winner, n not a signal, r ref not tracked, h hand not in crop, x too blurry, s skip, b back</div>
+<div id="help">Keys: hand a/z/c &nbsp; 2 3 4, u points but can't count, v advantage, p penalty, e deduction, q DQ, g procedural, d wave off, w winner, n not a signal, r ref not tracked, h hand not in crop, x too blurry, s skip, b back</div>
 <div id="bar">
 <div class="sec">1. Signalling hand (band = referee's coloured wristband)</div>
 <button class="hand" data-h="armband">Armband hand<small>(a)</small></button><button class="hand" data-h="no_armband">No-armband hand<small>(z)</small></button><button class="hand" data-h="unknown">Can't see band<small>(c)</small></button>
 <div class="sec">2. Points (fingers up, arm raised)</div>
 <button class="pts" data-l="two">+2</button><button class="pts" data-l="three">+3</button><button class="pts" data-l="four">+4</button><button class="pts unclear" data-l="points_unclear">+?<small>can't count fingers</small></button>
-<div class="sec">3. Other referee signals</div>
-<button data-l="advantage">Advantage<small>open palm, arm level</small></button><button data-l="penalty">Penalty<small>closed fist</small></button><button data-l="cancel_score">Cancel score<small>palm waving side to side</small></button>
-<button data-l="winner_raise">Winner<small>raising winner's arm</small></button><button data-l="not_signal">Not a signal<small>hair, pointing, other</small></button><button class="dim" data-l="skip">Skip<small>decide later</small></button>
+<div class="sec">3. Other referee signals (IBJJF official forms)</div>
+<button data-l="advantage">Advantage<small>arm level, palm forward</small></button><button data-l="penalty">Penalty / stall<small>point, fist to shoulder</small></button><button data-l="deduction">Deduction<small>open palm at shoulder</small></button>
+<button data-l="winner_raise">Winner<small>raises athlete's arm</small></button><button data-l="dq">DQ<small>forearms crossed overhead</small></button><button data-l="cancel_score">Wave off<small>hand waved side to side</small></button>
+<button data-l="procedural">Procedural<small>stop, stand up, gi, replay</small></button><button data-l="not_signal">Not a signal<small>hair, pointing, other</small></button><button class="dim" data-l="skip">Skip<small>decide later</small></button>
 <div class="sec">4. Can't label because...</div>
 <button class="warn" data-l="ref_not_tracked">Ref not tracked<small>wrong person</small></button><button class="warn" data-l="hand_not_visible">Hand not in crop<small>circle misses hand</small></button><button class="dim" data-l="cant_tell">Too blurry<small>hand in crop</small></button>
 <input id="comment" type="text" autocomplete="off" placeholder="optional note (e.g. circle is on a foot)">
@@ -82,7 +84,10 @@ async function show(d){cur=d;const rv=document.getElementById('review');
 function fit(){const bar=document.getElementById('bar'),r=document.documentElement.style;
  r.setProperty('--barh',(bar.offsetHeight+8)+'px');
  const top=document.getElementById('nav').getBoundingClientRect().bottom+window.scrollY;
- r.setProperty('--mh',Math.max(180,window.innerHeight-bar.offsetHeight-top-8)+'px');}
+ const mh=Math.max(180,window.innerHeight-bar.offsetHeight-top-8);
+ r.setProperty('--mh',mh+'px');
+ const avail=document.documentElement.clientWidth-16;
+ document.body.classList.toggle('useSide',window.innerWidth<900&&avail/2>mh*360/726);}
 window.addEventListener('resize',fit);
 async function next(){backK=0;const r=await fetch('/next');await show(await r.json());}
 async function back(){if(busy)return;const r=await fetch('/back?k='+(backK+1));const d=await r.json();
@@ -100,7 +105,7 @@ document.getElementById('replay').addEventListener('click',()=>{['vstack','vside
 document.getElementById('comment').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}e.stopPropagation();});
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='comment')return;
  const hk={'a':'armband','z':'no_armband','c':'unknown'};
- const m={'2':'two','3':'three','4':'four','u':'points_unclear','v':'advantage','p':'penalty','d':'cancel_score','w':'winner_raise','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
+ const m={'2':'two','3':'three','4':'four','u':'points_unclear','v':'advantage','p':'penalty','e':'deduction','q':'dq','g':'procedural','d':'cancel_score','w':'winner_raise','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
  if(hk[e.key])setHand(hk[e.key]); else if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
 next();
 </script></body></html>
