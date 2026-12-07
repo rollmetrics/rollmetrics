@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import train_hand_cls_v2 as T  # noqa: E402
 
 KEYS = {"2": "two", "3": "three", "4": "four", "f": "fist", "o": "open_palm", "n": "not_signal", "x": "cant_tell",
-        "h": "hand_not_visible", "r": "ref_not_tracked"}
+        "h": "hand_not_visible", "r": "ref_not_tracked", "w": "winner_raise"}
 
 
 def sample_id(burst_id: str) -> str:
@@ -47,7 +47,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>RollMetrics ha
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
-body{background:#0B0E13;color:#F8FAFC;font-family:-apple-system,system-ui,sans-serif;margin:0;padding:12px 12px 260px}
+body{background:#0B0E13;color:#F8FAFC;font-family:-apple-system,system-ui,sans-serif;margin:0;padding:12px 12px 320px}
 h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bottom:10px}
 #frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:8px}
 #frames img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #334155;border-radius:6px}
@@ -75,10 +75,11 @@ h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bott
 <div id="pair"><div class="panel"><span class="cap">referee</span><img id="gtop" alt="" style="top:0"></div>
 <div class="panel"><span class="cap">hand (green = held)</span><img id="gbot" alt="" style="top:-102.5%"></div></div>
 <div id="ftoggle">show still frames</div><div id="frames"></div><div id="flash"></div>
-<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, r referee not tracked (wrong person), h hand not in crop, x hand visible but too blurry, s skip, Backspace undo</div>
+<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, w raising winner's arm, r referee not tracked (wrong person), h hand not in crop, x hand visible but too blurry, s skip, Backspace undo</div>
 <div id="bar">
 <button class="pts" data-l="two">2</button><button class="pts" data-l="three">3</button><button class="pts" data-l="four">4</button>
 <button data-l="fist">Fist</button><button data-l="open_palm">Open palm</button><button data-l="not_signal">Not signal</button>
+<button data-l="winner_raise" style="grid-column:span 3">Raising winner's arm (match over)</button>
 <button class="warn" data-l="ref_not_tracked">Ref not tracked</button><button class="warn" data-l="hand_not_visible">Hand not in crop</button><button class="dim" data-l="cant_tell">Hand visible, too blurry</button>
 <button class="dim" data-l="skip">Skip</button><button class="dim" id="undo" style="grid-column:span 2">Undo</button>
 </div>
@@ -105,7 +106,7 @@ async function send(label){if(!cur||cur.done||busy)return;busy=true;
 async function undo(){if(busy)return;busy=true;try{await fetch('/undo',{method:'POST'});document.getElementById('flash').textContent='undone';await next();}finally{busy=false;}}
 document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
 document.getElementById('undo').addEventListener('click',undo);
-document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
+document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','w':'winner_raise','s':'skip'};
  if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'){e.preventDefault();undo();}});
 next();
 </script></body></html>"""
