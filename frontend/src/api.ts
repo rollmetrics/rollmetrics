@@ -1164,4 +1164,28 @@ export const api = {
       body: fd,
     });
   },
+  attachMatchVideoGooglePhotos: (
+    matchId: string,
+    payload: { access_token: string; base_url: string; filename?: string },
+  ) =>
+    apiFetch<{
+      match: ShowcaseMatch;
+      video_source: "local" | "gcs" | "youtube" | "unavailable";
+      youtube_url?: string;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/attach-video/google-photos`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  attachMatchVideoGoogleDrive: (
+    matchId: string,
+    payload: { drive_url: string; access_token?: string },
+  ) =>
+    apiFetch<{
+      match: ShowcaseMatch;
+      video_source: "local" | "gcs" | "youtube" | "unavailable";
+      youtube_url?: string;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/attach-video/google-drive`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
