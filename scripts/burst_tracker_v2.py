@@ -23,6 +23,7 @@ SEG_MODEL = Path("data/runtime/models/yolo26s-seg.pt")
 RTMW_URL = ("https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/"
             "rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.zip")
 SEG_EVERY, POSE_EVERY = 2, 3
+SEG_DEVICE = os.environ.get("BURST_SEG_DEVICE", "cpu")  # "mps" on Apple silicon
 JUMP_FRAC = 0.35
 HAND_KP = {"left": (91, 112, 9, 7), "right": (112, 133, 10, 8)}  # hand kp slice, wrist, elbow (COCO-WholeBody)
 MODELS_USED = {"seg_track": "yolo26s-seg + botsort", "pose": "rtmw-dw-x-l 384x288 (133 kp)"}
@@ -34,11 +35,23 @@ _RTMW: Any = None
 def _models() -> tuple[Any, Any]:
     global _SEG, _RTMW
     if _SEG is None:
+        import onnxruntime as ort
         import torch
         from rtmlib import RTMPose
         from ultralytics import YOLO
         threads = int(os.environ.get("BURST_THREADS", "2"))
         torch.set_num_threads(threads)
+        if not getattr(ort, "_burst_patched", False):  # rtmlib builds sessions without thread limits
+            orig = ort.InferenceSession
+
+            def _limited(*a: Any, **k: Any) -> Any:
+                so = k.get("sess_options") or ort.SessionOptions()
+                so.intra_op_num_threads, so.inter_op_num_threads = threads, 1
+                k["sess_options"] = so
+                return orig(*a, **k)
+
+            ort.InferenceSession = _limited
+            ort._burst_patched = True
         _SEG = YOLO(str(SEG_MODEL))
         _RTMW = RTMPose(RTMW_URL, model_input_size=(288, 384), backend="onnxruntime", device="cpu")
     return _SEG, _RTMW
@@ -84,7 +97,7 @@ def track_burst(bgrs: list[np.ndarray], win: tuple[int, int, int], arm: str, ref
     for i in range(0, n, SEG_EVERY):
         crop = bgrs[i][y0:y0 + side, x0:x0 + side]
         r = seg.track(crop, persist=True, tracker="botsort.yaml", classes=[0], imgsz=640, retina_masks=True,
-                      verbose=False, device="cpu")[0]
+                      verbose=False, device=SEG_DEVICE)[0]
         rows = []
         if r.boxes is not None and len(r.boxes):
             boxes = r.boxes.xyxy.cpu().numpy()

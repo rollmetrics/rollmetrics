@@ -34,6 +34,7 @@ import label_hand_bursts as LB
 DATASETS = [
     Path("knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset_hd_cal.jsonl"),
 ]
+LB_LABELS = Path("knowledge_base/evals/scoreboard_v2/hand_burst_labels_v1.jsonl")
 PAD_SEC, GIF_FPS, TILE = 0.6, 10.0, 240
 HAND_SCALE = 2.8
 VID_TILE, VID_GAP = 360, 6
@@ -267,6 +268,7 @@ def main() -> int:
     ap.add_argument("--no-isolate", action="store_true", help="Skip referee/background separation")
     ap.add_argument("--video-dir", default="", help="Override output dir for MP4s (default <crops>/videos)")
     ap.add_argument("--only", default="", help="Render a single burst id (debug)")
+    ap.add_argument("--skip-labeled", action="store_true", help="Skip bursts already in the human labels file")
     args = ap.parse_args()
     gif_dir = args.crops / "gifs"
     cache_dir = args.crops / "video_cache"
@@ -275,6 +277,9 @@ def main() -> int:
     bursts = LB.build_bursts(args.crops, 7)
     if args.only:
         bursts = [b for b in bursts if b["burst_id"] == args.only]
+    if args.skip_labeled and LB_LABELS.exists():
+        done = {json.loads(x)["burst_id"] for x in LB_LABELS.read_text().splitlines() if x.strip()}
+        bursts = [b for b in bursts if b["burst_id"] not in done]
     meta = [json.loads(x) for x in (args.crops / "crops_meta.jsonl").read_text().splitlines() if x.strip()]
     crops_by: dict[str, list[dict[str, Any]]] = defaultdict(list)
     frames_by: dict[str, list[dict[str, Any]]] = defaultdict(list)
