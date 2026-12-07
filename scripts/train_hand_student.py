@@ -129,7 +129,6 @@ def train_fold(rows: list[dict[str, Any]], frames: list[np.ndarray], tr_idx: lis
     head_ids = {id(p) for p in heads}
     body = [p for p in model.parameters() if p.requires_grad and id(p) not in head_ids]
     opt = torch.optim.AdamW([{"params": body, "lr": 2e-5}, {"params": heads, "lr": 1e-3}], weight_decay=0.05)
-    items = [(i, j) for i in tr_idx for j in range(len(frames[i]))]
     yv = {i: M.VALUE.get(rows[i]["label"], -1) for i in tr_idx}
     ys = {i: M.SIG.index(M.SIG_OF[rows[i]["label"]]) for i in tr_idx}
     # class balance for the value head
@@ -139,6 +138,14 @@ def train_fold(rows: list[dict[str, Any]], frames: list[np.ndarray], tr_idx: lis
     sw = torch.tensor(sc.sum() / (len(M.SIG) * sc), dtype=torch.float32, device=device)
     model.train()
     for _ in range(epochs):
+        # human bursts contribute every frame; teacher bursts contribute up to 4 random frames per epoch
+        items = []
+        for i in tr_idx:
+            js = list(range(len(frames[i])))
+            if rows[i]["src"] != "human":
+                rng.shuffle(js)
+                js = js[:4]
+            items += [(i, j) for j in js]
         rng.shuffle(items)
         for b in range(0, len(items), 32):
             chunk = items[b:b + 32]
