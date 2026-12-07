@@ -156,10 +156,13 @@ def main() -> int:
         dec = Counter(r["decision"] for r in rows if r.get("decision"))
         by_route: dict[str, Counter] = {}
         swaps: Counter = Counter()
+        hand_cmp = Counter()
         for r in rows:
             gs = r.get("vlm_guess")
             if gs and r.get("decision"):
                 by_route.setdefault(gs.get("route") or "?", Counter())[r["decision"]] += 1
+                if gs.get("hand") in ("armband", "no_armband") and r.get("hand") in ("armband", "no_armband"):
+                    hand_cmp["match" if gs["hand"] == r["hand"] else "differ"] += 1
                 if r["decision"] == "modified" and gs.get("signal") != r["label"]:
                     swaps[f"{gs.get('signal')} > {r['label']}"] += 1
         renders = []
@@ -174,7 +177,9 @@ def main() -> int:
                 "top_changes": swaps.most_common(6), "guesses_total": len(g),
                 "guesses_left": sum(1 for b in g if b not in done_set),
                 "guess_routes": dict(Counter(v.get("route") for v in g.values())),
-                "renders": renders, "updated": time.strftime("%H:%M:%S")}
+                "renders": renders, "updated": time.strftime("%H:%M:%S"),
+                "venues_total": len({b["venue"] for b in bursts}), "hand_cmp": dict(hand_cmp),
+                "venues_labeled": len({r.get("venue") for r in rows if r.get("label") != "skip"})}
     print(f"{len(bursts)} bursts available, {len(done_set)} already labeled -> http://127.0.0.1:{args.port}", flush=True)
 
     class H(BaseHTTPRequestHandler):
