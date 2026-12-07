@@ -2242,6 +2242,7 @@ def test_onnx_tracker_integration_lazy_fallback_and_main_wiring(
     import sys
     import types as _types
 
+    import rollmetrics.video as _video_pkg
     from rollmetrics.storage import RuntimeStateStore
     from rollmetrics.video import highlight_reel as hr
 
@@ -2301,6 +2302,7 @@ def test_onnx_tracker_integration_lazy_fallback_and_main_wiring(
     fake_tracker_mod.track_athletes_onnx = _track_onnx  # type: ignore[attr-defined]
 
     monkeypatch.setitem(sys.modules, "rollmetrics.video.athlete_tracker", fake_tracker_mod)
+    monkeypatch.setattr(_video_pkg, "athlete_tracker", fake_tracker_mod, raising=False)
     monkeypatch.setattr(
         hr,
         "_build_match_background_model",
@@ -2361,6 +2363,7 @@ def test_onnx_tracker_integration_lazy_fallback_and_main_wiring(
 
     # 3. Graceful fallback when athlete_tracker import raises ImportError
     monkeypatch.delitem(sys.modules, "rollmetrics.video.athlete_tracker", raising=False)
+    monkeypatch.delattr(_video_pkg, "athlete_tracker", raising=False)
     orig_import = builtins.__import__
 
     def _block_tracker(name: str, *args: Any, **kwargs: Any) -> Any:
