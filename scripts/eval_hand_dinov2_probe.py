@@ -19,8 +19,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import train_hand_cls_v2 as T  # noqa: E402
 
-ROOT = Path("data/runtime/hand_crops/hand_harvest_v1")
-CACHE = Path("data/runtime/models/hand_dinov2_feats_v1.npz")
+ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data/runtime/hand_crops/hand_harvest_v1")
+CACHE = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("data/runtime/models/hand_dinov2_feats_v1.npz")
 
 
 def embed(samples: list[dict], model: torch.nn.Module, device: str, gray: bool) -> np.ndarray:

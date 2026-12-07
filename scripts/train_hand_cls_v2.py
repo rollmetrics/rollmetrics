@@ -78,6 +78,78 @@ def _bursts(frames: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
 
 
 def build_samples(meta: list[dict[str, Any]], k_pos: int, k_neg: int) -> list[dict[str, Any]]:
+    if any(m.get("kind") == "frame" for m in meta):
+        return build_samples_v3(meta, k_pos, k_neg)
+    return build_samples_v1(meta, k_pos, k_neg)
+
+
+def _quality_ok(f: dict[str, Any]) -> bool:
+    """Frame-level rejection: scoreboard-mask overlap, face/head touches, tiny or off-axis hands."""
+    if f.get("black_frac", 0.0) > 0.05 or f["crop_px"] < 24 or f["hand_conf"] < 0.45:
+        return False
+    if f.get("face_dist") is not None and f["face_dist"] < 0.85:
+        return False
+    if f.get("nose_dy") is not None and f["nose_dy"] < 0.15:
+        return False
+    return f["wr_up"] >= 0.40 and f.get("hand_dx_sh", 0.0) <= 1.2
+
+
+def _stable_bursts(frames: list[dict[str, Any]], ref_track: int | None) -> list[list[dict[str, Any]]]:
+    """Bursts of consecutive quality frames on one arm of the window's referee track with a steady hand."""
+    out: list[list[dict[str, Any]]] = []
+    for arm in ("left", "right"):
+        fr = sorted((f for f in frames if f["arm"] == arm and _quality_ok(f)
+                     and (ref_track is None or f.get("ref_track") == ref_track)), key=lambda f: f["t"])
+        cur: list[dict[str, Any]] = []
+        for f in fr:
+            if cur:
+                gap = f["t"] - cur[-1]["t"]
+                move = float(np.hypot(f["hand_cx"] - cur[-1]["hand_cx"], f["hand_cy"] - cur[-1]["hand_cy"]))
+                if gap > 0.30 or move > 0.6 * max(8.0, f["span_px"]) * max(1.0, gap / 0.125):
+                    out.append(cur)
+                    cur = []
+            cur.append(f)
+        if cur:
+            out.append(cur)
+    return [b for b in out if (b[-1]["t"] - b[0]["t"]) >= 0.60 and len(b) >= 5]
+
+
+def build_samples_v3(meta: list[dict[str, Any]], k_pos: int, k_neg: int, lag_center: float = -1.5) -> list[dict[str, Any]]:
+    crops = [m for m in meta if m.get("kind") == "crop"]
+    frames = [m for m in meta if m.get("kind") == "frame"]
+    win_track: dict[tuple[str, int], int] = {}
+    tcount: dict[tuple[str, int], Counter] = defaultdict(Counter)
+    for f in frames:
+        if f["ref_track"] > 0:
+            tcount[(f["match_id"], f["win_idx"])][f["ref_track"]] += 1
+    for k, c in tcount.items():
+        tid, n = c.most_common(1)[0]
+        if n >= 0.5 * sum(c.values()):
+            win_track[k] = tid
+    by_win: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for m in crops:
+        by_win[(m["match_id"], m["win_idx"])].append(m)
+    samples: list[dict[str, Any]] = []
+    for key, fr in by_win.items():
+        wtype = fr[0]["win_type"]
+        bursts = _stable_bursts(fr, win_track.get(key))
+        if not bursts:
+            continue
+        if wtype == "pos":
+            cands = [b for b in bursts if -12.0 <= float(np.mean([f["rel_t"] for f in b])) <= 2.0]
+            if not cands:
+                continue
+            best = min(cands, key=lambda b: (abs(float(np.mean([f["rel_t"] for f in b])) - lag_center) - 0.5 * (b[-1]["t"] - b[0]["t"])))
+            for f in sorted(best, key=lambda f: -f["sharp"])[:k_pos]:
+                samples.append({**f, "label": VAL2CLS[int(f["win_value"])], "event_key": f"{key[0]}@{f['hud_t']}"})
+        else:
+            for b in bursts:
+                for f in sorted(b, key=lambda f: -f["sharp"])[: max(1, k_neg // 2)]:
+                    samples.append({**f, "label": "other", "event_key": f"{key[0]}@{wtype}@{key[1]}"})
+    return samples
+
+
+def build_samples_v1(meta: list[dict[str, Any]], k_pos: int, k_neg: int) -> list[dict[str, Any]]:
     by_win: dict[tuple[str, str, Any], list[dict[str, Any]]] = defaultdict(list)
     for m in meta:
         by_win[(m["match_id"], m["win_type"], m["hud_t"] if m["hud_t"] is not None else round(m["t"] // 6))].append(m)

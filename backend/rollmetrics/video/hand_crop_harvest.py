@@ -94,6 +94,35 @@ def harvest_bout(
     last_t = -99.0
     cur_f = -1
     batch: list[tuple[float, int, np.ndarray]] = []
+    tracks: dict[int, dict[str, Any]] = {}
+    next_tid = [1]
+
+    def _iou(a: np.ndarray, b: np.ndarray) -> float:
+        ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
+        ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
+        inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+        ua = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+        return float(inter / ua) if ua > 0 else 0.0
+
+    def _assign_tracks(boxes: np.ndarray, t: float) -> list[int]:
+        """Greedy IoU tracker (gap-tolerant up to 1.5s) giving each person box a persistent id."""
+        live = {k: v for k, v in tracks.items() if t - v["t"] <= 1.5}
+        pairs = sorted(((_iou(b, v["box"]), bi, k) for bi, b in enumerate(boxes) for k, v in live.items()), reverse=True)
+        ids = [0] * len(boxes)
+        used_b: set[int] = set()
+        used_k: set[int] = set()
+        for iou, bi, k in pairs:
+            if iou < 0.25 or bi in used_b or k in used_k:
+                continue
+            ids[bi] = k
+            used_b.add(bi)
+            used_k.add(k)
+        for bi in range(len(boxes)):
+            if ids[bi] == 0:
+                ids[bi] = next_tid[0]
+                next_tid[0] += 1
+            tracks[ids[bi]] = {"box": boxes[bi], "t": t}
+        return ids
 
     def _flush() -> None:
         nonlocal prev_center, last_t
@@ -109,13 +138,21 @@ def harvest_bout(
             if y.boxes is None or y.keypoints is None or len(y.boxes) == 0:
                 continue
             h, w2 = bgr.shape[:2]
+            boxes_np = y.boxes.xyxy.cpu().numpy()
+            tids = _assign_tracks(boxes_np, t)
             picked = isolate_center_referee_coco17(
-                y.boxes.xyxy.cpu().numpy(), y.keypoints.xy.cpu().numpy(), y.keypoints.conf.cpu().numpy(), w2, h,
+                boxes_np, y.keypoints.xy.cpu().numpy(), y.keypoints.conf.cpu().numpy(), w2, h,
                 prev_center=prev_center, frame_bgr=bgr, boxes_conf=y.boxes.conf.cpu().numpy(),
             )
             if picked is None:
                 continue
-            _, rbox, kp17 = picked
+            ref_idx, rbox, kp17 = picked
+            ref_tid = int(tids[ref_idx]) if 0 <= ref_idx < len(tids) else -1
+            win = wins[wi]
+            recs.append({"kind": "frame", "match_id": row["match_id"], "t": round(t, 3), "win_idx": wi,
+                         "win_type": win["type"], "ref_track": ref_tid,
+                         "ref_h_frac": round(float(rbox[3] - rbox[1]) / h, 3),
+                         "ref_cx": round(float(0.5 * (rbox[0] + rbox[2])) / w2, 3)})
             prev_center = (0.5 * (rbox[0] + rbox[2]), 0.5 * (rbox[1] + rbox[3]))
             rcrop, (ox, oy, _, _), lbox = crop_referee_for_wholebody(bgr, rbox, kp17=kp17)
             k_all, s_all = rtmw.pose_model(rcrop, bboxes=[lbox])
@@ -123,6 +160,8 @@ def harvest_bout(
                 continue
             kp, sc = k_all[0], s_all[0]
             torso = max(20.0, abs(0.5 * (kp[11, 1] + kp[12, 1]) - 0.5 * (kp[5, 1] + kp[6, 1])))
+            sh_w = max(10.0, float(np.hypot(*(kp[5] - kp[6]))))
+            nose = kp[0]
             for arm, (wi_k, sh_k, el_k, hs, he) in {"left": (9, 5, 7, 91, 112), "right": (10, 6, 8, 112, 133)}.items():
                 wr_up = float((kp[sh_k, 1] - kp[wi_k, 1]) / torso)
                 if wr_up < 0.10 or sc[wi_k] < 0.30:
@@ -140,17 +179,24 @@ def harvest_bout(
                 if crop.size == 0 or min(crop.shape[:2]) < 16:
                     continue
                 post = classify_ref_arm_posture([(float(a) / rcrop.shape[1], float(b) / rcrop.shape[0]) for a, b in kp[:17]], layout="coco17")
-                win = wins[wi]
+                hcx_c, hcy_c = cx - ox, cy - oy
+                v1, v2 = kp[sh_k] - kp[el_k], kp[wi_k] - kp[el_k]
+                elbow = float(np.degrees(np.arccos(np.clip(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-6), -1, 1))))
                 name = f"{row['match_id']}_{t:08.2f}_{arm}.jpg"
                 cv2.imwrite(str(out_dir / name), cv2.resize(crop, (112, 112), interpolation=cv2.INTER_AREA if side > 112 else cv2.INTER_CUBIC),
                             [cv2.IMWRITE_JPEG_QUALITY, 95])
                 recs.append({
-                    "match_id": row["match_id"], "event_id": row.get("event_id"), "family": row.get("hud_template"),
-                    "file": name, "t": round(t, 3), "win_type": win["type"], "win_value": win["value"],
+                    "kind": "crop", "match_id": row["match_id"], "event_id": row.get("event_id"), "family": row.get("hud_template"),
+                    "file": name, "t": round(t, 3), "win_idx": wi, "win_type": win["type"], "win_value": win["value"],
                     "win_side": win["side"], "hud_t": win["hud_t"], "rel_t": round(t - win["hud_t"], 3) if win["hud_t"] is not None else None,
                     "arm": arm, "posture": post.posture, "sig_arm": post.signaling_arm, "wr_up": round(wr_up, 3),
                     "hand_conf": round(float(np.mean(hsc)), 3), "span_px": round(span, 1), "crop_px": side,
                     "sharp": round(float(_laplacian_var_bgr(crop)), 1), "ref_h_frac": round(float(rbox[3] - rbox[1]) / h, 3),
+                    "ref_track": ref_tid, "hand_cx": round(cx, 1), "hand_cy": round(cy, 1),
+                    "nose_dy": round(float(nose[1] - hcy_c) / sh_w, 3) if sc[0] > 0.3 else None,
+                    "face_dist": round(float(np.hypot(hcx_c - nose[0], hcy_c - nose[1])) / sh_w, 3) if sc[0] > 0.3 else None,
+                    "hand_dx_sh": round(abs(hcx_c - float(kp[sh_k, 0])) / sh_w, 3), "elbow_deg": round(elbow, 1),
+                    "black_frac": round(float((crop.max(axis=2) < 12).mean()), 3),
                 })
         batch.clear()
 
@@ -240,7 +286,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
             _gcs_cp(str(tar_p), f"{args.output.rstrip('/')}/{mid}.tar")
             _gcs_cp(str(meta_p), dst_meta)
             subprocess.run(["rm", "-rf", str(crop_dir), str(tar_p), str(meta_p)], check=False)
-            print(f"[harvest] {i}/{len(mine)} {mid}: {len(recs)} crops", flush=True)
+            print(f"[harvest] {i}/{len(mine)} {mid}: {sum(1 for r in recs if r.get('kind') == 'crop')} crops, "
+                  f"{sum(1 for r in recs if r.get('kind') == 'frame')} ref frames", flush=True)
     return 0
 
 
