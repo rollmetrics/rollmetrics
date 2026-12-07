@@ -33,7 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 KEYS = {"2": "two", "3": "three", "4": "four", "u": "points_unclear", "v": "advantage", "p": "penalty", "e": "deduction",
         "q": "dq", "g": "procedural", "d": "cancel_score",
         "w": "winner_raise", "n": "not_signal", "x": "cant_tell", "h": "hand_not_visible", "r": "ref_not_tracked",
-        "f": "fist", "o": "open_palm"}
+        "o": "other_mat_ref",
+        "_f": "fist", "_o": "open_palm"}  # legacy labels, no longer on the page
 HANDS = ("armband", "no_armband", "both", "unknown")  # both = same signal for both athletes (e.g. double advantage)
 
 
