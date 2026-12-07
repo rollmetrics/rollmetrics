@@ -17,6 +17,10 @@ GCS_OUT="gs://rollmetrics-ibjjf-vault/hand_crops/${RUN_TAG}"
 MAX_PAR="${ROLLMETRICS_GPU_MAX_PAR:-3}"
 PARALLELISM=$(( TASKS > MAX_PAR ? MAX_PAR : TASKS ))
 EXCLUDE="${ROLLMETRICS_HARVEST_EXCLUDE:-}"
+EXCLUDE_ARG=""
+if [[ -n "${EXCLUDE}" ]]; then
+  EXCLUDE_ARG=",--exclude,${EXCLUDE}"
+fi
 
 TMP_BASE="$(mktemp /tmp/rm_harvest_XXXXXX)"
 TMP_TAR="${TMP_BASE}.tar.gz"
@@ -34,7 +38,7 @@ gcloud run jobs update "${JOB_NAME}" \
   --tasks "${TASKS}" \
   --parallelism "${PARALLELISM}" \
   --set-env-vars "ROLLMETRICS_CODE_TAR_URI=${GCS_BUNDLE_DIR}/code.tar.gz,ROLLMETRICS_DATASET_URI=${GCS_BUNDLE_DIR}/dataset.jsonl,ROLLMETRICS_CV_DEVICE=cuda:0,ROLLMETRICS_JOB_MODE=harvest_hands" \
-  --args="--dataset,/tmp/hot_dataset.jsonl,--labels,/tmp/hotcode/${LABELS_LOCAL},--output,${GCS_OUT},--model-dir,/app/models,--device,cuda:0,--fps,8,--exclude,${EXCLUDE}" >/dev/null
+  --args="--dataset,/tmp/hot_dataset.jsonl,--labels,/tmp/hotcode/${LABELS_LOCAL},--output,${GCS_OUT},--model-dir,/app/models,--device,cuda:0,--fps,8${EXCLUDE_ARG}" >/dev/null
 
 gcloud run jobs execute "${JOB_NAME}" --project "${PROJECT_ID}" --region "${REGION}" --wait
 

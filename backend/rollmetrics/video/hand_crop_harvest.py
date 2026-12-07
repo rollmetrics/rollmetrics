@@ -39,6 +39,9 @@ QUIET_LEN, QUIET_GUARD = 6.0, 20.0
 
 def build_windows(row: dict[str, Any], events: list[dict[str, Any]], rng: random.Random) -> list[dict[str, Any]]:
     dur = float(row.get("duration_sec") or 0.0)
+    if row.get("_scan"):
+        # Unlabeled venue scan (no HUD timeline): whole clip, crops kept for human labeling / self-training.
+        return [{"type": "scan", "value": 0, "side": None, "hud_t": None, "t0": 0.0, "t1": dur}] if dur > 0 else []
     wins: list[dict[str, Any]] = []
     for e in events:
         if e["kind"] == "points" and e["value"] in (2, 3, 4) and not e.get("merged"):
@@ -82,6 +85,11 @@ def harvest_bout(
 ) -> list[dict[str, Any]]:
     import cv2
 
+    if row.get("_scan") and not row.get("duration_sec"):
+        cap0 = cv2.VideoCapture(str(mp4))
+        n0, f0 = cap0.get(cv2.CAP_PROP_FRAME_COUNT) or 0, cap0.get(cv2.CAP_PROP_FPS) or 30.0
+        cap0.release()
+        row = {**row, "duration_sec": float(n0) / float(f0) if f0 else 0.0}
     wins = build_windows(row, events, rng)
     if not wins:
         return []
@@ -236,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
     ap.add_argument("--model-dir", type=Path, default=Path("/app/models"))
     ap.add_argument("--device", type=str, default=os.environ.get("ROLLMETRICS_CV_DEVICE", "cuda:0"))
     ap.add_argument("--fps", type=float, default=8.0)
+    ap.add_argument("--scan-fps", type=float, default=4.0)
     ap.add_argument("--task-index", type=int, default=int(os.environ.get("CLOUD_RUN_TASK_INDEX", "0")))
     ap.add_argument("--task-count", type=int, default=int(os.environ.get("CLOUD_RUN_TASK_COUNT", "1")))
     ap.add_argument("--exclude", type=str, default="", help="Comma-separated match_ids to skip (e.g. frozen feeds)")
@@ -269,13 +278,13 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
             if args.output.startswith("gs://") and _gcs_exists(dst_meta):
                 continue
             mp4 = tdp / f"{mid}.mp4"
-            if not _gcs_cp(row["gcs_masked_uri"], str(mp4)):
+            if not _gcs_cp(row.get("gcs_masked_uri") or row.get("gcs_video_uri"), str(mp4)):
                 print(f"[harvest] skip {mid}: download failed", flush=True)
                 continue
             crop_dir = tdp / mid
             crop_dir.mkdir(exist_ok=True)
             recs = harvest_bout(row, evs.get(mid, []), mp4, yolo=yolo, rtmw=rtmw, device=args.device,
-                                out_dir=crop_dir, fps=args.fps, rng=rng)
+                                out_dir=crop_dir, fps=args.scan_fps if row.get("_scan") else args.fps, rng=rng)
             mp4.unlink(missing_ok=True)
             tar_p = tdp / f"{mid}.tar"
             with tarfile.open(tar_p, "w") as tf:

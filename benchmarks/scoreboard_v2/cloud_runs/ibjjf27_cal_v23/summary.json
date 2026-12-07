@@ -1,0 +1,36 @@
+{
+  "overall": {
+    "bouts": 27,
+    "scored_bouts": 27,
+    "points_mae": 2.5926,
+    "exact_pts_count": "1/27",
+    "exact_pts_pct": 3.7,
+    "mean_ref_visible_pct": 86.2,
+    "mean_wall_sec": 315.15,
+    "total_compute_sec": 8509.0,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 20,
+      "ref_back_turned_or_occluded": 20,
+      "wristband_unconfirmed": 6
+    }
+  },
+  "by_family": {
+    "matside_no_scoreboard": {
+      "bouts": 27,
+      "scored_bouts": 27,
+      "points_mae": 2.5926,
+      "exact_pts_count": "1/27",
+      "exact_pts_pct": 3.7,
+      "mean_ref_visible_pct": 86.2,
+      "mean_wall_sec": 315.15,
+      "total_compute_sec": 8509.0,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 20,
+        "ref_back_turned_or_occluded": 20,
+        "wristband_unconfirmed": 6
+      }
+    }
+  }
+}

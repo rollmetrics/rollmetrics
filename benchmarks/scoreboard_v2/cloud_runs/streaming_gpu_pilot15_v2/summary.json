@@ -1,0 +1,28 @@
+{
+  "overall": {
+    "bouts": 15,
+    "scored_bouts": 15,
+    "points_mae": 1.3667,
+    "exact_pts_count": "5/15",
+    "exact_pts_pct": 33.3,
+    "mean_ref_visible_pct": 86.3,
+    "mean_wall_sec": 159.33,
+    "total_compute_sec": 2389.9,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {}
+  },
+  "by_family": {
+    "cbjj_hud": {
+      "bouts": 15,
+      "scored_bouts": 15,
+      "points_mae": 1.3667,
+      "exact_pts_count": "5/15",
+      "exact_pts_pct": 33.3,
+      "mean_ref_visible_pct": 86.3,
+      "mean_wall_sec": 159.33,
+      "total_compute_sec": 2389.9,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {}
+    }
+  }
+}

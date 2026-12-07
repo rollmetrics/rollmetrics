@@ -1,0 +1,38 @@
+{
+  "overall": {
+    "bouts": 71,
+    "scored_bouts": 71,
+    "points_mae": 2.5,
+    "exact_pts_count": "8/71",
+    "exact_pts_pct": 11.3,
+    "mean_ref_visible_pct": 64.9,
+    "mean_wall_sec": 269.41,
+    "total_compute_sec": 19128.1,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 67,
+      "low_ref_visibility": 6,
+      "ref_back_turned_or_occluded": 52,
+      "wristband_unconfirmed": 49
+    }
+  },
+  "by_family": {
+    "broadcast_masked": {
+      "bouts": 71,
+      "scored_bouts": 71,
+      "points_mae": 2.5,
+      "exact_pts_count": "8/71",
+      "exact_pts_pct": 11.3,
+      "mean_ref_visible_pct": 64.9,
+      "mean_wall_sec": 269.41,
+      "total_compute_sec": 19128.1,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 67,
+        "low_ref_visibility": 6,
+        "ref_back_turned_or_occluded": 52,
+        "wristband_unconfirmed": 49
+      }
+    }
+  }
+}

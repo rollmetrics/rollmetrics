@@ -1,0 +1,86 @@
+{
+  "overall": {
+    "bouts": 104,
+    "scored_bouts": 104,
+    "points_mae": 2.5192,
+    "exact_pts_count": "26/104",
+    "exact_pts_pct": 25.0,
+    "mean_ref_visible_pct": 81.3,
+    "mean_wall_sec": 176.06,
+    "total_compute_sec": 18309.8,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 58,
+      "low_ref_visibility": 1,
+      "ref_back_turned_or_occluded": 46,
+      "wristband_unconfirmed": 75
+    }
+  },
+  "by_family": {
+    "cbjj_hud": {
+      "bouts": 32,
+      "scored_bouts": 32,
+      "points_mae": 2.3594,
+      "exact_pts_count": "14/32",
+      "exact_pts_pct": 43.8,
+      "mean_ref_visible_pct": 77.4,
+      "mean_wall_sec": 178.51,
+      "total_compute_sec": 5712.4,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 10,
+        "low_ref_visibility": 1,
+        "ref_back_turned_or_occluded": 18,
+        "wristband_unconfirmed": 21
+      }
+    },
+    "ibjjf_hud": {
+      "bouts": 25,
+      "scored_bouts": 25,
+      "points_mae": 1.84,
+      "exact_pts_count": "4/25",
+      "exact_pts_pct": 16.0,
+      "mean_ref_visible_pct": 78.1,
+      "mean_wall_sec": 253.26,
+      "total_compute_sec": 6331.6,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 17,
+        "ref_back_turned_or_occluded": 13,
+        "wristband_unconfirmed": 20
+      }
+    },
+    "smoothcomp_pbjjf": {
+      "bouts": 32,
+      "scored_bouts": 32,
+      "points_mae": 3.2656,
+      "exact_pts_count": "4/32",
+      "exact_pts_pct": 12.5,
+      "mean_ref_visible_pct": 86.2,
+      "mean_wall_sec": 119.27,
+      "total_compute_sec": 3816.5,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 18,
+        "ref_back_turned_or_occluded": 9,
+        "wristband_unconfirmed": 20
+      }
+    },
+    "smoothcomp_sauevents": {
+      "bouts": 15,
+      "scored_bouts": 15,
+      "points_mae": 2.4,
+      "exact_pts_count": "4/15",
+      "exact_pts_pct": 26.7,
+      "mean_ref_visible_pct": 84.3,
+      "mean_wall_sec": 163.29,
+      "total_compute_sec": 2449.4,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 13,
+        "ref_back_turned_or_occluded": 6,
+        "wristband_unconfirmed": 14
+      }
+    }
+  }
+}

@@ -1483,14 +1483,30 @@ def process_stream_window(
                     out_jpg=card_jpg,
                 )
 
-                neon_check = run_neon_double_check(
-                    client,
-                    card_jpg,
-                    tight_hud_bytes,
-                    {**stream, "hud_family": hud_family, "layout": template_cfg["layout"]},
-                    timeline,
-                    model_id=verify_model,
-                )
+                if str(verify_model).strip().lower() in ("none", "", "ocr_only"):
+                    # $0.00 OCR-only mode: trust the Vision tick-by-tick timeline; reconcile still requires
+                    # the timeline point deltas to sum exactly to the final HUD score.
+                    neon_check = {
+                        "scoreboard_visible": timeline.valid_score_frames > 0,
+                        "final_points_a": timeline.final_score_a["points"],
+                        "final_adv_a": timeline.final_score_a["advantages"],
+                        "final_pen_a": timeline.final_score_a["penalties"],
+                        "final_points_b": timeline.final_score_b["points"],
+                        "final_adv_b": timeline.final_score_b["advantages"],
+                        "final_pen_b": timeline.final_score_b["penalties"],
+                        "clock_at_end": timeline.clock_at_end,
+                        "confidence": "ocr_only",
+                        "notes": "OCR-only label (no VLM verification)",
+                    }
+                else:
+                    neon_check = run_neon_double_check(
+                        client,
+                        card_jpg,
+                        tight_hud_bytes,
+                        {**stream, "hud_family": hud_family, "layout": template_cfg["layout"]},
+                        timeline,
+                        model_id=verify_model,
+                    )
                 reconciled = reconcile_bout_label(timeline, neon_check, seg)
                 if reconciled is None:
                     print(
@@ -1675,11 +1691,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     load_dotenv(REPO_ROOT / ".env")
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY must be set in environment or .env")
-
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=35_000))
+    ocr_only = str(args.verify_model).strip().lower() in ("none", "", "ocr_only")
+    client = None
+    if not ocr_only:
+        api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY must be set in environment or .env")
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=35_000))
     ffmpeg_bin = _find_tool("ffmpeg")
     ffprobe_bin = _find_tool("ffprobe")
     yt_dlp_bin = _find_tool("yt-dlp")

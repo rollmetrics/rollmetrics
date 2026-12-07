@@ -1,0 +1,67 @@
+{
+  "overall": {
+    "bouts": 9,
+    "scored_bouts": 9,
+    "points_mae": 3.0556,
+    "exact_pts_count": "1/9",
+    "exact_pts_pct": 11.1,
+    "mean_ref_visible_pct": 89.0,
+    "mean_wall_sec": 244.06,
+    "total_compute_sec": 2196.5,
+    "api_cost_usd": 0.0,
+    "uncertainty_flag_counts": {
+      "low_hand_resolution": 6,
+      "ref_back_turned_or_occluded": 6,
+      "wristband_unconfirmed": 5
+    }
+  },
+  "by_family": {
+    "cbjj_hud": {
+      "bouts": 2,
+      "scored_bouts": 2,
+      "points_mae": 1.25,
+      "exact_pts_count": "0/2",
+      "exact_pts_pct": 0.0,
+      "mean_ref_visible_pct": 59.6,
+      "mean_wall_sec": 252.0,
+      "total_compute_sec": 504.0,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 2,
+        "ref_back_turned_or_occluded": 1
+      }
+    },
+    "ibjjf_hud": {
+      "bouts": 3,
+      "scored_bouts": 3,
+      "points_mae": 2.8333,
+      "exact_pts_count": "0/3",
+      "exact_pts_pct": 0.0,
+      "mean_ref_visible_pct": 96.3,
+      "mean_wall_sec": 209.97,
+      "total_compute_sec": 629.9,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 2,
+        "ref_back_turned_or_occluded": 3,
+        "wristband_unconfirmed": 2
+      }
+    },
+    "smoothcomp_sauevents": {
+      "bouts": 4,
+      "scored_bouts": 4,
+      "points_mae": 4.125,
+      "exact_pts_count": "1/4",
+      "exact_pts_pct": 25.0,
+      "mean_ref_visible_pct": 98.3,
+      "mean_wall_sec": 265.66,
+      "total_compute_sec": 1062.6,
+      "api_cost_usd": 0.0,
+      "uncertainty_flag_counts": {
+        "low_hand_resolution": 2,
+        "ref_back_turned_or_occluded": 2,
+        "wristband_unconfirmed": 3
+      }
+    }
+  }
+}

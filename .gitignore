@@ -27,3 +27,7 @@ data/eval_media/
 *.sqlite3
 *.sqlite3-*
 .DS_Store
+
+# Large per-bout CV benchmark shards (summaries are committed)
+benchmarks/scoreboard_v2/cloud_runs/*/shards/
+benchmarks/scoreboard_v2/v22_cal_cloud_shards_c001/
