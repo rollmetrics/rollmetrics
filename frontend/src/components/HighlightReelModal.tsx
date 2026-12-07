@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, withAuthUrl } from "../api";
+import {
+  acquireUploadWakeLock,
+  formatUploadProgressLabel,
+  putFileResumable,
+} from "../upload";
 import type {
   HighlightAspectRatio,
   HighlightAthleteFilter,
@@ -52,6 +57,12 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
   const [job, setJob] = useState<HighlightReelJobResponse | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [renderError, setRenderError] = useState<string>("");
+  const [attaching, setAttaching] = useState<boolean>(false);
+  const [attachProgress, setAttachProgress] = useState<number>(0);
+  const [attachStage, setAttachStage] = useState<string>("");
+  const [attachedNotice, setAttachedNotice] = useState<string>("");
+  const [attachedVideoPath, setAttachedVideoPath] = useState<string | null>(null);
+  const attachInputRef = useRef<HTMLInputElement | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const mountedRef = useRef<boolean>(true);
   const onReelReadyRef = useRef(onReelReady);
@@ -69,6 +80,8 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
     clearPoll();
     setJob(null);
     setRenderError("");
+    setAttachedNotice("");
+    setAttachedVideoPath(null);
     setLoadingPlan(true);
     setPlanError("");
     api
@@ -183,7 +196,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
     }, 800);
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (videoPathOverride?: string) => {
     if (selectedClips.length === 0) {
       setRenderError("Select at least one clip to generate a highlight reel.");
       return;
@@ -192,10 +205,12 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
     setSubmitting(true);
     setRenderError("");
     setJob(null);
+    const resolvedVideoPath =
+      videoPathOverride !== undefined ? videoPathOverride : (attachedVideoPath ?? match.video_path);
     try {
       const created = await api.createHighlightReel({
         match_id: match.id,
-        video_path: match.video_path,
+        video_path: resolvedVideoPath,
         aspect_ratio: aspectRatio,
         athlete_filter: athleteFilter,
         smart_crop: smartCrop,
@@ -228,6 +243,94 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
       setRenderError((err as Error)?.message || "Could not start highlight reel render.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleAttachFile = async (file: File) => {
+    clearPoll();
+    setAttaching(true);
+    setAttachProgress(0);
+    setAttachStage("Preparing video upload...");
+    setRenderError("");
+    setAttachedNotice("");
+    const releaseWakeLock = acquireUploadWakeLock();
+    try {
+      const init = await api.initAttachMatchVideo(match.id, {
+        filename: file.name,
+        content_type: file.type || "video/mp4",
+        size_bytes: file.size,
+      });
+      let attached: {
+        match: ShowcaseMatch;
+        video_source: "local" | "gcs" | "youtube" | "unavailable";
+        youtube_url?: string;
+      };
+      if (init.upload_strategy === "gcs_resumable") {
+        await putFileResumable({
+          url: init.upload_url,
+          headers: init.headers,
+          file,
+          chunkSizeBytes: init.chunk_size_bytes,
+          onProgress: ({ loaded, total, pct, etaSec }) => {
+            if (!mountedRef.current) return;
+            setAttachProgress(pct);
+            setAttachStage(formatUploadProgressLabel(loaded, total, pct, etaSec));
+          },
+          onStatus: (_state, msg) => {
+            if (mountedRef.current) setAttachStage(msg);
+          },
+        });
+        if (mountedRef.current) {
+          setAttachProgress(96);
+          setAttachStage("Linking MP4 to match...");
+        }
+        attached = await api.attachMatchVideo(match.id, { gcs_object: init.gcs_object });
+      } else if (init.upload_strategy === "gcs_signed_put") {
+        setAttachStage(`Uploading ${file.name}...`);
+        const putResp = await fetch(init.upload_url, {
+          method: "PUT",
+          headers: init.headers,
+          body: file,
+        });
+        if (!putResp.ok) {
+          throw new Error(`Direct upload failed (${putResp.status})`);
+        }
+        if (mountedRef.current) {
+          setAttachProgress(96);
+          setAttachStage("Linking MP4 to match...");
+        }
+        attached = await api.attachMatchVideo(match.id, { gcs_object: init.gcs_object });
+      } else {
+        setAttachProgress(45);
+        setAttachStage(`Uploading ${file.name}...`);
+        attached = await api.attachMatchVideoFile(match.id, file);
+      }
+
+      if (!mountedRef.current) return;
+      const nextVideoPath = attached.match?.video_path || "";
+      setVideoSource(attached.video_source);
+      if (attached.youtube_url) {
+        setYoutubeUrl(attached.youtube_url);
+      }
+      setAttachedVideoPath(nextVideoPath);
+      setAttachProgress(100);
+      setAttachedNotice("Source MP4 attached. Your existing timestamps are preserved.");
+      setAttaching(false);
+      if (selectedClips.length > 0) {
+        void handleGenerate(nextVideoPath);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setRenderError((err as Error)?.message || "Could not attach source video.");
+      }
+    } finally {
+      releaseWakeLock();
+      if (mountedRef.current) {
+        setAttaching(false);
+      }
+      if (attachInputRef.current) {
+        attachInputRef.current.value = "";
+      }
     }
   };
 
@@ -482,6 +585,41 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
           )}
         </div>
 
+        <input
+          ref={attachInputRef}
+          type="file"
+          accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.mkv,.webm"
+          style={{ display: "none" }}
+          data-testid="reel-attach-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              void handleAttachFile(file);
+            }
+          }}
+        />
+
+        {attaching && (
+          <div className="highlight-progress-box" data-testid="reel-attach-progress">
+            <div className="highlight-progress-meta">
+              <span>{attachStage || "Uploading MP4..."}</span>
+              <span>{attachProgress}%</span>
+            </div>
+            <div className="upload-progress-track">
+              <div
+                className="upload-progress-fill"
+                style={{ width: `${Math.max(5, attachProgress)}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {attachedNotice && !attaching && !renderError && (
+          <div className="highlight-success-banner" data-testid="reel-attach-success">
+            {attachedNotice}
+          </div>
+        )}
+
         {isRendering && (
           <div className="highlight-progress-box" data-testid="reel-progress-box">
             <div className="highlight-progress-meta">
@@ -497,34 +635,80 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
           </div>
         )}
 
-        {!loadingPlan && !planError && !isRendering && !isReady && !renderError && videoSource === "youtube" && (
-          <div className="highlight-info-banner" data-testid="reel-source-notice">
-            YouTube match: RollMetrics will fetch the source video automatically when rendering. If
-            YouTube blocks server downloads, upload the MP4 file directly.
-          </div>
-        )}
+        {!loadingPlan &&
+          !planError &&
+          !attaching &&
+          !isRendering &&
+          !isReady &&
+          !renderError &&
+          videoSource === "youtube" && (
+            <div className="highlight-info-banner" data-testid="reel-source-notice">
+              <div>
+                YouTube match: RollMetrics will fetch the source video automatically when rendering,
+                or attach the MP4 file now to keep your existing analysis.
+              </div>
+              <div className="highlight-banner-actions">
+                <button
+                  type="button"
+                  className="mini-btn highlight-attach-btn"
+                  data-testid="reel-attach-btn"
+                  onClick={() => attachInputRef.current?.click()}
+                >
+                  Attach MP4
+                </button>
+              </div>
+            </div>
+          )}
 
-        {!loadingPlan && !planError && !isReady && !renderError && videoSource === "unavailable" && (
-          <div className="highlight-error-banner" role="alert" data-testid="reel-source-notice">
-            Source MP4 is unavailable for this match. Upload the MP4 file directly to generate a
-            highlight reel.
-          </div>
-        )}
+        {!loadingPlan &&
+          !planError &&
+          !attaching &&
+          !isReady &&
+          !renderError &&
+          videoSource === "unavailable" && (
+            <div className="highlight-error-banner" role="alert" data-testid="reel-source-notice">
+              <div>
+                Source MP4 is unavailable for this match. Attach the MP4 file directly to generate a
+                highlight reel.
+              </div>
+              <div className="highlight-banner-actions">
+                <button
+                  type="button"
+                  className="mini-btn highlight-attach-btn"
+                  data-testid="reel-attach-btn"
+                  onClick={() => attachInputRef.current?.click()}
+                >
+                  Attach MP4
+                </button>
+              </div>
+            </div>
+          )}
 
         {renderError && (
           <div className="highlight-error-banner" role="alert" data-testid="reel-error">
             <div>{renderError}</div>
-            {youtubeUrl && (
-              <a
-                href={youtubeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="highlight-error-link"
-                data-testid="reel-error-youtube-link"
+            <div className="highlight-banner-actions">
+              <button
+                type="button"
+                className="mini-btn highlight-attach-btn"
+                data-testid="reel-attach-btn"
+                disabled={attaching || isRendering}
+                onClick={() => attachInputRef.current?.click()}
               >
-                Open YouTube source
-              </a>
-            )}
+                Attach MP4
+              </button>
+              {youtubeUrl && (
+                <a
+                  href={youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="highlight-error-link"
+                  data-testid="reel-error-youtube-link"
+                >
+                  Open YouTube source
+                </a>
+              )}
+            </div>
           </div>
         )}
 
@@ -580,6 +764,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
             className="analyze-trigger-btn"
             data-testid="reel-generate-btn"
             disabled={
+              attaching ||
               isRendering ||
               loadingPlan ||
               selectedClips.length === 0 ||
@@ -587,7 +772,13 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
             }
             onClick={() => void handleGenerate()}
           >
-            {isRendering ? "Rendering Reel..." : isReady ? "Re-render Reel" : "Generate Highlight Reel"}
+            {attaching
+              ? "Attaching MP4..."
+              : isRendering
+                ? "Rendering Reel..."
+                : isReady
+                  ? "Re-render Reel"
+                  : "Generate Highlight Reel"}
           </button>
         </div>
       </div>

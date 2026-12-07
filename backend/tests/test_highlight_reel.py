@@ -1241,3 +1241,261 @@ def test_highlight_reel_slowmo_xfade_and_main_source_branches(
         time.sleep(0.05)
     else:
         raise AssertionError("Expected highlight reel job to fail cleanly")
+
+
+def test_attach_match_video_init_gcs_and_multipart_flows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import hashlib
+    import json
+
+    import rollmetrics.main as main_mod
+    from rollmetrics.storage import RuntimeStateStore
+
+    rt = tmp_path / "runtime"
+    (rt / "matches").mkdir(parents=True, exist_ok=True)
+    email = "coach@example.com"
+    user_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:12]
+
+    cfg_local = Settings(
+        environment="local",
+        runtime_dir=rt,
+        gcs_bucket="",
+        allow_local_dev_bypass=True,
+    )
+    # Local JSON fallback loader check + missing check
+    local_only_path = rt / "matches" / "ytLocalOnly1.json"
+    local_only_path.write_text(
+        json.dumps(
+            {
+                "id": "ytLocalOnly1",
+                "title": "YouTube Match Local",
+                "owner_email": email,
+                "video_url": "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+                "athlete_a": {"name": "Alex"},
+                "athlete_b": {"name": "Rival"},
+                "events": [{"id": "e1", "video_sec": 12.0, "actor": "A", "call": "+2 PTS"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert main_mod._load_stored_match_record(cfg_local, "ytLocalOnly1") is not None
+    assert main_mod._load_stored_match_record(cfg_local, "no_such_match") is None
+    assert main_mod._gcs_object_exists("", cfg_local) is False
+
+    app_local = create_app(cfg_local)
+    client_local = TestClient(app_local)
+
+    # Validation checks: bad match id, missing match (admin bypass -> 404), bad extension
+    assert (
+        client_local.post(
+            "/api/matches/bad$id/attach-video/init",
+            json={"filename": "clip.mp4", "content_type": "video/mp4", "size_bytes": 2048},
+        ).status_code
+        == 400
+    )
+    assert (
+        client_local.post(
+            "/api/matches/missingMatch99/attach-video/init",
+            json={"filename": "clip.mp4", "content_type": "video/mp4", "size_bytes": 2048},
+        ).status_code
+        == 404
+    )
+    assert (
+        client_local.post(
+            "/api/matches/ytLocalOnly1/attach-video/init",
+            json={"filename": "notes.txt", "content_type": "text/plain", "size_bytes": 10},
+        ).status_code
+        == 400
+    )
+
+    # Local mode init returns multipart fallback URL
+    init_local = client_local.post(
+        "/api/matches/ytLocalOnly1/attach-video/init",
+        json={"filename": "match.mp4", "content_type": "video/mp4", "size_bytes": 4096},
+    )
+    assert init_local.status_code == 200
+    assert init_local.json()["upload_strategy"] == "multipart"
+    assert init_local.json()["upload_url"] == "/api/matches/ytLocalOnly1/attach-video-file"
+
+    # Multipart validation: bad extension, empty file, 413 too large
+    assert (
+        client_local.post(
+            "/api/matches/ytLocalOnly1/attach-video-file",
+            files={"file": ("bad.txt", b"hello", "text/plain")},
+        ).status_code
+        == 400
+    )
+    assert (
+        client_local.post(
+            "/api/matches/ytLocalOnly1/attach-video-file",
+            files={"file": ("empty.mp4", b"", "video/mp4")},
+        ).status_code
+        == 400
+    )
+    monkeypatch.setattr(main_mod, "ATTACH_VIDEO_MAX_BYTES", 8)
+    assert (
+        client_local.post(
+            "/api/matches/ytLocalOnly1/attach-video-file",
+            files={"file": ("big.mp4", b"0" * 32, "video/mp4")},
+        ).status_code
+        == 413
+    )
+    monkeypatch.setattr(main_mod, "ATTACH_VIDEO_MAX_BYTES", 500 * 1024 * 1024)
+
+    # Multipart success attaches MP4 locally and preserves youtube_url
+    sample_mp4 = _make_test_mp4(tmp_path / "attach_src.mp4", duration=3.0)
+    resp_file = client_local.post(
+        "/api/matches/ytLocalOnly1/attach-video-file",
+        files={"file": ("attach_src.mp4", sample_mp4.read_bytes(), "video/mp4")},
+    )
+    assert resp_file.status_code == 200
+    body_file = resp_file.json()
+    assert body_file["video_source"] == "local"
+    assert body_file["youtube_url"] == "https://www.youtube.com/watch?v=7IAgX1R-Da8"
+    assert body_file["match"]["video_url"] == "/api/matches/ytLocalOnly1/video"
+    assert body_file["match"]["youtube_url"] == "https://www.youtube.com/watch?v=7IAgX1R-Da8"
+    assert (rt / "matches" / "ytLocalOnly1.mp4").is_file()
+
+    # Cloud mode: resumable init, signed-put fallback, GCS attach validation + success
+    import rollmetrics.auth as auth_mod
+
+    monkeypatch.setattr(
+        auth_mod.google_id_token,
+        "verify_oauth2_token",
+        lambda *_a, **_kw: {"email": email, "name": "Coach", "email_verified": True},
+    )
+    cfg_cloud = Settings(
+        environment="cloud",
+        runtime_dir=rt,
+        gcs_bucket="rm-test-bucket",
+        google_client_id="test-client-id",
+        allow_open_signup=True,
+        allow_local_dev_bypass=False,
+    )
+    RuntimeStateStore(cfg_cloud).put_record(
+        "matches",
+        "ytCloudMatch1",
+        {
+            "id": "ytCloudMatch1",
+            "title": "YouTube Match Cloud",
+            "owner_email": email,
+            "gcs_object": f"uploads/{user_hash}/old_clip.mp4",
+            "video_url": "https://www.youtube.com/watch?v=7IAgX1R-Da8",
+            "athlete_a": {"name": "Alex"},
+            "athlete_b": {"name": "Rival"},
+            "events": [{"id": "e1", "video_sec": 15.0, "actor": "A", "call": "+2 PTS"}],
+        },
+    )
+    monkeypatch.setattr(
+        main_mod,
+        "_try_mint_gcs_resumable_session_url",
+        lambda *_a, **_kw: "https://storage.googleapis.com/upload/resumable/abc",
+    )
+    app_cloud = create_app(cfg_cloud)
+    client_cloud = TestClient(app_cloud)
+    auth_hdrs = {"Authorization": "Bearer cloud-tok"}
+
+    assert (
+        client_cloud.post(
+            "/api/matches/ytCloudMatch1/attach-video/init",
+            json={"filename": "match.mp4", "content_type": "video/mp4", "size_bytes": 10240},
+        ).status_code
+        == 401
+    )
+
+    init_resumable = client_cloud.post(
+        "/api/matches/ytCloudMatch1/attach-video/init",
+        headers=auth_hdrs,
+        json={"filename": "match.mp4", "content_type": "video/mp4", "size_bytes": 10240},
+    )
+    assert init_resumable.status_code == 200
+    res_data = init_resumable.json()
+    assert res_data["upload_strategy"] == "gcs_resumable"
+    assert res_data["gcs_object"].startswith(f"uploads/{user_hash}/att_")
+
+    monkeypatch.setattr(main_mod, "_try_mint_gcs_resumable_session_url", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        main_mod,
+        "_try_mint_gcs_signed_put_url",
+        lambda *_a, **_kw: "https://storage.googleapis.com/signed-put/abc",
+    )
+    init_signed = client_cloud.post(
+        "/api/matches/ytCloudMatch1/attach-video/init",
+        headers=auth_hdrs,
+        json={"filename": "match.mov", "content_type": "video/quicktime", "size_bytes": 10240},
+    )
+    assert init_signed.status_code == 200
+    assert init_signed.json()["upload_strategy"] == "gcs_signed_put"
+
+    # Reject wrong user prefix or traversal
+    assert (
+        client_cloud.post(
+            "/api/matches/ytCloudMatch1/attach-video",
+            headers=auth_hdrs,
+            json={"gcs_object": "uploads/otheruser123/stolen.mp4"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client_cloud.post(
+            "/api/matches/ytCloudMatch1/attach-video",
+            headers=auth_hdrs,
+            json={"gcs_object": f"uploads/{user_hash}/../escape.mp4"},
+        ).status_code
+        == 400
+    )
+
+    # Reject when GCS HEAD fails or object is absent
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "fake-tok")
+
+    def _head_err(*_a: object, **_kw: object) -> httpx.Response:
+        raise httpx.ConnectError("head timeout")
+
+    monkeypatch.setattr(httpx, "head", _head_err)
+    assert main_mod._gcs_object_exists(res_data["gcs_object"], cfg_cloud) is False
+    assert (
+        client_cloud.post(
+            "/api/matches/ytCloudMatch1/attach-video",
+            headers=auth_hdrs,
+            json={"gcs_object": res_data["gcs_object"]},
+        ).status_code
+        == 400
+    )
+
+    # Succeed when GCS object exists
+    monkeypatch.setattr(httpx, "head", lambda *_a, **_kw: httpx.Response(200))
+    main_mod._GCS_OBJECT_SIZE_CACHE[("rm-test-bucket", f"uploads/{user_hash}/old_clip.mp4")] = 999
+    stale_mp4 = rt / "matches" / "ytCloudMatch1.mp4"
+    stale_mp4.write_bytes(b"stale")
+    attached = client_cloud.post(
+        "/api/matches/ytCloudMatch1/attach-video",
+        headers=auth_hdrs,
+        json={"gcs_object": res_data["gcs_object"]},
+    )
+    assert attached.status_code == 200
+    att_body = attached.json()
+    assert att_body["video_source"] == "gcs"
+    assert att_body["youtube_url"] == "https://www.youtube.com/watch?v=7IAgX1R-Da8"
+    assert att_body["match"]["gcs_object"] == res_data["gcs_object"]
+    assert att_body["match"]["video_url"] == "/api/matches/ytCloudMatch1/video"
+    assert att_body["match"]["video_path"] == ""
+    assert not stale_mp4.exists()
+    assert ("rm-test-bucket", f"uploads/{user_hash}/old_clip.mp4") not in main_mod._GCS_OBJECT_SIZE_CACHE
+
+    # Cloud multipart attach also clears cached GCS size and finalizes storage
+    monkeypatch.setattr(
+        main_mod,
+        "_upload_match_mp4_to_gcs",
+        lambda _p, mid, _s: f"matches/{mid}.mp4",
+    )
+    main_mod._GCS_OBJECT_SIZE_CACHE[("rm-test-bucket", res_data["gcs_object"])] = 1234
+    resp_cloud_file = client_cloud.post(
+        "/api/matches/ytCloudMatch1/attach-video-file",
+        headers=auth_hdrs,
+        files={"file": ("cloud_direct.mp4", sample_mp4.read_bytes(), "video/mp4")},
+    )
+    assert resp_cloud_file.status_code == 200
+    assert resp_cloud_file.json()["video_source"] == "gcs"
+    assert ("rm-test-bucket", res_data["gcs_object"]) not in main_mod._GCS_OBJECT_SIZE_CACHE

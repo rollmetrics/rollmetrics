@@ -331,6 +331,16 @@ class UploadCompleteRequest(BaseModel):
     pause_for_identity: bool = False
 
 
+class AttachMatchVideoInitRequest(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=240)
+    content_type: str = "video/mp4"
+    size_bytes: int = Field(default=0, ge=0)
+
+
+class AttachMatchVideoRequest(BaseModel):
+    gcs_object: str = Field(..., min_length=1, max_length=500)
+
+
 class GoogleDriveUploadRequest(BaseModel):
     drive_url: str = Field(..., min_length=5, max_length=1000)
     title: str = ""
@@ -1337,6 +1347,38 @@ def _require_non_demo_upload(user: dict[str, Any]) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Demo accounts cannot upload videos. Sign up with Google or Email to upload your own matches.",
         )
+
+
+def _load_stored_match_record(app_cfg: Settings, match_id: str) -> dict[str, Any] | None:
+    """Load a raw persisted match record from GCS RuntimeStateStore or local runtime_dir."""
+    from rollmetrics.storage import RuntimeStateStore
+
+    stored = RuntimeStateStore(app_cfg).get_record("matches", match_id)
+    if isinstance(stored, dict):
+        return dict(stored)
+    local_meta = app_cfg.runtime_dir / "matches" / f"{match_id}.json"
+    if local_meta.is_file():
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            parsed = json.loads(local_meta.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                return dict(parsed)
+    return None
+
+
+def _resolve_editable_match_for_attach(
+    match_id: str,
+    user: dict[str, Any],
+    app_cfg: Settings,
+) -> tuple[str, dict[str, Any]]:
+    _require_non_demo_upload(user)
+    if not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+        raise HTTPException(status_code=400, detail="Invalid match identifier.")
+    _assert_user_can_access_match(match_id, user, app_cfg)
+    match_entry = _load_stored_match_record(app_cfg, match_id)
+    if match_entry is None:
+        raise HTTPException(status_code=404, detail=f"Match '{match_id}' not found.")
+    email = str(user.get("email") or "").strip().lower()
+    return email, match_entry
 
 
 def _load_all_stored_matches(app_cfg: Settings) -> list[dict[str, Any]]:
@@ -2626,6 +2668,7 @@ def _local_showcase_candidates(match_id: str, settings: Settings) -> list[Path]:
 
 
 MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB cap stays safely below Cloud Run 32 MiB HTTP/1.1 limit
+ATTACH_VIDEO_MAX_BYTES = 500 * 1024 * 1024  # 500 MiB direct multipart fallback cap
 LANDING_PREVIEW_MAX_CHUNK_BYTES = 384 * 1024  # 384 KiB initial chunk cap for landing preview MP4
 _GCS_ADC_CREDS: Any | None = None
 _ORIG_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
@@ -3364,20 +3407,27 @@ def _extract_keyframe_jpeg(video_file: Path, seek_sec: float, dest_path: Path) -
     raise HTTPException(status_code=404, detail="Unable to extract match keyframe.")
 
 
-def _gcs_reel_exists(filename: str, settings: Settings) -> bool:
+def _gcs_object_exists(object_name: str, settings: Settings) -> bool:
     bucket = (settings.gcs_bucket or "").strip()
-    if not bucket:
+    clean_obj = object_name.strip().lstrip("/")
+    if not bucket or not clean_obj:
         return False
     token = _get_gcs_bearer_token()
     if not token:
         return False
+    from urllib.parse import quote
+
     import httpx
 
-    url = f"https://storage.googleapis.com/{bucket}/renders/{filename}"
+    url = f"https://storage.googleapis.com/{bucket}/{quote(clean_obj, safe='/')}"
     with contextlib.suppress(httpx.HTTPError, OSError):
         resp = httpx.head(url, headers={"Authorization": f"Bearer {token}"}, timeout=15.0)
         return resp.status_code == 200
     return False
+
+
+def _gcs_reel_exists(filename: str, settings: Settings) -> bool:
+    return _gcs_object_exists(f"renders/{filename}", settings)
 
 
 async def _proxy_gcs_reel_range(
@@ -4353,6 +4403,187 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         email = str(user.get("email") or "").strip().lower()
         _save_user_bucket_override(app_cfg, email, match_id, payload.bucket)
         return {"match_id": match_id, "bucket": payload.bucket, "owner_email": email}
+
+    @application.post("/api/matches/{match_id}/attach-video/init")
+    async def init_attach_match_video(
+        match_id: str,
+        request: Request,
+        payload: AttachMatchVideoInitRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        email, _match_entry = _resolve_editable_match_for_attach(match_id, user, app_cfg)
+        orig_name = Path(payload.filename).name
+        suffix = Path(orig_name).suffix.lower() or ".mp4"
+        if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
+            raise HTTPException(status_code=400, detail=f"Unsupported video extension '{suffix}'.")
+
+        attach_id = f"att_{uuid.uuid4().hex[:12]}"
+        user_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:12]
+        object_name = f"uploads/{user_hash}/{attach_id}{suffix}"
+        content_type = payload.content_type or "video/mp4"
+
+        resumable_url = None
+        signed_url = None
+        if app_cfg.environment == "cloud" and app_cfg.gcs_bucket:
+            req_origin = (request.headers.get("origin") or app_cfg.public_url or "").strip().rstrip("/")
+            resumable_url = _try_mint_gcs_resumable_session_url(
+                app_cfg.gcs_bucket,
+                object_name,
+                content_type,
+                size_bytes=payload.size_bytes,
+                origin=req_origin,
+            )
+            if not resumable_url:
+                signed_url = _try_mint_gcs_signed_put_url(
+                    app_cfg.gcs_bucket,
+                    object_name,
+                    content_type,
+                )
+
+        if resumable_url:
+            return {
+                "upload_id": attach_id,
+                "upload_strategy": "gcs_resumable",
+                "upload_url": resumable_url,
+                "method": "PUT",
+                "headers": {"Content-Type": content_type},
+                "gcs_object": object_name,
+                "chunk_size_bytes": 8 * 1024 * 1024,
+            }
+        if signed_url:
+            return {
+                "upload_id": attach_id,
+                "upload_strategy": "gcs_signed_put",
+                "upload_url": signed_url,
+                "method": "PUT",
+                "headers": {"Content-Type": content_type},
+                "gcs_object": object_name,
+            }
+        return {
+            "upload_id": attach_id,
+            "upload_strategy": "multipart",
+            "upload_url": f"/api/matches/{match_id}/attach-video-file",
+            "method": "POST",
+            "headers": {},
+            "gcs_object": "",
+        }
+
+    @application.post("/api/matches/{match_id}/attach-video")
+    async def attach_match_video_gcs(
+        match_id: str,
+        payload: AttachMatchVideoRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        email, match_entry = _resolve_editable_match_for_attach(match_id, user, app_cfg)
+        user_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:12]
+        gcs_object = payload.gcs_object.strip().lstrip("/")
+        expected_prefix = f"uploads/{user_hash}/"
+        suffix = Path(gcs_object).suffix.lower()
+        if (
+            not gcs_object.startswith(expected_prefix)
+            or ".." in gcs_object
+            or suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+        ):
+            raise HTTPException(status_code=400, detail="Invalid cloud video object path.")
+
+        bucket = app_cfg.gcs_bucket.strip()
+        if bucket and not _gcs_object_exists(gcs_object, app_cfg):
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded video was not found in cloud storage. Please retry the upload.",
+            )
+
+        existing_yt = _extract_match_youtube_url(match_entry)
+        if existing_yt and not match_entry.get("youtube_url"):
+            match_entry["youtube_url"] = existing_yt
+
+        old_obj = str(match_entry.get("gcs_object") or "").strip()
+        if bucket and old_obj:
+            _GCS_OBJECT_SIZE_CACHE.pop((bucket, old_obj), None)
+        if bucket:
+            _GCS_OBJECT_SIZE_CACHE.pop((bucket, f"matches/{match_id}.mp4"), None)
+            _GCS_OBJECT_SIZE_CACHE.pop((bucket, gcs_object), None)
+
+        stale_local = app_cfg.runtime_dir / "matches" / f"{match_id}.mp4"
+        stale_local.unlink(missing_ok=True)
+
+        match_entry["gcs_object"] = gcs_object
+        match_entry["video_url"] = f"/api/matches/{match_id}/video"
+        match_entry["video_path"] = ""
+
+        matches_dir = app_cfg.runtime_dir / "matches"
+        matches_dir.mkdir(parents=True, exist_ok=True)
+        (matches_dir / f"{match_id}.json").write_text(
+            json.dumps(match_entry, indent=2), encoding="utf-8"
+        )
+        from rollmetrics.storage import RuntimeStateStore
+
+        RuntimeStateStore(app_cfg).put_record("matches", match_id, match_entry)
+        return {
+            "match": match_entry,
+            "video_source": "gcs",
+            "youtube_url": existing_yt,
+        }
+
+    @application.post("/api/matches/{match_id}/attach-video-file")
+    async def attach_match_video_file(
+        match_id: str,
+        file: Annotated[UploadFile, File(...)],
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _email, match_entry = _resolve_editable_match_for_attach(match_id, user, app_cfg)
+        orig_name = Path(file.filename or "match.mp4").name
+        suffix = Path(orig_name).suffix.lower() or ".mp4"
+        if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
+            raise HTTPException(status_code=400, detail=f"Unsupported video extension '{suffix}'.")
+
+        matches_dir = app_cfg.runtime_dir / "matches"
+        matches_dir.mkdir(parents=True, exist_ok=True)
+        tmp_dest = matches_dir / f"{match_id}.{uuid.uuid4().hex[:8]}.part{suffix}"
+        max_bytes = ATTACH_VIDEO_MAX_BYTES
+        written = 0
+        try:
+            with tmp_dest.open("wb") as fh:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > max_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="Uploaded video exceeds 500 MiB limit.",
+                        )
+                    fh.write(chunk)
+        except Exception:
+            tmp_dest.unlink(missing_ok=True)
+            raise
+
+        if written == 0:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
+
+        existing_yt = _extract_match_youtube_url(match_entry)
+        if existing_yt and not match_entry.get("youtube_url"):
+            match_entry["youtube_url"] = existing_yt
+
+        bucket = app_cfg.gcs_bucket.strip()
+        old_obj = str(match_entry.get("gcs_object") or "").strip()
+        if bucket and old_obj:
+            _GCS_OBJECT_SIZE_CACHE.pop((bucket, old_obj), None)
+        if bucket:
+            _GCS_OBJECT_SIZE_CACHE.pop((bucket, f"matches/{match_id}.mp4"), None)
+
+        updated = _finalize_match_video_storage(tmp_dest, match_entry, app_cfg)
+        video_source, yt_url = _classify_match_video_source(match_id, updated, app_cfg)
+        return {
+            "match": updated,
+            "video_source": video_source,
+            "youtube_url": yt_url,
+        }
 
     @application.get("/api/me/coaching-summary")
     async def get_personal_coaching_summary(

@@ -4005,6 +4005,37 @@ body {
   color: #bfdbfe;
   font-size: 0.78rem;
   line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.highlight-success-banner {
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.highlight-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.highlight-attach-btn {
+  background: rgba(248, 250, 252, 0.12);
+  border-color: rgba(248, 250, 252, 0.35);
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.highlight-attach-btn:hover {
+  background: rgba(248, 250, 252, 0.2);
 }
 
 .highlight-empty-state {

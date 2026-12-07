@@ -1135,4 +1135,33 @@ export const api = {
     apiFetch<import("./types").HighlightReelJobResponse>(
       `/api/media/highlight-reel/jobs/${encodeURIComponent(jobId)}`,
     ),
+  initAttachMatchVideo: (
+    matchId: string,
+    payload: { filename: string; content_type: string; size_bytes: number },
+  ) =>
+    apiFetch<UploadInitResponse>(`/api/matches/${encodeURIComponent(matchId)}/attach-video/init`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  attachMatchVideo: (matchId: string, payload: { gcs_object: string }) =>
+    apiFetch<{
+      match: ShowcaseMatch;
+      video_source: "local" | "gcs" | "youtube" | "unavailable";
+      youtube_url?: string;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/attach-video`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  attachMatchVideoFile: (matchId: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return apiFetch<{
+      match: ShowcaseMatch;
+      video_source: "local" | "gcs" | "youtube" | "unavailable";
+      youtube_url?: string;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/attach-video-file`, {
+      method: "POST",
+      body: fd,
+    });
+  },
 };
