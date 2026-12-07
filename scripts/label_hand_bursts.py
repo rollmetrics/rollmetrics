@@ -68,20 +68,24 @@ h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bott
 #bar button.wide{grid-column:span 3;padding:8px 4px;font-size:14px}
 #flash{height:18px;color:#22C55E;font-size:12px;margin-top:6px}
 #help{color:#64748B;font-size:12px;margin-top:8px}
+#comment{width:100%;max-width:920px;display:block;margin:10px auto 0;padding:10px 12px;font-size:16px;border-radius:8px;border:1px solid #475569;background:#0F172A;color:#F8FAFC}
+#review{display:none;color:#FDE047;font-size:13px;margin:4px 0 6px}
 @media(min-width:900px){#frames img{max-width:224px}}
 </style></head><body>
 <h1>What is the referee showing?</h1>
+<div id="review"></div>
 <div id="meta">loading...</div><img id="gif" alt="">
 <div id="pair"><div class="panel"><span class="cap">referee</span><img id="gtop" alt="" style="top:0"></div>
 <div class="panel"><span class="cap">hand (green = held)</span><img id="gbot" alt="" style="top:-102.5%"></div></div>
 <div id="ftoggle">show still frames</div><div id="frames"></div><div id="flash"></div>
-<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, w raising winner's arm, r referee not tracked (wrong person), h hand not in crop, x hand visible but too blurry, s skip, Backspace undo</div>
+<input id="comment" type="text" autocomplete="off" placeholder="optional note, saved with your label (e.g. circle is on a foot)">
+<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, w raising winner's arm, r referee not tracked (wrong person), h hand not in crop, x hand visible but too blurry, s skip, Backspace or b back to previous</div>
 <div id="bar">
 <button class="pts" data-l="two">2</button><button class="pts" data-l="three">3</button><button class="pts" data-l="four">4</button>
 <button data-l="fist">Fist</button><button data-l="open_palm">Open palm</button><button data-l="not_signal">Not signal</button>
 <button data-l="winner_raise" style="grid-column:span 3">Raising winner's arm (match over)</button>
 <button class="warn" data-l="ref_not_tracked">Ref not tracked</button><button class="warn" data-l="hand_not_visible">Hand not in crop</button><button class="dim" data-l="cant_tell">Hand visible, too blurry</button>
-<button class="dim" data-l="skip">Skip</button><button class="dim" id="undo" style="grid-column:span 2">Undo</button>
+<button class="dim" id="back">&#9664; Back</button><button class="dim" data-l="skip">Skip</button><button class="dim" id="fwd">Newest &#9654;</button>
 </div>
 <script>
 let cur=null, busy=false, showFrames=false;
@@ -92,22 +96,34 @@ function renderFrames(){const el=document.getElementById('frames');
  document.getElementById('ftoggle').style.display=cur.has_gif?'block':'none';
  document.getElementById('ftoggle').textContent=showFrames?'hide still frames':'show still frames';}
 document.getElementById('ftoggle').addEventListener('click',()=>{showFrames=!showFrames;renderFrames();});
-async function next(){const r=await fetch('/next');cur=await r.json();
- const g=document.getElementById('gif'), pair=document.getElementById('pair');
+async function show(d){cur=d;
+ const g=document.getElementById('gif'), pair=document.getElementById('pair'), rv=document.getElementById('review');
  if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';g.style.display='none';pair.classList.remove('on');renderFrames();return;}
  document.getElementById('meta').innerHTML=`<span id="sid">${cur.sample_id}</span>  |  #${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  ${cur.arm} arm`;
+ if(cur.review){rv.style.display='block';rv.textContent=`Reviewing earlier sample (${backK} back). Current label: ${cur.label}. Tap a label to change it, or Newest to return.`;}
+ else{rv.style.display='none';}
+ document.getElementById('comment').value=cur.comment||'';
  if(cur.has_gif){const src='/gif?b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();
   g.src=src;g.style.display='block';document.getElementById('gtop').src=src;document.getElementById('gbot').src=src;pair.classList.add('on');}
  else{g.removeAttribute('src');g.style.display='none';pair.classList.remove('on');}
  renderFrames(); window.scrollTo(0,0);}
+let backK=0;
+async function next(){backK=0;const r=await fetch('/next');await show(await r.json());}
+async function back(){if(busy)return;const r=await fetch('/back?k='+(backK+1));const d=await r.json();
+ if(d.none){document.getElementById('flash').textContent='no earlier samples';return;}backK+=1;await show(d);}
 async function send(label){if(!cur||cur.done||busy)return;busy=true;
- try{await fetch('/label',{method:'POST',body:JSON.stringify({burst_id:cur.burst_id,label})});
- document.getElementById('flash').textContent='saved: '+label;await next();}finally{busy=false;}}
+ const comment=document.getElementById('comment').value.trim();
+ try{await fetch('/label',{method:'POST',body:JSON.stringify({burst_id:cur.burst_id,label,comment,replace:!!cur.review})});
+ document.getElementById('flash').textContent=`saved ${cur.sample_id}: ${label}`+(comment?` (note: ${comment})`:'');
+ if(cur.review&&backK>1){backK-=1;const r=await fetch('/back?k='+backK);await show(await r.json());}else{await next();}}finally{busy=false;}}
 async function undo(){if(busy)return;busy=true;try{await fetch('/undo',{method:'POST'});document.getElementById('flash').textContent='undone';await next();}finally{busy=false;}}
 document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
-document.getElementById('undo').addEventListener('click',undo);
-document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','w':'winner_raise','s':'skip'};
- if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'){e.preventDefault();undo();}});
+document.getElementById('back').addEventListener('click',back);
+document.getElementById('fwd').addEventListener('click',next);
+document.getElementById('comment').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}e.stopPropagation();});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='comment')return;
+ const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','w':'winner_raise','s':'skip'};
+ if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
 next();
 </script></body></html>"""
 
@@ -217,6 +233,20 @@ def main() -> int:
                     "venue": nxt["venue"], "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set),
                     "n_total": len(bursts), "has_gif": gif_path(nxt).exists()}
                 self._send(200, json.dumps(payload).encode(), "application/json")
+            elif u.path == "/back":
+                k = int(parse_qs(u.query).get("k", ["1"])[0] or 1)
+                labeled = [json.loads(x) for x in args.out.read_text().splitlines() if x.strip()] if args.out.exists() else []
+                labeled = [r for r in labeled if r["burst_id"] in by_id]
+                if k < 1 or k > len(labeled):
+                    self._send(200, json.dumps({"none": True}).encode(), "application/json")
+                    return
+                r = labeled[-k]
+                b = by_id[r["burst_id"]]
+                payload = {"done": False, "review": True, "burst_id": b["burst_id"], "sample_id": sample_id(b["burst_id"]),
+                           "frames": [f"{b['root']}/{f}" for f in b["frames"]], "venue": b["venue"], "arm": b["arm"],
+                           "n_frames": b["n_frames"], "n_done": len(done_set) - k, "n_total": len(bursts),
+                           "has_gif": gif_path(b).exists(), "label": r.get("label"), "comment": r.get("comment", "")}
+                self._send(200, json.dumps(payload).encode(), "application/json")
             elif u.path == "/gif":
                 bid = parse_qs(u.query).get("b", [""])[0]
                 b = by_id.get(bid)
@@ -247,12 +277,18 @@ def main() -> int:
                 b = by_id.get(body.get("burst_id"))
                 if b is not None and body.get("label") in (*KEYS.values(), "skip"):
                     rec = {"sample_id": sample_id(b["burst_id"])} | {k: v for k, v in b.items() if k not in ("frames", "root")} | {
-                        "label": body["label"], "frames": b["frames"], "crops_root": str(roots[b["root"]]),
-                        "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-                    with args.out.open("a") as fh:
-                        fh.write(json.dumps(rec) + "\n")
-                    done.append(b["burst_id"])
-                    done_set.add(b["burst_id"])
+                        "label": body["label"], "comment": str(body.get("comment") or "")[:500], "frames": b["frames"],
+                        "crops_root": str(roots[b["root"]]), "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                    if b["burst_id"] in done_set:
+                        # Re-label from Back: replace in place, keep history order
+                        lines = [x for x in args.out.read_text().splitlines() if x.strip()]
+                        lines = [json.dumps(rec) if json.loads(x)["burst_id"] == b["burst_id"] else x for x in lines]
+                        args.out.write_text("".join(x + "\n" for x in lines))
+                    else:
+                        with args.out.open("a") as fh:
+                            fh.write(json.dumps(rec) + "\n")
+                        done.append(b["burst_id"])
+                        done_set.add(b["burst_id"])
                 self._send(200, b"{}", "application/json")
             elif self.path == "/undo":
                 if done:
