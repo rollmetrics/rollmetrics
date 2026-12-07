@@ -353,17 +353,21 @@ def main() -> int:
     uris = _video_uri_map(args.dataset)
     order: list[str] = []
     by_match: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    if args.upload_gcs and args.redo_before <= 0:
-        done_gcs = _gcs_done(args.upload_gcs)
-        bursts = [b for b in bursts if safe_id(b["burst_id"]) not in done_gcs]
     if args.limit:
         bursts = bursts[: args.limit]
     for b in bursts:  # keep labeling-queue order across matches
         if b["match_id"] not in by_match:
             order.append(b["match_id"])
         by_match[b["match_id"]].append(b)
+    # Shard on the full burst list first: tasks start at different times (parallelism < tasks), so filtering by
+    # what is already uploaded before sharding would give each task a different split and drop bursts.
     mine = shard_matches(by_match, args.shard_index, args.shard_count)
     order = [m for m in order if m in mine]
+    if args.upload_gcs and args.redo_before <= 0:
+        done_gcs = _gcs_done(args.upload_gcs)
+        for m in order:
+            by_match[m] = [b for b in by_match[m] if safe_id(b["burst_id"]) not in done_gcs]
+        order = [m for m in order if by_match[m]]
     print(f"[gif] shard {args.shard_index}/{args.shard_count}: {len(order)} matches, "
           f"{sum(len(by_match[m]) for m in order)} bursts", flush=True)
     total = 0
