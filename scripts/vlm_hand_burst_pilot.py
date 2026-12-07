@@ -11,6 +11,7 @@ Subcommands:
   report  agreement with human labels, HUD accuracy, cost, routing recommendation -> report.md
   run2    v2 taxonomy + signaling-hand pass over human-labeled bursts (zeroshot or fewshot) -> v2/
   report2 v2 agreement (signal, hand), confusion, routing simulation -> v2/report.md
+  prelabel pre-label queue_next300.jsonl with v3 catalog + few-shot -> prelabels_v1.jsonl (live, append)
 
 Usage:
   .venv/bin/python scripts/vlm_hand_burst_pilot.py select --n 80
@@ -970,6 +971,186 @@ def _routing_table(title: str, best: list[dict[str, Any]]) -> list[str]:
     return L
 
 
+# ============================================================================= prelabel queue
+# Pre-label Kory's labeling queue with the recommended setup (v3 catalog prompt + 5 few-shot examples).
+# Writes one compact record per clip to prelabels_v1.jsonl (read live by the labeling server) and a full
+# audit record (tokens, rationale, media) to prelabels_v1_raw.jsonl.
+QUEUE = OUT_DIR / "queue_next300.jsonl"
+PRELABELS = OUT_DIR / "prelabels_v1.jsonl"
+PRELABELS_RAW = OUT_DIR / "prelabels_v1_raw.jsonl"
+PRELABEL_PROMPT_VERSION = "v3_catalog_fewshot5"
+PRELABEL_FEWSHOT_FPS = 2.0  # examples sampled slightly sparser than the 2.5 fps study to fit 300 clips in $18
+ACCEPT_SIGNALS = {"two", "three", "four", "advantage", "winner_raise"}
+LABEL_GESTURE = {"two": "G8", "three": "G9", "four": "G10", "advantage": "G7", "winner_raise": "G12",
+                 "penalty": "G4", "deduction": "G11", "dq": "G6"}
+
+
+def route_for(resp: dict[str, Any], label: str) -> str:
+    """Routing rule from the v2/v3 calibration study."""
+    conf = float(resp.get("confidence", 0) or 0)
+    if (label in ACCEPT_SIGNALS and conf >= 0.9 and resp.get("referee_tracked") and resp.get("hand_visible")
+            and resp.get("hand") in ("armband", "no_armband")):
+        return "accept"
+    if label in ROUTE and conf >= 0.95:
+        return "drop"
+    return "review"
+
+
+def short_why(text: str, n: int = 12) -> str:
+    words = str(text or "").replace("\n", " ").split()
+    return " ".join(words[:n]).rstrip(",;:")
+
+
+def v3_human_answer(row: dict[str, Any]) -> dict[str, Any]:
+    ans = v2_human_answer(row)
+    lab = v2_norm_human(row["label"])
+    ans["gesture_id"] = LABEL_GESTURE.get(lab, "none")
+    ans["why"] = short_why(row.get("comment") or f"Reference label {row['label']}")
+    return ans
+
+
+def prelabel_schema() -> dict[str, Any]:
+    schema = v3_schema()
+    schema["properties"]["why"] = {"type": "string"}
+    schema["required"] = [*schema["required"], "why"]
+    return schema
+
+
+def queue_media(q: dict[str, Any]) -> tuple[str, bytes] | None:
+    """Open media at call time (renders are swapped in by atomic rename): side MP4 first, else GIF."""
+    sid = safe_id(q["burst_id"])
+    root = REPO / (q.get("crops_root") or "")
+    sides = [REPO / q["side_mp4"]] if q.get("side_mp4") else []
+    sides.append(root / "videos" / f"{sid}_side.mp4")
+    for p in sides:
+        try:
+            return "side", p.read_bytes()
+        except OSError:
+            continue
+    gif = REPO / q["gif"] if q.get("gif") else root / "gifs" / f"{sid}.gif"
+    if gif.exists():
+        data, _ = gif_to_mp4_b64(gif)
+        return "gif", base64.b64decode(data)
+    return None
+
+
+async def cmd_prelabel_async(args: argparse.Namespace) -> int:
+    from google import genai
+    from rollmetrics.providers.base import parse_json_lenient
+    from rollmetrics.providers.gemini_cloud import extract_interaction_text, extract_interaction_usage
+
+    client = genai.Client(api_key=api_key(), http_options={"timeout": 240000})
+    queue = sorted(read_jsonl(QUEUE), key=lambda q: q.get("rank", 0))
+    queue = [q for q in queue if q["sample_id"] not in FEWSHOT_IDS]
+    if args.limit:
+        queue = queue[: args.limit]
+    done = {r["burst_id"] for r in read_jsonl(PRELABELS)}
+    raw_prior = read_jsonl(PRELABELS_RAW)
+    state = {"spent": sum(float(r.get("cost_guard", 0.0)) for r in raw_prior), "reserved": 0.0, "aborted": False}
+    todo = [q for q in queue if q["burst_id"] not in done]
+    print(f"[prelabel] {len(todo)} to run, {len(done)} done, spend ${state['spent']:.4f} (guard, cap "
+          f"${args.budget:.2f})", flush=True)
+
+    by_sid = {sample_id(r["burst_id"]): r for r in v2_label_rows()}
+    shots = [by_sid[s] for s in FEWSHOT_IDS if s in by_sid]
+    prefix: list[dict[str, Any]] = [{"type": "text", "text": (
+        "Reference examples labeled by an expert reviewer follow. Each shows a clip and the correct JSON answer. "
+        "Match the reviewer's labeling policy.")}]
+    for i, s in enumerate(shots, 1):
+        m = v2_media(s)
+        if m is not None:
+            prefix += [{"type": "text", "text": f"Example {i}:"}, v2_video_item(m[0], m[1], PRELABEL_FEWSHOT_FPS),
+                       {"type": "text", "text": "Correct answer: " + json.dumps(v3_human_answer(s))}]
+    prefix.append({"type": "text", "text": "Now the clip to audit:"})
+    schema = prelabel_schema()
+    why_note = "\nwhy: the same reason in 12 words or fewer."
+
+    lock = asyncio.Lock()
+    sem = asyncio.Semaphore(args.concurrency)
+    fh, fraw = PRELABELS.open("a"), PRELABELS_RAW.open("a")
+    reserve = 0.08
+
+    async def one(q: dict[str, Any]) -> None:
+        async with sem:
+            async with lock:
+                if state["aborted"] or state["spent"] + state["reserved"] + reserve > args.budget:
+                    state["aborted"] = True
+                    return
+                state["reserved"] += reserve
+            gcost, inter, err, latency, kind = 0.0, None, "", 0.0, ""
+            in_tok = out_tok = thought_tok = 0
+            parsed: dict[str, Any] = {}
+            try:
+                media = await asyncio.to_thread(queue_media, q)
+                if media is None:
+                    raise FileNotFoundError("no side MP4 or GIF")
+                kind, blob = media
+                item = {"type": "video", "data": base64.b64encode(blob).decode("ascii"), "mime_type": "video/mp4",
+                        "resolution": "high", "processing": {"type": "static", "fps": FPS, "content_layers": ["frames"]}}
+                kwargs: dict[str, Any] = {
+                    "model": MODEL,
+                    "input": [{"type": "text", "text": v3_prompt(kind) + why_note}, *prefix, item,
+                              {"type": "text", "text": "Answer for this clip as JSON."}],
+                    "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
+                    "generation_config": {"thinking_level": "low"},
+                    "store": False,
+                }
+                for attempt in range(4):
+                    t0 = time.perf_counter()
+                    try:
+                        inter = await asyncio.to_thread(client.interactions.create, **kwargs)
+                        latency = time.perf_counter() - t0
+                        break
+                    except Exception as exc:  # noqa: BLE001
+                        err = f"{type(exc).__name__}: {str(exc)[:300]}"
+                        if not is_transient(exc) or attempt == 3:
+                            break
+                        await asyncio.sleep(2.0 * (2**attempt) + random.random())
+                if inter is not None:
+                    in_tok, out_tok, thought_tok = extract_interaction_usage(inter)
+                    parsed = parse_json_lenient(extract_interaction_text(inter))
+                    gcost = guard_cost(in_tok, out_tok)
+            except Exception as exc:  # noqa: BLE001
+                err = f"{type(exc).__name__}: {str(exc)[:300]}"
+            label = v2_vlm_label(parsed) if parsed else ""
+            rec = None
+            if parsed:
+                rec = {
+                    "burst_id": q["burst_id"], "sample_id": q["sample_id"], "signal": label,
+                    "hand": parsed.get("hand") if parsed.get("hand") in V2_HANDS else "unknown",
+                    "confidence": round(float(parsed.get("confidence", 0) or 0), 3),
+                    "gesture_id": parsed.get("gesture_id") or "none", "route": route_for(parsed, label),
+                    "why": short_why(parsed.get("why") or parsed.get("rationale", "")), "model": MODEL,
+                    "prompt_version": PRELABEL_PROMPT_VERSION, "cost_guard": round(gcost, 6),
+                }
+            raw = {"rank": q.get("rank"), "burst_id": q["burst_id"], "sample_id": q["sample_id"],
+                   "status": "ok" if parsed else "error", "error": "" if parsed else err, "media": kind,
+                   "latency_sec": round(latency, 2), "input_tokens": in_tok, "output_tokens": out_tok,
+                   "thought_tokens": thought_tok, "cost_guard": round(gcost, 6),
+                   "cost_list": round(list_cost(in_tok, out_tok), 6), "response": parsed}
+            async with lock:
+                state["reserved"] -= reserve
+                state["spent"] += gcost
+                if rec is not None:
+                    fh.write(json.dumps(rec) + "\n")
+                    fh.flush()
+                fraw.write(json.dumps(raw) + "\n")
+                fraw.flush()
+                print(f"[r{q.get('rank')} {q['sample_id']}] {raw['status']} {kind} {label}/{rec and rec['hand']} "
+                      f"conf={rec and rec['confidence']} route={rec and rec['route']} in={in_tok} out={out_tok} "
+                      f"${gcost:.4f} total=${state['spent']:.4f} {err if not parsed else ''}", flush=True)
+
+    await asyncio.gather(*(one(q) for q in todo))
+    fh.close()
+    fraw.close()
+    recs = read_jsonl(PRELABELS)
+    print(f"[prelabel] done. {len(recs)} prelabels, spend ${state['spent']:.4f} guard"
+          f"{'  STOPPED at cost cap' if state['aborted'] else ''}")
+    print("route:", dict(Counter(r["route"] for r in recs)))
+    print("signal:", dict(Counter(r["signal"] for r in recs).most_common()))
+    return 2 if state["aborted"] else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -990,7 +1171,13 @@ def main() -> int:
     r2.add_argument("--thinking", default="low", choices=["minimal", "low", "medium", "high"])
     r2.add_argument("--limit", type=int, default=0)
     sub.add_parser("report2")
+    pl = sub.add_parser("prelabel", help="pre-label the labeling queue (v3 catalog + few-shot), live JSONL")
+    pl.add_argument("--budget", type=float, default=18.00, help="Cap for all prelabel calls (guard rates)")
+    pl.add_argument("--concurrency", type=int, default=6)
+    pl.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
+    if args.cmd == "prelabel":
+        return asyncio.run(cmd_prelabel_async(args))
     if args.cmd == "run2":
         return asyncio.run(cmd_run2_async(args))
     if args.cmd == "report2":
