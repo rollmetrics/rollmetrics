@@ -21,11 +21,13 @@ from rollmetrics.main import (
     create_app,
 )
 from rollmetrics.video.highlight_reel import (
+    RENDER_PIPELINE_VERSION,
     _detect_mat_action_trajectory,
     _event_priority,
     _extract_motion_cluster,
     _format_score_label,
     _probe_has_audio,
+    _probe_video_fps,
     _smooth_trajectory,
     build_piecewise_linear_expr,
     build_reel_cache_key,
@@ -37,7 +39,12 @@ from rollmetrics.video.ingest import validate_video_file
 
 
 def _make_test_mp4(
-    dest: Path, *, duration: float = 8.0, with_audio: bool = True, size: str = "640x360"
+    dest: Path,
+    *,
+    duration: float = 8.0,
+    with_audio: bool = True,
+    size: str = "640x360",
+    fps: int = 30,
 ) -> Path:
     env_path = f"/opt/homebrew/bin:/usr/local/bin:{os.environ.get('PATH', '')}"
     ffmpeg = shutil.which("ffmpeg", path=env_path)
@@ -48,7 +55,7 @@ def _make_test_mp4(
         "-f",
         "lavfi",
         "-i",
-        f"testsrc2=duration={duration}:size={size}:rate=30",
+        f"testsrc2=duration={duration}:size={size}:rate={fps}",
     ]
     if with_audio:
         cmd.extend(["-f", "lavfi", "-i", f"sine=frequency=440:duration={duration}"])
@@ -2007,3 +2014,647 @@ def test_attach_match_video_google_photos_and_drive_flows(
     assert gp_cloud_body["video_source"] == "gcs"
     assert gp_cloud_body["youtube_url"] == yt_url
     assert ("rm-attach-bucket", "matches/ytCloudAttach1.mp4") not in main_mod._GCS_OBJECT_SIZE_CACHE
+
+
+def test_probe_video_fps_and_parser_fallbacks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types as _types
+
+    from rollmetrics.video import highlight_reel as hr
+
+    vid_30 = _make_test_mp4(tmp_path / "src_30.mp4", duration=2.0, with_audio=False, fps=30)
+    vid_60 = _make_test_mp4(tmp_path / "src_60.mp4", duration=2.0, with_audio=False, fps=60)
+    assert abs(_probe_video_fps(vid_30) - 30.0) < 0.2
+    assert abs(_probe_video_fps(vid_60) - 60.0) < 0.2
+    assert _probe_video_fps(tmp_path / "missing.mp4") == 30.0
+
+    # Parser edge cases: fractions, decimals, zero denominator, N/A, out of bounds, invalid text
+    assert hr._parse_fps_ratio("30000/1001") == 29.97
+    assert hr._parse_fps_ratio("59.94") == 59.94
+    assert hr._parse_fps_ratio("0/0") is None
+    assert hr._parse_fps_ratio("N/A") is None
+    assert hr._parse_fps_ratio("30/0") is None
+    assert hr._parse_fps_ratio("bad_fps") is None
+    assert hr._parse_fps_ratio("1000/1") is None
+
+    # Prefer avg_frame_rate, fall back to r_frame_rate when avg_frame_rate is 0/0
+    monkeypatch.setattr(
+        hr.subprocess,
+        "run",
+        lambda *_a, **_kw: _types.SimpleNamespace(
+            returncode=0,
+            stdout="garbage_line\nr_frame_rate=60/1\navg_frame_rate=0/0\n",
+        ),
+    )
+    assert _probe_video_fps(vid_30) == 60.0
+
+    # Non-zero ffprobe returncode -> fallback 30.0
+    monkeypatch.setattr(
+        hr.subprocess,
+        "run",
+        lambda *_a, **_kw: _types.SimpleNamespace(returncode=1, stdout=""),
+    )
+    assert _probe_video_fps(vid_30) == 30.0
+
+    # Missing ffprobe binary -> fallback 30.0
+    monkeypatch.setattr(
+        hr,
+        "resolve_binary",
+        lambda _b: (_ for _ in ()).throw(FileNotFoundError("no ffprobe")),
+    )
+    assert _probe_video_fps(vid_30) == 30.0
+
+
+def test_before_after_windows_full_height_crop_and_smooth_gimbal() -> None:
+    from rollmetrics.video import highlight_reel as hr
+
+    # 1. Exact before/after windows (lead_in=5.5/6.5, tail=4.0/4.5) and +1.5s merge threshold
+    events = [
+        {"id": "std", "video_sec": 20.0, "actor": "A", "call": "TAKEDOWN (+2)", "pts_a": 2, "pts_b": 0},
+        {"id": "fin", "video_sec": 60.0, "actor": "A", "call": "SUBMISSION", "is_finish": True},
+    ]
+    clips = select_highlight_clips(events, video_duration_sec=100.0)
+    assert len(clips) == 2
+    assert clips[0].start_sec == 14.5 and clips[0].end_sec == 24.0
+    assert clips[1].start_sec == 53.5 and clips[1].end_sec == 64.5
+
+    # Two standard events separated by 11.0s have [14.5, 24.0] and [25.5, 35.0] -> gap 1.5s merges
+    merged_boundary = select_highlight_clips(
+        [
+            {"id": "m1", "video_sec": 20.0, "actor": "A", "call": "TAKEDOWN (+2)"},
+            {"id": "m2", "video_sec": 31.0, "actor": "A", "call": "GUARD PASS (+3)"},
+        ],
+        video_duration_sec=100.0,
+    )
+    assert len(merged_boundary) == 1
+    assert merged_boundary[0].start_sec == 14.5 and merged_boundary[0].end_sec == 35.0
+
+    # Separate standard events with gap 1.6s stay separate; also exercise max_clips break
+    separate = select_highlight_clips(
+        [
+            {"id": "s1", "video_sec": 20.0, "actor": "A", "call": "TAKEDOWN (+2)"},
+            {"id": "s2", "video_sec": 31.1, "actor": "A", "call": "GUARD PASS (+3)"},
+            {"id": "s3", "video_sec": 70.0, "actor": "A", "call": "MOUNT (+4)"},
+        ],
+        video_duration_sec=120.0,
+        max_clips=2,
+    )
+    assert len(separate) == 2
+    assert [c.event_id for c in separate] == ["s2", "s3"]
+
+    # 2. Full-height 9:16 crop on 1280x720 landscape video -> 404x720, y=0
+    cw, ch, cx, cy = compute_crop_rect(1280, 720, 720, 1280, action_box=(0.25, 0.20, 0.55, 0.80))
+    assert (cw, ch, cy) == (404, 720, 0)
+    assert 0 <= cx <= 1280 - 404
+
+    cw_n, ch_n, cx_n, cy_n = compute_crop_rect(1280, 720, 720, 1280, action_box=None)
+    assert (cw_n, ch_n, cy_n) == (404, 720, 0)
+    assert cx_n == 438
+
+    # 3. Bidirectional Gaussian smoothing + symmetric velocity limiting
+    assert hr._gaussian_smooth_1d([0.5], sigma=1.4) == [0.5]
+    assert hr._gaussian_smooth_1d([0.2, 0.8], sigma=0.0) == [0.2, 0.8]
+    assert hr._limit_velocity_1d([0.0], [0.5], max_pan_speed=0.2) == [0.5]
+
+    step_kfs = [
+        (0.0, 0.2, 0.5),
+        (0.5, 0.2, 0.5),
+        (1.0, 0.2, 0.5),
+        (1.5, 0.8, 0.5),
+        (2.0, 0.8, 0.5),
+        (2.5, 0.8, 0.5),
+    ]
+    smooth_step = _smooth_trajectory(step_kfs, max_pan_speed=0.20, sigma=1.4)
+    assert len(smooth_step) == len(step_kfs)
+    # Velocity bound obeyed across every step
+    for i in range(1, len(smooth_step)):
+        dt = smooth_step[i][0] - smooth_step[i - 1][0]
+        speed = abs(smooth_step[i][1] - smooth_step[i - 1][1]) / dt
+        assert speed <= 0.20 + 1e-3
+    # Symmetry around midpoint (zero phase lag)
+    assert abs((smooth_step[0][1] + smooth_step[-1][1]) - 1.0) < 1e-3
+    assert abs((smooth_step[2][1] + smooth_step[3][1]) - 1.0) < 1e-3
+
+    # 4. Dense piecewise-linear expression (35 knots, >36 knot subsampling, close timestamps, flat hold)
+    dense_35 = [(i * 0.25, 100.0 + 300.0 * np.sin(i / 6.0) ** 2) for i in range(35)]
+    expr_35 = build_piecewise_linear_expr(dense_35, max_val=876)
+    assert expr_35.startswith("clip(if(lt(t,") and expr_35.endswith(",0,876)")
+
+    # >36 knots with close/duplicate timestamps and a flat segment
+    dense_50 = [(0.0, 120.0), (0.005, 125.0)] + [
+        (0.2 * i, 125.0 if i < 10 else 125.0 + 15.0 * (i - 10)) for i in range(1, 50)
+    ]
+    expr_50 = build_piecewise_linear_expr(dense_50, max_val=876)
+    assert expr_50.startswith("clip(if(lt(t,") and expr_50.endswith(",0,876)")
+    # Flat hold simplifies cleanly without redundant slope math
+    assert ",125.0," in expr_50 or "(125.0)" not in expr_50
+
+    # 5. Cache key includes RENDER_PIPELINE_VERSION
+    assert RENDER_PIPELINE_VERSION == "v4"
+    k_v4 = build_reel_cache_key(
+        "m1",
+        aspect_ratio="9:16",
+        smart_crop=True,
+        keep_audio=True,
+        show_overlays=False,
+        clips=[{"start_sec": 1.0, "end_sec": 5.0}],
+    )
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(hr, "RENDER_PIPELINE_VERSION", "v3")
+        k_v3 = build_reel_cache_key(
+            "m1",
+            aspect_ratio="9:16",
+            smart_crop=True,
+            keep_audio=True,
+            show_overlays=False,
+            clips=[{"start_sec": 1.0, "end_sec": 5.0}],
+        )
+    assert k_v4 != k_v3
+
+
+def test_zero_ghosting_30fps_realtime_and_60fps_crisp_slowmo(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    src_30 = _make_test_mp4(tmp_path / "long_30fps.mp4", duration=7.0, with_audio=True, fps=30)
+    src_60 = _make_test_mp4(tmp_path / "long_60fps.mp4", duration=7.0, with_audio=True, fps=60)
+
+    captured_filters: list[str] = []
+    orig_run = subprocess.run
+
+    def _capture(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(cmd, list) and "-filter_complex" in cmd:
+            idx = cmd.index("-filter_complex")
+            if idx + 1 < len(cmd):
+                captured_filters.append(str(cmd[idx + 1]))
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _capture)
+
+    # 30fps clip >= 6.0s renders at crisp 1.0x with ZERO minterpolate and ZERO atempo warp
+    out_30 = tmp_path / "reel_30.mp4"
+    res_30 = render_highlight_reel(
+        src_30,
+        clips=[{"start_sec": 0.0, "end_sec": 6.5, "call": "TAKEDOWN (+2)", "detail": "Double Leg"}],
+        output_path=out_30,
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=True,
+    )
+    assert out_30.is_file()
+    assert res_30["renderer_version"] == RENDER_PIPELINE_VERSION
+    assert abs(res_30["duration_sec"] - 6.5) < 0.1
+    assert len(captured_filters) == 1
+    assert "minterpolate" not in captured_filters[0]
+    assert "atempo" not in captured_filters[0]
+
+    # 60fps clip >= 6.0s applies crisp 0.50x slow-mo on final 1.5s using setpts=2.0*(PTS-STARTPTS),fps=30
+    captured_filters.clear()
+    out_60 = tmp_path / "reel_60.mp4"
+    res_60 = render_highlight_reel(
+        src_60,
+        clips=[{"start_sec": 0.0, "end_sec": 6.5, "call": "SUBMISSION", "detail": "Armbar"}],
+        output_path=out_60,
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=True,
+    )
+    assert out_60.is_file()
+    assert abs(res_60["duration_sec"] - 8.0) < 0.1
+    assert len(captured_filters) == 1
+    fc_60 = captured_filters[0]
+    assert "minterpolate" not in fc_60
+    assert "setpts=2.0*(PTS-STARTPTS),fps=30" in fc_60
+    assert "atempo=0.50" in fc_60
+
+
+def test_onnx_tracker_integration_lazy_fallback_and_main_wiring(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+    import sys
+    import types as _types
+
+    import rollmetrics.video as _video_pkg
+    from rollmetrics.storage import RuntimeStateStore
+    from rollmetrics.video import highlight_reel as hr
+
+    src = _make_test_mp4(tmp_path / "tracked_src.mp4", duration=5.0, with_audio=False, size="640x360")
+
+    # 1. Mocked athlete_tracker primary path succeeds -> skips _build_match_background_model
+    profile_calls: list[dict[str, Any]] = []
+    track_calls: list[dict[str, Any]] = []
+    bg_calls: list[int] = []
+
+    fake_tracker_mod = _types.ModuleType("rollmetrics.video.athlete_tracker")
+
+    def _is_avail() -> bool:
+        return True
+
+    def _build_profile(
+        video_path: Path,
+        *,
+        duration_sec: float,
+        ffmpeg_bin: str,
+        tmp_dir: Path,
+        athlete_gi_colors: tuple[str, str] | None = None,
+    ) -> dict[str, Any]:
+        profile_calls.append(
+            {
+                "video_path": video_path,
+                "duration_sec": duration_sec,
+                "athlete_gi_colors": athlete_gi_colors,
+            }
+        )
+        return {"profile": "mock"}
+
+    def _track_onnx(
+        video_path: Path,
+        *,
+        start_sec: float,
+        dur_sec: float,
+        ffmpeg_bin: str,
+        tmp_dir: Path,
+        clip_idx: int,
+        profile: Any,
+        src_w: int,
+        src_h: int,
+        fg_w: int,
+        fg_h: int,
+    ) -> tuple[tuple[int, int, int, int], list[tuple[float, float, float]]] | None:
+        track_calls.append({"clip_idx": clip_idx, "profile": profile, "src_w": src_w, "src_h": src_h})
+        # Dense 35-knot smooth panning trajectory verified end-to-end in ffmpeg!
+        dense_traj = [
+            (round(dur_sec * i / 34.0, 3), round(0.35 + 0.30 * (i / 34.0), 4), 0.5)
+            for i in range(35)
+        ]
+        return (202, 360, 120, 0), dense_traj
+
+    fake_tracker_mod.is_onnx_tracker_available = _is_avail  # type: ignore[attr-defined]
+    fake_tracker_mod.build_match_athlete_profile = _build_profile  # type: ignore[attr-defined]
+    fake_tracker_mod.track_athletes_onnx = _track_onnx  # type: ignore[attr-defined]
+
+    monkeypatch.setitem(sys.modules, "rollmetrics.video.athlete_tracker", fake_tracker_mod)
+    monkeypatch.setattr(_video_pkg, "athlete_tracker", fake_tracker_mod, raising=False)
+    monkeypatch.setattr(
+        hr,
+        "_build_match_background_model",
+        lambda *_a, **_kw: bg_calls.append(1) or None,
+    )
+
+    out_onnx = tmp_path / "out_onnx.mp4"
+    res_onnx = render_highlight_reel(
+        src,
+        clips=[{"start_sec": 0.5, "end_sec": 3.5, "call": "SWEEP (+2)", "detail": "Half Guard"}],
+        output_path=out_onnx,
+        aspect_ratio="9:16",
+        smart_crop=True,
+        keep_audio=False,
+        show_overlays=False,
+        show_watermark=False,
+        athlete_gi_colors=("white", "blue"),
+    )
+    assert out_onnx.is_file() and res_onnx["size_bytes"] > 1000
+    assert len(profile_calls) == 1
+    assert profile_calls[0]["athlete_gi_colors"] == ("white", "blue")
+    assert len(track_calls) == 1
+    assert bg_calls == []
+
+    # 2. When track_athletes_onnx returns None, lazily builds bg_model and falls back to static tracker
+    fake_tracker_mod.track_athletes_onnx = lambda *_a, **_kw: None  # type: ignore[attr-defined]
+    static_calls: list[int] = []
+    fake_bg = (np.zeros((180, 320, 3), dtype=np.float32), np.ones(64, dtype=np.float32) / 64.0)
+    monkeypatch.setattr(
+        hr,
+        "_build_match_background_model",
+        lambda *_a, **_kw: bg_calls.append(1) or fake_bg,
+    )
+    monkeypatch.setattr(
+        hr,
+        "_detect_static_camera_pair_track",
+        lambda *_a, **_kw: static_calls.append(1)
+        or ((202, 360, 100, 0), [(0.0, 0.45, 0.5), (2.0, 0.55, 0.5)]),
+    )
+    out_static_fb = tmp_path / "out_static_fb.mp4"
+    render_highlight_reel(
+        src,
+        clips=[
+            {"start_sec": 0.2, "end_sec": 1.8, "call": "PASS"},
+            {"start_sec": 2.2, "end_sec": 3.8, "call": "MOUNT"},
+        ],
+        output_path=out_static_fb,
+        aspect_ratio="9:16",
+        smart_crop=True,
+        keep_audio=False,
+        show_overlays=False,
+        show_watermark=False,
+    )
+    assert out_static_fb.is_file()
+    # bg_model built lazily only ONCE across multiple clips
+    assert len(bg_calls) == 1
+    assert len(static_calls) == 2
+
+    # 3. Graceful fallback when athlete_tracker import raises ImportError
+    monkeypatch.delitem(sys.modules, "rollmetrics.video.athlete_tracker", raising=False)
+    monkeypatch.delattr(_video_pkg, "athlete_tracker", raising=False)
+    orig_import = builtins.__import__
+
+    def _block_tracker(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "rollmetrics.video.athlete_tracker" or (
+            name == "rollmetrics.video" and args and len(args) >= 3 and args[2] and "athlete_tracker" in args[2]
+        ):
+            raise ImportError("no onnx tracker")
+        return orig_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _block_tracker)
+    monkeypatch.setattr(hr, "_build_match_background_model", lambda *_a, **_kw: None)
+    out_imp_fb = tmp_path / "out_imp_fb.mp4"
+    render_highlight_reel(
+        src,
+        clips=[{"start_sec": 0.5, "end_sec": 2.5, "call": "SWEEP"}],
+        output_path=out_imp_fb,
+        aspect_ratio="9:16",
+        smart_crop=True,
+        keep_audio=False,
+        show_overlays=False,
+        show_watermark=False,
+    )
+    assert out_imp_fb.is_file()
+    monkeypatch.undo()
+
+    # 4. main.py wiring: video_duration_sec fallback, athlete_gi_colors forwarding, renderer_version tag & sort
+    rt = tmp_path / "rt_v4"
+    (rt / "uploads").mkdir(parents=True, exist_ok=True)
+    local_vid = _make_test_mp4(rt / "uploads" / "v4_match.mp4", duration=6.0, with_audio=False)
+    cfg = Settings(
+        environment="local",
+        allow_local_dev_bypass=True,
+        runtime_dir=rt,
+        gcs_bucket="",
+    )
+    store = RuntimeStateStore(cfg)
+    store.put_record(
+        "matches",
+        "vidDurOnly1",
+        {
+            "id": "vidDurOnly1",
+            "title": "Video Duration Fallback Match",
+            "owner_email": "coach@example.com",
+            "video_duration_sec": 20.0,
+            "athlete_a": {"name": "Alex", "belt": "blue", "gi": "White"},
+            "athlete_b": {"name": "Rival", "belt": "blue", "gi": "Black"},
+            "events": [
+                {"id": "e1", "video_sec": 19.0, "actor": "A", "call": "TAKEDOWN (+2)"},
+            ],
+        },
+    )
+    # Seed a legacy pre-v4 reel with a newer timestamp and a v4 reel with an older timestamp
+    store.put_record(
+        "highlight_reels",
+        "legacy_key",
+        {
+            "job_id": "legacy_1",
+            "match_id": "vidDurOnly1",
+            "status": "completed",
+            "url": "/api/media/reels/reel_vidDurOnly1_legacy.mp4",
+            "created_at": 2000.0,
+        },
+    )
+    store.put_record(
+        "highlight_reels",
+        "v4_key",
+        {
+            "job_id": "v4_1",
+            "match_id": "vidDurOnly1",
+            "status": "completed",
+            "url": "/api/media/reels/reel_vidDurOnly1_v4.mp4",
+            "renderer_version": RENDER_PIPELINE_VERSION,
+            "created_at": 1000.0,
+        },
+    )
+
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    plan_r = client.get("/api/media/highlight-reel/plan/vidDurOnly1")
+    assert plan_r.status_code == 200
+    plan_body = plan_r.json()
+    # Clip end_sec clamped to video_duration_sec=20.0 instead of 23.0
+    assert plan_body["clips"][0]["end_sec"] == 20.0
+    # v4 saved reel sorted BEFORE legacy reel despite older created_at
+    assert [r["job_id"] for r in plan_body["saved_reels"]] == ["v4_1", "legacy_1"]
+
+    seen_render_kw: list[dict[str, Any]] = []
+
+    def _mock_render(**kw: Any) -> dict[str, Any]:
+        seen_render_kw.append(kw)
+        Path(kw["output_path"]).write_bytes(b"R" * 2048)
+        return {"duration_sec": 6.5, "size_bytes": 2048, "renderer_version": RENDER_PIPELINE_VERSION}
+
+    monkeypatch.setattr("rollmetrics.video.highlight_reel.render_highlight_reel", _mock_render)
+    create_r = client.post(
+        "/api/media/highlight-reel",
+        json={"match_id": "vidDurOnly1", "video_path": str(local_vid)},
+    )
+    assert create_r.status_code == 200
+    jid = create_r.json()["job_id"]
+    final_st: dict[str, Any] = {}
+    for _ in range(40):
+        final_st = client.get(f"/api/media/highlight-reel/jobs/{jid}").json()
+        if final_st["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.05)
+    assert final_st["status"] == "completed"
+    assert final_st["renderer_version"] == RENDER_PIPELINE_VERSION
+    assert seen_render_kw[0]["athlete_gi_colors"] == ("white", "black")
+    assert seen_render_kw[0]["clips"][0]["end_sec"] == 20.0
+
+    # Cache hit also returns renderer_version == v4
+    cached_r = client.post(
+        "/api/media/highlight-reel",
+        json={"match_id": "vidDurOnly1", "video_path": str(local_vid)},
+    )
+    assert cached_r.status_code == 200
+    assert cached_r.json()["cached"] is True
+    assert cached_r.json()["renderer_version"] == RENDER_PIPELINE_VERSION
+
+
+def test_highlight_reel_additional_tracker_and_error_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types as _types
+
+    from PIL import Image
+    from rollmetrics.video import highlight_reel as hr
+
+    # 1. _extract_motion_cluster narrow frame (w < win_w) and low sub_peak
+    narrow = np.zeros((32, 16), dtype=np.float32)
+    narrow[10:24, 4:12] = 10.0
+    assert hr._extract_motion_cluster(narrow) is not None
+
+    # 2. _compute_pair_color_hist sparse mask (<10 pixels) returns uniform histogram
+    tiny_rgb = np.zeros((10, 10, 3), dtype=np.float32)
+    tiny_mask = np.zeros((10, 10), dtype=bool)
+    tiny_mask[0, 0] = True
+    hist = hr._compute_pair_color_hist(tiny_rgb, tiny_mask)
+    assert abs(float(np.sum(hist)) - 1.0) < 1e-5
+
+    # 3. _extract_foreground_pair_blobs merges adjacent foreground blobs while skipping edge giant
+    bg = np.full((180, 320, 3), 205.0, dtype=np.float32)
+    fr = bg.copy()
+    fr[70:115, 110:150] = np.array([20.0, 50.0, 180.0], dtype=np.float32)
+    fr[76:112, 154:182] = np.array([25.0, 25.0, 28.0], dtype=np.float32)
+    fr[0:150, 0:24] = np.array([30.0, 30.0, 30.0], dtype=np.float32)
+    blobs = hr._extract_foreground_pair_blobs(fr, bg)
+    assert len([b for b in blobs if not b[5]]) == 1
+    assert len([b for b in blobs if b[5]]) == 1
+
+    # 4. _build_match_background_model when all frames are uniform static (empty match_hists -> uniform hist)
+    vid = tmp_path / "empty_mat.mp4"
+    vid.write_bytes(b"mp4")
+    d_empty = tmp_path / "bg_empty"
+    d_empty.mkdir()
+
+    def _fake_bg_empty(cmd: list[str], **_kw: object) -> object:
+        out_arg = cmd[-3]
+        if "bg_sample_" in out_arg:
+            arr = np.full((180, 320, 3), 205, dtype=np.uint8)
+            # Only an edge giant exists so interior match_hists stays empty
+            arr[0:150, 0:24] = (20, 20, 20)
+            Image.fromarray(arr).save(out_arg)
+        return _types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(hr.subprocess, "run", _fake_bg_empty)
+    bg_res = hr._build_match_background_model(vid, duration_sec=60.0, ffmpeg_bin="ffmpeg", tmp_dir=d_empty)
+    assert bg_res is not None
+    assert abs(float(np.sum(bg_res[1])) - 1.0) < 1e-5
+
+    # 5. _detect_static_camera_pair_track: <2 frames, empty prelim, dist jump & carry-forward, ch_norm > 0.90
+    d_st = tmp_path / "st_edge"
+    d_st.mkdir()
+    monkeypatch.setattr(hr.subprocess, "run", lambda *_a, **_kw: _types.SimpleNamespace(returncode=0))
+    Image.fromarray(np.full((180, 320, 3), 205, dtype=np.uint8)).save(d_st / "fgtrack_01_01.jpg")
+    assert (
+        hr._detect_static_camera_pair_track(
+            vid,
+            start_sec=0.0,
+            dur_sec=4.0,
+            ffmpeg_bin="ffmpeg",
+            tmp_dir=d_st,
+            clip_idx=1,
+            bg_clean=bg,
+            pair_hist=bg_res[1],
+            src_w=1280,
+            src_h=720,
+            fg_w=720,
+            fg_h=1280,
+        )
+        is None
+    )
+
+    # Only edge giants -> prelim is empty -> None
+    d_st2 = tmp_path / "st_edge2"
+    d_st2.mkdir()
+    for i in (1, 2):
+        arr = np.full((180, 320, 3), 205, dtype=np.uint8)
+        arr[0:150, 0:24] = (20, 20, 20)
+        Image.fromarray(arr).save(d_st2 / f"fgtrack_02_{i:02d}.jpg")
+    assert (
+        hr._detect_static_camera_pair_track(
+            vid,
+            start_sec=0.0,
+            dur_sec=4.0,
+            ffmpeg_bin="ffmpeg",
+            tmp_dir=d_st2,
+            clip_idx=2,
+            bg_clean=bg,
+            pair_hist=bg_res[1],
+            src_w=1280,
+            src_h=720,
+            fg_w=720,
+            fg_h=1280,
+        )
+        is None
+    )
+
+    # Frame 1 empty (uses anchor fallback), Frame 2 normal pair, Frame 3 jumps far (>0.20 -> carry-forward),
+    # plus edge giant skipped and tall 9:16 fg hits ch_norm > 0.90 clamp
+    d_st3 = tmp_path / "st_edge3"
+    d_st3.mkdir()
+    arr1 = np.full((180, 320, 3), 205, dtype=np.uint8)
+    arr1[0:150, 0:24] = (20, 20, 20)
+    Image.fromarray(arr1).save(d_st3 / "fgtrack_03_01.jpg")
+    arr2 = np.full((180, 320, 3), 205, dtype=np.uint8)
+    arr2[0:150, 0:24] = (20, 20, 20)
+    arr2[70:120, 120:175] = (25, 65, 175)
+    Image.fromarray(arr2).save(d_st3 / "fgtrack_03_02.jpg")
+    arr3 = np.full((180, 320, 3), 205, dtype=np.uint8)
+    arr3[70:120, 240:280] = (25, 65, 175)
+    Image.fromarray(arr3).save(d_st3 / "fgtrack_03_03.jpg")
+    Image.fromarray(arr2).save(d_st3 / "fgtrack_03_04.jpg")
+    st3 = hr._detect_static_camera_pair_track(
+        vid,
+        start_sec=0.0,
+        dur_sec=4.0,
+        ffmpeg_bin="ffmpeg",
+        tmp_dir=d_st3,
+        clip_idx=3,
+        bg_clean=bg,
+        pair_hist=bg_res[1],
+        src_w=1280,
+        src_h=720,
+        fg_w=720,
+        fg_h=1280,
+    )
+    assert st3 is not None
+    monkeypatch.undo()
+
+    # 6. Concat failure raises RuntimeError, and soundtrack mix failure copies stitched output cleanly
+    real_src = _make_test_mp4(tmp_path / "err_src.mp4", duration=3.0, with_audio=False)
+    orig_run = subprocess.run
+
+    def _fail_concat(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(cmd, list) and "concat" in cmd:
+            return _types.SimpleNamespace(returncode=1, stdout="", stderr="concat boom")
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _fail_concat)
+    with pytest.raises(RuntimeError, match="concat failed"):
+        render_highlight_reel(
+            real_src,
+            clips=[{"start_sec": 0.0, "end_sec": 1.5, "call": "Sweep"}],
+            output_path=tmp_path / "concat_fail.mp4",
+            aspect_ratio="16:9",
+            smart_crop=False,
+            keep_audio=False,
+            show_overlays=False,
+            show_watermark=False,
+        )
+
+    def _fail_music_mix(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(cmd, list) and "-stream_loop" in cmd:
+            return _types.SimpleNamespace(returncode=1, stdout="", stderr="mix boom")
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _fail_music_mix)
+    out_mix_fb = tmp_path / "mix_fallback.mp4"
+    res_fb = render_highlight_reel(
+        real_src,
+        clips=[{"start_sec": 0.0, "end_sec": 1.5, "call": "Sweep"}],
+        output_path=out_mix_fb,
+        aspect_ratio="16:9",
+        smart_crop=False,
+        keep_audio=False,
+        show_overlays=False,
+        show_watermark=False,
+        music_track="boom_bap",
+    )
+    assert out_mix_fb.is_file() and res_fb["size_bytes"] > 1000

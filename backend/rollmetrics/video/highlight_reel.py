@@ -24,6 +24,8 @@ ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "9:16": (720, 1280),
 }
 
+RENDER_PIPELINE_VERSION = "v4"
+
 MUSIC_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets" / "music"
 MUSIC_TRACKS: dict[str, dict[str, str]] = {
     "boom_bap": {"id": "boom_bap", "label": "90s Boom-Bap", "file": "boom_bap.mp3"},
@@ -135,8 +137,8 @@ def select_highlight_clips(
         except (TypeError, ValueError):
             ts = 0.0
 
-        lead_in = 8.0 if priority >= 90 else 7.0
-        tail = 1.0 if priority >= 90 else 0.5
+        lead_in = 6.5 if priority >= 90 else 5.5
+        tail = 4.5 if priority >= 90 else 4.0
         start_sec = max(0.0, round(ts - lead_in, 2))
         end_sec = round(ts + tail, 2)
         if video_duration_sec is not None and video_duration_sec > 1.0:
@@ -187,7 +189,7 @@ def select_highlight_clips(
     candidates.sort(key=lambda c: (c.start_sec, -c.priority))
     merged: list[HighlightClip] = []
     for clip in candidates:
-        if merged and clip.start_sec <= merged[-1].end_sec + 1.2:
+        if merged and clip.start_sec <= merged[-1].end_sec + 1.5:
             prev = merged[-1]
             prev.end_sec = max(prev.end_sec, clip.end_sec)
             if clip.priority > prev.priority:
@@ -254,6 +256,7 @@ def build_reel_cache_key(
     ]
     payload: dict[str, Any] = {
         "v": 8,
+        "renderer_version": RENDER_PIPELINE_VERSION,
         "match_id": match_id,
         "aspect_ratio": aspect_ratio,
         "smart_crop": bool(smart_crop),
@@ -295,6 +298,61 @@ def _probe_has_audio(video_path: Path) -> bool:
     return proc.returncode == 0 and "audio" in (proc.stdout or "").lower()
 
 
+def _parse_fps_ratio(raw: str) -> float | None:
+    """Parses an ffprobe fractional or decimal frame rate string into fps."""
+    val = (raw or "").strip()
+    if not val or val in ("0/0", "N/A"):
+        return None
+    try:
+        if "/" in val:
+            num_s, den_s = val.split("/", 1)
+            num, den = float(num_s), float(den_s)
+            if den <= 0.0:
+                return None
+            fps = num / den
+        else:
+            fps = float(val)
+    except ValueError:
+        return None
+    return round(fps, 3) if 1.0 <= fps <= 240.0 else None
+
+
+def _probe_video_fps(video_path: Path) -> float:
+    """Probes avg_frame_rate or r_frame_rate via ffprobe, falling back to 30.0 on error."""
+    try:
+        ffprobe_bin = resolve_binary("ffprobe")
+    except FileNotFoundError:
+        return 30.0
+    proc = subprocess.run(
+        [
+            ffprobe_bin,
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=avg_frame_rate,r_frame_rate",
+            "-of",
+            "default=noprint_wrappers=1",
+            str(video_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return 30.0
+    parsed: dict[str, float] = {}
+    for line in (proc.stdout or "").splitlines():
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        fps = _parse_fps_ratio(raw_val)
+        if fps is not None:
+            parsed[key.strip()] = fps
+    return parsed.get("avg_frame_rate") or parsed.get("r_frame_rate") or 30.0
+
+
 def compute_crop_rect(
     src_w: int,
     src_h: int,
@@ -321,21 +379,13 @@ def compute_crop_rect(
         act_h = sh
 
     if target_ar < 1.0:
-        # Vertical 9:16 crop from landscape or square source
-        max_h = float(sh) * (0.84 if action_box is not None else 1.0)
-        max_w = min(float(sw), max_h * target_ar)
-        if action_box is not None:
-            desired_h = max(sh * 0.48, min(max_h, max(act_h, act_w / target_ar)))
-            desired_w = desired_h * target_ar
-            if desired_w > sw:
-                desired_w = float(sw)
-                desired_h = desired_w / target_ar
-        else:
-            desired_w = max_w
+        # Vertical 9:16 crop uses full source height by default on landscape video
+        # so framing stays wider, sharper, and free of vertical ceiling bobbing.
+        desired_h = float(sh)
+        desired_w = desired_h * target_ar
+        if desired_w > sw:
+            desired_w = float(sw)
             desired_h = desired_w / target_ar
-            if desired_h > sh:
-                desired_h = float(sh)
-                desired_w = desired_h * target_ar
     else:
         # Landscape 16:9 or framed-vertical 6:5 action window (tight foreground zoom)
         if action_box is not None:
@@ -351,8 +401,8 @@ def compute_crop_rect(
             desired_w = float(sw)
             desired_h = desired_w / target_ar
 
-    cw = max(2, min(sw, int(desired_w) & ~1))
-    ch = max(2, min(sh, int(desired_h) & ~1))
+    cw = max(2, min(sw, round(desired_w) & ~1))
+    ch = max(2, min(sh, round(desired_h) & ~1))
     x = max(0, min(sw - cw, round(cx - cw * 0.5)))
     max_y = max(0, int(sh * 0.90) - ch) if action_box is not None and int(sh * 0.90) >= ch else (sh - ch)
     y = max(0, min(max_y, round(cy - ch * 0.5)))
@@ -427,39 +477,82 @@ def _extract_motion_cluster(
     return (cx, cy, round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4))
 
 
+def _gaussian_smooth_1d(vals: list[float], sigma: float) -> list[float]:
+    """Applies symmetric edge-clamped 1D Gaussian smoothing with zero phase lag."""
+    if len(vals) <= 1 or sigma <= 0.0:
+        return list(vals)
+    radius = max(1, round(2.5 * sigma))
+    offsets = np.arange(-radius, radius + 1, dtype=np.float64)
+    kernel = np.exp(-0.5 * (offsets / sigma) ** 2)
+    kernel /= float(np.sum(kernel))
+    padded = np.pad(np.asarray(vals, dtype=np.float64), (radius, radius), mode="edge")
+    smoothed = np.convolve(padded, kernel, mode="valid")
+    return [float(v) for v in smoothed]
+
+
+def _limit_velocity_1d(times: list[float], vals: list[float], max_pan_speed: float) -> list[float]:
+    """Symmetrically velocity-limits a 1D trajectory without introducing phase lag."""
+    n = len(vals)
+    if n <= 1:
+        return list(vals)
+    fwd = list(vals)
+    for i in range(1, n):
+        dt = max(0.15, times[i] - times[i - 1])
+        max_delta = max_pan_speed * dt
+        fwd[i] = fwd[i - 1] + max(-max_delta, min(max_delta, fwd[i] - fwd[i - 1]))
+    bwd = list(vals)
+    for i in range(n - 2, -1, -1):
+        dt = max(0.15, times[i + 1] - times[i])
+        max_delta = max_pan_speed * dt
+        bwd[i] = bwd[i + 1] + max(-max_delta, min(max_delta, bwd[i] - bwd[i + 1]))
+    return [0.5 * (f + b) for f, b in zip(fwd, bwd, strict=True)]
+
+
 def _smooth_trajectory(
     keyframes: list[tuple[float, float, float]],
     *,
     max_pan_speed: float = 0.22,
+    sigma: float = 1.4,
 ) -> list[tuple[float, float, float]]:
-    """Applies bidirectional EMA smoothing and velocity clamping for gimbal-like camera motion."""
+    """Applies bidirectional Gaussian smoothing and velocity limiting for gimbal-like camera motion."""
     if len(keyframes) <= 1:
-        return keyframes
+        return list(keyframes)
 
-    pts = [list(k) for k in keyframes]
-    alpha = 0.45
-    # Forward pass with velocity clamp
-    for i in range(1, len(pts)):
-        dt = max(0.2, pts[i][0] - pts[i - 1][0])
-        max_delta = max_pan_speed * dt
-        for axis in (1, 2):
-            target = alpha * pts[i][axis] + (1.0 - alpha) * pts[i - 1][axis]
-            delta = max(-max_delta, min(max_delta, target - pts[i - 1][axis]))
-            pts[i][axis] = pts[i - 1][axis] + delta
+    times = [float(k[0]) for k in keyframes]
+    xs = _gaussian_smooth_1d([float(k[1]) for k in keyframes], sigma)
+    ys = _gaussian_smooth_1d([float(k[2]) for k in keyframes], sigma)
 
-    # Backward smoothing pass to remove phase lag
-    for i in range(len(pts) - 2, -1, -1):
-        for axis in (1, 2):
-            pts[i][axis] = alpha * pts[i][axis] + (1.0 - alpha) * pts[i + 1][axis]
+    xs = _limit_velocity_1d(times, xs, max_pan_speed)
+    ys = _limit_velocity_1d(times, ys, max_pan_speed)
 
-    return [(round(p[0], 3), round(p[1], 4), round(p[2], 4)) for p in pts]
+    polish_sigma = max(0.6, sigma * 0.6)
+    xs = _gaussian_smooth_1d(xs, polish_sigma)
+    ys = _gaussian_smooth_1d(ys, polish_sigma)
+
+    return [
+        (round(t_i, 3), round(x_i, 4), round(y_i, 4))
+        for t_i, x_i, y_i in zip(times, xs, ys, strict=True)
+    ]
 
 
 def build_piecewise_linear_expr(keyframes: list[tuple[float, float]], max_val: int) -> str:
-    """Builds an ffmpeg crop x/y piecewise-linear expression over timestamp t."""
+    """Builds a balanced ffmpeg crop x/y piecewise-linear expression over timestamp t."""
     if not keyframes:
         return "0"
-    clamped = [(round(t, 3), round(max(0.0, min(float(max_val), v)), 1)) for t, v in keyframes]
+    ordered = sorted(
+        (
+            (round(float(t), 3), round(max(0.0, min(float(max_val), float(v))), 1))
+            for t, v in keyframes
+        ),
+        key=lambda kv: kv[0],
+    )
+    clamped: list[tuple[float, float]] = [ordered[0]]
+    for t_k, v_k in ordered[1:]:
+        if t_k - clamped[-1][0] < 0.02:
+            clamped[-1] = (clamped[-1][0], v_k)
+        else:
+            clamped.append((t_k, v_k))
+
     if len(clamped) == 1:
         return str(round(clamped[0][1]))
 
@@ -468,14 +561,34 @@ def build_piecewise_linear_expr(keyframes: list[tuple[float, float]], max_val: i
         avg = sum(v for _, v in clamped) / len(clamped)
         return str(round(avg))
 
-    expr = f"{clamped[-1][1]:.1f}"
-    for i in range(len(clamped) - 2, -1, -1):
+    # Cap dense knot counts (> 36) via uniform subsampling while preserving exact endpoints
+    if len(clamped) > 36:
+        idxs = np.linspace(0, len(clamped) - 1, 36).round().astype(int)
+        clamped = [clamped[i] for i in sorted(set(idxs.tolist()))]
+
+    pieces: list[tuple[float | None, str]] = []
+    for i in range(len(clamped) - 1):
         t0, v0 = clamped[i]
         t1, v1 = clamped[i + 1]
-        dt = max(0.05, round(t1 - t0, 3))
+        dt = round(t1 - t0, 3)
         dv = round(v1 - v0, 1)
-        seg = f"({v0:.1f}+({dv:.1f})*(t-{t0:.3f})/{dt:.3f})"
-        expr = f"if(lt(t,{t1:.3f}),{seg},{expr})"
+        if abs(dv) < 0.05:
+            seg = f"{v0:.1f}"
+        else:
+            seg = f"({v0:.1f}+({dv:.1f})*(t-{t0:.3f})/{dt:.3f})"
+        pieces.append((t1, seg))
+    pieces.append((None, f"{clamped[-1][1]:.1f}"))
+
+    def _build_tree(lo: int, hi: int) -> str:
+        if lo == hi:
+            return pieces[lo][1]
+        mid = (lo + hi - 1) // 2
+        t_split = pieces[mid][0]
+        left_expr = _build_tree(lo, mid)
+        right_expr = _build_tree(mid + 1, hi)
+        return f"if(lt(t,{t_split:.3f}),{left_expr},{right_expr})"
+
+    expr = _build_tree(0, len(pieces) - 1)
     return f"clip({expr},0,{max_val})"
 
 
@@ -762,34 +875,44 @@ def _build_contained_gimbal_path(
         bounds_list.append((min_cx, max_cx, min_cy, max_cy))
         des_cx = 0.5 * (box[0] + box[2])
         des_cy = 0.5 * (box[1] + box[3])
-        if min_cx <= hold_cx <= max_cx and abs(des_cx - hold_cx) < 0.045:
-            hold_cx = hold_cx + 0.15 * (des_cx - hold_cx)
+        if min_cx <= hold_cx <= max_cx and abs(des_cx - hold_cx) < 0.05:
+            hold_cx = hold_cx + 0.12 * (des_cx - hold_cx)
         else:
-            hold_cx = max(min_cx, min(max_cx, 0.65 * des_cx + 0.35 * hold_cx))
-        if min_cy <= hold_cy <= max_cy and abs(des_cy - hold_cy) < 0.045:
-            hold_cy = hold_cy + 0.15 * (des_cy - hold_cy)
+            hold_cx = max(min_cx, min(max_cx, 0.55 * des_cx + 0.45 * hold_cx))
+        if min_cy <= hold_cy <= max_cy and abs(des_cy - hold_cy) < 0.05:
+            hold_cy = hold_cy + 0.12 * (des_cy - hold_cy)
         else:
-            hold_cy = max(min_cy, min(max_cy, 0.65 * des_cy + 0.35 * hold_cy))
+            hold_cy = max(min_cy, min(max_cy, 0.55 * des_cy + 0.45 * hold_cy))
         hold_cx = max(min_cx, min(max_cx, hold_cx))
         hold_cy = max(min_cy, min(max_cy, hold_cy))
         deadband_pts.append((t_i, hold_cx, hold_cy))
 
-    smoothed = _smooth_trajectory(deadband_pts, max_pan_speed=0.18)
+    smoothed = _smooth_trajectory(deadband_pts, max_pan_speed=0.16, sigma=1.5)
 
-    # Final containment clamp guarantees no head or limb gets cropped by smoothing lag
+    # Containment clamp followed by light Gaussian polish and final hard containment clamp
+    clamped_xs: list[float] = []
+    clamped_ys: list[float] = []
+    for (_t_i, scx, scy), (min_cx, max_cx, min_cy, max_cy) in zip(smoothed, bounds_list, strict=False):
+        clamped_xs.append(max(min_cx, min(max_cx, scx)))
+        clamped_ys.append(max(min_cy, min(max_cy, scy)))
+
+    polished_xs = _gaussian_smooth_1d(clamped_xs, 0.8)
+    polished_ys = _gaussian_smooth_1d(clamped_ys, 0.8)
+
     contained: list[tuple[float, float, float]] = []
-    for (t_i, scx, scy), (min_cx, max_cx, min_cy, max_cy) in zip(smoothed, bounds_list, strict=False):
+    for (t_i, _scx, _scy), px, py, (min_cx, max_cx, min_cy, max_cy) in zip(
+        smoothed, polished_xs, polished_ys, bounds_list, strict=False
+    ):
         contained.append(
             (
                 t_i,
-                round(max(min_cx, min(max_cx, scx)), 4),
-                round(max(min_cy, min(max_cy, scy)), 4),
+                round(max(min_cx, min(max_cx, px)), 4),
+                round(max(min_cy, min(max_cy, py)), 4),
             )
         )
 
-    if contained:
-        contained.insert(0, (0.0, contained[0][1], contained[0][2]))
-        contained.append((round(dur_sec, 3), contained[-1][1], contained[-1][2]))
+    contained.insert(0, (0.0, contained[0][1], contained[0][2]))
+    contained.append((round(dur_sec, 3), contained[-1][1], contained[-1][2]))
     return contained
 
 
@@ -1144,6 +1267,7 @@ def render_highlight_reel(
     show_overlays: bool = False,
     show_watermark: bool = True,
     music_track: str = "none",
+    athlete_gi_colors: tuple[str, str] | None = None,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Renders a full-bleed Instagram Reels style highlight MP4 (H.264 yuv420p CFR 30fps +faststart)."""
@@ -1160,6 +1284,7 @@ def render_highlight_reel(
 
     target_w, target_h = ASPECT_DIMENSIONS[aspect_ratio]
     src_has_audio = keep_audio and _probe_has_audio(src)
+    src_fps = _probe_video_fps(src)
 
     if progress_cb:
         progress_cb(10, "Preparing highlight clips")
@@ -1174,15 +1299,27 @@ def render_highlight_reel(
         src_h = meta.height or 720
         fg_w, fg_h = target_w, target_h
 
-        bg_model: tuple[np.ndarray, np.ndarray] | None = None
+        onnx_tracker: Any | None = None
+        athlete_profile: Any | None = None
         if smart_crop:
-            with contextlib.suppress(OSError, RuntimeError, ValueError):
-                bg_model = _build_match_background_model(
-                    src,
-                    duration_sec=meta.duration_sec,
-                    ffmpeg_bin=ffmpeg_bin,
-                    tmp_dir=tmp_dir,
-                )
+            try:
+                from rollmetrics.video import athlete_tracker as _at_mod
+
+                if _at_mod.is_onnx_tracker_available():
+                    onnx_tracker = _at_mod
+                    with contextlib.suppress(OSError, RuntimeError, ValueError):
+                        athlete_profile = _at_mod.build_match_athlete_profile(
+                            src,
+                            duration_sec=meta.duration_sec,
+                            ffmpeg_bin=ffmpeg_bin,
+                            tmp_dir=tmp_dir,
+                            athlete_gi_colors=athlete_gi_colors,
+                        )
+            except ImportError:
+                onnx_tracker = None
+
+        bg_model: tuple[np.ndarray, np.ndarray] | None = None
+        bg_model_built = False
 
         sports_grade = "eq=contrast=1.08:saturation=1.18:brightness=-0.02:gamma=0.98,unsharp=5:5:0.45:5:5:0.0"
 
@@ -1197,27 +1334,56 @@ def render_highlight_reel(
 
             action_box: tuple[float, float, float, float] | None = None
             trajectory: list[tuple[float, float, float]] = []
-            static_crop_rect: tuple[int, int, int, int] | None = None
-            if smart_crop and bg_model is not None:
+            tracked_crop_rect: tuple[int, int, int, int] | None = None
+
+            if smart_crop and onnx_tracker is not None:
                 with contextlib.suppress(OSError, RuntimeError, ValueError):
-                    static_res = _detect_static_camera_pair_track(
+                    onnx_res = onnx_tracker.track_athletes_onnx(
                         src,
                         start_sec=start_sec,
                         dur_sec=dur_sec,
                         ffmpeg_bin=ffmpeg_bin,
                         tmp_dir=tmp_dir,
                         clip_idx=idx,
-                        bg_clean=bg_model[0],
-                        pair_hist=bg_model[1],
+                        profile=athlete_profile,
                         src_w=src_w,
                         src_h=src_h,
                         fg_w=fg_w,
                         fg_h=fg_h,
                     )
-                    if static_res is not None:
-                        static_crop_rect, trajectory = static_res
+                    if onnx_res is not None:
+                        tracked_crop_rect, trajectory = onnx_res
 
-            if smart_crop and static_crop_rect is None:
+            if smart_crop and tracked_crop_rect is None:
+                if not bg_model_built:
+                    bg_model_built = True
+                    with contextlib.suppress(OSError, RuntimeError, ValueError):
+                        bg_model = _build_match_background_model(
+                            src,
+                            duration_sec=meta.duration_sec,
+                            ffmpeg_bin=ffmpeg_bin,
+                            tmp_dir=tmp_dir,
+                        )
+                if bg_model is not None:
+                    with contextlib.suppress(OSError, RuntimeError, ValueError):
+                        static_res = _detect_static_camera_pair_track(
+                            src,
+                            start_sec=start_sec,
+                            dur_sec=dur_sec,
+                            ffmpeg_bin=ffmpeg_bin,
+                            tmp_dir=tmp_dir,
+                            clip_idx=idx,
+                            bg_clean=bg_model[0],
+                            pair_hist=bg_model[1],
+                            src_w=src_w,
+                            src_h=src_h,
+                            fg_w=fg_w,
+                            fg_h=fg_h,
+                        )
+                        if static_res is not None:
+                            tracked_crop_rect, trajectory = static_res
+
+            if smart_crop and tracked_crop_rect is None:
                 with contextlib.suppress(OSError, RuntimeError, ValueError):
                     detected = _detect_mat_action_trajectory(
                         src,
@@ -1230,8 +1396,8 @@ def render_highlight_reel(
                     if detected is not None:
                         action_box, trajectory = detected
 
-            if static_crop_rect is not None:
-                cw, ch, cx, cy = static_crop_rect
+            if tracked_crop_rect is not None:
+                cw, ch, cx, cy = tracked_crop_rect
             else:
                 cw, ch, cx, cy = compute_crop_rect(
                     src_w,
@@ -1243,7 +1409,7 @@ def render_highlight_reel(
 
             if trajectory and len(trajectory) >= 2:
                 max_x = max(0, src_w - cw)
-                if static_crop_rect is not None:
+                if tracked_crop_rect is not None:
                     max_y = max(0, src_h - ch)
                 else:
                     max_y = (
@@ -1259,10 +1425,11 @@ def render_highlight_reel(
             else:
                 crop_filter = f"setpts=PTS-STARTPTS,crop={cw}:{ch}:{cx}:{cy}"
 
-            # Smooth 0.60x slow-mo climax beat on the final 1.6s of full clips (>= 5.5s)
-            use_slow_climax = dur_sec >= 5.5
-            slow_src_dur = 1.6 if use_slow_climax else 0.0
-            slow_factor = 0.60
+            # Crisp 0.50x slow-mo climax only on genuine high-framerate (>=48fps) sources for clips >= 6.0s;
+            # standard 24/25/30fps sources render at sharp 1.0x with zero frame blending.
+            use_slow_climax = src_fps >= 48.0 and dur_sec >= 6.0
+            slow_src_dur = 1.5 if use_slow_climax else 0.0
+            slow_factor = 0.50
             normal_dur = dur_sec - slow_src_dur
             clip_out_dur = normal_dur + (slow_src_dur / slow_factor if use_slow_climax else 0.0)
             total_duration += clip_out_dur
@@ -1318,10 +1485,10 @@ def render_highlight_reel(
             base_chain = f"{crop_filter},scale={target_w}:{target_h}:flags=lanczos,setsar=1,{sports_grade}"
             if use_slow_climax:
                 filter_parts.append(f"[0:v]{base_chain},split=2[vn][vs]")
-                filter_parts.append(f"[vn]trim=start=0:end={normal_dur:.3f},setpts=PTS-STARTPTS[v1]")
+                filter_parts.append(f"[vn]trim=start=0:end={normal_dur:.3f},setpts=PTS-STARTPTS,fps=30[v1]")
                 filter_parts.append(
                     f"[vs]trim=start={normal_dur:.3f}:end={dur_sec:.3f},"
-                    f"setpts=(PTS-STARTPTS)/{slow_factor:.2f},minterpolate=fps=30:mi_mode=blend[v2]"
+                    "setpts=2.0*(PTS-STARTPTS),fps=30[v2]"
                 )
                 filter_parts.append("[v1][v2]concat=n=2:v=1:a=0,fps=30[vbase]")
             else:
@@ -1351,11 +1518,12 @@ def render_highlight_reel(
                         filter_parts.append(f"[an]atrim=start=0:end={normal_dur:.3f},asetpts=PTS-STARTPTS[a1]")
                         filter_parts.append(
                             f"[as]atrim=start={normal_dur:.3f}:end={dur_sec:.3f},"
-                            f"asetpts=PTS-STARTPTS,atempo={slow_factor:.2f},volume=0.80[a2]"
+                            "asetpts=PTS-STARTPTS,atempo=0.50,volume=0.80[a2]"
                         )
                         filter_parts.append(
                             "[a1][a2]concat=n=2:v=0:a=1,aresample=48000,aformat=channel_layouts=stereo,"
-                            "highpass=f=90,dynaudnorm=f=150:g=15[aout]"
+                            "highpass=f=90,dynaudnorm=f=150:g=15,"
+                            f"afade=t=in:st=0:d={fade_dur:.3f},afade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f}[aout]"
                         )
                     else:
                         filter_parts.append(
@@ -1545,4 +1713,5 @@ def render_highlight_reel(
         "size_bytes": out.stat().st_size,
         "has_audio": keep_audio or resolve_music_track_path(music_track) is not None,
         "music_track": (music_track or "none").strip().lower(),
+        "renderer_version": RENDER_PIPELINE_VERSION,
     }
