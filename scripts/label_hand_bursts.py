@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import sys
 import time
 from collections import defaultdict
@@ -29,47 +30,65 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import train_hand_cls_v2 as T  # noqa: E402
 
-KEYS = {"2": "two", "3": "three", "4": "four", "f": "fist", "o": "open_palm", "n": "not_signal", "x": "cant_tell"}
+KEYS = {"2": "two", "3": "three", "4": "four", "f": "fist", "o": "open_palm", "n": "not_signal", "x": "cant_tell",
+        "h": "hand_not_visible"}
+
+
+def _safe(burst_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", burst_id)
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>RollMetrics hand labels</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
-body{background:#0B0E13;color:#F8FAFC;font-family:-apple-system,system-ui,sans-serif;margin:0;padding:12px 12px 210px}
+body{background:#0B0E13;color:#F8FAFC;font-family:-apple-system,system-ui,sans-serif;margin:0;padding:12px 12px 260px}
 h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bottom:10px}
-#frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:8px}
 #frames img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #334155;border-radius:6px}
+#gif{display:block;width:100%;max-width:440px;margin:0 auto;border:1px solid #334155;border-radius:8px;image-rendering:auto}
+#ftoggle{color:#94A3B8;font-size:12px;margin-top:8px;text-decoration:underline;cursor:pointer}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#11161F;border-top:1px solid #334155;padding:8px 8px calc(8px + env(safe-area-inset-bottom));
  display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #bar button{font-size:17px;font-weight:600;padding:14px 4px;border-radius:10px;border:1px solid #475569;background:#1E293B;color:#F8FAFC;touch-action:manipulation}
 #bar button.pts{background:#14532D;border-color:#22C55E;font-size:22px}
 #bar button.dim{background:#0F172A;color:#94A3B8}
+#bar button.warn{background:#7F1D1D;border-color:#EF4444;color:#FEE2E2}
+#bar button.wide{grid-column:span 3;padding:8px 4px;font-size:14px}
 #flash{height:18px;color:#22C55E;font-size:12px;margin-top:6px}
 #help{color:#64748B;font-size:12px;margin-top:8px}
 @media(min-width:900px){#frames img{max-width:224px}}
 </style></head><body>
 <h1>What is the referee showing?</h1>
-<div id="meta">loading...</div><div id="frames"></div><div id="flash"></div>
-<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, x can't tell, s skip, Backspace undo</div>
+<div id="meta">loading...</div><img id="gif" alt=""><div id="ftoggle">show still frames</div><div id="frames"></div><div id="flash"></div>
+<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, h hand not in crop (wrong crop), x hand visible but too blurry to read, s skip, Backspace undo</div>
 <div id="bar">
 <button class="pts" data-l="two">2</button><button class="pts" data-l="three">3</button><button class="pts" data-l="four">4</button>
 <button data-l="fist">Fist</button><button data-l="open_palm">Open palm</button><button data-l="not_signal">Not signal</button>
-<button class="dim" data-l="cant_tell">Can't tell</button><button class="dim" data-l="skip">Skip</button><button class="dim" id="undo">Undo</button>
+<button class="warn" data-l="hand_not_visible">Hand not in crop</button><button class="dim" data-l="cant_tell">Hand visible, too blurry</button><button class="dim" data-l="skip">Skip</button>
+<button class="dim wide" id="undo">Undo</button>
 </div>
 <script>
-let cur=null, busy=false;
+let cur=null, busy=false, showFrames=false;
+function renderFrames(){const el=document.getElementById('frames');
+ if(!cur||cur.done){el.innerHTML='';return;}
+ const show=showFrames||!cur.has_gif;
+ el.innerHTML=show?cur.frames.map(f=>`<img loading="eager" src="/img?f=${encodeURIComponent(f)}">`).join(''):'';
+ document.getElementById('ftoggle').style.display=cur.has_gif?'block':'none';
+ document.getElementById('ftoggle').textContent=showFrames?'hide still frames':'show still frames';}
+document.getElementById('ftoggle').addEventListener('click',()=>{showFrames=!showFrames;renderFrames();});
 async function next(){const r=await fetch('/next');cur=await r.json();
- if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';document.getElementById('frames').innerHTML='';return;}
- document.getElementById('meta').textContent=`#${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  ${cur.arm} arm`;
- document.getElementById('frames').innerHTML=cur.frames.map(f=>`<img loading="eager" src="/img?f=${encodeURIComponent(f)}">`).join('');
- window.scrollTo(0,0);}
+ const g=document.getElementById('gif');
+ if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';g.style.display='none';renderFrames();return;}
+ document.getElementById('meta').textContent=`#${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  ${cur.arm} arm  |  top: referee, bottom: hand (green = held)`;
+ if(cur.has_gif){g.src='/gif?b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();g.style.display='block';}else{g.removeAttribute('src');g.style.display='none';}
+ renderFrames(); window.scrollTo(0,0);}
 async function send(label){if(!cur||cur.done||busy)return;busy=true;
  try{await fetch('/label',{method:'POST',body:JSON.stringify({burst_id:cur.burst_id,label})});
  document.getElementById('flash').textContent='saved: '+label;await next();}finally{busy=false;}}
 async function undo(){if(busy)return;busy=true;try{await fetch('/undo',{method:'POST'});document.getElementById('flash').textContent='undone';await next();}finally{busy=false;}}
 document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
 document.getElementById('undo').addEventListener('click',undo);
-document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','s':'skip'};
+document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','s':'skip'};
  if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'){e.preventDefault();undo();}});
 next();
 </script></body></html>"""
@@ -129,14 +148,24 @@ def build_bursts(crops_root: Path, seed: int) -> list[dict[str, Any]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--crops", type=Path, required=True)
+    ap.add_argument("--crops", type=Path, nargs="+", required=True, help="One or more harvest dirs (interleaved)")
     ap.add_argument("--out", type=Path, default=Path("knowledge_base/evals/scoreboard_v2/hand_burst_labels_v1.jsonl"))
     ap.add_argument("--port", type=int, default=8091)
     ap.add_argument("--host", type=str, default="127.0.0.1", help="Use 0.0.0.0 to reach it from a phone on the same Wi-Fi")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--gif-only", action="store_true", help="Serve bursts that already have a rendered GIF first")
     args = ap.parse_args()
-    bursts = build_bursts(args.crops, args.seed)
+    roots: list[Path] = list(args.crops)
+    pools = [[{**b, "root": ri} for b in build_bursts(r, args.seed)] for ri, r in enumerate(roots)]
+    bursts: list[dict[str, Any]] = []
+    while any(pools):  # interleave pools 1:1 (HUD-aligned bursts + new-venue scan bursts)
+        for p in pools:
+            if p:
+                bursts.append(p.pop(0))
     by_id = {b["burst_id"]: b for b in bursts}
+
+    def gif_path(b: dict[str, Any]) -> Path:
+        return roots[b["root"]] / "gifs" / f"{_safe(b['burst_id'])}.gif"
     done: list[str] = []
     if args.out.exists():
         done = [json.loads(x)["burst_id"] for x in args.out.read_text().splitlines() if x.strip()]
@@ -160,15 +189,32 @@ def main() -> int:
             if u.path == "/":
                 self._send(200, PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/next":
-                nxt = next((b for b in bursts if b["burst_id"] not in done_set), None)
+                pending = [b for b in bursts if b["burst_id"] not in done_set]
+                if args.gif_only:
+                    pending = [b for b in pending if gif_path(b).exists()] or pending
+                nxt = pending[0] if pending else None
                 payload = {"done": True} if nxt is None else {
-                    "done": False, "burst_id": nxt["burst_id"], "frames": nxt["frames"], "venue": nxt["venue"],
-                    "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set), "n_total": len(bursts)}
+                    "done": False, "burst_id": nxt["burst_id"], "frames": [f"{nxt['root']}/{f}" for f in nxt["frames"]],
+                    "venue": nxt["venue"], "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set),
+                    "n_total": len(bursts), "has_gif": gif_path(nxt).exists()}
                 self._send(200, json.dumps(payload).encode(), "application/json")
+            elif u.path == "/gif":
+                bid = parse_qs(u.query).get("b", [""])[0]
+                b = by_id.get(bid)
+                p = gif_path(b) if b else None
+                if p is None or not p.is_file():
+                    self._send(404, b"", "text/plain")
+                    return
+                self._send(200, p.read_bytes(), "image/gif")
             elif u.path == "/img":
                 rel = parse_qs(u.query).get("f", [""])[0]
-                p = (args.crops / "raw" / rel).resolve()
-                if not str(p).startswith(str((args.crops / "raw").resolve())) or not p.is_file():
+                ri_s, _, rest = rel.partition("/")
+                if not ri_s.isdigit() or int(ri_s) >= len(roots):
+                    self._send(404, b"", "text/plain")
+                    return
+                base = (roots[int(ri_s)] / "raw").resolve()
+                p = (base / rest).resolve()
+                if not str(p).startswith(str(base)) or not p.is_file():
                     self._send(404, b"", "text/plain")
                     return
                 self._send(200, p.read_bytes(), "image/jpeg")
@@ -181,8 +227,9 @@ def main() -> int:
             if self.path == "/label":
                 b = by_id.get(body.get("burst_id"))
                 if b is not None and body.get("label") in (*KEYS.values(), "skip"):
-                    rec = {k: v for k, v in b.items() if k != "frames"} | {"label": body["label"], "frames": b["frames"],
-                                                                         "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                    rec = {k: v for k, v in b.items() if k not in ("frames", "root")} | {
+                        "label": body["label"], "frames": b["frames"], "crops_root": str(roots[b["root"]]),
+                        "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
                     with args.out.open("a") as fh:
                         fh.write(json.dumps(rec) + "\n")
                     done.append(b["burst_id"])
