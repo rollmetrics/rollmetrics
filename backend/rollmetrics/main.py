@@ -8147,11 +8147,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if match is None:
             raise HTTPException(status_code=404, detail=f"Match '{match_id}' not found.")
 
-        from rollmetrics.video.highlight_reel import select_highlight_clips
+        from rollmetrics.video.highlight_reel import (
+            RENDER_PIPELINE_VERSION,
+            select_highlight_clips,
+        )
 
         athlete_a_name = str((match.get("athlete_a") or {}).get("name") or "Athlete A")
         athlete_b_name = str((match.get("athlete_b") or {}).get("name") or "Athlete B")
-        raw_dur = match.get("duration_sec")
+        raw_dur = match.get("duration_sec") or match.get("video_duration_sec")
         vid_dur = float(raw_dur) if isinstance(raw_dur, (int, float)) and raw_dur > 0 else None
         clips = select_highlight_clips(
             list(match.get("events") or []),
@@ -8176,7 +8179,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 and r.get("status") == "completed"
                 and r.get("url")
             ]
-            saved_reels.sort(key=lambda r: float(r.get("created_at") or 0.0), reverse=True)
+            saved_reels.sort(
+                key=lambda r: (
+                    1 if r.get("renderer_version") == RENDER_PIPELINE_VERSION else 0,
+                    float(r.get("created_at") or 0.0),
+                ),
+                reverse=True,
+            )
         except Exception:  # noqa: BLE001
             saved_reels = []
         video_source, youtube_url = _classify_match_video_source(match_id, match, app_cfg)
@@ -8207,6 +8216,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         from rollmetrics.storage import RuntimeStateStore
         from rollmetrics.video.highlight_reel import (
+            RENDER_PIPELINE_VERSION,
             build_reel_cache_key,
             render_highlight_reel,
             select_highlight_clips,
@@ -8214,7 +8224,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         athlete_a_name = str((match.get("athlete_a") or {}).get("name") or "Athlete A")
         athlete_b_name = str((match.get("athlete_b") or {}).get("name") or "Athlete B")
-        raw_dur = match.get("duration_sec")
+        athlete_gi_colors = (
+            str((match.get("athlete_a") or {}).get("gi") or "").strip().lower(),
+            str((match.get("athlete_b") or {}).get("gi") or "").strip().lower(),
+        )
+        raw_dur = match.get("duration_sec") or match.get("video_duration_sec")
         vid_dur = float(raw_dur) if isinstance(raw_dur, (int, float)) and raw_dur > 0 else None
 
         if payload.clips is not None:
@@ -8273,6 +8287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "aspect_ratio": payload.aspect_ratio,
                 "clip_count": len(chosen_clips),
                 "duration_sec": est_duration,
+                "renderer_version": RENDER_PIPELINE_VERSION,
                 "created_at": time.time(),
             }
             store.put_record("highlight_reels", cache_key, cached_payload)
@@ -8355,6 +8370,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     show_overlays=payload.show_overlays,
                     show_watermark=payload.show_watermark,
                     music_track=payload.music_track,
+                    athlete_gi_colors=athlete_gi_colors,
                     progress_cb=_update,
                 )
                 if app_cfg.gcs_bucket.strip():
@@ -8367,6 +8383,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "stage": "Ready",
                     "duration_sec": meta_out.get("duration_sec", est_duration),
                     "size_bytes": meta_out.get("size_bytes", 0),
+                    "renderer_version": RENDER_PIPELINE_VERSION,
                     "created_at": time.time(),
                 }
                 job_store.put_record("highlight_reel_jobs", job_id, done_payload)
