@@ -93,6 +93,83 @@ def _pose_extend(bgrs: list[np.ndarray], track: np.ndarray, i_first: int, i_last
             track[j, 1] = np.interp(j, ks, [known[k][1] for k in ks])
 
 
+SEG_EVERY = 2  # person segmentation every 2nd frame (15 Hz); nearest mask in between
+_CLAHE = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(4, 4))
+_SEG: Any = None
+
+
+def _seg_model() -> Any:
+    global _SEG
+    if _SEG is None:
+        from ultralytics import YOLO
+        _SEG = YOLO("yolo11n-seg.pt")
+    return _SEG
+
+
+def _referee_masks(bgrs: list[np.ndarray], hand_xy: np.ndarray, win: tuple[int, int, int],
+                   ref_h: float) -> list[np.ndarray | None]:
+    """Soft referee masks (window coords, float32 0..1) from YOLO person segmentation.
+
+    Picks the person instance that contains (or is nearest to) the tracked hand, then dilates and feathers it so a
+    fast-moving hand is never cut off. Frames between segmentation passes reuse the nearest mask.
+    """
+    x0, y0, side = win
+    model = _seg_model()
+    n = len(bgrs)
+    keyed: dict[int, np.ndarray | None] = {}
+    dil = max(3, int(0.035 * ref_h))
+    kern = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * dil + 1, 2 * dil + 1))
+    for i in range(0, n, SEG_EVERY):
+        crop = bgrs[i][y0:y0 + side, x0:x0 + side]
+        r = model.predict(crop, imgsz=416, classes=[0], retina_masks=True, verbose=False, device="cpu")[0]
+        if r.masks is None or not len(r.masks):
+            keyed[i] = None
+            continue
+        ms = r.masks.data.cpu().numpy() > 0.5  # (k, side, side)
+        hx, hy = int(hand_xy[i, 0] - x0), int(hand_xy[i, 1] - y0)
+        best, best_d = None, 1e9
+        for m in ms:
+            ys, xs = np.nonzero(m)
+            if not len(xs):
+                continue
+            d = float(np.min(np.hypot(xs - hx, ys - hy)))
+            if d < best_d:
+                best, best_d = m, d
+        if best is None or best_d > 0.5 * ref_h:
+            keyed[i] = None
+            continue
+        m = cv2.dilate(best.astype(np.uint8) * 255, kern)
+        keyed[i] = cv2.GaussianBlur(m, (0, 0), dil).astype(np.float32) / 255.0
+    ks = sorted(keyed)
+    return [keyed[min(ks, key=lambda k: abs(k - i))] for i in range(n)]
+
+
+def _isolate(bgr: np.ndarray, mask: np.ndarray | None, win: tuple[int, int, int], hand: tuple[float, float],
+             hand_side: int) -> np.ndarray:
+    """Keeps the referee (and a soft disk around the tracked hand) in colour; dims and greys the background."""
+    if mask is None:
+        return bgr
+    x0, y0, side = win
+    H, W = bgr.shape[:2]
+    r = max(6, int(0.22 * hand_side))
+    hx, hy = int(hand[0]), int(hand[1])
+    # Only the union of the referee window and the hand box is ever shown, so blend just that region
+    ux0, uy0 = max(0, min(x0, hx - hand_side)), max(0, min(y0, hy - hand_side))
+    ux1, uy1 = min(W, max(x0 + side, hx + hand_side)), min(H, max(y0 + side, hy + hand_side))
+    full = np.zeros((uy1 - uy0, ux1 - ux0), np.float32)
+    full[y0 - uy0:y0 - uy0 + side, x0 - ux0:x0 - ux0 + side] = mask
+    disk = np.zeros_like(full, dtype=np.uint8)
+    cv2.circle(disk, (hx - ux0, hy - uy0), r, 255, -1)
+    disk_f = cv2.GaussianBlur(disk, (0, 0), max(2, hand_side // 10)).astype(np.float32) / 255.0
+    a = np.maximum(full, disk_f)[..., None]
+    reg = bgr[uy0:uy1, ux0:ux1]
+    gray = cv2.cvtColor(reg, cv2.COLOR_BGR2GRAY)
+    bg = 0.30 * cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR).astype(np.float32) + 10.0
+    out = bgr.copy()
+    out[uy0:uy1, ux0:ux1] = (a * reg.astype(np.float32) + (1.0 - a) * bg).astype(np.uint8)
+    return out
+
+
 def _ffmpeg_writer(path: Path, w: int, h: int, fps: float) -> subprocess.Popen:
     return subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", f"{fps:.3f}",
@@ -103,7 +180,7 @@ def _ffmpeg_writer(path: Path, w: int, h: int, fps: float) -> subprocess.Popen:
 
 
 def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any], crops: list[dict[str, Any]],
-                        frames: list[dict[str, Any]], out_dir: Path) -> bool:
+                        frames: list[dict[str, Any]], out_dir: Path, isolate: bool = True) -> bool:
     """Native-fps (30 fps) smooth referee + hand MP4s: <id>_stack.mp4 (phone) and <id>_side.mp4 (desktop)."""
     sid = safe_id(b["burst_id"])
     in_b = sorted((c for c in crops if c["arm"] == b["arm"] and b["t0"] - 0.01 <= c["t"] <= b["t1"] + 0.01),
@@ -149,6 +226,7 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
     _pose_extend(bgrs, track, i_first, i_last, b["arm"], (x0, y0, side), ref_h)
     k = 5
     hand_xy = np.stack([np.convolve(np.pad(track[:, j], k // 2, mode="edge"), np.ones(k) / k, mode="valid") for j in (0, 1)], 1)
+    masks = _referee_masks(bgrs, hand_xy, (x0, y0, side), ref_h) if isolate else None
     # Pass 2: render (written to .tmp then renamed, so the label server never serves a half-written file)
     T, G = VID_TILE, VID_GAP
     p_stack, p_side = out_dir / f"{sid}_stack.mp4", out_dir / f"{sid}_side.mp4"
@@ -158,11 +236,17 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
     for i, t in enumerate(ts):
         bgr = bgrs[i]
         hx, hy = hand_xy[i]
+        if masks is not None:
+            bgr = _isolate(bgr, masks[i], (x0, y0, side), (hx, hy), hand_side)
         ref_tile = cv2.resize(bgr[y0:y0 + side, x0:x0 + side], (T, T), interpolation=cv2.INTER_AREA)
         hx0 = int(np.clip(hx - hand_side / 2, 0, W - hand_side))
         hy0 = int(np.clip(hy - hand_side / 2, 0, H - hand_side))
         hand_tile = cv2.resize(bgr[hy0:hy0 + hand_side, hx0:hx0 + hand_side], (T, T),
                                interpolation=cv2.INTER_CUBIC if hand_side < T else cv2.INTER_AREA)
+        if masks is not None:
+            lab = cv2.cvtColor(hand_tile, cv2.COLOR_BGR2LAB)
+            lab[..., 0] = _CLAHE.apply(lab[..., 0])
+            hand_tile = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
         held = b["t0"] - 0.01 <= t <= b["t1"] + 0.01
         col = (60, 220, 90) if held else (110, 110, 110)
         cv2.rectangle(hand_tile, (0, 0), (T - 1, T - 1), col, 4)
@@ -196,8 +280,8 @@ def _video_uri_map(extra: Path | None) -> dict[str, str]:
 
 def render_match(mid: str, uri: str, bursts: list[dict[str, Any]], crops: list[dict[str, Any]],
                  frames: list[dict[str, Any]], gif_dir: Path, cache_dir: Path, fmt: str = "mp4",
-                 redo_before: float = 0.0) -> int:
-    vid_dir = gif_dir.parent / "videos"
+                 redo_before: float = 0.0, isolate: bool = True, video_dir: str = "") -> int:
+    vid_dir = Path(video_dir) if video_dir else gif_dir.parent / "videos"
     vid_dir.mkdir(exist_ok=True)
     if fmt == "mp4":
         def _need(b: dict[str, Any]) -> bool:
@@ -215,7 +299,7 @@ def render_match(mid: str, uri: str, bursts: list[dict[str, Any]], crops: list[d
     nfps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if fmt == "mp4":
-        made = sum(1 for b in todo if render_burst_videos(cap, nfps, W, H, b, crops, frames, vid_dir))
+        made = sum(1 for b in todo if render_burst_videos(cap, nfps, W, H, b, crops, frames, vid_dir, isolate))
         cap.release()
         return made
     f_ts = [f["t"] for f in frames]
@@ -280,6 +364,8 @@ def main() -> int:
     ap.add_argument("--keep-videos", action="store_true")
     ap.add_argument("--format", choices=["mp4", "gif"], default="mp4")
     ap.add_argument("--redo-before", type=float, default=0.0, help="Re-render MP4s older than this unix time")
+    ap.add_argument("--no-isolate", action="store_true", help="Skip referee/background separation")
+    ap.add_argument("--video-dir", default="", help="Override output dir for MP4s (default <crops>/videos)")
     ap.add_argument("--only", default="", help="Render a single burst id (debug)")
     args = ap.parse_args()
     gif_dir = args.crops / "gifs"
@@ -306,7 +392,7 @@ def main() -> int:
     total = 0
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         futs = {pool.submit(render_match, mid, uris[mid], by_match[mid], crops_by[mid], frames_by[mid], gif_dir, cache_dir,
-                            args.format, args.redo_before): mid
+                            args.format, args.redo_before, not args.no_isolate, args.video_dir): mid
                 for mid in order if mid in uris}
         for i, fut in enumerate(as_completed(futs), 1):
             mid = futs[fut]
