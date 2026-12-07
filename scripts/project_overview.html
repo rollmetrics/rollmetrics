@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RollMetrics referee scoring: project overview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B0E13;--card:#131821;--elev:#19202C;--line:#222B3A;--line2:#2E3A4E;
+  --chalk:#F8FAFC;--text:#E2E8F0;--muted:#A3B1C6;--faint:#8494AB;
+  --blue:#2563EB;--blue-soft:#93C5FD;--purple:#7C3AED;--brown:#854D0E;
+  --ok:#10B981;--adv:#F59E0B;--pen:#EF4444;--idle:#64748B;
+  --display:"Space Grotesk","Inter",-apple-system,sans-serif;
+  --body:"Inter",-apple-system,BlinkMacSystemFont,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);color-scheme:dark;scrollbar-color:var(--line2) var(--bg)}
+body{margin:0;font:15px/1.55 var(--body);color:var(--text);-webkit-font-smoothing:antialiased}
+::selection{background:#1D4ED8;color:#FFF}
+a{color:var(--blue-soft);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--blue-soft);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 28px 80px}
+h1{font:700 34px/1.1 var(--display);letter-spacing:-0.02em;color:var(--chalk);margin:0 0 10px;text-wrap:balance}
+h2{font:700 21px/1.2 var(--display);letter-spacing:-0.02em;color:var(--chalk);margin:56px 0 6px}
+h3{font:600 15px/1.3 var(--display);color:var(--chalk);margin:0 0 6px}
+p{margin:0 0 10px;max-width:72ch}
+.lede{font-size:17px;color:var(--muted);max-width:68ch}
+.lede b{color:var(--chalk);font-weight:600}
+.sub{color:var(--muted);margin-bottom:18px}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.meta{display:flex;flex-wrap:wrap;gap:18px;margin-top:18px;color:var(--faint);font-size:13px}
+.meta span b{color:var(--text);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--text);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--idle)}
+.s-ok .dot{background:var(--ok)} .s-part .dot{background:var(--adv)} .s-weak .dot{background:var(--pen)} .s-todo .dot{background:var(--idle)}
+
+/* accuracy */
+.acc{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+.acc svg{width:100%;height:auto;display:block}
+.acc text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.acc .lbl{font-family:var(--body);font-size:12px;fill:var(--text)}
+.budget{width:100%;border-collapse:collapse;font-size:13.5px}
+.budget th{text-align:left;font-weight:500;color:var(--faint);padding:0 0 8px;border-bottom:1px solid var(--line)}
+.budget td{padding:8px 0;border-bottom:1px solid var(--line)}
+.budget td.num{text-align:right;white-space:nowrap;padding-left:10px}
+.budget th.r{text-align:right}
+.gap{color:var(--pen)} .near{color:var(--adv)} .good{color:var(--ok)}
+
+/* pipeline */
+.stages{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:4px;position:relative}
+.stage{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:12px 12px 13px;background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:108px;transition:background .25s cubic-bezier(.16,1,.3,1),border-color .25s}
+.stage:hover{background:var(--elev)}
+.stage[aria-selected="true"]{background:var(--elev);border-color:var(--blue-soft);box-shadow:0 8px 24px -12px rgba(37,99,235,.55)}
+.stage .n{font:700 12px var(--mono);color:var(--faint)}
+.stage .t{font:600 14px/1.25 var(--display);color:var(--chalk)}
+.stage .m{font-size:12px;color:var(--muted);line-height:1.35;margin-top:auto}
+.detail{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
+.detail .head{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.detail .head h3{font-size:19px;margin:0}
+.detail ul{margin:0;padding-left:18px} .detail li{margin:0 0 6px}
+.detail .k{font-size:12px;font-weight:600;color:var(--faint);margin-bottom:6px}
+
+/* ground truth */
+.gt{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.gt th,.gt td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+.gt th{font-size:12px;font-weight:600;color:var(--faint);background:#10141C}
+.gt tr:last-child td{border-bottom:0}
+.gt td:first-child{color:var(--chalk);font-weight:600;white-space:nowrap}
+.gt td.num{white-space:nowrap;color:var(--chalk)}
+.use{display:flex;gap:6px;flex-wrap:wrap}
+
+/* live */
+.live{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.bar{height:10px;border-radius:999px;background:#0F141C;border:1px solid var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.row{display:grid;grid-template-columns:150px 1fr 56px;align-items:center;gap:12px;font-size:13.5px;margin:7px 0}
+.row .v{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--chalk)}
+.big{font:700 28px/1 var(--mono);color:var(--chalk);font-variant-numeric:tabular-nums}
+.of{color:var(--faint);font:500 14px var(--mono)}
+.stat-line{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.changes{margin:6px 0 0;padding:0;list-style:none;font-size:13px}
+.changes li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0}
+.offline{display:none;color:var(--adv);font-size:13px;margin:4px 0 12px}
+.offline.on{display:block}
+
+/* todo */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.chip{all:unset;cursor:pointer;font-size:13px;font-weight:600;padding:6px 13px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--chalk);color:var(--bg);border-color:var(--chalk)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.col h3{display:flex;justify-content:space-between;align-items:baseline;font-size:16px;margin-bottom:10px}
+.col h3 small{font:500 12px var(--mono);color:var(--faint)}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:8px}
+.item .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.item .ti{font-weight:600;color:var(--chalk);font-size:14px;line-height:1.35}
+.item .why{font-size:13px;color:var(--muted);margin-top:5px}
+.own-you{border-color:#1E3A8A;color:#BFDBFE}
+.own-agent{border-color:var(--line2);color:var(--text)}
+.own-blocked{border-color:#7F1D1D;color:#FECACA}
+.item[hidden]{display:none}
+.foot{margin-top:56px;color:var(--faint);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+.done{margin:8px 0 0;padding-left:18px;max-width:80ch;color:var(--muted)} .done li{margin:0 0 8px} .done b{color:var(--chalk);font-weight:600}
+
+@media (max-width:980px){
+  .acc,.live,.cols{grid-template-columns:1fr}
+  .stages{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stage{min-height:0}
+  .detail{grid-template-columns:1fr}
+  .gt td:nth-child(3),.gt th:nth-child(3){display:none}
+  .gt thead{display:none}
+  .gt,.gt tbody,.gt tr,.gt td{display:block;width:100%}
+  .gt tr{border-bottom:1px solid var(--line);padding:10px 0}
+  .gt tr:last-child{border-bottom:0}
+  .gt td{border-bottom:0;padding:3px 16px;white-space:normal !important}
+  .wrap{padding:28px 16px 64px}
+  h1{font-size:28px}
+  .row{grid-template-columns:118px 1fr 48px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Referee scoring: where we are</h1>
+  <p class="lede">Goal: read an IBJJF match from video alone and land the final score within <b>0.3 points</b> on average, on matches and venues the system has never seen. It has to stay pure computer vision at match time, at <b>$0 per match</b>.</p>
+  <div class="meta">
+    <span>Best so far <b class="num">2.18</b> pts error per bout</span>
+    <span>Bottleneck <b>reading the hand signal</b></span>
+    <span>Live data <b id="upd" class="num">loading</b></span>
+  </div>
+</header>
+
+<h2>How far from the target</h2>
+<p class="sub">Average points error per bout on 254 calibration bouts (lower is better). The table shows what the error budget needs from each part.</p>
+<div class="acc">
+  <svg viewBox="0 0 560 250" role="img" aria-label="Points error per bout by run: v24 2.18, v26b 2.33, STREAM v3 2.53, target 0.3">
+    <line x1="48" y1="20" x2="48" y2="214" stroke="#222B3A"/>
+    <line x1="48" y1="214" x2="548" y2="214" stroke="#222B3A"/>
+    <g>
+      <text x="40" y="218" text-anchor="end">0</text>
+      <text x="40" y="141" text-anchor="end">1.0</text>
+      <text x="40" y="64" text-anchor="end">2.0</text>
+      <line x1="48" y1="137" x2="548" y2="137" stroke="#1A2130"/>
+      <line x1="48" y1="60" x2="548" y2="60" stroke="#1A2130"/>
+    </g>
+    <line x1="48" y1="191" x2="548" y2="191" stroke="#10B981" stroke-dasharray="5 5"/>
+    <text x="544" y="184" text-anchor="end" class="lbl" style="fill:#10B981">target 0.3</text>
+    <rect x="86" y="46" width="70" height="168" rx="4" fill="#2563EB"/>
+    <rect x="216" y="34.5" width="70" height="179.5" rx="4" fill="#334155"/>
+    <rect x="346" y="19" width="70" height="195" rx="4" fill="#334155"/>
+    <text x="121" y="40" text-anchor="middle" style="fill:#F8FAFC">2.18</text>
+    <text x="251" y="28" text-anchor="middle" style="fill:#F8FAFC">2.33</text>
+    <text x="381" y="13" text-anchor="middle" style="fill:#F8FAFC">2.53</text>
+    <text x="121" y="232" text-anchor="middle" class="lbl">v24</text>
+    <text x="251" y="232" text-anchor="middle" class="lbl">v26b GPU</text>
+    <text x="381" y="232" text-anchor="middle" class="lbl">Stream v3</text>
+    <text x="476" y="232" text-anchor="middle" class="lbl">next: trained</text>
+    <rect x="441" y="150" width="70" height="64" rx="4" fill="none" stroke="#2E3A4E" stroke-dasharray="4 4"/>
+    <text x="476" y="144" text-anchor="middle">?</text>
+  </svg>
+  <div>
+    <table class="budget">
+      <thead><tr><th>Part of the system</th><th class="r">Needed</th><th class="r">Today</th></tr></thead>
+      <tbody>
+        <tr><td>Scoring signals found (recall)</td><td class="num">96%</td><td class="num gap">43 to 49%</td></tr>
+        <tr><td>No phantom scores (precision)</td><td class="num">96%</td><td class="num gap">20 to 29%</td></tr>
+        <tr><td>Right value, +2 / +3 / +4</td><td class="num">95%</td><td class="num gap">48 to 57%</td></tr>
+        <tr><td>Right athlete (side)</td><td class="num">99%</td><td class="num near">96 to 98%</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px;font-size:13.5px;color:var(--muted)">Final-score error hides the real problem: over-counts and misses cancel within a bout. Every row except side needs a trained model, and a trained model needs trusted labels. That's the work happening now.</p>
+  </div>
+</div>
+
+<h2>The pipeline, stage by stage</h2>
+<p class="sub">Select a stage to see what it does, how it measures today, and what's left.</p>
+<div class="stages" role="tablist" aria-label="Pipeline stages" id="stages"></div>
+<section class="detail" id="detail" role="tabpanel" aria-live="polite"></section>
+
+<h2>Where ground truth comes from</h2>
+<p class="sub">Each source answers a different question. None is used unreviewed to grade the system, and heldout matches are never touched.</p>
+<table class="gt">
+  <thead><tr><th>Source</th><th>What it tells us</th><th>How it is made</th><th>Size</th><th>Used for</th></tr></thead>
+  <tbody>
+    <tr><td>Verified final scores</td><td>The answer for each bout</td><td>Match records, checked against the scoreboard</td><td class="num">254 bouts</td><td><div class="use"><span class="pill">Measure</span></div></td></tr>
+    <tr><td>Scoreboard (HUD) events</td><td>When the score changed and by how much</td><td>Scoreboard re-read at 8 fps with local OCR</td><td class="num">503 events</td><td><div class="use"><span class="pill">Timing</span><span class="pill">Measure</span></div></td></tr>
+    <tr><td>Your gesture labels</td><td>Exactly what the referee signalled, with which hand, at which frames</td><td>You, in the labeler, confirming or correcting</td><td class="num" id="gt-human">live</td><td><div class="use"><span class="pill">Train</span><span class="pill">Measure</span></div></td></tr>
+    <tr><td>Neon pre-labels</td><td>A best guess to speed you up</td><td>Gemini Neon with the gesture catalog and 5 of your examples</td><td class="num" id="gt-neon">300 clips</td><td><div class="use"><span class="pill">Speed up labeling</span></div></td></tr>
+    <tr><td>Official gesture catalog</td><td>The full set of referee signals and look-alikes</td><td>IBJJF Rules Video 16 cards, read with local OCR</td><td class="num">18 gestures</td><td><div class="use"><span class="pill">Taxonomy</span><span class="pill">Negatives</span></div></td></tr>
+  </tbody>
+</table>
+
+<h2>Labeling, live</h2>
+<p class="offline" id="offline">Live numbers are unavailable. Open this page from the labeling server (port 8091, path /overview) to see them.</p>
+<div class="live">
+  <div class="panel">
+    <h3>Your labels</h3>
+    <div class="stat-line"><span class="big" id="n-lab">0</span><span class="of">of <span id="n-tot">1,801</span> clips</span></div>
+    <div class="bar" aria-hidden="true"><i id="b-lab" style="width:0;background:var(--blue)"></i><i id="b-guess" style="width:0;background:#1E3A8A"></i></div>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Labeled</span><span><i style="background:#1E3A8A"></i>Neon guess waiting for you (<span class="num" id="n-left">0</span>)</span></div>
+    <h3 style="margin-top:20px">What the labels say</h3>
+    <div id="mix"></div>
+  </div>
+  <div class="panel">
+    <h3>How good are Neon's guesses</h3>
+    <p style="font-size:13.5px;color:var(--muted)">Every confirm or change you make is scored. This decides how many future clips can skip your review.</p>
+    <div id="routes"></div>
+    <h3 style="margin-top:18px">Most common corrections</h3>
+    <ul class="changes" id="changes"><li><span>None yet</span><span></span></li></ul>
+    <h3 style="margin-top:18px">Clip renders with referee isolation</h3>
+    <div id="renders"></div>
+  </div>
+</div>
+
+<h2>What's left</h2>
+<div class="filters" role="group" aria-label="Filter by owner">
+  <button class="chip" aria-pressed="true" data-f="all">All</button>
+  <button class="chip" aria-pressed="false" data-f="you">Needs you</button>
+  <button class="chip" aria-pressed="false" data-f="agent">Agent work</button>
+  <button class="chip" aria-pressed="false" data-f="blocked">Blocked or decision</button>
+</div>
+<div class="cols" id="todo"></div>
+
+<h2>Done since Dec 6</h2>
+<ul class="done">
+  <li><b>Scoreboard event labels:</b> 503 point events re-read at 8 fps, merged jumps split into single scores.</li>
+  <li><b>Event-level scoring harness and referee funnel audit:</b> showed where events are lost (41% wrong finger count, 22% raise outside the window, 14% unreadable hand, 5% referee missed).</li>
+  <li><b>Hand crop harvests on L4 GPUs:</b> 10,341 crops, then 83,968 tracked referee frames, then a 325-venue scan with 1,399 new clips.</li>
+  <li><b>Four hand classifiers tried:</b> all tied the always-+2 baseline, which pointed at label quality as the blocker.</li>
+  <li><b>Labeler:</b> phone and desktop, signalling hand, official gesture set, notes, back, Neon guesses with one-tap confirm.</li>
+  <li><b>Clips:</b> 30 fps, hand followed by body pose, referee isolated from the background, hand contrast boosted. All 1,801 rendered.</li>
+  <li><b>Official IBJJF gesture catalog:</b> 18 gestures plus variants with look-alikes.</li>
+  <li><b>Neon pilot, re-test and 300 pre-labels:</b> agrees with you on the signalling hand every time; best on +2, +3, +4 and winner.</li>
+</ul>
+
+<p class="foot">Spend so far on labeling help: Gemini Neon <span class="num">$12.63</span> at list prices (pilot <span class="num">$1.23</span>, re-test <span class="num">$2.69</span>, 300 pre-labels <span class="num">$8.71</span>). Match-time scoring remains $0. Plan document: path_to_sub_0p3_mae.md in the conversation artifacts.</p>
+</div>
+
+<script>
+const STAGES=[
+ {t:"Find and track the referee",s:"part",m:"Missed in 5% of events",
+  what:"Pick the center referee out of everyone on screen and follow them through the match.",
+  today:["Referee not found in 5% of audited events, mostly very wide shots.","Track IDs plus head and face geometry since Dec 6.","Your 'ref not tracked' labels measure the rest per venue."],
+  left:["Size gate relative to the athletes instead of a fixed frame area.","Mat geometry: feet off the mat cannot be the referee.","Tiled detection for wide shots."]},
+ {t:"Separate the athletes",s:"ok",m:"Side right 96 to 98%",
+  what:"Keep the two athletes apart and know which one is which, so a score goes to the right person.",
+  today:["Side consistency 96 to 98% on matched events.","Wristband colour ties the referee's arm to an athlete."],
+  left:["Re-ID through tangles so identities survive scrambles.","Learned side mapping from the labels' armband field."]},
+ {t:"Crop the referee and hand",s:"part",m:"Hand unreadable in 14%",
+  what:"Cut a sharp, steady view of the signalling hand from the full-resolution frame.",
+  today:["Hand unresolvable in 14% of audited events (15 to 23 px hands, blur).","New today: 30 fps clips, hand followed by body pose at 10 Hz, background dimmed, contrast boosted."],
+  left:["Use 'hand not in crop' labels to find bad crops by venue.","Feed the isolated crops to training."]},
+ {t:"Read the hand signal",s:"weak",m:"Wrong count in 41%",
+  what:"Decide +2, +3, +4, advantage, penalty, or a non-scoring gesture.",
+  today:["Largest error source: 41% of audited events have a readable signal we misread.","Every trained classifier so far ties the 'always +2' baseline (55.7%), because training labels were too noisy.","Trusted labels are being built now: you plus Neon."],
+  left:["Train on your confirmed labels once about 300 exist.","Test by venue held out, against the 55.7% baseline.","Add the procedural look-alikes as negatives."]},
+ {t:"Time the signal",s:"weak",m:"Recall 43%, precision 20 to 28%",
+  what:"Find when a scoring signal happens and count a held or repeated signal once.",
+  today:["Rules and cooldowns today: recall 43%, precision 20 to 28%.","22% of audited misses had the raise 8 to 14 s before the scoreboard changed."],
+  left:["Learned signal-to-scoreboard delay per venue type (search -16 s to +2 s).","Small temporal model over pose and hand features in place of hand-tuned thresholds."]},
+ {t:"Apply IBJJF rules",s:"part",m:"Rules engine done, decoder not started",
+  what:"Turn detected events into a legal score sequence and a final score.",
+  today:["Deterministic IBJJF v6.1 rules engine is complete.","Hard decisions today come from cooldowns and locks."],
+  left:["Probabilistic decoder: most likely legal event sequence and a score distribution per athlete."]},
+ {t:"Final score",s:"weak",m:"2.18 now, 0.3 target",
+  what:"The number we are graded on: average points error per bout.",
+  today:["Best run v24 at 2.18. Later streaming runs found more events but scored 2.33 and 2.53.","About 10 to 14% of scoring events show no readable signal at all, which sets a floor."],
+  left:["Re-benchmark all 254 bouts with event-level and final-score metrics after training.","One-shot heldout test only at the very end."]}
+];
+const SN={ok:"Working",part:"Partial",weak:"Weakest",todo:"Not started"};
+const st=document.getElementById('stages'), det=document.getElementById('detail');
+STAGES.forEach((s,i)=>{const b=document.createElement('button');b.className='stage';b.role='tab';b.id='tab'+i;
+ b.setAttribute('aria-controls','detail');b.setAttribute('aria-selected',i===3?'true':'false');b.tabIndex=i===3?0:-1;
+ b.innerHTML=`<span class="n">${i+1}</span><span class="t">${s.t}</span><span class="pill s-${s.s}" style="align-self:flex-start"><span class="dot"></span>${SN[s.s]}</span><span class="m">${s.m}</span>`;
+ b.addEventListener('click',()=>pick(i));st.appendChild(b);});
+st.addEventListener('keydown',e=>{const tabs=[...st.children];const i=tabs.indexOf(document.activeElement);if(i<0)return;
+ const j=e.key==='ArrowRight'?Math.min(i+1,tabs.length-1):e.key==='ArrowLeft'?Math.max(i-1,0):-1;if(j>=0){e.preventDefault();pick(j);tabs[j].focus();}});
+function pick(i){[...st.children].forEach((b,k)=>{b.setAttribute('aria-selected',k===i?'true':'false');b.tabIndex=k===i?0:-1;});
+ const s=STAGES[i];det.setAttribute('aria-labelledby','tab'+i);
+ det.innerHTML=`<div class="head"><h3>${i+1}. ${s.t}</h3><span class="pill s-${s.s}"><span class="dot"></span>${SN[s.s]}</span></div>
+ <div><div class="k">What it does</div><p>${s.what}</p></div>
+ <div><div class="k">Today</div><ul>${s.today.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+ <div><div class="k">Left to do</div><ul>${s.left.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;}
+pick(3);
+
+const TODO={Now:[
+ {o:"you",t:"Confirm or correct the 300 Neon guesses",w:"Builds the first trusted training set. Guessed clips come first in the labeler."},
+ {o:"you",t:"Re-check HB-08259bfd, HB-2990d7e9, HB-6d622f14",w:"You marked them too blurry; Neon reads a clear signal in every run."}],
+ Next:[
+ {o:"agent",t:"Train the hand-signal model on your labels",w:"Venue held out, compared against the 55.7% always-+2 baseline. Starts at about 300 labels."},
+ {o:"agent",t:"Score Neon from your confirms and retune routing",w:"Sets how many clips can be auto-accepted next time."},
+ {o:"blocked",t:"Decide: pre-label the remaining ~970 clips?",w:"About $28 at list prices with the current setup. Worth it if your confirm rate stays high."},
+ {o:"agent",t:"Per-venue report of tracking and crop failures",w:"From 'ref not tracked' and 'hand not in crop' labels; points at stages 1 and 3."},
+ {o:"agent",t:"Check your labels against scoreboard changes",w:"Finds mislabeled scoreboard events and measures the real signal-to-scoreboard delay."}],
+ Later:[
+ {o:"agent",t:"Referee finding fixes",w:"Size relative to athletes, mat geometry, tiled detection for wide shots."},
+ {o:"agent",t:"Temporal signal detector",w:"Replaces cooldowns and thresholds; uses procedural gestures as negatives."},
+ {o:"agent",t:"Probabilistic IBJJF decoder",w:"Most likely legal score sequence with a score distribution per athlete."},
+ {o:"agent",t:"Re-benchmark 254 bouts, then one heldout shot",w:"Event-level metrics plus final-score error."},
+ {o:"blocked",t:"YouTube 'confirm you're not a bot' gate",w:"Blocks downloading 465 new streams (about 16k bouts). Using the saved cookies file is your call."},
+ {o:"blocked",t:"GPU quota still at 3 L4s",w:"Increase to 20 requested in europe-west4; slows big harvests."},
+ {o:"blocked",t:"Optional: labeler on rollmetrics.ca",w:"Would let you label anywhere, not only on home Wi-Fi."}]};
+const OWN={you:"You",agent:"Agent",blocked:"Decision"};
+const todo=document.getElementById('todo');
+Object.entries(TODO).forEach(([col,items])=>{const c=document.createElement('div');c.className='col';
+ c.innerHTML=`<h3>${col}<small>${items.length}</small></h3>`+items.map(x=>`<div class="item" data-o="${x.o}"><div class="top"><span class="ti">${x.t}</span><span class="pill own-${x.o}">${OWN[x.o]}</span></div><div class="why">${x.w}</div></div>`).join('');
+ todo.appendChild(c);});
+document.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',()=>{
+ document.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===ch?'true':'false'));
+ const f=ch.dataset.f;document.querySelectorAll('.item').forEach(it=>{it.hidden=!(f==='all'||it.dataset.o===f);});
+ document.querySelectorAll('.col').forEach(c=>{c.querySelector('small').textContent=c.querySelectorAll('.item:not([hidden])').length;});}));
+
+const NAMES={two:'+2',three:'+3',four:'+4',points_unclear:'+? count unclear',advantage:'Advantage',penalty:'Penalty / stall',deduction:'Deduction',dq:'DQ',winner_raise:'Winner',cancel_score:'Wave off',procedural:'Procedural',not_signal:'Not a signal',cant_tell:'Too blurry',hand_not_visible:'Hand not in crop',ref_not_tracked:'Ref not tracked',skip:'Skipped',fist:'Fist (old)',open_palm:'Open palm (old)'};
+const COLOR=k=>['two','three','four','points_unclear'].includes(k)?'var(--blue)':['advantage'].includes(k)?'var(--adv)':['penalty','deduction','dq'].includes(k)?'var(--pen)':['winner_raise','procedural','cancel_score'].includes(k)?'var(--purple)':'#475569';
+const fmt=n=>Number(n).toLocaleString('en-US');
+function rows(el,entries,total){el.innerHTML=entries.map(([k,v,c])=>`<div class="row"><span>${k}</span><div class="bar"><i style="width:${total?Math.round(100*v/total):0}%;background:${c}"></i></div><span class="v">${fmt(v)}</span></div>`).join('');}
+async function refresh(){
+ try{const r=await fetch('/stats',{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json();
+  document.getElementById('offline').classList.remove('on');
+  document.getElementById('upd').textContent='updated '+d.updated;
+  document.getElementById('n-lab').textContent=fmt(d.n_labeled);document.getElementById('n-tot').textContent=fmt(d.n_total);
+  document.getElementById('n-left').textContent=fmt(d.guesses_left);
+  document.getElementById('b-lab').style.width=(100*d.n_labeled/d.n_total)+'%';
+  document.getElementById('b-guess').style.width=(100*d.guesses_left/d.n_total)+'%';
+  document.getElementById('gt-human').textContent=fmt(d.n_labeled)+' clips';
+  document.getElementById('gt-neon').textContent=fmt(d.guesses_total)+' clips';
+  const mix=Object.entries(d.labels).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[NAMES[k]||k,v,COLOR(k)]);
+  rows(document.getElementById('mix'),mix,d.n_labeled);
+  const RN={accept:'Neon confident',review:'Neon unsure',drop:'Neon: unusable'};
+  const re=document.getElementById('routes');
+  re.innerHTML=['accept','review','drop'].map(k=>{const v=d.by_route[k]||{};const c=v.confirmed||0,m=v.modified||0,t=c+m;
+   return `<div class="row"><span>${RN[k]}</span><div class="bar"><i style="width:${t?100*c/t:0}%;background:var(--ok)"></i><i style="width:${t?100*m/t:0}%;background:var(--adv)"></i></div><span class="v">${t?Math.round(100*c/t)+'%':'-'}</span></div>`;}).join('')+
+   `<div class="legend"><span><i style="background:var(--ok)"></i>You confirmed</span><span><i style="background:var(--adv)"></i>You changed it</span><span>Right column: share confirmed</span></div>`;
+  document.getElementById('changes').innerHTML=d.top_changes.length?d.top_changes.map(([k,v])=>{const [a,b]=k.split(' > ');return `<li><span>${NAMES[a]||a} &rarr; ${NAMES[b]||b}</span><span class="num">${v}</span></li>`;}).join(''):'<li><span>None yet</span><span></span></li>';
+  const PN={hand_harvest_v2:['Scoreboard-aligned clips',402],venue_scan_v1:['New-venue clips',1399]};
+  document.getElementById('renders').innerHTML=d.renders.map(x=>{const [name,tot]=PN[x.pool]||[x.pool,x.any_video||1];
+   return `<div class="row"><span>${name}</span><div class="bar"><i style="width:${Math.min(100,100*x.isolated/tot)}%;background:var(--blue)"></i></div><span class="v">${Math.round(100*x.isolated/tot)}%</span></div>`;}).join('');
+ }catch(e){document.getElementById('offline').classList.add('on');document.getElementById('upd').textContent='offline';}}
+refresh();setInterval(refresh,20000);
+</script>
+</body>
+</html>

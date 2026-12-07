@@ -22,7 +22,7 @@ import random
 import re
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -46,6 +46,7 @@ def _safe(burst_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", burst_id)
 
 PAGE = Path(__file__).resolve().parent / "label_hand_bursts_page.html"  # re-read per request (live edits)
+OVERVIEW = Path(__file__).resolve().parent / "project_overview.html"
 
 
 def _relaxed_ok(f: dict[str, Any]) -> bool:
@@ -145,6 +146,35 @@ def main() -> int:
     if args.out.exists():
         done = [json.loads(x)["burst_id"] for x in args.out.read_text().splitlines() if x.strip()]
     done_set = set(done)
+
+    def stats() -> dict[str, Any]:
+        """Live progress for the project overview page."""
+        rows = [json.loads(x) for x in args.out.read_text().splitlines() if x.strip()] if args.out.exists() else []
+        g = guesses()
+        lab = Counter(r["label"] for r in rows)
+        hands = Counter(r.get("hand", "none") for r in rows)
+        dec = Counter(r["decision"] for r in rows if r.get("decision"))
+        by_route: dict[str, Counter] = {}
+        swaps: Counter = Counter()
+        for r in rows:
+            gs = r.get("vlm_guess")
+            if gs and r.get("decision"):
+                by_route.setdefault(gs.get("route") or "?", Counter())[r["decision"]] += 1
+                if r["decision"] == "modified" and gs.get("signal") != r["label"]:
+                    swaps[f"{gs.get('signal')} > {r['label']}"] += 1
+        renders = []
+        for root in roots:
+            log = root / "mp4_render_v3.log"
+            since = log.stat().st_birthtime if log.exists() and hasattr(log.stat(), "st_birthtime") else 0.0
+            vids = list((root / "videos").glob("*_side.mp4")) if (root / "videos").exists() else []
+            renders.append({"pool": root.name, "isolated": sum(1 for p in vids if p.stat().st_mtime >= since),
+                            "any_video": len(vids)})
+        return {"n_total": len(bursts), "n_labeled": len(rows), "labels": dict(lab), "hands": dict(hands),
+                "decisions": dict(dec), "by_route": {k: dict(v) for k, v in by_route.items()},
+                "top_changes": swaps.most_common(6), "guesses_total": len(g),
+                "guesses_left": sum(1 for b in g if b not in done_set),
+                "guess_routes": dict(Counter(v.get("route") for v in g.values())),
+                "renders": renders, "updated": time.strftime("%H:%M:%S")}
     print(f"{len(bursts)} bursts available, {len(done_set)} already labeled -> http://127.0.0.1:{args.port}", flush=True)
 
     class H(BaseHTTPRequestHandler):
@@ -163,6 +193,10 @@ def main() -> int:
             u = urlparse(self.path)
             if u.path == "/":
                 self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            elif u.path == "/overview":
+                self._send(200, OVERVIEW.read_bytes(), "text/html; charset=utf-8")
+            elif u.path == "/stats":
+                self._send(200, json.dumps(stats()).encode(), "application/json")
             elif u.path == "/next":
                 pending = [b for b in bursts if b["burst_id"] not in done_set]
                 if args.gif_only:
