@@ -112,6 +112,8 @@ def main() -> int:
     ap.add_argument("--gif-only", action="store_true", help="Serve bursts that already have a rendered GIF first")
     ap.add_argument("--prelabels", type=Path, default=Path("data/runtime/hand_crops/vlm_pilot_v1/prelabels_v1.jsonl"),
                     help="VLM best guesses (read live); guessed clips are served first for confirm / modify")
+    ap.add_argument("--priority", type=Path, default=Path("data/runtime/hand_crops/label_priority_v1.json"),
+                    help="Ordered burst ids (most valuable first, from analyze_label_sources.py); served before the rest")
     args = ap.parse_args()
     roots: list[Path] = list(args.crops)
     pools = [[{**b, "root": ri} for b in build_bursts(r, args.seed)] for ri, r in enumerate(roots)]
@@ -217,6 +219,13 @@ def main() -> int:
                     pending = [b for b in pending if has_media(b)] or pending
                 g = guesses()
                 pending = [b for b in pending if b["burst_id"] in g] + [b for b in pending if b["burst_id"] not in g]
+                if args.priority.exists():
+                    try:
+                        rank = {bid: i for i, bid in enumerate(json.loads(args.priority.read_text()))}
+                    except (json.JSONDecodeError, OSError):
+                        rank = {}
+                    if rank:
+                        pending = sorted(pending, key=lambda b: rank.get(b["burst_id"], len(rank)))
                 nxt = pending[0] if pending else None
                 payload = {"done": True} if nxt is None else {
                     "done": False, "burst_id": nxt["burst_id"], "sample_id": sample_id(nxt["burst_id"]),

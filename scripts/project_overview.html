@@ -44,9 +44,9 @@ li{background:var(--card);border:1px solid var(--line);border-radius:12px;paddin
   <p class="off" id="off">Live numbers unavailable; open this page from the labeling server.</p>
   <ol>
     <li>
-      <div class="top"><span class="name">Your gesture labels</span><span class="val"><span id="lab">0</span> <small>/ 300 next milestone</small></span></div>
+      <div class="top"><span class="name">Your gesture labels</span><span class="val"><span id="lab">0</span> <small>/ 500 next milestone</small></span></div>
       <div class="bar"><i id="lab-b" style="width:0;background:var(--blue)"></i></div>
-      <div class="note">Trusted ground truth for training. First hand-signal model trains at 300. <span id="lab-v"></span></div>
+      <div class="note">Trusted ground truth for training. The student retrains at 500. <span id="lab-v"></span></div>
     </li>
     <li>
       <div class="top"><span class="name">Neon guesses reviewed</span><span class="val"><span id="rev">0</span> <small>/ <span id="gt">300</span></small></span></div>
@@ -76,9 +76,9 @@ const fmt=n=>Number(n).toLocaleString('en-US'), $=id=>document.getElementById(id
 async function refresh(){
  try{const r=await fetch('/stats',{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json();$('off').classList.remove('on');
   $('upd').textContent='Updated '+d.updated+'.';
-  const n=d.n_labeled-(d.labels.skip||0);$('lab').textContent=fmt(n);$('lab-b').style.width=Math.min(100,100*n/300)+'%';
-  const toGo=Math.max(0,300-n), left=d.guesses_left;
-  $('eta').textContent=left?`${fmt(left)} guesses, about ${Math.max(1,Math.round(left*10/60))} min`:`${fmt(toGo)} to the 300 milestone`;
+  const n=d.n_labeled-(d.labels.skip||0);$('lab').textContent=fmt(n);$('lab-b').style.width=Math.min(100,100*n/500)+'%';
+  const toGo=Math.max(0,500-n), left=d.guesses_left;
+  $('eta').textContent=left?`${fmt(left)} guesses, about ${Math.max(1,Math.round(left*10/60))} min`:`${fmt(toGo)} to the 500 milestone`;
   $('lab-v').textContent=`From ${fmt(d.venues_labeled)} venues.`;
   const c=d.decisions.confirmed||0,m=d.decisions.modified||0,rv=c+m;
   $('rev').textContent=fmt(rv);$('gt').textContent=fmt(d.guesses_total);
