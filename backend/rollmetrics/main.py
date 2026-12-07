@@ -2153,7 +2153,12 @@ def _extract_google_drive_file_id(raw_url: str) -> str:
     m_id = re.search(r"[?&]id=([a-zA-Z0-9_-]{10,})", text)
     if m_id:
         return m_id.group(1)
-    if re.fullmatch(r"[a-zA-Z0-9_-]{15,80}", text):
+    if (
+        re.fullmatch(r"[a-zA-Z0-9_-]{19,80}", text)
+        and any(ch.isupper() for ch in text)
+        and any(ch.islower() for ch in text)
+        and any(ch.isdigit() for ch in text)
+    ):
         return text
     return ""
 
@@ -4650,9 +4655,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         matches_dir.mkdir(parents=True, exist_ok=True)
         tmp_dest = matches_dir / f"{match_id}.{uuid.uuid4().hex[:8]}.gphotos{suffix}"
         try:
-            await download_google_photos_video(payload.access_token, payload.base_url, tmp_dest)
+            await download_google_photos_video(
+                payload.access_token,
+                payload.base_url,
+                tmp_dest,
+                max_bytes=ATTACH_VIDEO_MAX_BYTES,
+            )
         except ValueError as exc:
             tmp_dest.unlink(missing_ok=True)
+            if "exceeds maximum" in str(exc).lower():
+                raise HTTPException(
+                    status_code=413,
+                    detail="Google Photos video exceeds 500 MiB limit.",
+                ) from exc
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except httpx.HTTPError as exc:
             tmp_dest.unlink(missing_ok=True)

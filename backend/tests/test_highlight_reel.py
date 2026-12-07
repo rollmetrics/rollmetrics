@@ -1596,7 +1596,8 @@ def test_attach_match_video_google_photos_and_drive_flows(
     assert bad_gp_url.json()["detail"] == "Invalid Google Photos media URL."
 
     # Google Photos: 400 ValueError cleans up temp file
-    async def _gp_value_err(_tok: str, _url: str, dest: Path) -> int:
+    async def _gp_value_err(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
         dest.write_bytes(b"partial")
         raise ValueError("Invalid Google Photos stream")
 
@@ -1609,8 +1610,24 @@ def test_attach_match_video_google_photos_and_drive_flows(
     assert "Invalid Google Photos stream" in resp_gp_val.json()["detail"]
     assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
 
+    # Google Photos: streaming max_bytes ValueError maps to 413 and cleans up temp file
+    async def _gp_stream_too_large(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
+        dest.write_bytes(b"partial")
+        raise ValueError("Google Photos video exceeds maximum supported size.")
+
+    monkeypatch.setattr(gp_mod, "download_google_photos_video", _gp_stream_too_large)
+    resp_gp_stream_413 = client_local.post(
+        "/api/matches/ytLocalGp1/attach-video/google-photos",
+        json={"access_token": "tok-1234567890", "base_url": valid_gp_url},
+    )
+    assert resp_gp_stream_413.status_code == 413
+    assert resp_gp_stream_413.json()["detail"] == "Google Photos video exceeds 500 MiB limit."
+    assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
+
     # Google Photos: 502 httpx.HTTPError cleans up temp file
-    async def _gp_http_err(_tok: str, _url: str, dest: Path) -> int:
+    async def _gp_http_err(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
         dest.write_bytes(b"partial")
         raise httpx.ConnectError("upstream down")
 
@@ -1627,7 +1644,8 @@ def test_attach_match_video_google_photos_and_drive_flows(
     assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
 
     # Google Photos: 400 empty downloaded file
-    async def _gp_empty(_tok: str, _url: str, dest: Path) -> int:
+    async def _gp_empty(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == main_mod.ATTACH_VIDEO_MAX_BYTES
         dest.write_bytes(b"")
         return 0
 
@@ -1639,8 +1657,9 @@ def test_attach_match_video_google_photos_and_drive_flows(
     assert resp_gp_empty.status_code == 400
     assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
 
-    # Google Photos: 413 oversized file
-    async def _gp_big(_tok: str, _url: str, dest: Path) -> int:
+    # Google Photos: 413 post-download oversized file check (defense in depth)
+    async def _gp_big(_tok: str, _url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        assert max_bytes == 16
         dest.write_bytes(b"x" * 64)
         return 64
 
@@ -1656,10 +1675,10 @@ def test_attach_match_video_google_photos_and_drive_flows(
 
     # Google Photos: happy path preserves youtube_url, updates video_source, handles valid .mov suffix
     gp_payload = b"G" * 2048
-    seen_gp_calls: list[tuple[str, str, str]] = []
+    seen_gp_calls: list[tuple[str, str, str, int]] = []
 
-    async def _gp_ok(tok: str, url: str, dest: Path) -> int:
-        seen_gp_calls.append((tok, url, dest.suffix))
+    async def _gp_ok(tok: str, url: str, dest: Path, *, max_bytes: int = 0) -> int:
+        seen_gp_calls.append((tok, url, dest.suffix, max_bytes))
         dest.write_bytes(gp_payload)
         return len(gp_payload)
 
@@ -1676,7 +1695,9 @@ def test_attach_match_video_google_photos_and_drive_flows(
     )
     assert resp_gp_ok.status_code == 200
     gp_body = resp_gp_ok.json()
-    assert seen_gp_calls == [("gp-token-1234567890", valid_gp_url, ".mov")]
+    assert seen_gp_calls == [
+        ("gp-token-1234567890", valid_gp_url, ".mov", main_mod.ATTACH_VIDEO_MAX_BYTES)
+    ]
     assert gp_body["video_source"] == "local"
     assert gp_body["youtube_url"] == yt_url
     assert gp_body["match"]["youtube_url"] == yt_url
@@ -1684,16 +1705,21 @@ def test_attach_match_video_google_photos_and_drive_flows(
     assert (matches_dir / "ytLocalGp1.mp4").read_bytes() == gp_payload
     assert list(matches_dir.glob("ytLocalGp1.*.gphotos*")) == []
 
-    # Google Drive: 400 invalid Drive URL
-    resp_gd_bad = client_local.post(
-        "/api/matches/ytLocalGp1/attach-video/google-drive",
-        json={"drive_url": "https://example.com/not-a-drive-link"},
-    )
-    assert resp_gd_bad.status_code == 400
-    assert (
-        resp_gd_bad.json()["detail"]
-        == "Provide a valid shared Google Drive video URL or file ID."
-    )
+    # Google Drive: 400 invalid Drive URL (HTTP URL and hyphenated slug)
+    for bad_drive_input in (
+        "https://example.com/not-a-drive-link",
+        "not-a-drive-url",
+        "not-a-valid-drive-url",
+    ):
+        resp_gd_bad = client_local.post(
+            "/api/matches/ytLocalGp1/attach-video/google-drive",
+            json={"drive_url": bad_drive_input},
+        )
+        assert resp_gd_bad.status_code == 400
+        assert (
+            resp_gd_bad.json()["detail"]
+            == "Provide a valid shared Google Drive video URL or file ID."
+        )
 
     # Reusable fake streaming httpx.AsyncClient for Google Drive tests
     recorded_drive_reqs: list[dict[str, Any]] = []
@@ -1975,7 +2001,9 @@ def test_attach_match_video_google_photos_and_drive_flows(
     )
     assert resp_gp_cloud.status_code == 200
     gp_cloud_body = resp_gp_cloud.json()
-    assert seen_gp_calls == [("gp-cloud-token-1234", valid_gp_url, ".mp4")]
+    assert seen_gp_calls == [
+        ("gp-cloud-token-1234", valid_gp_url, ".mp4", main_mod.ATTACH_VIDEO_MAX_BYTES)
+    ]
     assert gp_cloud_body["video_source"] == "gcs"
     assert gp_cloud_body["youtube_url"] == yt_url
     assert ("rm-attach-bucket", "matches/ytCloudAttach1.mp4") not in main_mod._GCS_OBJECT_SIZE_CACHE
