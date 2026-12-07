@@ -16,6 +16,7 @@ Then open http://127.0.0.1:8091
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import re
@@ -31,7 +32,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import train_hand_cls_v2 as T  # noqa: E402
 
 KEYS = {"2": "two", "3": "three", "4": "four", "f": "fist", "o": "open_palm", "n": "not_signal", "x": "cant_tell",
-        "h": "hand_not_visible"}
+        "h": "hand_not_visible", "r": "ref_not_tracked"}
+
+
+def sample_id(burst_id: str) -> str:
+    """Stable, human-readable unique ID for every labeling sample (burst)."""
+    return "HB-" + hashlib.sha1(burst_id.encode()).hexdigest()[:8]
 
 
 def _safe(burst_id: str) -> str:
@@ -46,6 +52,12 @@ h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bott
 #frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:8px}
 #frames img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #334155;border-radius:6px}
 #gif{display:block;width:100%;max-width:440px;margin:0 auto;border:1px solid #334155;border-radius:8px;image-rendering:auto}
+#pair{display:none;gap:14px;justify-content:center}
+.panel{width:min(44vw,460px);aspect-ratio:1;overflow:hidden;position:relative;border:1px solid #334155;border-radius:8px}
+.panel img{position:absolute;left:0;width:100%}
+.panel .cap{position:absolute;left:6px;top:4px;font-size:11px;color:#E2E8F0;background:rgba(11,14,19,.7);padding:1px 6px;border-radius:4px;z-index:2}
+#sid{color:#FDE047;font-weight:700;font-family:ui-monospace,Menlo,monospace}
+@media(min-width:900px){#gif{display:none !important}#pair.on{display:flex}body{padding-bottom:200px}}
 #ftoggle{color:#94A3B8;font-size:12px;margin-top:8px;text-decoration:underline;cursor:pointer}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#11161F;border-top:1px solid #334155;padding:8px 8px calc(8px + env(safe-area-inset-bottom));
  display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -59,13 +71,16 @@ h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bott
 @media(min-width:900px){#frames img{max-width:224px}}
 </style></head><body>
 <h1>What is the referee showing?</h1>
-<div id="meta">loading...</div><img id="gif" alt=""><div id="ftoggle">show still frames</div><div id="frames"></div><div id="flash"></div>
-<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, h hand not in crop (wrong crop), x hand visible but too blurry to read, s skip, Backspace undo</div>
+<div id="meta">loading...</div><img id="gif" alt="">
+<div id="pair"><div class="panel"><span class="cap">referee</span><img id="gtop" alt="" style="top:0"></div>
+<div class="panel"><span class="cap">hand (green = held)</span><img id="gbot" alt="" style="top:-102.5%"></div></div>
+<div id="ftoggle">show still frames</div><div id="frames"></div><div id="flash"></div>
+<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, r referee not tracked (wrong person), h hand not in crop, x hand visible but too blurry, s skip, Backspace undo</div>
 <div id="bar">
 <button class="pts" data-l="two">2</button><button class="pts" data-l="three">3</button><button class="pts" data-l="four">4</button>
 <button data-l="fist">Fist</button><button data-l="open_palm">Open palm</button><button data-l="not_signal">Not signal</button>
-<button class="warn" data-l="hand_not_visible">Hand not in crop</button><button class="dim" data-l="cant_tell">Hand visible, too blurry</button><button class="dim" data-l="skip">Skip</button>
-<button class="dim wide" id="undo">Undo</button>
+<button class="warn" data-l="ref_not_tracked">Ref not tracked</button><button class="warn" data-l="hand_not_visible">Hand not in crop</button><button class="dim" data-l="cant_tell">Hand visible, too blurry</button>
+<button class="dim" data-l="skip">Skip</button><button class="dim" id="undo" style="grid-column:span 2">Undo</button>
 </div>
 <script>
 let cur=null, busy=false, showFrames=false;
@@ -77,10 +92,12 @@ function renderFrames(){const el=document.getElementById('frames');
  document.getElementById('ftoggle').textContent=showFrames?'hide still frames':'show still frames';}
 document.getElementById('ftoggle').addEventListener('click',()=>{showFrames=!showFrames;renderFrames();});
 async function next(){const r=await fetch('/next');cur=await r.json();
- const g=document.getElementById('gif');
- if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';g.style.display='none';renderFrames();return;}
- document.getElementById('meta').textContent=`#${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  ${cur.arm} arm  |  top: referee, bottom: hand (green = held)`;
- if(cur.has_gif){g.src='/gif?b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();g.style.display='block';}else{g.removeAttribute('src');g.style.display='none';}
+ const g=document.getElementById('gif'), pair=document.getElementById('pair');
+ if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';g.style.display='none';pair.classList.remove('on');renderFrames();return;}
+ document.getElementById('meta').innerHTML=`<span id="sid">${cur.sample_id}</span>  |  #${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  ${cur.arm} arm`;
+ if(cur.has_gif){const src='/gif?b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();
+  g.src=src;g.style.display='block';document.getElementById('gtop').src=src;document.getElementById('gbot').src=src;pair.classList.add('on');}
+ else{g.removeAttribute('src');g.style.display='none';pair.classList.remove('on');}
  renderFrames(); window.scrollTo(0,0);}
 async function send(label){if(!cur||cur.done||busy)return;busy=true;
  try{await fetch('/label',{method:'POST',body:JSON.stringify({burst_id:cur.burst_id,label})});
@@ -88,7 +105,7 @@ async function send(label){if(!cur||cur.done||busy)return;busy=true;
 async function undo(){if(busy)return;busy=true;try{await fetch('/undo',{method:'POST'});document.getElementById('flash').textContent='undone';await next();}finally{busy=false;}}
 document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
 document.getElementById('undo').addEventListener('click',undo);
-document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','s':'skip'};
+document.addEventListener('keydown',e=>{const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
  if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'){e.preventDefault();undo();}});
 next();
 </script></body></html>"""
@@ -194,7 +211,8 @@ def main() -> int:
                     pending = [b for b in pending if gif_path(b).exists()] or pending
                 nxt = pending[0] if pending else None
                 payload = {"done": True} if nxt is None else {
-                    "done": False, "burst_id": nxt["burst_id"], "frames": [f"{nxt['root']}/{f}" for f in nxt["frames"]],
+                    "done": False, "burst_id": nxt["burst_id"], "sample_id": sample_id(nxt["burst_id"]),
+                    "frames": [f"{nxt['root']}/{f}" for f in nxt["frames"]],
                     "venue": nxt["venue"], "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set),
                     "n_total": len(bursts), "has_gif": gif_path(nxt).exists()}
                 self._send(200, json.dumps(payload).encode(), "application/json")
@@ -227,7 +245,7 @@ def main() -> int:
             if self.path == "/label":
                 b = by_id.get(body.get("burst_id"))
                 if b is not None and body.get("label") in (*KEYS.values(), "skip"):
-                    rec = {k: v for k, v in b.items() if k not in ("frames", "root")} | {
+                    rec = {"sample_id": sample_id(b["burst_id"])} | {k: v for k, v in b.items() if k not in ("frames", "root")} | {
                         "label": body["label"], "frames": b["frames"], "crops_root": str(roots[b["root"]]),
                         "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
                     with args.out.open("a") as fh:
