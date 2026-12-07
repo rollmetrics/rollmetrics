@@ -511,6 +511,7 @@ export interface CurriculaResponse {
 
 export type HighlightAspectRatio = "9:16" | "16:9";
 export type HighlightAthleteFilter = "both" | "A" | "B";
+export type HighlightMusicTrack = "boom_bap" | "gritty_phonk" | "kinetic_drive" | "none";
 
 export interface HighlightReelClip {
   event_id: string;
@@ -533,6 +534,8 @@ export interface HighlightReelPlanResponse {
   clips: HighlightReelClip[];
   total_duration_sec: number;
   saved_reels?: HighlightReelJobResponse[];
+  video_source?: "local" | "gcs" | "youtube" | "unavailable";
+  youtube_url?: string;
 }
 
 export interface HighlightReelJobResponse {

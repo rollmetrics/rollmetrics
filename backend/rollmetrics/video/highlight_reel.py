@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from rollmetrics.video.ingest import resolve_binary, validate_video_file
 from rollmetrics.video.media_studio import EMERALD, WHITE, _load_font
@@ -22,6 +22,24 @@ ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "16:9": (1280, 720),
     "9:16": (720, 1280),
 }
+
+MUSIC_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets" / "music"
+MUSIC_TRACKS: dict[str, dict[str, str]] = {
+    "boom_bap": {"id": "boom_bap", "label": "90s Boom-Bap", "file": "boom_bap.mp3"},
+    "gritty_phonk": {"id": "gritty_phonk", "label": "Dark Phonk", "file": "gritty_phonk.mp3"},
+    "kinetic_drive": {"id": "kinetic_drive", "label": "Kinetic Drive", "file": "kinetic_drive.mp3"},
+    "none": {"id": "none", "label": "No Music", "file": ""},
+}
+
+
+def resolve_music_track_path(music_track: str | None) -> Path | None:
+    """Resolves a bundled royalty-free music track ID to its local MP3 path."""
+    key = (music_track or "none").strip().lower()
+    entry = MUSIC_TRACKS.get(key)
+    if not entry or not entry.get("file"):
+        return None
+    candidate = MUSIC_ASSETS_DIR / entry["file"]
+    return candidate if candidate.is_file() and candidate.stat().st_size > 1024 else None
 
 
 @dataclass
@@ -116,8 +134,8 @@ def select_highlight_clips(
         except (TypeError, ValueError):
             ts = 0.0
 
-        lead_in = 6.5 if priority >= 90 else 5.5
-        tail = 5.5 if priority >= 90 else 4.5
+        lead_in = 8.0 if priority >= 90 else 7.0
+        tail = 1.0 if priority >= 90 else 0.5
         start_sec = max(0.0, round(ts - lead_in, 2))
         end_sec = round(ts + tail, 2)
         if video_duration_sec is not None and video_duration_sec > 1.0:
@@ -218,6 +236,7 @@ def build_reel_cache_key(
     keep_audio: bool,
     show_overlays: bool,
     show_watermark: bool = True,
+    music_track: str = "none",
     clips: list[dict[str, Any]],
 ) -> str:
     """Computes a deterministic 16-char hash for a highlight reel configuration."""
@@ -232,8 +251,8 @@ def build_reel_cache_key(
         }
         for c in clips
     ]
-    payload = {
-        "v": 3,
+    payload: dict[str, Any] = {
+        "v": 8,
         "match_id": match_id,
         "aspect_ratio": aspect_ratio,
         "smart_crop": bool(smart_crop),
@@ -242,6 +261,9 @@ def build_reel_cache_key(
         "show_watermark": bool(show_watermark),
         "clips": normalized_clips,
     }
+    clean_track = (music_track or "none").strip().lower()
+    if clean_track and clean_track != "none":
+        payload["music_track"] = clean_track
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
     return digest[:16]
 
@@ -289,8 +311,8 @@ def compute_crop_rect(
         x0, y0, x1, y1 = action_box
         cx = 0.5 * (x0 + x1) * sw
         cy = 0.5 * (y0 + y1) * sh
-        act_w = max(0.35, min(1.0, (x1 - x0) * 1.25)) * sw
-        act_h = max(0.45, min(1.0, (y1 - y0) * 1.25)) * sh
+        act_w = max(0.24, min(1.0, (x1 - x0) * 1.45)) * sw
+        act_h = max(0.28, min(1.0, (y1 - y0) * 1.45)) * sh
     else:
         cx = 0.5 * sw
         cy = 0.5 * sh
@@ -302,7 +324,7 @@ def compute_crop_rect(
         max_h = float(sh) * (0.84 if action_box is not None else 1.0)
         max_w = min(float(sw), max_h * target_ar)
         if action_box is not None:
-            desired_h = max(sh * 0.78, min(max_h, max(act_h, act_w / target_ar)))
+            desired_h = max(sh * 0.48, min(max_h, max(act_h, act_w / target_ar)))
             desired_w = desired_h * target_ar
             if desired_w > sw:
                 desired_w = float(sw)
@@ -314,9 +336,9 @@ def compute_crop_rect(
                 desired_h = float(sh)
                 desired_w = desired_h * target_ar
     else:
-        # Landscape 16:9 crop (optional action zoom)
+        # Landscape 16:9 or framed-vertical 6:5 action window (tight foreground zoom)
         if action_box is not None:
-            desired_w = max(sw * 0.68, min(float(sw) * 0.88, max(act_w, act_h * target_ar)))
+            desired_w = max(sw * 0.34, min(float(sw) * 0.88, max(act_w, act_h * target_ar)))
             desired_h = desired_w / target_ar
             if desired_h > sh * 0.86:
                 desired_h = float(sh) * 0.86
@@ -331,7 +353,7 @@ def compute_crop_rect(
     cw = max(2, min(sw, int(desired_w) & ~1))
     ch = max(2, min(sh, int(desired_h) & ~1))
     x = max(0, min(sw - cw, round(cx - cw * 0.5)))
-    max_y = max(0, int(sh * 0.86) - ch) if action_box is not None and int(sh * 0.86) >= ch else (sh - ch)
+    max_y = max(0, int(sh * 0.90) - ch) if action_box is not None and int(sh * 0.90) >= ch else (sh - ch)
     y = max(0, min(max_y, round(cy - ch * 0.5)))
     return cw, ch, x, y
 
@@ -347,31 +369,35 @@ def _extract_motion_cluster(
         return None
 
     motion = motion_raw.copy()
-    # Zero out top bleachers/spectators and bottom broadcast scoreboard HUD
-    y_top = int(h * 0.28)
-    y_bot = int(h * 0.84)
+    # Exclude extreme top ceiling lights and bottom broadcast scoreboard HUD without chopping standing heads
+    y_top = int(h * 0.08)
+    y_bot = int(h * 0.86)
     motion[:y_top, :] = 0.0
     motion[y_bot:, :] = 0.0
 
-    # Emphasize foreground mat band (y >= 0.48) over background adjacent mats/referees
-    y_fg = int(h * 0.48)
-    motion[y_top:y_fg, :] *= 0.35
+    # Mildly prefer foreground mat band over distant upper background
+    y_fg = int(h * 0.34)
+    motion[y_top:y_fg, :] *= 0.55
 
     peak = float(np.max(motion))
     if peak < 2.0:
         return None
 
-    # 1D horizontal sliding window (~38% of frame width) locks onto the densest grappling cluster
+    # 1D horizontal sliding window (~26% of frame width) locks tightly onto one grappling pair
     col_energy = np.sum(np.where(motion >= peak * 0.22, motion, 0.0), axis=0)
-    win_w = max(8, int(w * 0.38))
+    win_w = max(8, int(w * 0.26))
     if col_energy.size >= win_w:
         csum = np.concatenate(([0.0], np.cumsum(col_energy)))
         win_scores = csum[win_w:] - csum[:-win_w]
+        centers = (np.arange(win_scores.size, dtype=np.float32) + 0.5 * win_w) / float(w)
         if prev_cx is not None:
-            # Gentle temporal continuity prior so the camera glides smoothly with the same pair
-            centers = (np.arange(win_scores.size, dtype=np.float32) + 0.5 * win_w) / float(w)
-            prior = 0.55 + 0.45 * np.exp(-0.5 * ((centers - prev_cx) / 0.28) ** 2)
+            # Strong temporal continuity prior prevents edge bystanders from hijacking the camera
+            prior = 0.15 + 0.85 * np.exp(-0.5 * ((centers - prev_cx) / 0.18) ** 2)
             win_scores = win_scores * prior
+        else:
+            # Foreground mat-interior prior rejects bystanders walking along frame edges
+            center_prior = 0.25 + 0.75 * np.exp(-0.5 * ((centers - 0.50) / 0.22) ** 2)
+            win_scores = win_scores * center_prior
         best_x0 = int(np.argmax(win_scores))
         best_x1 = best_x0 + win_w
     else:
@@ -393,10 +419,10 @@ def _extract_motion_cluster(
     cx = float(np.sum(xs * weights) / w_sum) / float(w)
     cy = float(np.sum(ys * weights) / w_sum) / float(h)
 
-    x0 = max(0.0, min(cx - 0.16, float(np.percentile(xs, 10)) / float(w)))
-    x1 = min(1.0, max(cx + 0.16, float(np.percentile(xs, 90)) / float(w)))
-    y0 = max(0.18, min(cy - 0.18, float(np.percentile(ys, 10)) / float(h)))
-    y1 = min(0.84, max(cy + 0.18, float(np.percentile(ys, 90)) / float(h)))
+    x0 = max(0.0, min(cx - 0.11, float(np.percentile(xs, 10)) / float(w)))
+    x1 = min(1.0, max(cx + 0.11, float(np.percentile(xs, 90)) / float(w)))
+    y0 = max(0.18, min(cy - 0.12, float(np.percentile(ys, 10)) / float(h)))
+    y1 = min(0.84, max(cy + 0.12, float(np.percentile(ys, 90)) / float(h)))
     return (cx, cy, round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4))
 
 
@@ -450,6 +476,485 @@ def build_piecewise_linear_expr(keyframes: list[tuple[float, float]], max_val: i
         seg = f"({v0:.1f}+({dv:.1f})*(t-{t0:.3f})/{dt:.3f})"
         expr = f"if(lt(t,{t1:.3f}),{seg},{expr})"
     return f"clip({expr},0,{max_val})"
+
+
+def _fg_mask_no_shadows(frame_rgb: np.ndarray, bg_rgb: np.ndarray) -> np.ndarray:
+    """Computes foreground mask while suppressing chromaticity-invariant soft floor shadows."""
+    diff_max = np.max(np.abs(frame_rgb - bg_rgb), axis=2)
+    diff_mean = np.mean(np.abs(frame_rgb - bg_rgb), axis=2)
+    raw = (diff_max > 24.0) | (diff_mean > 17.0)
+    lum_a = np.mean(frame_rgb, axis=2)
+    lum_b = np.maximum(np.mean(bg_rgb, axis=2), 1.0)
+    ratio = lum_a / lum_b
+    norm_a = frame_rgb / np.maximum(lum_a[..., None], 1.0)
+    norm_b = bg_rgb / np.maximum(lum_b[..., None], 1.0)
+    chroma_diff = np.max(np.abs(norm_a - norm_b), axis=2)
+    is_shadow = (lum_a > 82.0) & (ratio >= 0.56) & (ratio <= 0.96) & (chroma_diff < 0.14)
+    return raw & (~is_shadow)
+
+
+def _compute_pair_color_hist(arr_rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Computes a 64-bin normalized RGB appearance histogram excluding neutral bright mat pixels."""
+    pix = arr_rgb[mask]
+    if pix.shape[0] < 10:
+        return np.ones(64, dtype=np.float32) / 64.0
+    spread = pix.max(axis=1) - pix.min(axis=1)
+    not_mat = ~((pix.min(axis=1) > 165.0) & (spread < 28.0))
+    if int(np.sum(not_mat)) >= 10:
+        pix = pix[not_mat]
+    bins = np.clip((pix / 64.0).astype(np.int32), 0, 3)
+    idx = bins[:, 0] * 16 + bins[:, 1] * 4 + bins[:, 2]
+    hist = np.bincount(idx, minlength=64).astype(np.float32)
+    hist /= max(1.0, float(np.sum(hist)))
+    return hist
+
+
+def _extract_foreground_pair_blobs(
+    arr_rgb: np.ndarray,
+    bg_rgb: np.ndarray,
+) -> list[tuple[float, float, float, float, float, bool, np.ndarray]]:
+    """Extracts shadow-free, depth-merged foreground grappling pair candidates from a static-camera frame."""
+    a = arr_rgb[::2, ::2]
+    b = bg_rgb[::2, ::2]
+    mask = _fg_mask_no_shadows(a, b)
+    mh, mw = mask.shape
+    if mh < 12 or mw < 12:
+        return []
+
+    visited = np.zeros_like(mask, dtype=bool)
+    raw: list[list[Any]] = []
+    ys_all, xs_all = np.where(mask)
+    for y0, x0 in zip(ys_all.tolist(), xs_all.tolist(), strict=False):
+        if visited[y0, x0]:
+            continue
+        stack = [(y0, x0)]
+        visited[y0, x0] = True
+        mnx = mxx = x0
+        mny = mxy = y0
+        area = 0
+        while stack:
+            cy, cx = stack.pop()
+            area += 1
+            mnx = min(mnx, cx)
+            mxx = max(mxx, cx)
+            mny = min(mny, cy)
+            mxy = max(mxy, cy)
+            for ny, nx in (
+                (cy - 1, cx),
+                (cy + 1, cx),
+                (cy, cx - 1),
+                (cy, cx + 1),
+                (cy - 1, cx - 1),
+                (cy - 1, cx + 1),
+                (cy + 1, cx - 1),
+                (cy + 1, cx + 1),
+            ):
+                if 0 <= ny < mh and 0 <= nx < mw and mask[ny, nx] and not visited[ny, nx]:
+                    visited[ny, nx] = True
+                    stack.append((ny, nx))
+        if area >= 10:
+            bx0, by0 = mnx / float(mw), mny / float(mh)
+            bx1, by1 = (mxx + 1) / float(mw), (mxy + 1) / float(mh)
+            is_edge_giant = (bx0 <= 0.02 or bx1 >= 0.98) and ((by1 - by0) > 0.30 or by0 <= 0.05)
+            raw.append([bx0, by0, bx1, by1, area / float(mw * mh), is_edge_giant])
+
+    raw.sort(key=lambda r: float(r[4]), reverse=True)
+    used = [False] * len(raw)
+    merged: list[tuple[float, float, float, float, float, bool, np.ndarray]] = []
+    for i, item in enumerate(raw):
+        if used[i]:
+            continue
+        seed = list(item)
+        used[i] = True
+        if not seed[5]:
+            for j, other in enumerate(raw):
+                if used[j] or other[5]:
+                    continue
+                gx = max(0.0, max(float(seed[0]) - float(other[2]), float(other[0]) - float(seed[2])))
+                gy = max(0.0, max(float(seed[1]) - float(other[3]), float(other[1]) - float(seed[3])))
+                depth_diff = abs(float(seed[3]) - float(other[3]))
+                x_overlap = min(float(seed[2]), float(other[2])) - max(float(seed[0]), float(other[0]))
+                can_merge = (gx <= 0.035 and gy <= 0.045 and depth_diff <= 0.09) or (
+                    float(other[4]) < 0.006 and gx <= 0.025 and gy <= 0.035 and x_overlap > -0.02
+                )
+                if can_merge:
+                    new_w = max(float(seed[2]), float(other[2])) - min(float(seed[0]), float(other[0]))
+                    if new_w <= 0.34:
+                        seed[0] = min(float(seed[0]), float(other[0]))
+                        seed[1] = min(float(seed[1]), float(other[1]))
+                        seed[2] = max(float(seed[2]), float(other[2]))
+                        seed[3] = max(float(seed[3]), float(other[3]))
+                        seed[4] = float(seed[4]) + float(other[4])
+                        used[j] = True
+        if float(seed[4]) >= 0.0025:
+            ix0, iy0 = int(float(seed[0]) * mw), int(float(seed[1]) * mh)
+            ix1 = max(ix0 + 1, min(mw, int(float(seed[2]) * mw)))
+            iy1 = max(iy0 + 1, min(mh, int(float(seed[3]) * mh)))
+            hist = _compute_pair_color_hist(a[iy0:iy1, ix0:ix1], mask[iy0:iy1, ix0:ix1])
+            merged.append(
+                (
+                    float(seed[0]),
+                    float(seed[1]),
+                    float(seed[2]),
+                    float(seed[3]),
+                    float(seed[4]),
+                    bool(seed[5]),
+                    hist,
+                )
+            )
+    return merged
+
+
+def _build_match_background_model(
+    video_path: Path,
+    *,
+    duration_sec: float,
+    ffmpeg_bin: str,
+    tmp_dir: Path,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Builds a ghost-free temporal-mode background and foreground pair color signature for static cameras."""
+    if duration_sec < 15.0:
+        return None
+    n_samples = 12
+    t_start = min(15.0, duration_sec * 0.04)
+    t_end = max(t_start + 5.0, duration_sec * 0.95)
+    frames: list[np.ndarray] = []
+    for k in range(n_samples):
+        ts = t_start + k * ((t_end - t_start) / float(max(1, n_samples - 1)))
+        fp = tmp_dir / f"bg_sample_{k:02d}.jpg"
+        proc = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-ss",
+                f"{ts:.2f}",
+                "-i",
+                str(video_path),
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=320:180",
+                "-q:v",
+                "5",
+                str(fp),
+                "-loglevel",
+                "error",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0 and fp.is_file():
+            with contextlib.suppress(OSError), Image.open(fp) as im:
+                arr = np.asarray(im.convert("RGB"), dtype=np.float32)
+                if not frames or arr.shape == frames[0].shape:
+                    frames.append(arr)
+    if len(frames) < 6:
+        return None
+
+    stack = np.stack(frames, axis=0)
+    n, h, w, _ = stack.shape
+    raw_med = np.median(stack, axis=0)
+    mad = np.median(np.abs(stack - raw_med[None, ...]), axis=0).mean(axis=2)
+    static_ratio = float(np.mean(mad < 8.0))
+    if static_ratio < 0.60:
+        return None
+
+    # Temporal-mode background eliminates ghosts where athletes spend >50% of the match
+    best_score = np.full((h, w), -1.0, dtype=np.float32)
+    best_count = np.zeros((h, w), dtype=np.float32)
+    bg_mode = np.empty((h, w, 3), dtype=np.float32)
+    for k in range(n):
+        diff = np.max(np.abs(stack - stack[k : k + 1]), axis=3)
+        inliers = diff < 10.0
+        count = np.sum(inliers, axis=0).astype(np.float32)
+        tight = 1.0 - np.sum(np.where(inliers, diff, 0.0), axis=0) / (np.maximum(count, 1.0) * 10.0)
+        score = count + 0.5 * tight
+        better = score > best_score
+        best_score = np.where(better, score, best_score)
+        best_count = np.where(better, count, best_count)
+        bg_mode = np.where(better[..., None], stack[k], bg_mode)
+
+    diff_win = np.max(np.abs(stack - bg_mode[None, ...]), axis=3)
+    inlier_win = (diff_win < 12.0)[..., None].astype(np.float32)
+    bg_clean = np.sum(stack * inlier_win, axis=0) / np.maximum(np.sum(inlier_win, axis=0), 1.0)
+
+    # Spatial median repair on rare low-consensus pixels (<45% agreement)
+    low_conf = best_count < max(3.0, 0.45 * n)
+    if bool(np.any(low_conf)) and int(np.sum(low_conf)) < int(0.15 * h * w):
+        ys_lc, xs_lc = np.where(low_conf)
+        bg_fixed = bg_clean.copy()
+        for y_i, x_i in zip(ys_lc.tolist(), xs_lc.tolist(), strict=False):
+            y0_w, y1_w = max(0, y_i - 6), min(h, y_i + 7)
+            x0_w, x1_w = max(0, x_i - 6), min(w, x_i + 7)
+            good_nb = ~low_conf[y0_w:y1_w, x0_w:x1_w]
+            if bool(np.any(good_nb)):
+                bg_fixed[y_i, x_i] = np.median(bg_clean[y0_w:y1_w, x0_w:x1_w][good_nb], axis=0)
+        bg_clean = bg_fixed
+
+    # Learn match-wide foreground pair color appearance histogram
+    match_hists: list[np.ndarray] = []
+    for k in range(n):
+        blobs = _extract_foreground_pair_blobs(stack[k], bg_clean)
+        best_h: np.ndarray | None = None
+        best_sc = -1.0
+        for x0, _y0, x1, y1, area, is_edge, hist in blobs:
+            if is_edge:
+                continue
+            cx = 0.5 * (x0 + x1)
+            depth_w = max(0.05, y1 - 0.35) ** 2.2
+            center_w = 0.35 + 0.65 * float(np.exp(-0.5 * ((cx - 0.5) / 0.28) ** 2))
+            sc = (min(area, 0.12) ** 0.85) * depth_w * center_w
+            if sc > best_sc:
+                best_sc = sc
+                best_h = hist
+        if best_h is not None:
+            match_hists.append(best_h)
+    if match_hists:
+        pair_hist = np.mean(match_hists, axis=0).astype(np.float32)
+        pair_hist /= max(1e-6, float(np.sum(pair_hist)))
+    else:
+        pair_hist = np.ones(64, dtype=np.float32) / 64.0
+
+    return bg_clean, pair_hist
+
+
+def _build_contained_gimbal_path(
+    times: list[float],
+    padded_boxes: list[tuple[float, float, float, float]],
+    *,
+    cw_norm: float,
+    ch_norm: float,
+    dur_sec: float,
+) -> list[tuple[float, float, float]]:
+    """Builds a virtual-tripod deadband gimbal path guaranteed to keep padded athlete boxes in frame."""
+    if not times or not padded_boxes:
+        return []
+    half_w = 0.5 * cw_norm
+    half_h = 0.5 * ch_norm
+
+    def _safe_bounds(box: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+        px0, py0, px1, py1 = box
+        min_cx = max(half_w, px1 - half_w)
+        max_cx = min(1.0 - half_w, px0 + half_w)
+        if min_cx > max_cx:
+            mid_x = max(half_w, min(1.0 - half_w, 0.5 * (px0 + px1)))
+            min_cx = max_cx = mid_x
+        min_cy = max(half_h, py1 - half_h)
+        max_cy = min(1.0 - half_h, py0 + half_h)
+        if min_cy > max_cy:
+            mid_y = max(half_h, min(1.0 - half_h, 0.5 * (py0 + py1)))
+            min_cy = max_cy = mid_y
+        return min_cx, max_cx, min_cy, max_cy
+
+    # Deadband pass: keep camera rock-steady while the pair stays comfortably inside the safe zone
+    deadband_pts: list[tuple[float, float, float]] = []
+    bounds_list: list[tuple[float, float, float, float]] = []
+    first_cx = 0.5 * (padded_boxes[0][0] + padded_boxes[0][2])
+    first_cy = 0.5 * (padded_boxes[0][1] + padded_boxes[0][3])
+    b0 = _safe_bounds(padded_boxes[0])
+    hold_cx = max(b0[0], min(b0[1], first_cx))
+    hold_cy = max(b0[2], min(b0[3], first_cy))
+
+    for t_i, box in zip(times, padded_boxes, strict=False):
+        min_cx, max_cx, min_cy, max_cy = _safe_bounds(box)
+        bounds_list.append((min_cx, max_cx, min_cy, max_cy))
+        des_cx = 0.5 * (box[0] + box[2])
+        des_cy = 0.5 * (box[1] + box[3])
+        if min_cx <= hold_cx <= max_cx and abs(des_cx - hold_cx) < 0.045:
+            hold_cx = hold_cx + 0.15 * (des_cx - hold_cx)
+        else:
+            hold_cx = max(min_cx, min(max_cx, 0.65 * des_cx + 0.35 * hold_cx))
+        if min_cy <= hold_cy <= max_cy and abs(des_cy - hold_cy) < 0.045:
+            hold_cy = hold_cy + 0.15 * (des_cy - hold_cy)
+        else:
+            hold_cy = max(min_cy, min(max_cy, 0.65 * des_cy + 0.35 * hold_cy))
+        hold_cx = max(min_cx, min(max_cx, hold_cx))
+        hold_cy = max(min_cy, min(max_cy, hold_cy))
+        deadband_pts.append((t_i, hold_cx, hold_cy))
+
+    smoothed = _smooth_trajectory(deadband_pts, max_pan_speed=0.18)
+
+    # Final containment clamp guarantees no head or limb gets cropped by smoothing lag
+    contained: list[tuple[float, float, float]] = []
+    for (t_i, scx, scy), (min_cx, max_cx, min_cy, max_cy) in zip(smoothed, bounds_list, strict=False):
+        contained.append(
+            (
+                t_i,
+                round(max(min_cx, min(max_cx, scx)), 4),
+                round(max(min_cy, min(max_cy, scy)), 4),
+            )
+        )
+
+    if contained:
+        contained.insert(0, (0.0, contained[0][1], contained[0][2]))
+        contained.append((round(dur_sec, 3), contained[-1][1], contained[-1][2]))
+    return contained
+
+
+def _detect_static_camera_pair_track(
+    video_path: Path,
+    *,
+    start_sec: float,
+    dur_sec: float,
+    ffmpeg_bin: str,
+    tmp_dir: Path,
+    clip_idx: int,
+    bg_clean: np.ndarray,
+    pair_hist: np.ndarray,
+    src_w: int,
+    src_h: int,
+    fg_w: int,
+    fg_h: int,
+) -> tuple[tuple[int, int, int, int], list[tuple[float, float, float]]] | None:
+    """Tracks the foreground grappling pair on a static camera with shadow-free segmentation and color lock."""
+    sample_fps = 2.0
+    pattern = tmp_dir / f"fgtrack_{clip_idx:02d}_%02d.jpg"
+    proc = subprocess.run(
+        [
+            ffmpeg_bin,
+            "-y",
+            "-ss",
+            f"{max(0.0, start_sec):.3f}",
+            "-t",
+            f"{max(0.5, dur_sec):.3f}",
+            "-i",
+            str(video_path),
+            "-vf",
+            f"fps={sample_fps:.2f},scale=320:180",
+            "-q:v",
+            "4",
+            str(pattern),
+            "-loglevel",
+            "error",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+
+    frame_files = sorted(tmp_dir.glob(f"fgtrack_{clip_idx:02d}_*.jpg"))[:24]
+    frame_blobs: list[list[tuple[float, float, float, float, float, bool, np.ndarray]]] = []
+    for fp in frame_files:
+        with contextlib.suppress(OSError), Image.open(fp) as im:
+            arr = np.asarray(im.convert("RGB"), dtype=np.float32)
+            if arr.shape == bg_clean.shape:
+                frame_blobs.append(_extract_foreground_pair_blobs(arr, bg_clean))
+    if len(frame_blobs) < 2:
+        return None
+
+    # Anchor clip on median position of the top appearance + foreground-depth matched pair
+    prelim: list[tuple[float, float, float, float, float, bool, np.ndarray]] = []
+    for blobs in frame_blobs:
+        best_b = None
+        best_sc = -1.0
+        for b in blobs:
+            x0, _y0, x1, y1, area, is_edge, hist = b
+            if is_edge:
+                continue
+            cx = 0.5 * (x0 + x1)
+            depth_w = max(0.05, y1 - 0.35) ** 2.3
+            center_w = 0.35 + 0.65 * float(np.exp(-0.5 * ((cx - 0.5) / 0.28) ** 2))
+            app_sim = float(np.sum(np.sqrt(np.maximum(0.0, hist * pair_hist))))
+            sc = (min(area, 0.12) ** 0.85) * depth_w * center_w * (0.20 + 0.80 * app_sim)
+            if sc > best_sc:
+                best_sc = sc
+                best_b = b
+        if best_b is not None:
+            prelim.append(best_b)
+    if not prelim:
+        return None
+
+    anchor_cx = float(np.median([0.5 * (b[0] + b[2]) for b in prelim]))
+    anchor_cy = float(np.median([0.5 * (b[1] + b[3]) for b in prelim]))
+
+    # Frame-by-frame continuous pair tracking locked to appearance + proximity
+    track: list[tuple[float, float, float, float]] = []
+    prev_cx, prev_cy = anchor_cx, anchor_cy
+    for blobs in frame_blobs:
+        best_b = None
+        best_sc = -1.0
+        for b in blobs:
+            x0, y0, x1, y1, area, is_edge, hist = b
+            if is_edge:
+                continue
+            cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+            dist = ((cx - prev_cx) ** 2 + (cy - prev_cy) ** 2) ** 0.5
+            if dist > 0.20:
+                continue
+            depth_w = max(0.05, y1 - 0.35) ** 2.0
+            app_sim = float(np.sum(np.sqrt(np.maximum(0.0, hist * pair_hist))))
+            cont_w = float(np.exp(-0.5 * (dist / 0.09) ** 2))
+            sc = (min(area, 0.12) ** 0.85) * depth_w * (0.20 + 0.80 * app_sim) * (0.20 + 0.80 * cont_w)
+            if sc > best_sc:
+                best_sc = sc
+                best_b = b
+        if best_b is not None:
+            prev_cx = 0.5 * (best_b[0] + best_b[2])
+            prev_cy = 0.5 * (best_b[1] + best_b[3])
+            track.append((best_b[0], best_b[1], best_b[2], best_b[3]))
+        elif track:
+            track.append(track[-1])
+        else:
+            track.append((anchor_cx - 0.11, anchor_cy - 0.11, anchor_cx + 0.11, anchor_cy + 0.11))
+
+    # 3-frame rolling median eliminates single-frame mask jitter
+    m = len(track)
+    smooth_boxes = [
+        (
+            float(np.median([track[j][0] for j in range(max(0, i - 1), min(m, i + 2))])),
+            float(np.median([track[j][1] for j in range(max(0, i - 1), min(m, i + 2))])),
+            float(np.median([track[j][2] for j in range(max(0, i - 1), min(m, i + 2))])),
+            float(np.median([track[j][3] for j in range(max(0, i - 1), min(m, i + 2))])),
+        )
+        for i in range(m)
+    ]
+
+    # Asymmetric athlete padding: extra headroom above heads, comfortable limb margins
+    padded: list[tuple[float, float, float, float]] = []
+    for x0, y0, x1, y1 in smooth_boxes:
+        bw, bh = x1 - x0, y1 - y0
+        px0 = max(0.0, x0 - max(0.03, bw * 0.16))
+        px1 = min(1.0, x1 + max(0.03, bw * 0.16))
+        py0 = max(0.0, y0 - max(0.05, bh * 0.20))
+        py1 = min(1.0, y1 + max(0.03, bh * 0.12))
+        padded.append((px0, py0, px1, py1))
+
+    fg_ar = float(fg_w) / float(max(1, fg_h))
+    src_ar = float(src_w) / float(max(1, src_h))
+    req_w = max(
+        float(np.percentile([p[2] - p[0] for p in padded], 95)),
+        float(np.percentile([p[3] - p[1] for p in padded], 95)) * fg_ar / src_ar,
+    )
+    min_w_norm = 0.28 if src_ar >= 1.0 else 0.45
+    max_w_norm = 0.62 if fg_ar <= 1.25 else 0.84
+    cw_norm = max(min_w_norm, min(max_w_norm, req_w))
+    ch_norm = cw_norm * src_ar / fg_ar
+    if ch_norm > 0.90:
+        ch_norm = 0.90
+        cw_norm = ch_norm * fg_ar / src_ar
+
+    cw = max(2, min(src_w, round(cw_norm * src_w) & ~1))
+    ch = max(2, min(src_h, round(ch_norm * src_h) & ~1))
+    cw_norm_eff = cw / float(src_w)
+    ch_norm_eff = ch / float(src_h)
+
+    step_dt = dur_sec / float(max(1, m))
+    times = [min(dur_sec, (i + 0.5) * step_dt) for i in range(m)]
+    trajectory = _build_contained_gimbal_path(
+        times,
+        padded,
+        cw_norm=cw_norm_eff,
+        ch_norm=ch_norm_eff,
+        dur_sec=dur_sec,
+    )
+    init_cx = trajectory[0][1] if trajectory else anchor_cx
+    init_cy = trajectory[0][2] if trajectory else anchor_cy
+    cx_px = max(0, min(src_w - cw, round(init_cx * src_w - cw * 0.5)))
+    cy_px = max(0, min(src_h - ch, round(init_cy * src_h - ch * 0.5)))
+    return (cw, ch, cx_px, cy_px), trajectory
 
 
 def _detect_mat_action_trajectory(
@@ -509,7 +1014,13 @@ def _detect_mat_action_trajectory(
     if not pair_diffs:
         return None
 
-    avg_motion = np.mean(pair_diffs, axis=0)
+    # Persistent-motion anchor: median + clipped mean rejects transient bystanders crossing the lens
+    if len(pair_diffs) >= 3:
+        avg_motion = 0.65 * np.median(pair_diffs, axis=0) + 0.35 * np.mean(
+            np.minimum(pair_diffs, 25.0), axis=0
+        )
+    else:
+        avg_motion = np.mean(pair_diffs, axis=0)
     overall = _extract_motion_cluster(avg_motion)
     if overall is None:
         return None
@@ -552,92 +1063,70 @@ def _render_highlight_overlay_png(
     framed_vertical: bool = False,
     frame_y: int = 310,
     frame_h: int = 600,
-    show_caption: bool = True,
+    show_caption: bool = False,
     show_watermark: bool = True,
+    clip_index: int = 1,
+    total_clips: int = 1,
 ) -> Path:
-    """Renders modular transparent RGBA overlays (optional top badge and/or technique tag)."""
+    """Renders clean full-bleed editorial Instagram Reels overlays (scrims, subtle wordmark, optional tag)."""
+    _ = (score_label, framed_vertical, frame_y, frame_h)
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    grad = np.zeros((height, width, 4), dtype=np.uint8)
+
+    # Subtle top editorial vignette so watermark and top framing feel polished
+    top_h = min(height // 4, 220)
+    if show_watermark or show_caption:
+        y_top = np.linspace(1.0, 0.0, top_h, dtype=np.float32)
+        alpha_top = (120.0 * (y_top**1.7)).astype(np.uint8)
+        grad[:top_h, :, 0:3] = (8, 10, 14)
+        grad[:top_h, :, 3] = alpha_top[:, None]
+
+    # Soft bottom gradient scrim when optional move tags are shown
+    if show_caption:
+        bot_h = min(height // 3, 380)
+        y_bot = np.linspace(0.0, 1.0, bot_h, dtype=np.float32)
+        alpha_bot = (195.0 * (y_bot**1.5)).astype(np.uint8)
+        grad[height - bot_h :, :, 0:3] = (8, 10, 14)
+        grad[height - bot_h :, :, 3] = alpha_bot[:, None]
+
+    img = Image.alpha_composite(img, Image.fromarray(grad, "RGBA"))
     draw = ImageDraw.Draw(img)
 
-    if framed_vertical:
-        # Subtle hairline frame dividers around the wide action window
-        draw.rectangle([(0, frame_y - 2), (width, frame_y)], fill=(248, 250, 252, 42))
-        draw.rectangle([(0, frame_y + frame_h), (width, frame_y + frame_h + 2)], fill=(248, 250, 252, 42))
-
     if show_watermark:
-        mark_font = _load_font(22, bold=True)
-        pill_w, pill_h = 166, 44
-        if framed_vertical:
-            mx = (width - pill_w) // 2
-            my = max(48, frame_y - 74)
-        else:
-            mx = width - pill_w - 28
-            my = 24
-        draw.rounded_rectangle(
-            [(mx, my), (mx + pill_w, my + pill_h)],
-            radius=10,
-            fill=(11, 14, 19, 195),
-            outline=(248, 250, 252, 55),
-            width=1,
-        )
-        draw.text((mx + 22, my + 10), "RollMetrics", fill=(*WHITE, 238), font=mark_font)
+        wm_font = _load_font(20 if height > width else 22, bold=True)
+        wm_text = "ROLLMETRICS"
+        bbox = draw.textbbox((0, 0), wm_text, font=wm_font)
+        tw = bbox[2] - bbox[0]
+        wm_x = width - tw - 32
+        wm_y = 58 if height > width else 26
+        draw.text((wm_x, wm_y), wm_text, fill=(*WHITE, 175), font=wm_font)
 
     if show_caption:
-        clean_score = (score_label or "").strip()
-        if clean_score in ("0 - 0", "0(0) - 0(0)"):
-            clean_score = ""
-
         clean_call = (call or "Highlight").strip()
         clean_detail = (detail or "").strip()
-        if clean_detail and clean_detail.lower() != clean_call.lower():
-            eyebrow_text = clean_call.upper()[:28]
-            headline_text = clean_detail[:30]
-        else:
-            eyebrow_text = "HIGHLIGHT"
-            headline_text = clean_call[:30]
+        is_score_call = any(tok in clean_call.upper() for tok in ("PTS", "ADV", "PEN", "+"))
+        headline_text = (
+            clean_detail
+            if clean_detail and clean_detail.lower() != clean_call.lower()
+            else ("Key Exchange" if is_score_call else clean_call)
+        ).upper()[:24]
+        eyebrow_text = f"{clip_index:02d} / {max(1, total_clips):02d}"
 
-        if framed_vertical:
-            margin_x = 28
-            card_w = width - margin_x * 2
-            card_h = 110
-            cy0 = min(height - card_h - 56, frame_y + frame_h + 36)
-        else:
-            margin_x = 28
-            card_w = min(width - margin_x * 2, 580)
-            card_h = 98
-            cy0 = height - 36 - card_h
+        num_font = _load_font(21, bold=True)
+        move_font = _load_font(44 if height > width else 38, bold=True)
+        base_x = 42
+        base_y = height - 290 if height > width else height - 122
 
-        draw.rounded_rectangle(
-            [(margin_x, cy0), (margin_x + card_w, cy0 + card_h)],
-            radius=12,
-            fill=(11, 14, 19, 218),
-            outline=(36, 48, 64, 225),
-            width=1,
-        )
-        draw.rectangle(
-            [(margin_x, cy0 + 10), (margin_x + 7, cy0 + card_h - 10)],
-            fill=(*EMERALD, 255),
-        )
-
-        eyebrow_font = _load_font(20, bold=True)
-        headline_font = _load_font(32, bold=True)
-        score_font = _load_font(22, bold=True)
-
-        draw.text((margin_x + 24, cy0 + 16), eyebrow_text, fill=(*EMERALD, 255), font=eyebrow_font)
-        draw.text((margin_x + 24, cy0 + 48), headline_text, fill=(*WHITE, 255), font=headline_font)
-
-        if clean_score:
-            badge_w = max(106, len(clean_score) * 13 + 32)
-            bx0 = margin_x + card_w - badge_w - 16
-            by0 = cy0 + (card_h - 42) // 2
-            draw.rounded_rectangle(
-                [(bx0, by0), (bx0 + badge_w, by0 + 42)],
-                radius=8,
-                fill=(17, 24, 39, 240),
-                outline=(*EMERALD, 190),
-                width=1,
-            )
-            draw.text((bx0 + 16, by0 + 9), clean_score, fill=(*WHITE, 255), font=score_font)
+        shadow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        sdraw = ImageDraw.Draw(shadow)
+        sdraw.text((base_x + 20, base_y), eyebrow_text, fill=(0, 0, 0, 195), font=num_font)
+        sdraw.text((base_x + 20, base_y + 28), headline_text, fill=(0, 0, 0, 215), font=move_font)
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=4))
+        img = Image.alpha_composite(img, shadow)
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([(base_x, base_y + 4), (base_x + 4, base_y + 78)], fill=(*EMERALD, 255))
+        draw.text((base_x + 20, base_y), eyebrow_text, fill=(*EMERALD, 255), font=num_font)
+        draw.text((base_x + 20, base_y + 28), headline_text, fill=(*WHITE, 250), font=move_font)
 
     img.save(out_png, format="PNG")
     return out_png
@@ -651,11 +1140,12 @@ def render_highlight_reel(
     aspect_ratio: str = "9:16",
     smart_crop: bool = True,
     keep_audio: bool = True,
-    show_overlays: bool = True,
+    show_overlays: bool = False,
     show_watermark: bool = True,
+    music_track: str = "none",
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Renders a social-ready highlight MP4 (H.264 yuv420p CFR 30fps +faststart)."""
+    """Renders a full-bleed Instagram Reels style highlight MP4 (H.264 yuv420p CFR 30fps +faststart)."""
     if not clips:
         raise ValueError("At least one highlight clip is required.")
     if aspect_ratio not in ASPECT_DIMENSIONS:
@@ -676,13 +1166,29 @@ def render_highlight_reel(
     with tempfile.TemporaryDirectory(prefix="rollmetrics_highlight_") as tmp_s:
         tmp_dir = Path(tmp_s)
         part_paths: list[Path] = []
+        part_durs: list[float] = []
         total_duration = 0.0
+
+        src_w = meta.width or 1280
+        src_h = meta.height or 720
+        fg_w, fg_h = target_w, target_h
+
+        bg_model: tuple[np.ndarray, np.ndarray] | None = None
+        if smart_crop:
+            with contextlib.suppress(OSError, RuntimeError, ValueError):
+                bg_model = _build_match_background_model(
+                    src,
+                    duration_sec=meta.duration_sec,
+                    ffmpeg_bin=ffmpeg_bin,
+                    tmp_dir=tmp_dir,
+                )
+
+        sports_grade = "eq=contrast=1.08:saturation=1.18:brightness=-0.02:gamma=0.98,unsharp=5:5:0.45:5:5:0.0"
 
         for idx, clip in enumerate(clips, start=1):
             start_sec = max(0.0, min(float(clip.get("start_sec", 0.0)), max(0.0, meta.duration_sec - 0.3)))
             raw_end = float(clip.get("end_sec", start_sec + 5.0))
             dur_sec = max(0.5, min(raw_end - start_sec, max(0.5, meta.duration_sec - start_sec)))
-            total_duration += dur_sec
 
             if progress_cb:
                 pct = 15 + int((idx - 1) / max(1, len(clips)) * 68)
@@ -690,7 +1196,27 @@ def render_highlight_reel(
 
             action_box: tuple[float, float, float, float] | None = None
             trajectory: list[tuple[float, float, float]] = []
-            if smart_crop:
+            static_crop_rect: tuple[int, int, int, int] | None = None
+            if smart_crop and bg_model is not None:
+                with contextlib.suppress(OSError, RuntimeError, ValueError):
+                    static_res = _detect_static_camera_pair_track(
+                        src,
+                        start_sec=start_sec,
+                        dur_sec=dur_sec,
+                        ffmpeg_bin=ffmpeg_bin,
+                        tmp_dir=tmp_dir,
+                        clip_idx=idx,
+                        bg_clean=bg_model[0],
+                        pair_hist=bg_model[1],
+                        src_w=src_w,
+                        src_h=src_h,
+                        fg_w=fg_w,
+                        fg_h=fg_h,
+                    )
+                    if static_res is not None:
+                        static_crop_rect, trajectory = static_res
+
+            if smart_crop and static_crop_rect is None:
                 with contextlib.suppress(OSError, RuntimeError, ValueError):
                     detected = _detect_mat_action_trajectory(
                         src,
@@ -703,23 +1229,27 @@ def render_highlight_reel(
                     if detected is not None:
                         action_box, trajectory = detected
 
-            src_w = meta.width or 1280
-            src_h = meta.height or 720
-            is_framed_vertical = aspect_ratio == "9:16" and src_w >= src_h
-            fg_w, fg_h = (target_w, 600) if is_framed_vertical else (target_w, target_h)
-            frame_y = (target_h - fg_h) // 2 - 20 if is_framed_vertical else 0
-
-            cw, ch, cx, cy = compute_crop_rect(
-                src_w,
-                src_h,
-                fg_w,
-                fg_h,
-                action_box=action_box,
-            )
+            if static_crop_rect is not None:
+                cw, ch, cx, cy = static_crop_rect
+            else:
+                cw, ch, cx, cy = compute_crop_rect(
+                    src_w,
+                    src_h,
+                    fg_w,
+                    fg_h,
+                    action_box=action_box,
+                )
 
             if trajectory and len(trajectory) >= 2:
                 max_x = max(0, src_w - cw)
-                max_y = max(0, int(src_h * 0.86) - ch) if int(src_h * 0.86) >= ch else max(0, src_h - ch)
+                if static_crop_rect is not None:
+                    max_y = max(0, src_h - ch)
+                else:
+                    max_y = (
+                        max(0, int(src_h * 0.86) - ch)
+                        if int(src_h * 0.86) >= ch
+                        else max(0, src_h - ch)
+                    )
                 x_kfs = [(t_k, cx_k * src_w - cw * 0.5) for t_k, cx_k, _ in trajectory]
                 y_kfs = [(t_k, cy_k * src_h - ch * 0.5) for t_k, _, cy_k in trajectory]
                 x_expr = build_piecewise_linear_expr(x_kfs, max_x)
@@ -728,9 +1258,17 @@ def render_highlight_reel(
             else:
                 crop_filter = f"setpts=PTS-STARTPTS,crop={cw}:{ch}:{cx}:{cy}"
 
+            # Smooth 0.60x slow-mo climax beat on the final 1.6s of full clips (>= 5.5s)
+            use_slow_climax = dur_sec >= 5.5
+            slow_src_dur = 1.6 if use_slow_climax else 0.0
+            slow_factor = 0.60
+            normal_dur = dur_sec - slow_src_dur
+            clip_out_dur = normal_dur + (slow_src_dur / slow_factor if use_slow_climax else 0.0)
+            total_duration += clip_out_dur
+
             part_mp4 = tmp_dir / f"clip_{idx:02d}.mp4"
-            fade_dur = min(0.18, dur_sec * 0.25)
-            fade_out_start = max(0.0, dur_sec - fade_dur)
+            fade_dur = min(0.18, clip_out_dur * 0.25)
+            fade_out_start = max(0.0, clip_out_dur - fade_dur)
 
             cmd = [
                 ffmpeg_bin,
@@ -744,7 +1282,7 @@ def render_highlight_reel(
             ]
 
             overlay_input_idx: int | None = None
-            if show_overlays or show_watermark or is_framed_vertical:
+            if show_overlays or show_watermark:
                 overlay_png = _render_highlight_overlay_png(
                     width=target_w,
                     height=target_h,
@@ -752,64 +1290,82 @@ def render_highlight_reel(
                     detail=str(clip.get("detail") or ""),
                     score_label=str(clip.get("score_label") or ""),
                     out_png=tmp_dir / f"overlay_{idx:02d}.png",
-                    framed_vertical=is_framed_vertical,
-                    frame_y=frame_y,
-                    frame_h=fg_h,
                     show_caption=show_overlays,
                     show_watermark=show_watermark,
+                    clip_index=idx,
+                    total_clips=len(clips),
                 )
-                cmd.extend(["-i", str(overlay_png)])
+                cmd.extend(["-loop", "1", "-t", f"{clip_out_dur:.3f}", "-i", str(overlay_png)])
                 overlay_input_idx = 1
 
             if keep_audio and not src_has_audio:
-                # Provide silent stereo track so concat stays consistent if mixed
-                cmd.extend(["-f", "lavfi", "-t", f"{dur_sec:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
+                cmd.extend(
+                    [
+                        "-f",
+                        "lavfi",
+                        "-t",
+                        f"{clip_out_dur:.3f}",
+                        "-i",
+                        "anullsrc=channel_layout=stereo:sample_rate=48000",
+                    ]
+                )
                 audio_input_idx = 2 if overlay_input_idx is not None else 1
             else:
                 audio_input_idx = 0
 
             filter_parts: list[str] = []
-            if is_framed_vertical:
-                # Instagram Reels framed 9:16: dark blurred ambient mat fill + wider 6:5 panning action window
-                bg_crop_h = max(2, int(src_h * 0.85) & ~1)
-                filter_parts.append("[0:v]split=2[vbg_in][vfg_in]")
+            base_chain = f"{crop_filter},scale={target_w}:{target_h}:flags=lanczos,setsar=1,{sports_grade}"
+            if use_slow_climax:
+                filter_parts.append(f"[0:v]{base_chain},split=2[vn][vs]")
+                filter_parts.append(f"[vn]trim=start=0:end={normal_dur:.3f},setpts=PTS-STARTPTS[v1]")
                 filter_parts.append(
-                    f"[vbg_in]setpts=PTS-STARTPTS,crop={src_w}:{bg_crop_h}:0:0,"
-                    f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,"
-                    f"crop={target_w}:{target_h},gblur=sigma=20,eq=brightness=-0.16:saturation=0.75,"
-                    f"setsar=1,fps=30[vbg]"
+                    f"[vs]trim=start={normal_dur:.3f}:end={dur_sec:.3f},"
+                    f"setpts=(PTS-STARTPTS)/{slow_factor:.2f},minterpolate=fps=30:mi_mode=blend[v2]"
                 )
-                filter_parts.append(
-                    f"[vfg_in]{crop_filter},scale={fg_w}:{fg_h}:flags=lanczos,setsar=1,fps=30[vfg]"
-                )
-                if overlay_input_idx is not None:
-                    filter_parts.append(f"[vbg][vfg]overlay=0:{frame_y}[vcomp]")
-                    filter_parts.append(f"[vcomp][{overlay_input_idx}:v]overlay=0:0[vout]")
+                filter_parts.append("[v1][v2]concat=n=2:v=1:a=0,fps=30[vbase]")
+            else:
+                filter_parts.append(f"[0:v]{base_chain},fps=30[vbase]")
+
+            if overlay_input_idx is not None:
+                if show_overlays and clip_out_dur >= 1.5:
+                    ov_out_st = max(0.7, clip_out_dur - 0.45)
+                    filter_parts.append(
+                        f"[{overlay_input_idx}:v]format=rgba,"
+                        f"fade=t=in:st=0.25:d=0.35:alpha=1,fade=t=out:st={ov_out_st:.2f}:d=0.35:alpha=1[ovf]"
+                    )
+                    filter_parts.append("[vbase][ovf]overlay=0:0:shortest=1,format=yuv420p[vout]")
                 else:
-                    filter_parts.append(f"[vbg][vfg]overlay=0:{frame_y}[vout]")
+                    filter_parts.append(
+                        f"[vbase][{overlay_input_idx}:v]overlay=0:0:shortest=1,format=yuv420p[vout]"
+                    )
                 video_map = "[vout]"
             else:
-                video_chain = (
-                    f"{crop_filter},"
-                    f"scale={target_w}:{target_h}:flags=lanczos,"
-                    f"setsar=1,fps=30"
-                )
-                if overlay_input_idx is not None:
-                    filter_parts.append(f"[0:v]{video_chain}[vbase]")
-                    filter_parts.append(f"[vbase][{overlay_input_idx}:v]overlay=0:0[vout]")
-                    video_map = "[vout]"
-                else:
-                    filter_parts.append(f"[0:v]{video_chain}[vout]")
-                    video_map = "[vout]"
+                filter_parts.append("[vbase]format=yuv420p[vout]")
+                video_map = "[vout]"
 
             if keep_audio:
                 if src_has_audio:
-                    filter_parts.append(
-                        f"[{audio_input_idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
-                        f"afade=t=in:st=0:d={fade_dur:.3f},afade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f}[aout]"
-                    )
+                    if use_slow_climax:
+                        filter_parts.append(f"[{audio_input_idx}:a]asplit=2[an][as]")
+                        filter_parts.append(f"[an]atrim=start=0:end={normal_dur:.3f},asetpts=PTS-STARTPTS[a1]")
+                        filter_parts.append(
+                            f"[as]atrim=start={normal_dur:.3f}:end={dur_sec:.3f},"
+                            f"asetpts=PTS-STARTPTS,atempo={slow_factor:.2f},volume=0.80[a2]"
+                        )
+                        filter_parts.append(
+                            "[a1][a2]concat=n=2:v=0:a=1,aresample=48000,aformat=channel_layouts=stereo,"
+                            "highpass=f=90,dynaudnorm=f=150:g=15[aout]"
+                        )
+                    else:
+                        filter_parts.append(
+                            f"[{audio_input_idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                            f"highpass=f=90,dynaudnorm=f=150:g=15,"
+                            f"afade=t=in:st=0:d={fade_dur:.3f},afade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f}[aout]"
+                        )
                 else:
-                    filter_parts.append(f"[{audio_input_idx}:a]aformat=sample_rates=48000:channel_layouts=stereo[aout]")
+                    filter_parts.append(
+                        f"[{audio_input_idx}:a]aformat=sample_rates=48000:channel_layouts=stereo[aout]"
+                    )
 
             cmd.extend(["-filter_complex", ";".join(filter_parts), "-map", video_map])
             if keep_audio:
@@ -824,12 +1380,13 @@ def render_highlight_reel(
                     "-preset",
                     "veryfast",
                     "-crf",
-                    "22",
+                    "21",
                     "-pix_fmt",
                     "yuv420p",
                     "-r",
                     "30",
-                    "-shortest",
+                    "-t",
+                    f"{clip_out_dur:.3f}",
                     str(part_mp4),
                 ]
             )
@@ -838,33 +1395,140 @@ def render_highlight_reel(
             if proc.returncode != 0 or not part_mp4.is_file():
                 raise RuntimeError(f"Highlight clip {idx} render failed: {proc.stderr.strip()[-400:]}")
             part_paths.append(part_mp4)
+            part_durs.append(clip_out_dur)
 
         if progress_cb:
             progress_cb(88, "Stitching final highlight reel")
 
-        concat_txt = tmp_dir / "concat.txt"
-        concat_txt.write_text(
-            "\n".join(f"file '{p.as_posix()}'" for p in part_paths) + "\n",
-            encoding="utf-8",
-        )
-        concat_cmd = [
-            ffmpeg_bin,
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(concat_txt),
-            "-c",
-            "copy",
-            "-movflags",
-            "+faststart",
-            str(out),
-        ]
-        proc_concat = subprocess.run(concat_cmd, capture_output=True, text=True, check=False)
+        xfade_d = 0.22
+        use_xfade = len(part_paths) >= 2 and min(part_durs) >= 1.2
+        if use_xfade:
+            stitch_cmd: list[str] = [ffmpeg_bin, "-y"]
+            for p in part_paths:
+                stitch_cmd.extend(["-i", str(p)])
+            vf_chain: list[str] = []
+            af_chain: list[str] = []
+            cur_v = "0:v"
+            cur_a = "0:a"
+            offset = part_durs[0] - xfade_d
+            for i in range(1, len(part_paths)):
+                out_v = f"xv{i}" if i < len(part_paths) - 1 else "vfinal"
+                vf_chain.append(
+                    f"[{cur_v}][{i}:v]xfade=transition=fadeblack:duration={xfade_d:.2f}:offset={offset:.3f}[{out_v}]"
+                )
+                cur_v = out_v
+                if keep_audio:
+                    out_a = f"xa{i}" if i < len(part_paths) - 1 else "afinal"
+                    af_chain.append(f"[{cur_a}][{i}:a]acrossfade=d={xfade_d:.2f}[{out_a}]")
+                    cur_a = out_a
+                offset += part_durs[i] - xfade_d
+
+            stitch_cmd.extend(["-filter_complex", ";".join(vf_chain + af_chain), "-map", "[vfinal]"])
+            if keep_audio:
+                stitch_cmd.extend(["-map", "[afinal]", "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "128k"])
+            else:
+                stitch_cmd.append("-an")
+            stitch_cmd.extend(
+                [
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "21",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-r",
+                    "30",
+                    "-movflags",
+                    "+faststart",
+                    str(out),
+                ]
+            )
+            proc_concat = subprocess.run(stitch_cmd, capture_output=True, text=True, check=False)
+            total_duration = max(0.5, total_duration - xfade_d * (len(part_paths) - 1))
+        else:
+            concat_txt = tmp_dir / "concat.txt"
+            concat_txt.write_text(
+                "\n".join(f"file '{p.as_posix()}'" for p in part_paths) + "\n",
+                encoding="utf-8",
+            )
+            concat_cmd = [
+                ffmpeg_bin,
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(concat_txt),
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                str(out),
+            ]
+            proc_concat = subprocess.run(concat_cmd, capture_output=True, text=True, check=False)
         if proc_concat.returncode != 0 or not out.is_file():
             raise RuntimeError(f"Highlight reel concat failed: {proc_concat.stderr.strip()[-400:]}")
+
+        music_path = resolve_music_track_path(music_track)
+        if music_path is not None:
+            if progress_cb:
+                progress_cb(93, "Mixing soundtrack")
+            stitched_no_music = tmp_dir / "stitched_pre_music.mp4"
+            out.replace(stitched_no_music)
+            fade_out_d = min(1.8, max(0.3, total_duration * 0.25))
+            fade_out_st = max(0.0, total_duration - fade_out_d)
+            music_chain = (
+                f"[1:a]atrim=0:{total_duration:.3f},asetpts=PTS-STARTPTS,"
+                f"aresample=48000,aformat=channel_layouts=stereo,"
+                f"afade=t=in:st=0:d=0.35,afade=t=out:st={fade_out_st:.3f}:d={fade_out_d:.3f}"
+            )
+            if keep_audio and src_has_audio:
+                audio_fc = (
+                    f"[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.26[amat];"
+                    f"{music_chain},volume=0.86[amus];"
+                    "[amat][amus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                    "alimiter=limit=0.95[amix_out]"
+                )
+            else:
+                audio_fc = f"{music_chain},volume=0.94,alimiter=limit=0.95[amix_out]"
+
+            mix_cmd = [
+                ffmpeg_bin,
+                "-y",
+                "-i",
+                str(stitched_no_music),
+                "-stream_loop",
+                "-1",
+                "-i",
+                str(music_path),
+                "-filter_complex",
+                audio_fc,
+                "-map",
+                "0:v:0",
+                "-map",
+                "[amix_out]",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-b:a",
+                "160k",
+                "-shortest",
+                "-movflags",
+                "+faststart",
+                str(out),
+            ]
+            proc_mix = subprocess.run(mix_cmd, capture_output=True, text=True, check=False)
+            if proc_mix.returncode != 0 or not out.is_file():
+                # Graceful fallback: preserve video if soundtrack mix fails
+                stitched_no_music.replace(out)
 
     if progress_cb:
         progress_cb(98, "Finalizing")
@@ -878,5 +1542,6 @@ def render_highlight_reel(
         "clip_count": len(clips),
         "duration_sec": round(total_duration, 2),
         "size_bytes": out.stat().st_size,
-        "has_audio": keep_audio,
+        "has_audio": keep_audio or resolve_music_track_path(music_track) is not None,
+        "music_track": (music_track or "none").strip().lower(),
     }

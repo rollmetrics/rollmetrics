@@ -780,3 +780,464 @@ def test_detect_action_trajectory_edge_cases(monkeypatch: pytest.MonkeyPatch, tm
     overall_box, smoothed = traj
     assert len(overall_box) == 4
     assert len(smoothed) >= 2
+
+
+def test_highlight_reel_youtube_fallback_gcs_object_and_unavailable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import time
+
+    from fastapi.testclient import TestClient
+    from rollmetrics import main as main_mod
+    from rollmetrics.config import Settings
+    from rollmetrics.main import create_app
+
+    rt = tmp_path / "runtime"
+    matches_dir = rt / "matches"
+    matches_dir.mkdir(parents=True, exist_ok=True)
+
+    yt_match = {
+        "id": "ytMatch1234",
+        "title": "YouTube Spar",
+        "owner_email": "coach@example.com",
+        "private_to_owner": False,
+        "video_path": "",
+        "video_url": "https://www.youtube.com/watch?v=9Mmnn5v4GGc",
+        "gcs_object": "",
+        "athlete_a": {"name": "Alex", "belt": "blue", "gi": "white"},
+        "athlete_b": {"name": "Rival", "belt": "blue", "gi": "blue"},
+        "events": [
+            {
+                "id": "e1",
+                "video_sec": 30.0,
+                "actor": "A",
+                "call": "+2 PTS",
+                "detail": "Takedown",
+                "pts_a": 2,
+                "pts_b": 0,
+            }
+        ],
+    }
+    (matches_dir / "ytMatch1234.json").write_text(json.dumps(yt_match), encoding="utf-8")
+
+    missing_match = {
+        **yt_match,
+        "id": "noSrc123456",
+        "video_url": "/api/matches/noSrc123456/video",
+    }
+    (matches_dir / "noSrc123456.json").write_text(json.dumps(missing_match), encoding="utf-8")
+
+    cfg = Settings(
+        environment="test",
+        runtime_dir=rt,
+        gcs_bucket="",
+        allowlist_emails="",
+        allow_local_dev_bypass=True,
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # 1. Plan reports video_source="youtube" and "unavailable"
+    plan_yt = client.get("/api/media/highlight-reel/plan/ytMatch1234")
+    assert plan_yt.status_code == 200
+    assert plan_yt.json()["video_source"] == "youtube"
+    assert plan_yt.json()["youtube_url"] == "https://www.youtube.com/watch?v=9Mmnn5v4GGc"
+
+    plan_missing = client.get("/api/media/highlight-reel/plan/noSrc123456")
+    assert plan_missing.status_code == 200
+    assert plan_missing.json()["video_source"] == "unavailable"
+
+    # 2. Unavailable match returns clear 404 immediately
+    resp_404 = client.post("/api/media/highlight-reel", json={"match_id": "noSrc123456"})
+    assert resp_404.status_code == 404
+    assert "Upload the MP4" in resp_404.json()["detail"]
+
+    # 3. YouTube match downloads on demand and renders inside background job
+    fake_dl = tmp_path / "dl.mp4"
+    fake_dl.write_bytes(b"0" * 4096)
+    monkeypatch.setattr(
+        "rollmetrics.video.ingest.download_video_url",
+        lambda _url, output_dir=None: fake_dl,
+    )
+
+    def _fake_render(video_path: Path, output_path: Path, **_kw: object) -> dict[str, object]:
+        assert video_path.is_file()
+        output_path.write_bytes(b"1" * 2048)
+        return {"duration_sec": 8.0, "size_bytes": 2048}
+
+    monkeypatch.setattr("rollmetrics.video.highlight_reel.render_highlight_reel", _fake_render)
+
+    created = client.post("/api/media/highlight-reel", json={"match_id": "ytMatch1234"})
+    assert created.status_code == 200
+    job_id = created.json()["job_id"]
+    final = None
+    for _ in range(40):
+        st = client.get(f"/api/media/highlight-reel/jobs/{job_id}").json()
+        if st["status"] in ("completed", "failed"):
+            final = st
+            break
+        time.sleep(0.05)
+    assert final is not None and final["status"] == "completed"
+    assert (matches_dir / "ytMatch1234.mp4").is_file()
+
+    # 4. YouTube bot-block surfaces clean user-facing error
+    (matches_dir / "ytMatch1234.mp4").unlink()
+    monkeypatch.setattr(
+        "rollmetrics.video.ingest.download_video_url",
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            RuntimeError("Sign in to confirm you're not a bot on YouTube")
+        ),
+    )
+    with pytest.raises(RuntimeError, match="YouTube blocked server-side download"):
+        main_mod._download_youtube_match_to_cache(
+            "ytMatch1234", "https://www.youtube.com/watch?v=9Mmnn5v4GGc", cfg
+        )
+
+
+def test_static_camera_shadow_suppression_pair_blobs_and_contained_gimbal() -> None:
+    from rollmetrics.video import highlight_reel as hr
+
+    # 1. Shadow suppression strips soft mat shadows while preserving blue/black gis
+    bg = np.full((60, 80, 3), 200.0, dtype=np.float32)
+    frame = bg.copy()
+    # Soft floor shadow (75% brightness, identical chroma)
+    frame[40:52, 20:50] = 150.0
+    # Blue gi + black gi foreground pair
+    frame[22:40, 30:42] = np.array([25.0, 60.0, 175.0], dtype=np.float32)
+    frame[24:40, 42:52] = np.array([20.0, 22.0, 25.0], dtype=np.float32)
+
+    mask = hr._fg_mask_no_shadows(frame, bg)
+    assert float(np.mean(mask[42:50, 22:48])) == 0.0
+    assert float(np.mean(mask[25:38, 32:50])) > 0.9
+
+    # 2. Foreground pair extraction merges adjacent pair and flags lens-edge walkers
+    big_bg = np.full((180, 320, 3), 200.0, dtype=np.float32)
+    big_frame = big_bg.copy()
+    big_frame[72:118, 130:178] = np.array([25.0, 55.0, 170.0], dtype=np.float32)
+    # Giant bystander crossing right edge
+    big_frame[0:150, 290:320] = np.array([240.0, 240.0, 235.0], dtype=np.float32)
+    big_frame[0:150, 290:320] = np.array([40.0, 40.0, 40.0], dtype=np.float32)
+
+    blobs = hr._extract_foreground_pair_blobs(big_frame, big_bg)
+    interior = [b for b in blobs if not b[5]]
+    edge_giants = [b for b in blobs if b[5]]
+    assert len(interior) == 1
+    assert len(edge_giants) == 1
+    assert 0.38 < 0.5 * (interior[0][0] + interior[0][2]) < 0.58
+
+    # 3. Deadband gimbal containment guarantees padded athlete box stays inside crop
+    times = [0.5, 1.5, 2.5, 3.5, 4.5]
+    boxes = [
+        (0.40, 0.38, 0.58, 0.62),
+        (0.41, 0.39, 0.59, 0.62),
+        (0.42, 0.22, 0.60, 0.62),  # sudden stand-up!
+        (0.55, 0.26, 0.73, 0.64),  # lateral burst!
+        (0.56, 0.36, 0.74, 0.64),
+    ]
+    cw_n, ch_n = 0.34, 0.54
+    path = hr._build_contained_gimbal_path(times, boxes, cw_norm=cw_n, ch_norm=ch_n, dur_sec=5.0)
+    assert len(path) == len(times) + 2
+    for (_t, cx, cy), (px0, py0, px1, py1) in zip(path[1:-1], boxes, strict=True):
+        assert cx - 0.5 * cw_n <= px0 + 1e-3
+        assert cx + 0.5 * cw_n >= px1 - 1e-3
+        assert cy - 0.5 * ch_n <= py0 + 1e-3
+        assert cy + 0.5 * ch_n >= py1 - 1e-3
+
+
+def test_build_match_background_model_and_static_pair_track(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types as _types
+
+    from PIL import Image
+    from rollmetrics.video import highlight_reel as hr
+
+    vid = tmp_path / "static_match.mp4"
+    vid.write_bytes(b"mp4")
+
+    # Short video (<15s) skips background model cleanly
+    assert (
+        hr._build_match_background_model(
+            vid, duration_sec=8.0, ffmpeg_bin="ffmpeg", tmp_dir=tmp_path
+        )
+        is None
+    )
+
+    bg_idx = {"n": 0}
+
+    def _fake_ffmpeg(cmd: list[str], **_kw: object) -> object:
+        out_arg = cmd[-3]
+        if "bg_sample_" in out_arg:
+            k = bg_idx["n"]
+            bg_idx["n"] += 1
+            arr = np.full((180, 320, 3), 205, dtype=np.uint8)
+            # Foreground blue/black pair moves across mat so temporal mode recovers clean mat
+            x_off = 90 + (k % 5) * 28
+            arr[78:116, x_off : x_off + 46] = (25, 65, 175)
+            Image.fromarray(arr).save(out_arg)
+        elif "fgtrack_" in out_arg:
+            prefix = Path(out_arg).parent
+            for i in range(6):
+                arr = np.full((180, 320, 3), 205, dtype=np.uint8)
+                x_off = 120 + i * 6
+                # Foreground pair + small nearby limb to exercise depth-aware merging
+                arr[76:116, x_off : x_off + 44] = (25, 65, 175)
+                arr[88:106, x_off + 47 : x_off + 54] = (20, 22, 26)
+                Image.fromarray(arr).save(prefix / f"fgtrack_01_{i + 1:02d}.jpg")
+        return _types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(hr.subprocess, "run", _fake_ffmpeg)
+    model = hr._build_match_background_model(
+        vid, duration_sec=120.0, ffmpeg_bin="ffmpeg", tmp_dir=tmp_path
+    )
+    assert model is not None
+    bg_clean, pair_hist = model
+    assert bg_clean.shape == (180, 320, 3)
+    assert abs(float(np.sum(pair_hist)) - 1.0) < 1e-4
+
+    tracked = hr._detect_static_camera_pair_track(
+        vid,
+        start_sec=10.0,
+        dur_sec=6.0,
+        ffmpeg_bin="ffmpeg",
+        tmp_dir=tmp_path,
+        clip_idx=1,
+        bg_clean=bg_clean,
+        pair_hist=pair_hist,
+        src_w=1280,
+        src_h=720,
+        fg_w=720,
+        fg_h=720,
+    )
+    assert tracked is not None
+    (cw, ch, cx, cy), traj = tracked
+    assert cw % 2 == 0 and ch % 2 == 0
+    assert 0 <= cx <= 1280 - cw and 0 <= cy <= 720 - ch
+    assert len(traj) == 8
+
+
+def test_highlight_reel_music_track_resolution_and_mix(tmp_path: Path) -> None:
+    from rollmetrics.video import highlight_reel as hr
+
+    assert hr.resolve_music_track_path("none") is None
+    assert hr.resolve_music_track_path("unknown_vibe") is None
+    boom_path = hr.resolve_music_track_path("boom_bap")
+    assert boom_path is not None and boom_path.is_file()
+    assert hr.resolve_music_track_path("gritty_phonk") is not None
+    assert hr.resolve_music_track_path("kinetic_drive") is not None
+
+    key_none = build_reel_cache_key(
+        "m1", aspect_ratio="9:16", smart_crop=True, keep_audio=True, show_overlays=False, music_track="none", clips=[]
+    )
+    key_boom = build_reel_cache_key(
+        "m1", aspect_ratio="9:16", smart_crop=True, keep_audio=True, show_overlays=False, music_track="boom_bap", clips=[]
+    )
+    assert key_none != key_boom
+
+    src_mp4 = _make_test_mp4(tmp_path / "src.mp4", duration=4.0, with_audio=True)
+    out_mp4 = tmp_path / "reel_music.mp4"
+    res = render_highlight_reel(
+        src_mp4,
+        clips=[{"start_sec": 0.5, "end_sec": 3.0, "call": "Sweep", "detail": "Sweep"}],
+        output_path=out_mp4,
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=True,
+        music_track="boom_bap",
+    )
+    assert out_mp4.is_file()
+    assert res["has_audio"] is True
+    assert res["music_track"] == "boom_bap"
+
+    # Also cover music-only (keep_audio=False) and graceful mix fallback when ffmpeg mix fails
+    out_nomat = tmp_path / "reel_music_only.mp4"
+    res2 = render_highlight_reel(
+        src_mp4,
+        clips=[{"start_sec": 0.5, "end_sec": 3.0, "call": "Pass", "detail": "Pass"}],
+        output_path=out_nomat,
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=False,
+        show_overlays=False,
+        show_watermark=False,
+        music_track="gritty_phonk",
+    )
+    assert out_nomat.is_file() and res2["has_audio"] is True
+
+
+def test_highlight_reel_slowmo_xfade_and_main_source_branches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import time
+    import types as _types
+
+    import httpx
+    from fastapi.testclient import TestClient
+    from PIL import Image
+    from rollmetrics import main as main_mod
+    from rollmetrics.config import Settings
+    from rollmetrics.main import create_app
+    from rollmetrics.video import highlight_reel as hr
+
+    # 1. Slow-mo climax (>=5.5s) + multi-clip xfade + caption fade + music mix
+    long_src = _make_test_mp4(tmp_path / "long.mp4", duration=13.0, with_audio=True)
+    out_xfade = tmp_path / "xfade.mp4"
+    res_xf = render_highlight_reel(
+        long_src,
+        clips=[
+            {"start_sec": 0.0, "end_sec": 6.0, "call": "+2 PTS", "detail": "Sweep"},
+            {"start_sec": 6.5, "end_sec": 12.5, "call": "+3 PTS", "detail": "Guard Pass"},
+        ],
+        output_path=out_xfade,
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=True,
+        show_watermark=True,
+        music_track="kinetic_drive",
+        progress_cb=lambda *_a: None,
+    )
+    assert out_xfade.is_file() and res_xf["clip_count"] == 2
+
+    # 2. Static tracker edge branches (tiny mask, empty path, clamped safe bounds, non-static camera)
+    assert hr._extract_foreground_pair_blobs(np.zeros((8, 8, 3), dtype=np.float32), np.zeros((8, 8, 3), dtype=np.float32)) == []
+    assert hr._build_contained_gimbal_path([], [], cw_norm=0.3, ch_norm=0.5, dur_sec=5.0) == []
+    tight_path = hr._build_contained_gimbal_path(
+        [1.0, 2.0], [(0.1, 0.1, 0.9, 0.9), (0.05, 0.05, 0.95, 0.95)], cw_norm=0.3, ch_norm=0.3, dur_sec=3.0
+    )
+    assert len(tight_path) == 4
+
+    rng = np.random.default_rng(7)
+    shaky_dir = tmp_path / "shaky"
+    shaky_dir.mkdir()
+    shaky_vid = tmp_path / "shaky.mp4"
+    shaky_vid.write_bytes(b"mp4")
+
+    def _fake_shaky(cmd: list[str], **_kw: object) -> object:
+        out_arg = cmd[-3]
+        if "bg_sample_" in out_arg:
+            arr = rng.integers(0, 255, size=(180, 320, 3), dtype=np.uint8)
+            Image.fromarray(arr).save(out_arg)
+        return _types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(hr.subprocess, "run", _fake_shaky)
+    assert hr._build_match_background_model(shaky_vid, duration_sec=60.0, ffmpeg_bin="ffmpeg", tmp_dir=shaky_dir) is None
+
+    monkeypatch.setattr(hr.subprocess, "run", lambda *_a, **_kw: _types.SimpleNamespace(returncode=1, stdout="", stderr="err"))
+    assert hr._build_match_background_model(shaky_vid, duration_sec=60.0, ffmpeg_bin="ffmpeg", tmp_dir=shaky_dir) is None
+    assert (
+        hr._detect_static_camera_pair_track(
+            shaky_vid,
+            start_sec=0.0,
+            dur_sec=5.0,
+            ffmpeg_bin="ffmpeg",
+            tmp_dir=shaky_dir,
+            clip_idx=1,
+            bg_clean=np.zeros((180, 320, 3), dtype=np.float32),
+            pair_hist=np.ones(64, dtype=np.float32) / 64.0,
+            src_w=1280,
+            src_h=720,
+            fg_w=720,
+            fg_h=1280,
+        )
+        is None
+    )
+    monkeypatch.undo()
+
+    # 3. Main helpers: gcs_object lookup, tiny file discard, HTTPError, YT error variants, classify branches
+    rt = tmp_path / "rt_main"
+    (rt / "matches").mkdir(parents=True)
+    (rt / "uploads").mkdir(parents=True)
+    rel_vid = rt / "uploads" / "rel_clip.mp4"
+    rel_vid.write_bytes(b"0" * 2048)
+    cfg_gcs = Settings(
+        environment="test",
+        runtime_dir=rt,
+        gcs_bucket="bkt",
+        allowlist_emails="",
+        allow_local_dev_bypass=True,
+    )
+    (rt / "matches" / "customGcs11.json").write_text(
+        json.dumps(
+            {
+                "id": "customGcs11",
+                "title": "Custom GCS",
+                "owner_email": "coach@example.com",
+                "gcs_object": "uploads/abc/raw.mp4",
+                "video_path": "",
+                "video_url": "/api/matches/customGcs11/video",
+                "athlete_a": {"name": "A"},
+                "athlete_b": {"name": "B"},
+                "events": [{"id": "e1", "video_sec": 20.0, "actor": "A", "call": "+2 PTS", "detail": "Sweep"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert main_mod._extract_match_youtube_url(None) == ""
+    assert main_mod._try_resolve_local_media_video("rel_clip.mp4", cfg_gcs) == rel_vid
+    assert main_mod._try_resolve_local_media_video("missing_rel.mp4", cfg_gcs) is None
+    assert main_mod._classify_match_video_source("customGcs11", {"gcs_object": "uploads/abc/raw.mp4"}, cfg_gcs)[0] == "gcs"
+    assert main_mod._classify_match_video_source("noObj123456", {}, cfg_gcs)[0] == "gcs"
+
+    # Tiny GCS response discarded + HTTPError caught gracefully
+    class _TinyResp:
+        status_code = 200
+        def __enter__(self) -> Self: return self
+        def __exit__(self, *_a: object) -> None: return None
+        def iter_bytes(self, chunk_size: int = 1024) -> list[bytes]: return [b"tiny"]
+
+    monkeypatch.setattr(main_mod, "_get_gcs_bearer_token", lambda: "tok")
+    monkeypatch.setattr(main_mod.httpx, "stream", lambda *_a, **_kw: _TinyResp())
+    assert main_mod._download_gcs_match_to_cache("customGcs11", cfg_gcs) is None
+
+    def _boom_stream(*_a: object, **_kw: object) -> object:
+        raise httpx.ConnectError("network down")
+
+    monkeypatch.setattr(main_mod.httpx, "stream", _boom_stream)
+    assert main_mod._download_gcs_match_to_cache("customGcs11", cfg_gcs) is None
+
+    # YouTube cache hit, GCS upload, private & generic errors
+    yt_cached = rt / "matches" / "ytHit123456.mp4"
+    yt_cached.write_bytes(b"0" * 2048)
+    assert main_mod._download_youtube_match_to_cache("ytHit123456", "https://youtu.be/abc", cfg_gcs) == yt_cached
+
+    fake_dl = tmp_path / "yt_dl2.mp4"
+    fake_dl.write_bytes(b"0" * 2048)
+    monkeypatch.setattr("rollmetrics.video.ingest.download_video_url", lambda *_a, **_kw: fake_dl)
+    uploaded_calls: list[str] = []
+    monkeypatch.setattr(main_mod, "_upload_match_mp4_to_gcs", lambda _p, mid, _s: uploaded_calls.append(mid) or f"matches/{mid}.mp4")
+    assert main_mod._download_youtube_match_to_cache("ytUp1234567", "https://youtu.be/xyz", cfg_gcs).is_file()
+    assert uploaded_calls == ["ytUp1234567"]
+
+    monkeypatch.setattr("rollmetrics.video.ingest.download_video_url", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("Video is private")))
+    with pytest.raises(RuntimeError, match="private or unavailable"):
+        main_mod._download_youtube_match_to_cache("ytPriv12345", "https://youtu.be/p", cfg_gcs)
+
+    monkeypatch.setattr("rollmetrics.video.ingest.download_video_url", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("socket timeout")))
+    with pytest.raises(RuntimeError, match="Could not download the YouTube source video"):
+        main_mod._download_youtube_match_to_cache("ytErr123456", "https://youtu.be/e", cfg_gcs)
+
+    # Cloud job fails cleanly when GCS download returns None
+    monkeypatch.setattr(main_mod, "_download_gcs_match_to_cache", lambda *_a, **_kw: None)
+    monkeypatch.setattr(main_mod, "_gcs_reel_exists", lambda *_a, **_kw: False)
+    app = create_app(cfg_gcs)
+    client = TestClient(app)
+    r_fail = client.post("/api/media/highlight-reel", json={"match_id": "customGcs11"})
+    assert r_fail.status_code == 200
+    jid = r_fail.json()["job_id"]
+    for _ in range(40):
+        st = client.get(f"/api/media/highlight-reel/jobs/{jid}").json()
+        if st["status"] == "failed":
+            assert "could not be found in cloud storage" in st["error"]
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError("Expected highlight reel job to fail cleanly")

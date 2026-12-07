@@ -1113,6 +1113,7 @@ export const api = {
     keep_audio: boolean;
     show_overlays: boolean;
     show_watermark?: boolean;
+    music_track?: import("./types").HighlightMusicTrack;
     include_all: boolean;
     clips?: Array<{
       event_id: string;

@@ -3985,6 +3985,26 @@ body {
   border: 1px solid rgba(248, 113, 113, 0.4);
   color: #fca5a5;
   font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.highlight-error-link {
+  color: #fecaca;
+  text-decoration: underline;
+  font-size: 0.78rem;
+  align-self: flex-start;
+}
+
+.highlight-info-banner {
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.12);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #bfdbfe;
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 .highlight-empty-state {

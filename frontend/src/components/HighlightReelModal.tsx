@@ -3,10 +3,18 @@ import { api, withAuthUrl } from "../api";
 import type {
   HighlightAspectRatio,
   HighlightAthleteFilter,
+  HighlightMusicTrack,
   HighlightReelClip,
   HighlightReelJobResponse,
   ShowcaseMatch,
 } from "../types";
+
+const MUSIC_TRACK_OPTIONS: { id: HighlightMusicTrack; label: string }[] = [
+  { id: "boom_bap", label: "90s Boom-Bap" },
+  { id: "gritty_phonk", label: "Dark Phonk" },
+  { id: "kinetic_drive", label: "Kinetic Drive" },
+  { id: "none", label: "No Music" },
+];
 
 interface HighlightReelModalProps {
   match: ShowcaseMatch;
@@ -26,13 +34,18 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
   const [aspectRatio, setAspectRatio] = useState<HighlightAspectRatio>("9:16");
   const [smartCrop, setSmartCrop] = useState<boolean>(true);
   const [keepAudio, setKeepAudio] = useState<boolean>(true);
-  const [showOverlays, setShowOverlays] = useState<boolean>(true);
+  const [showOverlays, setShowOverlays] = useState<boolean>(false);
   const [showWatermark, setShowWatermark] = useState<boolean>(true);
+  const [musicTrack, setMusicTrack] = useState<HighlightMusicTrack>("boom_bap");
   const [includeAll, setIncludeAll] = useState<boolean>(false);
 
   const [clips, setClips] = useState<HighlightReelClip[]>([]);
   const [expandedClipIdx, setExpandedClipIdx] = useState<number | null>(null);
   const [savedReels, setSavedReels] = useState<HighlightReelJobResponse[]>([]);
+  const [videoSource, setVideoSource] = useState<
+    "local" | "gcs" | "youtube" | "unavailable" | null
+  >(null);
+  const [youtubeUrl, setYoutubeUrl] = useState<string>("");
   const [loadingPlan, setLoadingPlan] = useState<boolean>(true);
   const [planError, setPlanError] = useState<string>("");
 
@@ -68,6 +81,8 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
         setClips(res.clips || []);
         const reels = res.saved_reels || [];
         setSavedReels(reels);
+        setVideoSource(res.video_source ?? null);
+        setYoutubeUrl(res.youtube_url || "");
         if (reels.length > 0) {
           setJob({ ...reels[0], cached: true });
           onReelReadyRef.current?.(match.id, reels[0]);
@@ -187,6 +202,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
         keep_audio: keepAudio,
         show_overlays: showOverlays,
         show_watermark: showWatermark,
+        music_track: musicTrack,
         include_all: includeAll,
         clips: clips.map((c) => ({
           event_id: c.event_id,
@@ -295,6 +311,23 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
             </div>
           </div>
 
+          <div className="highlight-control-group">
+            <span className="highlight-control-label">Soundtrack</span>
+            <div className="highlight-pill-row">
+              {MUSIC_TRACK_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`mini-btn ${musicTrack === opt.id ? "active-pill" : ""}`}
+                  data-testid={`reel-music-${opt.id}`}
+                  onClick={() => setMusicTrack(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <details className="highlight-advanced-details" data-testid="reel-options-details">
             <summary className="highlight-advanced-summary">Reel Options</summary>
             <div className="highlight-toggles">
@@ -323,7 +356,7 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
                   data-testid="reel-toggle-overlays"
                   onChange={(e) => setShowOverlays(e.target.checked)}
                 />
-                <span>Move &amp; score tags</span>
+                <span>Move tags</span>
               </label>
               <label className="highlight-toggle-item">
                 <input
@@ -464,9 +497,34 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
           </div>
         )}
 
+        {!loadingPlan && !planError && !isRendering && !isReady && !renderError && videoSource === "youtube" && (
+          <div className="highlight-info-banner" data-testid="reel-source-notice">
+            YouTube match: RollMetrics will fetch the source video automatically when rendering. If
+            YouTube blocks server downloads, upload the MP4 file directly.
+          </div>
+        )}
+
+        {!loadingPlan && !planError && !isReady && !renderError && videoSource === "unavailable" && (
+          <div className="highlight-error-banner" role="alert" data-testid="reel-source-notice">
+            Source MP4 is unavailable for this match. Upload the MP4 file directly to generate a
+            highlight reel.
+          </div>
+        )}
+
         {renderError && (
           <div className="highlight-error-banner" role="alert" data-testid="reel-error">
-            {renderError}
+            <div>{renderError}</div>
+            {youtubeUrl && (
+              <a
+                href={youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="highlight-error-link"
+                data-testid="reel-error-youtube-link"
+              >
+                Open YouTube source
+              </a>
+            )}
           </div>
         )}
 
@@ -521,7 +579,12 @@ export function HighlightReelModal({ match, onClose, onReelReady }: HighlightRee
             type="button"
             className="analyze-trigger-btn"
             data-testid="reel-generate-btn"
-            disabled={isRendering || loadingPlan || selectedClips.length === 0}
+            disabled={
+              isRendering ||
+              loadingPlan ||
+              selectedClips.length === 0 ||
+              (videoSource === "unavailable" && !isReady)
+            }
             onClick={() => void handleGenerate()}
           >
             {isRendering ? "Rendering Reel..." : isReady ? "Re-render Reel" : "Generate Highlight Reel"}

@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import inspect
 import json
+import logging
 import os
 import re
 import secrets
@@ -91,6 +92,7 @@ from rollmetrics.rules.schema import (
 )
 from rollmetrics.rules.state_machine import IBJJFRefereeEngine
 
+_LOGGER = logging.getLogger(__name__)
 APP_VERSION = "0.2.0"
 
 
@@ -232,8 +234,9 @@ class HighlightReelRequest(BaseModel):
     athlete_filter: str = Field(default="both", pattern="^(both|A|B|a|b)$")
     smart_crop: bool = True
     keep_audio: bool = True
-    show_overlays: bool = True
+    show_overlays: bool = False
     show_watermark: bool = True
+    music_track: Literal["boom_bap", "gritty_phonk", "kinetic_drive", "none"] = "boom_bap"
     include_all: bool = False
     clips: list[HighlightReelClipInput] | None = None
 
@@ -2707,33 +2710,159 @@ def _parse_bounded_range(
     return start, max(start, end)
 
 
-def _download_gcs_match_to_cache(match_id: str, settings: Settings) -> Path | None:
+def _download_gcs_match_to_cache(
+    match_id: str,
+    settings: Settings,
+    *,
+    gcs_object: str = "",
+) -> Path | None:
     bucket = (settings.gcs_bucket or "").strip()
     if not bucket:
         return None
     cache_file = settings.runtime_dir / "matches" / f"{match_id}.mp4"
     if cache_file.is_file() and cache_file.stat().st_size > 1024:
         return cache_file
-    cache_file.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        import google.auth
-        from google.auth.transport.requests import AuthorizedSession
-
-        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/devstorage.read_only"])
-        authed = AuthorizedSession(creds)
-        url = f"https://storage.googleapis.com/{bucket}/matches/{match_id}.mp4"
-        with authed.get(url, stream=True, timeout=60) as resp:
-            if resp.status_code != 200:
-                return None
-            tmp_dest = cache_file.with_suffix(f".{os.getpid()}.{uuid.uuid4().hex}.part")
-            with tmp_dest.open("wb") as fh:
-                for chunk in resp.iter_content(chunk_size=1024 * 512):
-                    if chunk:
-                        fh.write(chunk)
-            tmp_dest.replace(cache_file)
-            return cache_file
-    except RECOVERABLE_SUBSYSTEM_ERRORS:
+    token = _get_gcs_bearer_token()
+    if not token:
+        _LOGGER.warning("GCS match cache download skipped for %s: no ADC bearer token.", match_id)
         return None
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    candidates: list[str] = []
+    clean_obj = gcs_object.strip().lstrip("/")
+    if not clean_obj:
+        rec = _resolve_match_by_id_unscoped(settings, match_id)
+        if isinstance(rec, dict):
+            clean_obj = str(rec.get("gcs_object") or "").strip().lstrip("/")
+    if clean_obj:
+        candidates.append(clean_obj)
+    default_obj = f"matches/{match_id}.mp4"
+    if default_obj not in candidates:
+        candidates.append(default_obj)
+
+    headers = {"Authorization": f"Bearer {token}"}
+    for obj_name in candidates:
+        url = f"https://storage.googleapis.com/{bucket}/{obj_name}"
+        tmp_dest = cache_file.with_suffix(f".{os.getpid()}.{uuid.uuid4().hex}.part")
+        try:
+            with httpx.stream("GET", url, headers=headers, timeout=180.0) as resp:
+                if resp.status_code != 200:
+                    _LOGGER.warning(
+                        "GCS match cache download failed for %s (%s): HTTP %s",
+                        match_id,
+                        obj_name,
+                        resp.status_code,
+                    )
+                    continue
+                with tmp_dest.open("wb") as fh:
+                    for chunk in resp.iter_bytes(chunk_size=1024 * 512):
+                        if chunk:
+                            fh.write(chunk)
+            if tmp_dest.is_file() and tmp_dest.stat().st_size > 1024:
+                tmp_dest.replace(cache_file)
+                return cache_file
+            tmp_dest.unlink(missing_ok=True)
+        except (*RECOVERABLE_SUBSYSTEM_ERRORS, httpx.HTTPError) as exc:
+            tmp_dest.unlink(missing_ok=True)
+            _LOGGER.warning(
+                "GCS match cache download error for %s (%s): %s",
+                match_id,
+                obj_name,
+                exc,
+            )
+    return None
+
+
+def _extract_match_youtube_url(match: dict[str, Any] | None) -> str:
+    if not isinstance(match, dict):
+        return ""
+    for key in ("youtube_url", "video_url"):
+        raw = str(match.get(key) or "").strip()
+        low = raw.lower()
+        if raw.startswith(("http://", "https://")) and ("youtube.com" in low or "youtu.be" in low):
+            return raw
+    return ""
+
+
+def _download_youtube_match_to_cache(
+    match_id: str,
+    youtube_url: str,
+    settings: Settings,
+) -> Path:
+    cache_file = settings.runtime_dir / "matches" / f"{match_id}.mp4"
+    if cache_file.is_file() and cache_file.stat().st_size > 1024:
+        return cache_file
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp_dir = settings.runtime_dir / "matches" / "_yt_cache"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        from rollmetrics.video.ingest import download_video_url
+
+        downloaded = download_video_url(youtube_url, output_dir=tmp_dir)
+        tmp_dest = cache_file.with_suffix(f".{os.getpid()}.{uuid.uuid4().hex}.part")
+        shutil.copy2(downloaded, tmp_dest)
+        tmp_dest.replace(cache_file)
+        with contextlib.suppress(OSError):
+            downloaded.unlink(missing_ok=True)
+    except Exception as exc:
+        low = str(exc).lower()
+        _LOGGER.warning("YouTube highlight download failed for %s (%s): %s", match_id, youtube_url, exc)
+        if "not a bot" in low or ("sign in" in low and "youtube" in low):
+            raise RuntimeError(
+                "YouTube blocked server-side download for this video. "
+                "Upload the MP4 file directly to generate a highlight reel."
+            ) from exc
+        if "private" in low or "unavailable" in low or "members-only" in low or "permission" in low:
+            raise RuntimeError(
+                "This YouTube video is private or unavailable for download. "
+                "Set it to Public or upload the MP4 file directly."
+            ) from exc
+        raise RuntimeError(
+            "Could not download the YouTube source video. "
+            "Upload the MP4 file directly to generate a highlight reel."
+        ) from exc
+
+    if settings.gcs_bucket.strip():
+        _upload_match_mp4_to_gcs(cache_file, match_id, settings)
+    return cache_file
+
+
+def _try_resolve_local_media_video(
+    raw_video_path: str | None,
+    settings: Settings,
+    match_id: str | None = None,
+) -> Path | None:
+    if raw_video_path:
+        candidate = Path(raw_video_path)
+        if not candidate.is_absolute():
+            for opt in (
+                settings.runtime_dir / "uploads" / candidate.name,
+                settings.runtime_dir / "renders" / candidate.name,
+                REPO_ROOT / raw_video_path,
+            ):
+                if opt.is_file() and opt.stat().st_size > 1024:
+                    return opt
+        if candidate.is_file() and candidate.stat().st_size > 1024:
+            return candidate
+    if match_id:
+        return _find_local_showcase_video(match_id, settings)
+    return None
+
+
+def _classify_match_video_source(
+    match_id: str,
+    match: dict[str, Any],
+    settings: Settings,
+) -> tuple[str, str]:
+    youtube_url = _extract_match_youtube_url(match)
+    if _try_resolve_local_media_video(match.get("video_path"), settings, match_id=match_id) is not None:
+        return "local", youtube_url
+    if str(match.get("gcs_object") or "").strip():
+        return "gcs", youtube_url
+    if youtube_url:
+        return "youtube", youtube_url
+    if settings.gcs_bucket.strip():
+        return "gcs", ""
+    return "unavailable", ""
 
 
 def _find_local_showcase_video(match_id: str, settings: Settings) -> Path | None:
@@ -2952,9 +3081,15 @@ async def _proxy_gcs_video_range(
     range_header: str | None,
     head_only: bool = False,
 ) -> Response:
+    rec = _resolve_match_by_id_unscoped(settings, match_id)
+    obj_name = (
+        str(rec.get("gcs_object") or "").strip().lstrip("/")
+        if isinstance(rec, dict)
+        else ""
+    ) or f"matches/{match_id}.mp4"
     return await _proxy_gcs_object_range(
         bucket=(settings.gcs_bucket or "").strip(),
-        object_name=f"matches/{match_id}.mp4",
+        object_name=obj_name,
         label=match_id,
         range_header=range_header,
         head_only=head_only,
@@ -3870,7 +4005,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from rollmetrics.providers.factory import check_providers_health
 
             providers_health = await check_providers_health(effective_cfg)
-        except RECOVERABLE_SUBSYSTEM_ERRORS as exc:
+        except (*RECOVERABLE_SUBSYSTEM_ERRORS, httpx.HTTPError) as exc:
             providers_health = {
                 "active_profile": active_profile,
                 "cloud_gemini_configured": bool(effective_cfg.gemini_api_key),
@@ -3885,7 +4020,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if retriever is not None:
             try:
                 manifest_data = retriever.manifest()
-            except RECOVERABLE_SUBSYSTEM_ERRORS as exc:
+            except (*RECOVERABLE_SUBSYSTEM_ERRORS, httpx.HTTPError) as exc:
                 manifest_data = {
                     "version": effective_cfg.active_index_version,
                     "available": False,
@@ -7603,6 +7738,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             saved_reels.sort(key=lambda r: float(r.get("created_at") or 0.0), reverse=True)
         except Exception:  # noqa: BLE001
             saved_reels = []
+        video_source, youtube_url = _classify_match_video_source(match_id, match, app_cfg)
         return {
             "match_id": match_id,
             "athlete_a_name": athlete_a_name,
@@ -7610,6 +7746,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "clips": clip_dicts,
             "total_duration_sec": total_dur,
             "saved_reels": saved_reels,
+            "video_source": video_source,
+            "youtube_url": youtube_url,
         }
 
     @application.post("/api/media/highlight-reel")
@@ -7663,6 +7801,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             keep_audio=payload.keep_audio,
             show_overlays=payload.show_overlays,
             show_watermark=payload.show_watermark,
+            music_track=payload.music_track,
             clips=chosen_clips,
         )
         filename = f"reel_{payload.match_id}_{cache_key}.mp4"
@@ -7698,11 +7837,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store.put_record("highlight_reels", cache_key, cached_payload)
             return cached_payload
 
-        src_video = _resolve_media_video_path(
+        local_src_video = _try_resolve_local_media_video(
             payload.video_path or match.get("video_path"),
             app_cfg,
-            match_id=payload.match_id if not (payload.video_path or match.get("video_path")) else None,
+            match_id=payload.match_id,
         )
+        youtube_url = _extract_match_youtube_url(match)
+        gcs_object = str(match.get("gcs_object") or "").strip()
+        if local_src_video is None and not app_cfg.gcs_bucket.strip() and not youtube_url:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=(
+                    f"Match video '{payload.match_id}' is unavailable locally or in GCS. "
+                    "Upload the MP4 file directly to generate a highlight reel."
+                ),
+            )
 
         job_id = f"reel_{uuid.uuid4().hex[:12]}"
         initial_job: dict[str, Any] = {
@@ -7734,7 +7883,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
 
             try:
-                _update(8, "Starting ffmpeg render")
+                src_video = local_src_video
+                if src_video is None and app_cfg.gcs_bucket.strip():
+                    _update(6, "Fetching match video from cloud storage")
+                    src_video = _download_gcs_match_to_cache(
+                        payload.match_id,
+                        app_cfg,
+                        gcs_object=gcs_object,
+                    )
+                if src_video is None and youtube_url:
+                    _update(10, "Downloading YouTube source video")
+                    src_video = _download_youtube_match_to_cache(
+                        payload.match_id,
+                        youtube_url,
+                        app_cfg,
+                    )
+                if src_video is None:
+                    raise RuntimeError(
+                        f"Match video '{payload.match_id}' could not be found in cloud storage. "
+                        "Re-upload the MP4 file to generate a highlight reel."
+                    )
+                _update(14, "Starting ffmpeg render")
                 meta_out = render_highlight_reel(
                     video_path=src_video,
                     clips=chosen_clips,
@@ -7744,6 +7913,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     keep_audio=payload.keep_audio,
                     show_overlays=payload.show_overlays,
                     show_watermark=payload.show_watermark,
+                    music_track=payload.music_track,
                     progress_cb=_update,
                 )
                 if app_cfg.gcs_bucket.strip():

@@ -99,9 +99,10 @@ describe("HighlightReelModal", () => {
     fireEvent.click(screen.getByTestId("reel-clip-checkbox-1"));
     expect(screen.getByTestId("reel-total-duration")).toHaveTextContent("Est. 6.0s");
 
-    // Switch to 16:9 and back to 9:16
+    // Switch to 16:9 and back to 9:16, and pick a soundtrack vibe
     fireEvent.click(screen.getByTestId("reel-aspect-169"));
     fireEvent.click(screen.getByTestId("reel-aspect-916"));
+    fireEvent.click(screen.getByTestId("reel-music-gritty_phonk"));
 
     // Generate reel
     fireEvent.click(screen.getByTestId("reel-generate-btn"));
@@ -110,6 +111,12 @@ describe("HighlightReelModal", () => {
       expect(screen.getByTestId("reel-preview-box")).toBeInTheDocument();
     });
     expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        music_track: "gritty_phonk",
+        show_overlays: false,
+      }),
+    );
     expect(screen.getByTestId("reel-download-btn")).toHaveAttribute(
       "download",
       "reel_mc9_semifinal_abc.mp4",
@@ -277,5 +284,88 @@ describe("HighlightReelModal", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("reel-preview-box")).not.toBeInTheDocument();
     });
+  });
+
+  it("shows YouTube source guidance and YouTube link on render error", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "youtube",
+      youtube_url: "https://www.youtube.com/watch?v=9Mmnn5v4GGc",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    vi.spyOn(api, "createHighlightReel").mockRejectedValue(
+      new Error("YouTube blocked server-side download for this video."),
+    );
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-source-notice")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("reel-source-notice")).toHaveTextContent(
+      /YouTube match: RollMetrics will fetch the source video automatically/i,
+    );
+    expect(screen.getByTestId("reel-generate-btn")).not.toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("reel-generate-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-error")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("reel-error-youtube-link")).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/watch?v=9Mmnn5v4GGc",
+    );
+  });
+
+  it("disables generate and explains when source MP4 is unavailable", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 6.0,
+      video_source: "unavailable",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 16,
+          duration_sec: 6,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-source-notice")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("reel-source-notice")).toHaveTextContent(
+      /Source MP4 is unavailable for this match/i,
+    );
+    expect(screen.getByTestId("reel-generate-btn")).toBeDisabled();
   });
 });

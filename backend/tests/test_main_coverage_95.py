@@ -91,7 +91,6 @@ def test_gcs_v4_signing_bearer_download_and_range_proxy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import google.auth
-    import google.auth.transport.requests as g_req
 
     class _FakeCreds:
         valid = True
@@ -122,7 +121,7 @@ def test_gcs_v4_signing_bearer_download_and_range_proxy(
     # 2. _get_gcs_bearer_token
     assert _get_gcs_bearer_token() == "fake-gcs-token"
 
-    # 3. _download_gcs_match_to_cache (200 and 404)
+    # 3. _download_gcs_match_to_cache (200 and 404 via httpx.stream + ADC bearer token)
     class _FakeStreamResp:
         def __init__(self, code: int) -> None:
             self.status_code = code
@@ -133,17 +132,14 @@ def test_gcs_v4_signing_bearer_download_and_range_proxy(
         def __exit__(self, *_a: object) -> None:
             return None
 
-        def iter_content(self, chunk_size: int = 1024) -> list[bytes]:
+        def iter_bytes(self, chunk_size: int = 1024) -> list[bytes]:
             return [b"0" * 2048]
 
-    class _FakeAuthSession:
-        def __init__(self, _creds: Any) -> None:
-            pass
-
-        def get(self, url: str, **_kw: Any) -> _FakeStreamResp:
-            return _FakeStreamResp(200 if "good_match" in url else 404)
-
-    monkeypatch.setattr(g_req, "AuthorizedSession", _FakeAuthSession)
+    monkeypatch.setattr(
+        main_mod.httpx,
+        "stream",
+        lambda _method, url, **_kw: _FakeStreamResp(200 if "good_match" in url else 404),
+    )
     settings = Settings(environment="test", gcs_bucket="example-media-bucket", runtime_dir=tmp_path / "rt")
     cached = _download_gcs_match_to_cache("good_match", settings)
     assert cached is not None and cached.is_file()
