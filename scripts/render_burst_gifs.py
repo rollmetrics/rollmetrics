@@ -28,6 +28,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import burst_tracker_v2 as BT
 import label_hand_bursts as LB
 
 DATASETS = [
@@ -37,113 +38,7 @@ PAD_SEC, GIF_FPS, TILE = 0.6, 10.0, 240
 HAND_SCALE = 2.8
 VID_TILE, VID_GAP = 360, 6
 VID_PRE, VID_POST = 1.0, 0.8  # seconds of context before / after the held arm (raise and drop)
-POSE_EVERY = 3  # run body pose every 3rd native frame (10 Hz at 30 fps), interpolate between
-_POSE: Any = None
-
-
-def _pose_model() -> Any:
-    global _POSE
-    if _POSE is None:
-        from ultralytics import YOLO
-        _POSE = YOLO("yolo11n-pose.pt")
-    return _POSE
-
-
-def _pose_extend(bgrs: list[np.ndarray], track: np.ndarray, i_first: int, i_last: int, arm: str,
-                 win: tuple[int, int, int], ref_h: float) -> None:
-    """Fills track[] before i_first and after i_last with the referee's hand from COCO-17 pose (in place).
-
-    Hand = wrist + 0.45 * (wrist - elbow), same fallback geometry as the harvester. Each step picks the person
-    whose hand estimate is nearest the previous position (gate 0.6 x referee height); misses hold, then interp.
-    """
-    n = len(bgrs)
-    wi, el = (9, 7) if arm == "left" else (10, 8)
-    x0, y0, side = win
-    gate = 0.6 * ref_h
-    model = _pose_model()
-
-    def hands_at(i: int) -> list[tuple[float, float]]:
-        crop = bgrs[i][y0:y0 + side, x0:x0 + side]
-        r = model.predict(crop, imgsz=320, verbose=False, device="cpu")[0]
-        if r.keypoints is None or r.keypoints.conf is None:
-            return []
-        kp, cf = r.keypoints.xy.cpu().numpy(), r.keypoints.conf.cpu().numpy()
-        out = []
-        for p, c in zip(kp, cf, strict=False):
-            if c[wi] < 0.25:
-                continue
-            hx, hy = p[wi] + (0.45 * (p[wi] - p[el]) if c[el] >= 0.25 else 0.0)
-            out.append((float(hx) + x0, float(hy) + y0))
-        return out
-
-    for start, step, stop in ((i_first, -1, -1), (i_last, 1, n)):
-        cur = tuple(track[start])
-        known = {start: cur}
-        for i in range(start + step * POSE_EVERY, stop, step * POSE_EVERY):
-            cands = hands_at(i)
-            if cands:
-                best = min(cands, key=lambda h: np.hypot(h[0] - cur[0], h[1] - cur[1]))
-                if np.hypot(best[0] - cur[0], best[1] - cur[1]) <= gate:
-                    cur = best
-            known[i] = cur
-        ks = sorted(known)
-        idx = range(start, stop, step)
-        for j in idx:
-            track[j, 0] = np.interp(j, ks, [known[k][0] for k in ks])
-            track[j, 1] = np.interp(j, ks, [known[k][1] for k in ks])
-
-
-SEG_EVERY = 2  # person segmentation every 2nd frame (15 Hz); nearest mask in between
 _CLAHE = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(4, 4))
-_SEG: Any = None
-
-
-def _seg_model() -> Any:
-    global _SEG
-    if _SEG is None:
-        from ultralytics import YOLO
-        _SEG = YOLO("yolo11n-seg.pt")
-    return _SEG
-
-
-def _referee_masks(bgrs: list[np.ndarray], hand_xy: np.ndarray, win: tuple[int, int, int],
-                   ref_h: float) -> list[np.ndarray | None]:
-    """Soft referee masks (window coords, float32 0..1) from YOLO person segmentation.
-
-    Picks the person instance that contains (or is nearest to) the tracked hand, then dilates and feathers it so a
-    fast-moving hand is never cut off. Frames between segmentation passes reuse the nearest mask.
-    """
-    x0, y0, side = win
-    model = _seg_model()
-    n = len(bgrs)
-    keyed: dict[int, np.ndarray | None] = {}
-    dil = max(3, int(0.035 * ref_h))
-    kern = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * dil + 1, 2 * dil + 1))
-    for i in range(0, n, SEG_EVERY):
-        crop = bgrs[i][y0:y0 + side, x0:x0 + side]
-        r = model.predict(crop, imgsz=416, classes=[0], retina_masks=True, verbose=False, device="cpu")[0]
-        if r.masks is None or not len(r.masks):
-            keyed[i] = None
-            continue
-        ms = r.masks.data.cpu().numpy() > 0.5  # (k, side, side)
-        hx, hy = int(hand_xy[i, 0] - x0), int(hand_xy[i, 1] - y0)
-        best, best_d = None, 1e9
-        for m in ms:
-            ys, xs = np.nonzero(m)
-            if not len(xs):
-                continue
-            d = float(np.min(np.hypot(xs - hx, ys - hy)))
-            if d < best_d:
-                best, best_d = m, d
-        if best is None or best_d > 0.5 * ref_h:
-            keyed[i] = None
-            continue
-        m = cv2.dilate(best.astype(np.uint8) * 255, kern)
-        keyed[i] = cv2.GaussianBlur(m, (0, 0), dil).astype(np.float32) / 255.0
-    ks = sorted(keyed)
-    return [keyed[min(ks, key=lambda k: abs(k - i))] for i in range(n)]
-
-
 def _isolate(bgr: np.ndarray, mask: np.ndarray | None, win: tuple[int, int, int], hand: tuple[float, float],
              hand_side: int) -> np.ndarray:
     """Keeps the referee (and a soft disk around the tracked hand) in colour; dims and greys the background."""
@@ -214,19 +109,22 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
     if n < 5:
         return False
     ts = ts[:n]
-    # Hand track: pose samples inside the held window (linear interp), optical flow outside it (arm raise / drop)
+    # Hand track: Issue #5 stack (YOLO26s-seg + BoT-SORT referee ID, RTMW-x-l 133-kp hand keypoints), harvest
+    # samples fill held frames where RTMW misses
     s_t = np.array([c["t"] for c in in_b])
-    i_first = int(np.clip(np.searchsorted(ts, s_t[0]), 0, n - 1))
-    i_last = int(np.clip(np.searchsorted(ts, s_t[-1]), 0, n - 1))
-    track = np.full((n, 2), np.nan)
-    seg = slice(i_first, i_last + 1)
-    track[seg, 0] = np.interp(ts[seg], s_t, [c["hand_cx"] for c in in_b])
-    track[seg, 1] = np.interp(ts[seg], s_t, [c["hand_cy"] for c in in_b])
-    # Outside the held window: sparse body pose on the fixed referee window (wrist + elbow -> hand), nearest-arm chain
-    _pose_extend(bgrs, track, i_first, i_last, b["arm"], (x0, y0, side), ref_h)
-    k = 5
-    hand_xy = np.stack([np.convolve(np.pad(track[:, j], k // 2, mode="edge"), np.ones(k) / k, mode="valid") for j in (0, 1)], 1)
-    masks = _referee_masks(bgrs, hand_xy, (x0, y0, side), ref_h) if isolate else None
+    samples = {int(np.clip(np.searchsorted(ts, c["t"]), 0, n - 1)): (c["hand_cx"], c["hand_cy"]) for c in in_b}
+    tr = BT.track_burst(bgrs, (x0, y0, side), b["arm"], ref_h, samples, want_masks=isolate)
+    if tr.get("hand_xy") is None:
+        return False
+    hand_xy = tr["hand_xy"]
+    if tr["spans"]:
+        hand_side = int(max(56, 2.6 * float(np.median(tr["spans"]))))
+    masks = tr["masks"] if isolate else None
+    oof = np.array([BT.frac_outside(x, y, hand_side, W, H) for x, y in hand_xy])
+    held_mask = (ts >= b["t0"] - 0.01) & (ts <= b["t1"] + 0.01)
+    flags = {"hand_out_of_frame": round(float((oof[held_mask] > 0.3).mean()) if held_mask.any() else 0.0, 3),
+             "ref_track_cover": round(float(tr["ref_cover"]), 3), "hand_kp_frac": round(float(tr["kp_frac"]), 3),
+             "models": BT.MODELS_USED, "t_first_sample": float(s_t[0])}
     # Pass 2: render (written to .tmp then renamed, so the label server never serves a half-written file)
     T, G = VID_TILE, VID_GAP
     p_stack, p_side = out_dir / f"{sid}_stack.mp4", out_dir / f"{sid}_side.mp4"
@@ -239,9 +137,7 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
         if masks is not None:
             bgr = _isolate(bgr, masks[i], (x0, y0, side), (hx, hy), hand_side)
         ref_tile = cv2.resize(bgr[y0:y0 + side, x0:x0 + side], (T, T), interpolation=cv2.INTER_AREA)
-        hx0 = int(np.clip(hx - hand_side / 2, 0, W - hand_side))
-        hy0 = int(np.clip(hy - hand_side / 2, 0, H - hand_side))
-        hand_tile = cv2.resize(bgr[hy0:hy0 + hand_side, hx0:hx0 + hand_side], (T, T),
+        hand_tile = cv2.resize(BT.crop_pad(bgr, hx, hy, hand_side), (T, T),
                                interpolation=cv2.INTER_CUBIC if hand_side < T else cv2.INTER_AREA)
         if masks is not None:
             lab = cv2.cvtColor(hand_tile, cv2.COLOR_BGR2LAB)
@@ -250,6 +146,9 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
         held = b["t0"] - 0.01 <= t <= b["t1"] + 0.01
         col = (60, 220, 90) if held else (110, 110, 110)
         cv2.rectangle(hand_tile, (0, 0), (T - 1, T - 1), col, 4)
+        if oof[i] > 0.3:
+            cv2.putText(hand_tile, "HAND LEAVES FRAME", (12, T - 16), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
+            cv2.putText(hand_tile, "HAND LEAVES FRAME", (12, T - 16), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (11, 158, 245), 2, cv2.LINE_AA)
         rx, ry = int((hx - x0) * T / side), int((hy - y0) * T / side)
         cv2.circle(ref_tile, (rx, ry), max(8, int(0.5 * hand_side * T / side)), col, 2)
         w_stack.stdin.write(np.vstack([ref_tile, np.full((G, T, 3), 11, np.uint8), hand_tile]).tobytes())
@@ -259,6 +158,7 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
         w.wait()
     t_stack.replace(p_stack)
     t_side.replace(p_side)
+    (out_dir / f"{sid}_track.json").write_text(json.dumps(flags))
     return True
 
 
