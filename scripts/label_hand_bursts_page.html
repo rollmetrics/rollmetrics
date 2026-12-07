@@ -35,6 +35,8 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 #bar button#confirm{flex:0 0 auto;background:#15803D;border-color:#4ADE80;font-size:16px;padding:9px 14px}
 #bar button#confirm small{color:#F0FDF4}
 #bar button.guessed{outline:3px solid #60A5FA;outline-offset:1px}
+#bar button.saved{outline:3px solid #F8FAFC;outline-offset:1px;background:#334155}
+#bar #guess.saved{background:#0F172A;border-color:#F8FAFC}
 #bar button.hand{background:#0F172A;color:#CBD5E1;font-size:13px}
 #bar button.hand.sel{background:#1D4ED8;border-color:#93C5FD;color:#FFF}
 #bar button.dim{background:#0F172A;color:#94A3B8}
@@ -71,14 +73,18 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 let cur=null, busy=false, showFrames=false, backK=0, hand='unknown';
 const NAMES={two:'+2',three:'+3',four:'+4',points_unclear:'+? (count unclear)',advantage:'Advantage',penalty:'Penalty / stall',deduction:'Deduction',dq:'DQ',winner_raise:'Winner',cancel_score:'Wave off',procedural:'Procedural',not_signal:'Not a signal',cant_tell:'Too blurry',hand_not_visible:'Hand not in crop',ref_not_tracked:'Ref not tracked'};
 const HANDN={armband:'armband hand',no_armband:'no-armband hand',both:'both hands',unknown:'band not visible'};
-function showGuess(){const g=cur&&cur.guess, el=document.getElementById('guess');
- document.querySelectorAll('#bar button[data-l]').forEach(b=>b.classList.toggle('guessed',!!g&&b.dataset.l===g.signal));
- el.className='';if(!g){return;}
+function showGuess(){const g=cur&&cur.guess, el=document.getElementById('guess'), rev=!!(cur&&cur.review&&cur.label);
+ document.querySelectorAll('#bar button[data-l]').forEach(b=>{b.classList.toggle('guessed',!rev&&!!g&&b.dataset.l===g.signal);b.classList.toggle('saved',rev&&b.dataset.l===cur.label);});
+ el.className='';
+ document.getElementById('confirm').innerHTML=rev?'&#10003; Keep<small>Enter</small>':'&#10003; Confirm<small>Enter</small>';
+ if(rev){el.classList.add('on','saved');
+  document.getElementById('gtxt').innerHTML=`Your saved answer: <b>${NAMES[cur.label]||cur.label}</b>, ${HANDN[cur.hand||'unknown']}${g?`<br>Neon had guessed ${NAMES[g.signal]||g.signal}`:''}`;return;}
+ if(!g){return;}
  el.classList.add('on');if(g.route==='drop')el.classList.add('drop');else if(g.route==='review')el.classList.add('review');
  const pct=g.confidence!=null?` ${Math.round(100*g.confidence)}%`:'';
  const lead=g.route==='drop'?'Neon thinks unusable:':g.route==='review'?'Neon unsure, best guess:':'Neon guess:';
  document.getElementById('gtxt').innerHTML=`${lead} <b>${NAMES[g.signal]||g.signal}</b>, ${HANDN[g.hand||'unknown']}${pct}${g.why?'<br>'+g.why.replace(/[<>&]/g,''):''}`;}
-function confirmGuess(){if(cur&&cur.guess)send(cur.guess.signal);}
+function confirmGuess(){if(cur&&cur.review&&cur.label){send(cur.label);}else if(cur&&cur.guess)send(cur.guess.signal);}
 function setHand(h){hand=h;document.querySelectorAll('#bar button.hand').forEach(b=>b.classList.toggle('sel',b.dataset.h===h));}
 function renderFrames(){const el=document.getElementById('frames');
  if(!cur||cur.done){el.innerHTML='';return;}
