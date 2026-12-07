@@ -28,13 +28,154 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import label_hand_bursts as LB  # noqa: E402
+import label_hand_bursts as LB
 
 DATASETS = [
     Path("knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset_hd_cal.jsonl"),
 ]
 PAD_SEC, GIF_FPS, TILE = 0.6, 10.0, 240
 HAND_SCALE = 2.8
+VID_TILE, VID_GAP = 360, 6
+VID_PRE, VID_POST = 1.0, 0.8  # seconds of context before / after the held arm (raise and drop)
+POSE_EVERY = 3  # run body pose every 3rd native frame (10 Hz at 30 fps), interpolate between
+_POSE: Any = None
+
+
+def _pose_model() -> Any:
+    global _POSE
+    if _POSE is None:
+        from ultralytics import YOLO
+        _POSE = YOLO("yolo11n-pose.pt")
+    return _POSE
+
+
+def _pose_extend(bgrs: list[np.ndarray], track: np.ndarray, i_first: int, i_last: int, arm: str,
+                 win: tuple[int, int, int], ref_h: float) -> None:
+    """Fills track[] before i_first and after i_last with the referee's hand from COCO-17 pose (in place).
+
+    Hand = wrist + 0.45 * (wrist - elbow), same fallback geometry as the harvester. Each step picks the person
+    whose hand estimate is nearest the previous position (gate 0.6 x referee height); misses hold, then interp.
+    """
+    n = len(bgrs)
+    wi, el = (9, 7) if arm == "left" else (10, 8)
+    x0, y0, side = win
+    gate = 0.6 * ref_h
+    model = _pose_model()
+
+    def hands_at(i: int) -> list[tuple[float, float]]:
+        crop = bgrs[i][y0:y0 + side, x0:x0 + side]
+        r = model.predict(crop, imgsz=320, verbose=False, device="cpu")[0]
+        if r.keypoints is None or r.keypoints.conf is None:
+            return []
+        kp, cf = r.keypoints.xy.cpu().numpy(), r.keypoints.conf.cpu().numpy()
+        out = []
+        for p, c in zip(kp, cf, strict=False):
+            if c[wi] < 0.25:
+                continue
+            hx, hy = p[wi] + (0.45 * (p[wi] - p[el]) if c[el] >= 0.25 else 0.0)
+            out.append((float(hx) + x0, float(hy) + y0))
+        return out
+
+    for start, step, stop in ((i_first, -1, -1), (i_last, 1, n)):
+        cur = tuple(track[start])
+        known = {start: cur}
+        for i in range(start + step * POSE_EVERY, stop, step * POSE_EVERY):
+            cands = hands_at(i)
+            if cands:
+                best = min(cands, key=lambda h: np.hypot(h[0] - cur[0], h[1] - cur[1]))
+                if np.hypot(best[0] - cur[0], best[1] - cur[1]) <= gate:
+                    cur = best
+            known[i] = cur
+        ks = sorted(known)
+        idx = range(start, stop, step)
+        for j in idx:
+            track[j, 0] = np.interp(j, ks, [known[k][0] for k in ks])
+            track[j, 1] = np.interp(j, ks, [known[k][1] for k in ks])
+
+
+def _ffmpeg_writer(path: Path, w: int, h: int, fps: float) -> subprocess.Popen:
+    return subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", f"{fps:.3f}",
+         "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         str(path)],
+        stdin=subprocess.PIPE,
+    )
+
+
+def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any], crops: list[dict[str, Any]],
+                        frames: list[dict[str, Any]], out_dir: Path) -> bool:
+    """Native-fps (30 fps) smooth referee + hand MP4s: <id>_stack.mp4 (phone) and <id>_side.mp4 (desktop)."""
+    sid = safe_id(b["burst_id"])
+    in_b = sorted((c for c in crops if c["arm"] == b["arm"] and b["t0"] - 0.01 <= c["t"] <= b["t1"] + 0.01),
+                  key=lambda c: c["t"])
+    if not in_b:
+        return False
+    t_start, t_end = max(0.0, b["t0"] - VID_PRE), b["t1"] + VID_POST
+    f0, f1 = round(t_start * nfps), round(t_end * nfps)
+    ts = np.arange(f0, f1 + 1) / nfps
+    span_px = float(np.median([c["span_px"] for c in in_b]))
+    crop_px = float(np.median([c.get("crop_px", 40) for c in in_b]))
+    hand_side = int(max(56, HAND_SCALE * max(span_px, 0.45 * crop_px / 1.7)))
+    # Fixed referee window for the whole clip (stable framing, no per-frame jitter)
+    ref_h = float(np.median([c["ref_h_frac"] for c in in_b])) * H
+    near_fr = [f for f in frames if t_start - 0.5 <= f["t"] <= t_end + 0.5]
+    hx_med = float(np.median([c["hand_cx"] for c in in_b]))
+    hy_med = float(np.median([c["hand_cy"] for c in in_b]))
+    ref_cx = float(np.median([f["ref_cx"] for f in near_fr])) * W if near_fr else hx_med
+    side = int(min(max(160, 1.35 * ref_h), H, W))
+    x0 = int(np.clip(0.5 * (ref_cx + hx_med) - side / 2, 0, W - side))
+    y0 = int(np.clip(hy_med + 0.42 * ref_h - side / 2, 0, H - side))
+    # Pass 1: buffer the clip (BGR + half-res gray for flow)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, f0)
+    bgrs: list[np.ndarray] = []
+    for _ in ts:
+        ok, bgr = cap.read()
+        if not ok:
+            break
+        bgrs.append(bgr)
+    n = len(bgrs)
+    if n < 5:
+        return False
+    ts = ts[:n]
+    # Hand track: pose samples inside the held window (linear interp), optical flow outside it (arm raise / drop)
+    s_t = np.array([c["t"] for c in in_b])
+    i_first = int(np.clip(np.searchsorted(ts, s_t[0]), 0, n - 1))
+    i_last = int(np.clip(np.searchsorted(ts, s_t[-1]), 0, n - 1))
+    track = np.full((n, 2), np.nan)
+    seg = slice(i_first, i_last + 1)
+    track[seg, 0] = np.interp(ts[seg], s_t, [c["hand_cx"] for c in in_b])
+    track[seg, 1] = np.interp(ts[seg], s_t, [c["hand_cy"] for c in in_b])
+    # Outside the held window: sparse body pose on the fixed referee window (wrist + elbow -> hand), nearest-arm chain
+    _pose_extend(bgrs, track, i_first, i_last, b["arm"], (x0, y0, side), ref_h)
+    k = 5
+    hand_xy = np.stack([np.convolve(np.pad(track[:, j], k // 2, mode="edge"), np.ones(k) / k, mode="valid") for j in (0, 1)], 1)
+    # Pass 2: render (written to .tmp then renamed, so the label server never serves a half-written file)
+    T, G = VID_TILE, VID_GAP
+    p_stack, p_side = out_dir / f"{sid}_stack.mp4", out_dir / f"{sid}_side.mp4"
+    t_stack, t_side = p_stack.with_suffix(".tmp.mp4"), p_side.with_suffix(".tmp.mp4")
+    w_stack = _ffmpeg_writer(t_stack, T, 2 * T + G, nfps)
+    w_side = _ffmpeg_writer(t_side, 2 * T + G, T, nfps)
+    for i, t in enumerate(ts):
+        bgr = bgrs[i]
+        hx, hy = hand_xy[i]
+        ref_tile = cv2.resize(bgr[y0:y0 + side, x0:x0 + side], (T, T), interpolation=cv2.INTER_AREA)
+        hx0 = int(np.clip(hx - hand_side / 2, 0, W - hand_side))
+        hy0 = int(np.clip(hy - hand_side / 2, 0, H - hand_side))
+        hand_tile = cv2.resize(bgr[hy0:hy0 + hand_side, hx0:hx0 + hand_side], (T, T),
+                               interpolation=cv2.INTER_CUBIC if hand_side < T else cv2.INTER_AREA)
+        held = b["t0"] - 0.01 <= t <= b["t1"] + 0.01
+        col = (60, 220, 90) if held else (110, 110, 110)
+        cv2.rectangle(hand_tile, (0, 0), (T - 1, T - 1), col, 4)
+        rx, ry = int((hx - x0) * T / side), int((hy - y0) * T / side)
+        cv2.circle(ref_tile, (rx, ry), max(8, int(0.5 * hand_side * T / side)), col, 2)
+        w_stack.stdin.write(np.vstack([ref_tile, np.full((G, T, 3), 11, np.uint8), hand_tile]).tobytes())
+        w_side.stdin.write(np.hstack([ref_tile, np.full((T, G, 3), 11, np.uint8), hand_tile]).tobytes())
+    for w in (w_stack, w_side):
+        w.stdin.close()
+        w.wait()
+    t_stack.replace(p_stack)
+    t_side.replace(p_side)
+    return True
 
 
 def safe_id(burst_id: str) -> str:
@@ -54,8 +195,17 @@ def _video_uri_map(extra: Path | None) -> dict[str, str]:
 
 
 def render_match(mid: str, uri: str, bursts: list[dict[str, Any]], crops: list[dict[str, Any]],
-                 frames: list[dict[str, Any]], gif_dir: Path, cache_dir: Path) -> int:
-    todo = [b for b in bursts if not (gif_dir / f"{safe_id(b['burst_id'])}.gif").exists()]
+                 frames: list[dict[str, Any]], gif_dir: Path, cache_dir: Path, fmt: str = "mp4",
+                 redo_before: float = 0.0) -> int:
+    vid_dir = gif_dir.parent / "videos"
+    vid_dir.mkdir(exist_ok=True)
+    if fmt == "mp4":
+        def _need(b: dict[str, Any]) -> bool:
+            p = vid_dir / f"{safe_id(b['burst_id'])}_side.mp4"
+            return not p.exists() or p.stat().st_mtime < redo_before
+        todo = [b for b in bursts if _need(b)]
+    else:
+        todo = [b for b in bursts if not (gif_dir / f"{safe_id(b['burst_id'])}.gif").exists()]
     if not todo:
         return 0
     mp4 = cache_dir / f"{mid}.mp4"
@@ -64,6 +214,10 @@ def render_match(mid: str, uri: str, bursts: list[dict[str, Any]], crops: list[d
     cap = cv2.VideoCapture(str(mp4))
     nfps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    if fmt == "mp4":
+        made = sum(1 for b in todo if render_burst_videos(cap, nfps, W, H, b, crops, frames, vid_dir))
+        cap.release()
+        return made
     f_ts = [f["t"] for f in frames]
     made = 0
     for b in todo:
@@ -124,12 +278,17 @@ def main() -> int:
     ap.add_argument("--dataset", type=Path, default=None, help="Extra dataset jsonl with gcs uris (e.g. venue scan)")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--keep-videos", action="store_true")
+    ap.add_argument("--format", choices=["mp4", "gif"], default="mp4")
+    ap.add_argument("--redo-before", type=float, default=0.0, help="Re-render MP4s older than this unix time")
+    ap.add_argument("--only", default="", help="Render a single burst id (debug)")
     args = ap.parse_args()
     gif_dir = args.crops / "gifs"
     cache_dir = args.crops / "video_cache"
     gif_dir.mkdir(exist_ok=True)
     cache_dir.mkdir(exist_ok=True)
     bursts = LB.build_bursts(args.crops, 7)
+    if args.only:
+        bursts = [b for b in bursts if b["burst_id"] == args.only]
     meta = [json.loads(x) for x in (args.crops / "crops_meta.jsonl").read_text().splitlines() if x.strip()]
     crops_by: dict[str, list[dict[str, Any]]] = defaultdict(list)
     frames_by: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -146,7 +305,8 @@ def main() -> int:
         by_match[b["match_id"]].append(b)
     total = 0
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        futs = {pool.submit(render_match, mid, uris[mid], by_match[mid], crops_by[mid], frames_by[mid], gif_dir, cache_dir): mid
+        futs = {pool.submit(render_match, mid, uris[mid], by_match[mid], crops_by[mid], frames_by[mid], gif_dir, cache_dir,
+                            args.format, args.redo_before): mid
                 for mid in order if mid in uris}
         for i, fut in enumerate(as_completed(futs), 1):
             mid = futs[fut]

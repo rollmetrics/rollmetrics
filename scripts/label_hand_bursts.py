@@ -29,10 +29,11 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import train_hand_cls_v2 as T  # noqa: E402
 
-KEYS = {"2": "two", "3": "three", "4": "four", "f": "fist", "o": "open_palm", "n": "not_signal", "x": "cant_tell",
-        "h": "hand_not_visible", "r": "ref_not_tracked", "w": "winner_raise"}
+KEYS = {"2": "two", "3": "three", "4": "four", "v": "advantage", "p": "penalty", "d": "cancel_score",
+        "w": "winner_raise", "n": "not_signal", "x": "cant_tell", "h": "hand_not_visible", "r": "ref_not_tracked",
+        "f": "fist", "o": "open_palm"}
+HANDS = ("armband", "no_armband", "unknown")
 
 
 def sample_id(burst_id: str) -> str:
@@ -43,89 +44,7 @@ def sample_id(burst_id: str) -> str:
 def _safe(burst_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", burst_id)
 
-PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>RollMetrics hand labels</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<style>
-*{box-sizing:border-box}
-body{background:#0B0E13;color:#F8FAFC;font-family:-apple-system,system-ui,sans-serif;margin:0;padding:12px 12px 320px}
-h1{font-size:15px;margin:0 0 4px} #meta{color:#94A3B8;font-size:12px;margin-bottom:10px}
-#frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:8px}
-#frames img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #334155;border-radius:6px}
-#gif{display:block;width:100%;max-width:440px;margin:0 auto;border:1px solid #334155;border-radius:8px;image-rendering:auto}
-#pair{display:none;gap:14px;justify-content:center}
-.panel{width:min(44vw,460px);aspect-ratio:1;overflow:hidden;position:relative;border:1px solid #334155;border-radius:8px}
-.panel img{position:absolute;left:0;width:100%}
-.panel .cap{position:absolute;left:6px;top:4px;font-size:11px;color:#E2E8F0;background:rgba(11,14,19,.7);padding:1px 6px;border-radius:4px;z-index:2}
-#sid{color:#FDE047;font-weight:700;font-family:ui-monospace,Menlo,monospace}
-@media(min-width:900px){#gif{display:none !important}#pair.on{display:flex}body{padding-bottom:200px}}
-#ftoggle{color:#94A3B8;font-size:12px;margin-top:8px;text-decoration:underline;cursor:pointer}
-#bar{position:fixed;left:0;right:0;bottom:0;background:#11161F;border-top:1px solid #334155;padding:8px 8px calc(8px + env(safe-area-inset-bottom));
- display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#bar button{font-size:17px;font-weight:600;padding:14px 4px;border-radius:10px;border:1px solid #475569;background:#1E293B;color:#F8FAFC;touch-action:manipulation}
-#bar button.pts{background:#14532D;border-color:#22C55E;font-size:22px}
-#bar button.dim{background:#0F172A;color:#94A3B8}
-#bar button.warn{background:#7F1D1D;border-color:#EF4444;color:#FEE2E2}
-#bar button.wide{grid-column:span 3;padding:8px 4px;font-size:14px}
-#flash{height:18px;color:#22C55E;font-size:12px;margin-top:6px}
-#help{color:#64748B;font-size:12px;margin-top:8px}
-#comment{width:100%;max-width:920px;display:block;margin:10px auto 0;padding:10px 12px;font-size:16px;border-radius:8px;border:1px solid #475569;background:#0F172A;color:#F8FAFC}
-#review{display:none;color:#FDE047;font-size:13px;margin:4px 0 6px}
-@media(min-width:900px){#frames img{max-width:224px}}
-</style></head><body>
-<h1>What is the referee showing?</h1>
-<div id="review"></div>
-<div id="meta">loading...</div><img id="gif" alt="">
-<div id="pair"><div class="panel"><span class="cap">referee</span><img id="gtop" alt="" style="top:0"></div>
-<div class="panel"><span class="cap">hand (green = held)</span><img id="gbot" alt="" style="top:-102.5%"></div></div>
-<div id="ftoggle">show still frames</div><div id="frames"></div><div id="flash"></div>
-<input id="comment" type="text" autocomplete="off" placeholder="optional note, saved with your label (e.g. circle is on a foot)">
-<div id="help">Keyboard: 2 3 4, f fist, o open palm, n not a signal, w raising winner's arm, r referee not tracked (wrong person), h hand not in crop, x hand visible but too blurry, s skip, Backspace or b back to previous</div>
-<div id="bar">
-<button class="pts" data-l="two">2</button><button class="pts" data-l="three">3</button><button class="pts" data-l="four">4</button>
-<button data-l="fist">Fist</button><button data-l="open_palm">Open palm</button><button data-l="not_signal">Not signal</button>
-<button data-l="winner_raise" style="grid-column:span 3">Raising winner's arm (match over)</button>
-<button class="warn" data-l="ref_not_tracked">Ref not tracked</button><button class="warn" data-l="hand_not_visible">Hand not in crop</button><button class="dim" data-l="cant_tell">Hand visible, too blurry</button>
-<button class="dim" id="back">&#9664; Back</button><button class="dim" data-l="skip">Skip</button><button class="dim" id="fwd">Newest &#9654;</button>
-</div>
-<script>
-let cur=null, busy=false, showFrames=false;
-function renderFrames(){const el=document.getElementById('frames');
- if(!cur||cur.done){el.innerHTML='';return;}
- const show=showFrames||!cur.has_gif;
- el.innerHTML=show?cur.frames.map(f=>`<img loading="eager" src="/img?f=${encodeURIComponent(f)}">`).join(''):'';
- document.getElementById('ftoggle').style.display=cur.has_gif?'block':'none';
- document.getElementById('ftoggle').textContent=showFrames?'hide still frames':'show still frames';}
-document.getElementById('ftoggle').addEventListener('click',()=>{showFrames=!showFrames;renderFrames();});
-async function show(d){cur=d;
- const g=document.getElementById('gif'), pair=document.getElementById('pair'), rv=document.getElementById('review');
- if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';g.style.display='none';pair.classList.remove('on');renderFrames();return;}
- document.getElementById('meta').innerHTML=`<span id="sid">${cur.sample_id}</span>  |  #${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  ${cur.arm} arm`;
- if(cur.review){rv.style.display='block';rv.textContent=`Reviewing earlier sample (${backK} back). Current label: ${cur.label}. Tap a label to change it, or Newest to return.`;}
- else{rv.style.display='none';}
- document.getElementById('comment').value=cur.comment||'';
- if(cur.has_gif){const src='/gif?b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();
-  g.src=src;g.style.display='block';document.getElementById('gtop').src=src;document.getElementById('gbot').src=src;pair.classList.add('on');}
- else{g.removeAttribute('src');g.style.display='none';pair.classList.remove('on');}
- renderFrames(); window.scrollTo(0,0);}
-let backK=0;
-async function next(){backK=0;const r=await fetch('/next');await show(await r.json());}
-async function back(){if(busy)return;const r=await fetch('/back?k='+(backK+1));const d=await r.json();
- if(d.none){document.getElementById('flash').textContent='no earlier samples';return;}backK+=1;await show(d);}
-async function send(label){if(!cur||cur.done||busy)return;busy=true;
- const comment=document.getElementById('comment').value.trim();
- try{await fetch('/label',{method:'POST',body:JSON.stringify({burst_id:cur.burst_id,label,comment,replace:!!cur.review})});
- document.getElementById('flash').textContent=`saved ${cur.sample_id}: ${label}`+(comment?` (note: ${comment})`:'');
- if(cur.review&&backK>1){backK-=1;const r=await fetch('/back?k='+backK);await show(await r.json());}else{await next();}}finally{busy=false;}}
-async function undo(){if(busy)return;busy=true;try{await fetch('/undo',{method:'POST'});document.getElementById('flash').textContent='undone';await next();}finally{busy=false;}}
-document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
-document.getElementById('back').addEventListener('click',back);
-document.getElementById('fwd').addEventListener('click',next);
-document.getElementById('comment').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}e.stopPropagation();});
-document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='comment')return;
- const m={'2':'two','3':'three','4':'four','f':'fist','o':'open_palm','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','w':'winner_raise','s':'skip'};
- if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
-next();
-</script></body></html>"""
+PAGE = Path(__file__).resolve().parent / "label_hand_bursts_page.html"  # re-read per request (live edits)
 
 
 def _relaxed_ok(f: dict[str, Any]) -> bool:
@@ -200,6 +119,12 @@ def main() -> int:
 
     def gif_path(b: dict[str, Any]) -> Path:
         return roots[b["root"]] / "gifs" / f"{_safe(b['burst_id'])}.gif"
+
+    def video_path(b: dict[str, Any], layout: str) -> Path:
+        return roots[b["root"]] / "videos" / f"{_safe(b['burst_id'])}_{layout}.mp4"
+
+    def has_media(b: dict[str, Any]) -> bool:
+        return video_path(b, "side").exists() or gif_path(b).exists()
     done: list[str] = []
     if args.out.exists():
         done = [json.loads(x)["burst_id"] for x in args.out.read_text().splitlines() if x.strip()]
@@ -221,17 +146,18 @@ def main() -> int:
         def do_GET(self) -> None:
             u = urlparse(self.path)
             if u.path == "/":
-                self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+                self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             elif u.path == "/next":
                 pending = [b for b in bursts if b["burst_id"] not in done_set]
                 if args.gif_only:
-                    pending = [b for b in pending if gif_path(b).exists()] or pending
+                    pending = [b for b in pending if has_media(b)] or pending
                 nxt = pending[0] if pending else None
                 payload = {"done": True} if nxt is None else {
                     "done": False, "burst_id": nxt["burst_id"], "sample_id": sample_id(nxt["burst_id"]),
                     "frames": [f"{nxt['root']}/{f}" for f in nxt["frames"]],
                     "venue": nxt["venue"], "arm": nxt["arm"], "n_frames": nxt["n_frames"], "n_done": len(done_set),
-                    "n_total": len(bursts), "has_gif": gif_path(nxt).exists()}
+                    "n_total": len(bursts), "has_gif": gif_path(nxt).exists(),
+                    "has_video": video_path(nxt, "side").exists() and video_path(nxt, "stack").exists()}
                 self._send(200, json.dumps(payload).encode(), "application/json")
             elif u.path == "/back":
                 k = int(parse_qs(u.query).get("k", ["1"])[0] or 1)
@@ -245,8 +171,40 @@ def main() -> int:
                 payload = {"done": False, "review": True, "burst_id": b["burst_id"], "sample_id": sample_id(b["burst_id"]),
                            "frames": [f"{b['root']}/{f}" for f in b["frames"]], "venue": b["venue"], "arm": b["arm"],
                            "n_frames": b["n_frames"], "n_done": len(done_set) - k, "n_total": len(bursts),
-                           "has_gif": gif_path(b).exists(), "label": r.get("label"), "comment": r.get("comment", "")}
+                           "has_gif": gif_path(b).exists(),
+                           "has_video": video_path(b, "side").exists() and video_path(b, "stack").exists(),
+                           "label": r.get("label"), "hand": r.get("hand", "unknown"), "comment": r.get("comment", "")}
                 self._send(200, json.dumps(payload).encode(), "application/json")
+            elif u.path == "/video":
+                q = parse_qs(u.query)
+                b = by_id.get(q.get("b", [""])[0])
+                layout = q.get("layout", ["side"])[0]
+                p = video_path(b, layout) if (b and layout in ("side", "stack")) else None
+                if p is None or not p.is_file():
+                    self._send(404, b"", "text/plain")
+                    return
+                data = p.read_bytes()
+                rng = self.headers.get("Range")
+                if rng and rng.startswith("bytes="):
+                    # iOS Safari only plays <video> when byte ranges are honoured (206 Partial Content)
+                    a, _, z = rng[6:].partition("-")
+                    start = int(a) if a else 0
+                    end = min(int(z) if z else len(data) - 1, len(data) - 1)
+                    chunk = data[start:end + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Type", "video/mp4")
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                    self.send_header("Content-Length", str(len(chunk)))
+                    self.end_headers()
+                    self.wfile.write(chunk)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             elif u.path == "/gif":
                 bid = parse_qs(u.query).get("b", [""])[0]
                 b = by_id.get(bid)
@@ -277,7 +235,8 @@ def main() -> int:
                 b = by_id.get(body.get("burst_id"))
                 if b is not None and body.get("label") in (*KEYS.values(), "skip"):
                     rec = {"sample_id": sample_id(b["burst_id"])} | {k: v for k, v in b.items() if k not in ("frames", "root")} | {
-                        "label": body["label"], "comment": str(body.get("comment") or "")[:500], "frames": b["frames"],
+                        "label": body["label"], "hand": body.get("hand") if body.get("hand") in HANDS else "unknown",
+                        "comment": str(body.get("comment") or "")[:500], "frames": b["frames"],
                         "crops_root": str(roots[b["root"]]), "labeled_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
                     if b["burst_id"] in done_set:
                         # Re-label from Back: replace in place, keep history order

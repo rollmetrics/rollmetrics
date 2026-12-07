@@ -1,0 +1,104 @@
+<!doctype html><html><head><meta charset="utf-8"><title>RollMetrics referee signal labels</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}
+body{background:#0B0E13;color:#F8FAFC;font-family:-apple-system,system-ui,sans-serif;margin:0;padding:6px 8px var(--barh,420px)}
+h1{font-size:14px;margin:0 0 2px} #meta{color:#94A3B8;font-size:12px;margin-bottom:4px}
+#nav{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 auto 5px;max-width:1100px}
+#nav button{font-size:13px;font-weight:600;padding:6px 4px;border-radius:8px;border:1px solid #475569;background:#0F172A;color:#CBD5E1;touch-action:manipulation}
+#sid{color:#FDE047;font-weight:700;font-family:ui-monospace,Menlo,monospace}
+#review{display:none;color:#FDE047;font-size:13px;margin:4px 0 6px}
+.media{display:block;margin:0 auto;border:1px solid #334155;border-radius:8px;background:#000}
+#vstack{max-width:100%;height:var(--mh,60vh);width:auto} #vside{display:none;max-width:100%;height:var(--mh,60vh);width:auto}
+#gif{max-width:100%;height:var(--mh,60vh);width:auto}
+@media(min-width:900px){#vstack{display:none !important}#vside.on{display:block}}
+.legend{color:#94A3B8;font-size:12px;text-align:center;margin:4px 0}
+#frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:8px}
+#frames img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #334155;border-radius:6px}
+#ftoggle{color:#94A3B8;font-size:12px;margin-top:6px;text-decoration:underline;cursor:pointer;text-align:center}
+#comment{grid-column:span 3;width:100%;padding:7px 10px;font-size:16px;border-radius:8px;border:1px solid #475569;background:#0F172A;color:#F8FAFC}
+#flash{grid-column:span 3;min-height:14px;color:#22C55E;font-size:12px;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#help{color:#94A3B8;font-size:12px;margin-top:6px;text-align:center}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#11161F;border-top:1px solid #334155;padding:6px 8px calc(8px + env(safe-area-inset-bottom));
+ display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-height:58vh;overflow-y:auto}
+#bar .sec{grid-column:span 3;color:#94A3B8;font-size:12px;margin:1px 2px -2px;letter-spacing:.02em}
+#bar button{font-size:14px;font-weight:600;padding:7px 3px;border-radius:9px;border:1px solid #475569;background:#1E293B;color:#F8FAFC;touch-action:manipulation;line-height:1.1}
+#bar button small{display:block;font-size:12px;font-weight:500;color:#CBD5E1;margin-top:1px}
+#bar button.pts{background:#14532D;border-color:#22C55E;font-size:19px}
+#bar button.hand{background:#0F172A;color:#CBD5E1;font-size:13px}
+#bar button.hand.sel{background:#1D4ED8;border-color:#93C5FD;color:#FFF}
+#bar button.dim{background:#0F172A;color:#94A3B8}
+#bar button.warn{background:#7F1D1D;border-color:#EF4444;color:#FEE2E2}
+@media(min-width:900px){#bar{grid-template-columns:repeat(6,1fr)} #bar .sec,#comment,#flash{grid-column:span 6}}
+</style></head><body>
+<h1>What is the referee signalling, and with which hand?</h1>
+<div id="review"></div>
+<div id="meta">loading...</div>
+<div id="nav"><button id="back">&#9664; Back (b)</button><button id="replay">Replay</button><button id="fwd">Newest &#9654;</button></div>
+<video id="vstack" class="media" autoplay loop muted playsinline></video>
+<video id="vside" class="media" autoplay loop muted playsinline></video>
+<img id="gif" class="media" alt="referee and hand burst" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="display:none">
+<div class="legend">left / top: referee (hand circled) &nbsp;|&nbsp; right / bottom: tracked hand (green border = arm held up)</div>
+<div id="ftoggle">show still frames</div><div id="frames"></div>
+<div id="help">Keys: hand a/z/c &nbsp; 2 3 4, v advantage, p penalty, d cancel score, w winner, n not a signal, r ref not tracked, h hand not in crop, x too blurry, s skip, b back</div>
+<div id="bar">
+<div class="sec">1. Signalling hand (band = referee's coloured wristband)</div>
+<button class="hand" data-h="armband">Armband hand<small>(a)</small></button><button class="hand" data-h="no_armband">No-armband hand<small>(z)</small></button><button class="hand" data-h="unknown">Can't see band<small>(c)</small></button>
+<div class="sec">2. Points (fingers up, arm raised)</div>
+<button class="pts" data-l="two">+2</button><button class="pts" data-l="three">+3</button><button class="pts" data-l="four">+4</button>
+<div class="sec">3. Other referee signals</div>
+<button data-l="advantage">Advantage<small>open palm, arm level</small></button><button data-l="penalty">Penalty<small>closed fist</small></button><button data-l="cancel_score">Cancel score<small>palm waving side to side</small></button>
+<button data-l="winner_raise">Winner<small>raising winner's arm</small></button><button data-l="not_signal">Not a signal<small>hair, pointing, other</small></button><button class="dim" data-l="skip">Skip<small>decide later</small></button>
+<div class="sec">4. Can't label because...</div>
+<button class="warn" data-l="ref_not_tracked">Ref not tracked<small>wrong person</small></button><button class="warn" data-l="hand_not_visible">Hand not in crop<small>circle misses hand</small></button><button class="dim" data-l="cant_tell">Too blurry<small>hand in crop</small></button>
+<input id="comment" type="text" autocomplete="off" placeholder="optional note (e.g. circle is on a foot)">
+<div id="flash"></div>
+</div>
+<script>
+let cur=null, busy=false, showFrames=false, backK=0, hand='unknown';
+function setHand(h){hand=h;document.querySelectorAll('#bar button.hand').forEach(b=>b.classList.toggle('sel',b.dataset.h===h));}
+function renderFrames(){const el=document.getElementById('frames');
+ if(!cur||cur.done){el.innerHTML='';return;}
+ const hasMedia=cur.has_video||cur.has_gif, show=showFrames||!hasMedia;
+ el.innerHTML=show?cur.frames.map(f=>`<img loading="eager" src="/img?f=${encodeURIComponent(f)}">`).join(''):'';
+ document.getElementById('ftoggle').style.display=hasMedia?'block':'none';
+ document.getElementById('ftoggle').textContent=showFrames?'hide still frames':'show still frames';}
+document.getElementById('ftoggle').addEventListener('click',()=>{showFrames=!showFrames;renderFrames();});
+function setMedia(){const vs=document.getElementById('vstack'), vd=document.getElementById('vside'), g=document.getElementById('gif');
+ vs.style.display='none';vd.classList.remove('on');g.style.display='none';
+ if(cur.has_video){const q='b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();
+  vs.src='/video?layout=stack&'+q;vd.src='/video?layout=side&'+q;vs.style.display='block';vd.classList.add('on');}
+ else if(cur.has_gif){g.src='/gif?b='+encodeURIComponent(cur.burst_id)+'&v='+Date.now();g.style.display='block';}}
+async function show(d){cur=d;const rv=document.getElementById('review');
+ if(cur.done){document.getElementById('meta').textContent='All done. Thank you!';renderFrames();return;}
+ const armTxt=cur.arm==='left'?"referee's LEFT arm":cur.arm==='right'?"referee's RIGHT arm":'arm unknown';
+ document.getElementById('meta').innerHTML=`<span id="sid">${cur.sample_id}</span>  |  #${cur.n_done+1} of ${cur.n_total}  |  venue ${cur.venue}  |  tracked: ${armTxt}`;
+ if(cur.review){rv.style.display='block';rv.textContent=`Reviewing earlier sample (${backK} back). Current: ${cur.label}${cur.hand?' / '+cur.hand:''}. Tap to change, or Newest to return.`;}
+ else{rv.style.display='none';}
+ document.getElementById('comment').value=cur.comment||'';setHand(cur.hand||'unknown');
+ setMedia();renderFrames();window.scrollTo(0,0);fit();}
+function fit(){const bar=document.getElementById('bar'),r=document.documentElement.style;
+ r.setProperty('--barh',(bar.offsetHeight+8)+'px');
+ const top=document.getElementById('nav').getBoundingClientRect().bottom+window.scrollY;
+ r.setProperty('--mh',Math.max(180,window.innerHeight-bar.offsetHeight-top-8)+'px');}
+window.addEventListener('resize',fit);
+async function next(){backK=0;const r=await fetch('/next');await show(await r.json());}
+async function back(){if(busy)return;const r=await fetch('/back?k='+(backK+1));const d=await r.json();
+ if(d.none){document.getElementById('flash').textContent='no earlier samples';return;}backK+=1;await show(d);}
+async function send(label){if(!cur||cur.done||busy)return;busy=true;
+ const comment=document.getElementById('comment').value.trim();
+ try{await fetch('/label',{method:'POST',body:JSON.stringify({burst_id:cur.burst_id,label,hand,comment})});
+ document.getElementById('flash').textContent=`saved ${cur.sample_id}: ${label} / ${hand}`+(comment?` (note: ${comment})`:'');
+ if(cur.review&&backK>1){backK-=1;const r=await fetch('/back?k='+backK);await show(await r.json());}else{await next();}}finally{busy=false;}}
+document.querySelectorAll('#bar button[data-l]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.l)));
+document.querySelectorAll('#bar button.hand').forEach(b=>b.addEventListener('click',()=>setHand(b.dataset.h)));
+document.getElementById('back').addEventListener('click',back);
+document.getElementById('fwd').addEventListener('click',next);
+document.getElementById('replay').addEventListener('click',()=>{['vstack','vside'].forEach(id=>{const v=document.getElementById(id);try{v.currentTime=0;v.play();}catch(e){}});});
+document.getElementById('comment').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}e.stopPropagation();});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='comment')return;
+ const hk={'a':'armband','z':'no_armband','c':'unknown'};
+ const m={'2':'two','3':'three','4':'four','v':'advantage','p':'penalty','d':'cancel_score','w':'winner_raise','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
+ if(hk[e.key])setHand(hk[e.key]); else if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
+next();
+</script></body></html>
