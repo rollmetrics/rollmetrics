@@ -30,6 +30,7 @@ from rollmetrics.video.cv_referee_cascade import (
     crop_referee_for_wholebody,
     extract_zoomed_hand_rgb,
 )
+from rollmetrics.video.hand_student import STUDENT_ADVANTAGE_KIND, StudentHandVote
 from rollmetrics.video.ref_gesture_detector import classify_ref_arm_posture
 
 IBJJF_GESTURE_CLASSES: tuple[str, ...] = (
@@ -216,7 +217,9 @@ class CausalIBJJFGestureHead:
         default_factory=lambda: np.array([1.0] + [0.0] * (len(IBJJF_GESTURE_CLASSES) - 1), dtype=np.float32)
     )
 
-    def _frame_logits(self, f: dict[str, float], mp_kind: str | None = None) -> np.ndarray:
+    def _frame_logits(
+        self, f: dict[str, float], mp_kind: str | None = None, suppress_points: bool = False
+    ) -> np.ndarray:
         logits = np.full(len(IBJJF_GESTURE_CLASSES), -2.5, dtype=np.float32)
         wr_up = f["sig_wr_above_sh"]
         horiz = f["sig_horiz_ext"]
@@ -257,14 +260,20 @@ class CausalIBJJFGestureHead:
                 "four_fingers_vertical": 3,
                 "penalty_fist": 5,
                 "point_deduction": 6,
+                STUDENT_ADVANTAGE_KIND: 4,
             }
             if mp_kind in boost:
                 logits[boost[mp_kind]] += 2.6
+            if suppress_points:  # student hand head: confident advantage / penalty / other / unusable raise
+                logits[1:4] -= 4.0
+                logits[6] -= 4.0
 
         return logits
 
-    def update(self, feats: dict[str, float], mp_kind: str | None = None) -> dict[str, Any]:
-        logits = self._frame_logits(feats, mp_kind=mp_kind)
+    def update(
+        self, feats: dict[str, float], mp_kind: str | None = None, suppress_points: bool = False
+    ) -> dict[str, Any]:
+        logits = self._frame_logits(feats, mp_kind=mp_kind, suppress_points=suppress_points)
         ex = np.exp(logits - float(np.max(logits)))
         probs = ex / float(np.sum(ex))
         self.ema_probs = (1.0 - self.ema_alpha) * self.ema_probs + self.ema_alpha * probs
@@ -662,12 +671,18 @@ def run_streaming_state_cascade_on_clip(
     yolo_imgsz: int = 960,
     device: str = "cpu",
     mask_opponent_for_pose: bool = True,
+    hand_student: Any | None = None,
 ) -> CascadedMatchTally:
     """Runs the unified 5-stage streaming + coupled state-graph cascade on a video clip.
 
     When `sam2_model` is provided and `YOLO26s-seg` collapses overlapping entangled athletes
     into a single detection, SAM 2.1 Tiny is prompted with the last separated athlete centroids
     to recover clean per-athlete masks before opponent-masked `RTMPose-17` inference.
+
+    When `hand_student` is provided (rollmetrics.video.hand_student.HandStudentClassifier or any object with
+    `predict(tiles) -> (value_probs, signal_probs)` plus `value_threshold` / `nonpoints_threshold`), every
+    vertical-raise frame also gets a native-resolution hand tile scored by the student. Its confident calls
+    override the MediaPipe finger kind or suppress the points vote. Causal: only past frames are used.
     """
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -693,6 +708,20 @@ def run_streaming_state_cascade_on_clip(
     ref_visible = 0
     rtmw_calls = 0
     last_ath_centers: dict[str, tuple[int, int]] = {}
+    student_vote = (
+        StudentHandVote(
+            value_threshold=float(hand_student.value_threshold),
+            nonpoints_threshold=float(hand_student.nonpoints_threshold),
+            abstain_signals=frozenset(getattr(hand_student, "abstain_signals", frozenset({4}))),
+        )
+        if hand_student is not None
+        else None
+    )
+    # Paired control: a shadow gesture head + FSM fed the MediaPipe-only kinds from the very same frames,
+    # so one GPU pass yields both the student run and its student-off baseline.
+    shadow = student_vote is not None and bool(getattr(hand_student, "shadow_baseline", False))
+    shadow_head = CausalIBJJFGestureHead() if shadow else None
+    shadow_fsm = CoupledMatchStateMachine() if shadow else None
 
     fi = sf
     while fi < ef:
@@ -798,9 +827,10 @@ def run_streaming_state_cascade_on_clip(
         obs = extract_athlete_pose_observables(ath_poses, h)
 
         ref_signal, ref_conf, ref_arm = "NONE", 0.0, "none"
+        base_signal, base_conf = "NONE", 0.0
         ref_bi = next((bi for bi, tid in enumerate(ids26) if tid == ref_tid), None)
         if ref_bi is not None:
-            rcrop, _, lbox = crop_referee_for_wholebody(bgr, boxes26[ref_bi])
+            rcrop, roff, lbox = crop_referee_for_wholebody(bgr, boxes26[ref_bi])
             k_all, s_all = rtmw_wholebody.pose_model(rcrop, bboxes=[lbox])
             rtmw_calls += 1
             if len(k_all) > 0:
@@ -809,6 +839,8 @@ def run_streaming_state_cascade_on_clip(
                 post = classify_ref_arm_posture([(float(x) / cw, float(y) / ch) for x, y in kp133[:17]], layout="coco17")
                 ref_arm = post.signaling_arm
                 mp_kind, hand21_px = None, None
+                base_kind: str | None = None
+                suppress_points = False
                 if post.posture == "vertical_raise" and ref_arm in ("left", "right"):
                     h_rgb = extract_zoomed_hand_rgb(rcrop, kp133, ref_arm)
                     if h_rgb is not None and h_rgb.size > 0 and mp_hand is not None:
@@ -819,13 +851,44 @@ def run_streaming_state_cascade_on_clip(
                             lms = mp_res.hand_landmarks[0]
                             mp_kind, _ = classify_hand_ibjjf(lms)
                             hand21_px = np.array([[lm.x * 200.0, lm.y * 200.0] for lm in lms], dtype=np.float32)
+                    if student_vote is not None:
+                        base_kind = mp_kind
+                        kp_frame = np.asarray(kp133[:, :2], dtype=np.float32) + np.array(roff[:2], dtype=np.float32)
+                        tile = student_vote.hand_tile(bgr, kp_frame, sc133, ref_arm, t_sec)
+                        if tile is not None:
+                            pv, ps = hand_student.predict([tile])
+                            dec = student_vote.update(pv[0], ps[0], mp_kind if mp_kind != "none" else None)
+                            mp_kind, suppress_points = dec.mp_kind, dec.suppress_points
+                            if getattr(hand_student, "dump_dir", None) is not None:
+                                hand_student.dump(tile, t_sec, ref_arm, pv[0], ps[0], dec)
                 feats = extract_ibjjf_rulebook_features(kp133, sc133, active_hand21=hand21_px)
-                out = gesture_head.update(feats, mp_kind=mp_kind if mp_kind != "none" else None)
+                out = gesture_head.update(
+                    feats, mp_kind=mp_kind if mp_kind != "none" else None, suppress_points=suppress_points
+                )
                 ref_signal, ref_conf = out["top_class"], out["confidence"]
+                if shadow_head is not None:
+                    bk = base_kind if student_vote is not None and post.posture == "vertical_raise" else mp_kind
+                    out_b = shadow_head.update(feats, mp_kind=bk if bk != "none" else None)
+                    base_signal, base_conf = out_b["top_class"], out_b["confidence"]
 
         fsm.step(t_sec, obs, ref_signal, ref_conf, ref_arm)
+        if shadow_fsm is not None:
+            shadow_fsm.step(t_sec, obs, base_signal, base_conf, ref_arm)
 
     cap.release()
+    if student_vote is not None:
+        hand_student.last_clip_stats = dict(student_vote.stats)
+        if shadow_fsm is not None:
+            hand_student.last_clip_stats["baseline"] = {
+                "pts_right": shadow_fsm.pts_right,
+                "pts_left": shadow_fsm.pts_left,
+                "adv_right": shadow_fsm.adv_right,
+                "adv_left": shadow_fsm.adv_left,
+                "pen_right": shadow_fsm.pen_right,
+                "pen_left": shadow_fsm.pen_left,
+                "events": [e.model_dump() if hasattr(e, "model_dump") else dict(vars(e)) for e in shadow_fsm.events],
+                "state_transitions": list(shadow_fsm.transitions),
+            }
     return CascadedMatchTally(
         pts_right=fsm.pts_right,
         pts_left=fsm.pts_left,

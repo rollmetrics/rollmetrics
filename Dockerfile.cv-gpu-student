@@ -1,0 +1,18 @@
+# Student hand-signal layer on top of the exact STREAM v3 GPU image (same CUDA 12.4, onnxruntime-gpu 1.20.2,
+# YOLO26s-seg, RTMW, MediaPipe versions), so the student run differs from v3 only by code and the student model.
+#
+# Build (Cloud Build stages the checkpoint from GCS into build_models/ first):
+#   gcloud builds submit --config cloudbuild.cv-gpu-student.yaml .
+ARG BASE_IMAGE=us-central1-docker.pkg.dev/collyder-74093/cloud-run-source-deploy/rollmetrics-cv-gpu@sha256:26be2eb4a53c9d8e650f1702f8427cd77541a8e8e5346c80d7e2e7f332f006ca
+FROM ${BASE_IMAGE}
+
+# DINOv2 hub repo + ImageNet weights baked at build time (torch fallback path); tasks never reach GitHub
+ENV TORCH_HOME=/app/torch_home
+RUN python -c "import torch; torch.hub.load('facebookresearch/dinov2', 'dinov2_vits14', trust_repo=True, verbose=False)" \
+    && test -d /app/torch_home/hub/facebookresearch_dinov2_main \
+    && ls /app/torch_home/hub/checkpoints/dinov2_vits14_pretrain.pth
+
+# Final student checkpoint (ONNX primary, torch .pt fallback) + calibrated thresholds
+COPY build_models/hand_student_v1 /app/models/hand_student_v1
+RUN python -c "import onnxruntime as ort; s = ort.InferenceSession('/app/models/hand_student_v1/student_final.onnx', providers=['CPUExecutionProvider']); print('student inputs', [i.shape for i in s.get_inputs()])" \
+    && python -c "import json; m = json.load(open('/app/models/hand_student_v1/student_final.json')); print('student thresholds', m['value_threshold'], m['nonpoints_threshold'])"

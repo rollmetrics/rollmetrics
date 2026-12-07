@@ -22,6 +22,13 @@ JOB_NAME="rollmetrics-cv-eval-gpu"
 GCS_BUNDLE_DIR="gs://rollmetrics-ibjjf-vault/cv_code_bundle/${RUN_TAG}"
 GCS_SHARD_OUT="gs://rollmetrics-ibjjf-vault/cv_eval_shards/${RUN_TAG}"
 MAX_PAR="${ROLLMETRICS_GPU_MAX_PAR:-3}"
+# Optional: ROLLMETRICS_GPU_IMAGE (e.g. rollmetrics-cv-gpu:student-v1) and ROLLMETRICS_GPU_EXTRA_ENV
+# (comma-separated KEY=VALUE pairs, e.g. ROLLMETRICS_HAND_STUDENT=1,ROLLMETRICS_HAND_STUDENT_SHADOW=1)
+IMAGE_ARGS=()
+if [[ -n "${ROLLMETRICS_GPU_IMAGE:-}" ]]; then
+  IMAGE_ARGS=(--image "${ROLLMETRICS_GPU_IMAGE}")
+fi
+EXTRA_ENV="${ROLLMETRICS_GPU_EXTRA_ENV:+,${ROLLMETRICS_GPU_EXTRA_ENV}}"
 PARALLELISM=$(( TASKS > MAX_PAR ? MAX_PAR : TASKS ))
 
 TMP_BASE="$(mktemp /tmp/rm_cv_gpu_XXXXXX)"
@@ -55,7 +62,8 @@ gcloud run jobs update "${JOB_NAME}" \
   --region "${REGION}" \
   --tasks "${TASKS}" \
   --parallelism "${PARALLELISM}" \
-  --set-env-vars "ROLLMETRICS_CODE_TAR_URI=${GCS_BUNDLE_DIR}/code.tar.gz,ROLLMETRICS_DATASET_URI=${GCS_BUNDLE_DIR}/dataset.jsonl,ROLLMETRICS_CV_DEVICE=cuda:0,ROLLMETRICS_YOLO_IMGSZ=${YOLO_IMGSZ},ROLLMETRICS_BATCH_SIZE=32,ROLLMETRICS_CV_PIPELINE=${ROLLMETRICS_CV_PIPELINE:-legacy}" \
+  ${IMAGE_ARGS[@]+"${IMAGE_ARGS[@]}"} \
+  --set-env-vars "ROLLMETRICS_CODE_TAR_URI=${GCS_BUNDLE_DIR}/code.tar.gz,ROLLMETRICS_DATASET_URI=${GCS_BUNDLE_DIR}/dataset.jsonl,ROLLMETRICS_CV_DEVICE=cuda:0,ROLLMETRICS_YOLO_IMGSZ=${YOLO_IMGSZ},ROLLMETRICS_BATCH_SIZE=32,ROLLMETRICS_CV_PIPELINE=${ROLLMETRICS_CV_PIPELINE:-legacy}${EXTRA_ENV}" \
   --args="--dataset,/tmp/hot_dataset.jsonl${SPLITS_ARG},--split,calibration,--model-dir,/app/models,--device,cuda:0,${MODE_ARGS},--yolo-imgsz,${YOLO_IMGSZ},--batch-size,32,--output,${GCS_SHARD_OUT}${EXTRA_ARGS}" >/dev/null
 
 gcloud run jobs execute "${JOB_NAME}" \

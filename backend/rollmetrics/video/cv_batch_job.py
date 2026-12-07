@@ -15,6 +15,7 @@ import argparse
 import gc
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -310,6 +311,11 @@ def run_batch_shard(
     yolo, rtmw, rtmpose_body, mp_hand, mp_image_cls, mp_srgb_format = _load_cv_models(
         model_dir, device, pipeline=pipeline
     )
+    hand_student = None
+    if pipeline == "streaming":
+        from rollmetrics.video.hand_student import load_hand_student_from_env
+
+        hand_student = load_hand_student_from_env(model_dir, device)
     results: list[dict[str, Any]] = []
 
     with tempfile.TemporaryDirectory(prefix=f"rm_cv_shard_{task_index}_") as tmp_s:
@@ -338,6 +344,9 @@ def run_batch_shard(
                     continue
 
             t0 = time.perf_counter()
+            dump_root = os.environ.get("ROLLMETRICS_HAND_STUDENT_DUMP", "").strip()
+            if hand_student is not None and dump_root:
+                hand_student.dump_dir = tmp_dir / "student_dump" / mid
             if pipeline == "streaming":
                 sam2_model = None
                 if os.environ.get("ROLLMETRICS_USE_SAM2", "").strip().lower() in ("1", "true", "yes"):
@@ -355,6 +364,7 @@ def run_batch_shard(
                     target_fps=target_fps if target_fps > 0 else 6.0,
                     yolo_imgsz=yolo_imgsz or 960,
                     device=device,
+                    hand_student=hand_student,
                 )
             else:
                 tally = run_cascaded_cv_on_clip(
@@ -382,6 +392,25 @@ def run_batch_shard(
                 target_fps=target_fps,
                 coarse_to_fine=coarse_to_fine,
             )
+            if hand_student is not None:
+                rec["hand_student"] = {
+                    "backend": hand_student.backend,
+                    "value_threshold": hand_student.value_threshold,
+                    "nonpoints_threshold": hand_student.nonpoints_threshold,
+                    **hand_student.last_clip_stats,
+                }
+                if hand_student.dump_dir is not None and hand_student.dump_dir.is_dir():
+                    dst = f"{dump_root.rstrip('/')}/{mid}"
+                    if dst.startswith("gs://"):
+                        subprocess.run(
+                            ["gcloud", "storage", "cp", "-r", f"{hand_student.dump_dir}/*", dst + "/"],
+                            capture_output=True,
+                            check=False,
+                        )
+                    else:
+                        shutil.copytree(hand_student.dump_dir, dst, dirs_exist_ok=True)
+                    shutil.rmtree(hand_student.dump_dir, ignore_errors=True)
+                    hand_student.dump_dir = None
             payload_txt = json.dumps(rec, indent=2) + "\n"
             summary_rec = compact_shard_summary(rec)
             results.append(summary_rec)
