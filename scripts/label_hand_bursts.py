@@ -34,7 +34,7 @@ KEYS = {"2": "two", "3": "three", "4": "four", "u": "points_unclear", "v": "adva
         "q": "dq", "g": "procedural", "d": "cancel_score",
         "w": "winner_raise", "n": "not_signal", "x": "cant_tell", "h": "hand_not_visible", "r": "ref_not_tracked",
         "f": "fist", "o": "open_palm"}
-HANDS = ("armband", "no_armband", "unknown")
+HANDS = ("armband", "no_armband", "both", "unknown")  # both = same signal for both athletes (e.g. double advantage)
 
 
 def sample_id(burst_id: str) -> str:

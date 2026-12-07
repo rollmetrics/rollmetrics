@@ -22,7 +22,7 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 #help{color:#94A3B8;font-size:12px;margin-top:6px;text-align:center}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#11161F;border-top:1px solid #334155;padding:6px 8px calc(8px + env(safe-area-inset-bottom));
  display:grid;grid-template-columns:repeat(12,1fr);gap:4px;max-height:58vh;overflow-y:auto}
-#bar > *{grid-column:span 4} #bar > .pts{grid-column:span 3}
+#bar > *{grid-column:span 4} #bar > .pts,#bar > .hand{grid-column:span 3}
 #bar .sec{grid-column:span 12;color:#94A3B8;font-size:12px;margin:1px 2px -2px;letter-spacing:.02em}
 #bar button{font-size:14px;font-weight:600;padding:7px 3px;border-radius:9px;border:1px solid #475569;background:#1E293B;color:#F8FAFC;touch-action:manipulation;line-height:1.1}
 #bar button small{display:block;font-size:12px;font-weight:500;color:#CBD5E1;margin-top:1px}
@@ -38,7 +38,7 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 #bar button.hand.sel{background:#1D4ED8;border-color:#93C5FD;color:#FFF}
 #bar button.dim{background:#0F172A;color:#94A3B8}
 #bar button.warn{background:#7F1D1D;border-color:#EF4444;color:#FEE2E2}
-@media(min-width:900px){#bar > *,#bar > .pts{grid-column:span 2} #bar .sec,#bar #comment,#bar #flash{grid-column:span 12}}
+@media(min-width:900px){#bar > *,#bar > .pts,#bar > .hand{grid-column:span 2} #bar .sec,#bar #comment,#bar #flash{grid-column:span 12}}
 </style></head><body>
 <h1>What is the referee signalling, and with which hand?</h1>
 <div id="review"></div>
@@ -49,11 +49,11 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 <img id="gif" class="media" alt="referee and hand burst" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="display:none">
 <div class="legend">left / top: referee (hand circled) &nbsp;|&nbsp; right / bottom: tracked hand (green border = arm held up)</div>
 <div id="ftoggle">show still frames</div><div id="frames"></div>
-<div id="help">Keys: hand a/z/c &nbsp; 2 3 4, u points but can't count, v advantage, p penalty, e deduction, q DQ, g procedural, d wave off, w winner, n not a signal, r ref not tracked, h hand not in crop, x too blurry, s skip, b back</div>
+<div id="help">Keys: hand a/z/y/c (y = both athletes) &nbsp; 2 3 4, u points but can't count, v advantage, p penalty, e deduction, q DQ, g procedural, d wave off, w winner, n not a signal, r ref not tracked, h hand not in crop, x too blurry, s skip, b back</div>
 <div id="bar">
 <div id="guess"><span id="gtxt"></span><button id="confirm">&#10003; Confirm<small>Enter</small></button></div>
 <div class="sec">1. Signalling hand (band = referee's coloured wristband)</div>
-<button class="hand" data-h="armband">Armband hand<small>(a)</small></button><button class="hand" data-h="no_armband">No-armband hand<small>(z)</small></button><button class="hand" data-h="unknown">Can't see band<small>(c)</small></button>
+<button class="hand" data-h="armband">Armband hand<small>(a)</small></button><button class="hand" data-h="no_armband">No-armband hand<small>(z)</small></button><button class="hand" data-h="both">Both hands<small>both athletes (y)</small></button><button class="hand" data-h="unknown">Can't see band<small>(c)</small></button>
 <div class="sec">2. Points (fingers up, arm raised)</div>
 <button class="pts" data-l="two">+2</button><button class="pts" data-l="three">+3</button><button class="pts" data-l="four">+4</button><button class="pts unclear" data-l="points_unclear">+?<small>can't count fingers</small></button>
 <div class="sec">3. Other referee signals (IBJJF official forms)</div>
@@ -68,7 +68,7 @@ body.useSide #vstack{display:none !important} body.useSide #vside.on{display:blo
 <script>
 let cur=null, busy=false, showFrames=false, backK=0, hand='unknown';
 const NAMES={two:'+2',three:'+3',four:'+4',points_unclear:'+? (count unclear)',advantage:'Advantage',penalty:'Penalty / stall',deduction:'Deduction',dq:'DQ',winner_raise:'Winner',cancel_score:'Wave off',procedural:'Procedural',not_signal:'Not a signal',cant_tell:'Too blurry',hand_not_visible:'Hand not in crop',ref_not_tracked:'Ref not tracked'};
-const HANDN={armband:'armband hand',no_armband:'no-armband hand',unknown:'band not visible'};
+const HANDN={armband:'armband hand',no_armband:'no-armband hand',both:'both hands',unknown:'band not visible'};
 function showGuess(){const g=cur&&cur.guess, el=document.getElementById('guess');
  document.querySelectorAll('#bar button[data-l]').forEach(b=>b.classList.toggle('guessed',!!g&&b.dataset.l===g.signal));
  el.className='';if(!g){return;}
@@ -122,7 +122,7 @@ document.getElementById('fwd').addEventListener('click',next);
 document.getElementById('replay').addEventListener('click',()=>{['vstack','vside'].forEach(id=>{const v=document.getElementById(id);try{v.currentTime=0;v.play();}catch(e){}});});
 document.getElementById('comment').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}e.stopPropagation();});
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='comment')return;
- const hk={'a':'armband','z':'no_armband','c':'unknown'};
+ const hk={'a':'armband','z':'no_armband','y':'both','c':'unknown'};
  const m={'2':'two','3':'three','4':'four','u':'points_unclear','v':'advantage','p':'penalty','e':'deduction','q':'dq','g':'procedural','d':'cancel_score','w':'winner_raise','n':'not_signal','x':'cant_tell','h':'hand_not_visible','r':'ref_not_tracked','s':'skip'};
  if(e.key==='Enter'){e.preventDefault();confirmGuess();} else if(hk[e.key])setHand(hk[e.key]); else if(m[e.key])send(m[e.key]); else if(e.key==='Backspace'||e.key==='b'){e.preventDefault();back();}});
 next();
