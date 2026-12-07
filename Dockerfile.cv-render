@@ -1,0 +1,26 @@
+# Cloud Run job image for hand-burst labeling clips (scripts/render_burst_gifs.py --format mp4).
+# Reuses an existing CV image and pins the tracker stack to the versions used for local renders:
+#   CPU: BASE_IMAGE=.../rollmetrics-cv-eval:latest (torch CPU, onnxruntime)
+#   GPU: BASE_IMAGE=.../rollmetrics-cv-gpu:latest  (CUDA 12.4, onnxruntime-gpu 1.20.2, ldconfig fixes)
+# --no-deps keeps the base onnxruntime(-gpu) untouched. Inputs (crops_meta, datasets, model weights) are fetched
+# from GCS at task start by scripts/cloud_render_bursts.sh, so the image never bundles data/runtime.
+ARG BASE_IMAGE=us-central1-docker.pkg.dev/collyder-74093/cloud-run-source-deploy/rollmetrics-cv-eval:latest
+FROM ${BASE_IMAGE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    BURST_SEG_DEVICE=cpu \
+    BURST_POSE_DEVICE=cpu \
+    BURST_THREADS=2 \
+    YOLO_OFFLINE=1
+
+RUN pip install --no-deps "ultralytics==8.4.123" "rtmlib==0.0.16" "lap==0.5.14" \
+    && python -c "import ultralytics, rtmlib, lap, onnxruntime as ort, cv2; print('ok', ultralytics.__version__, ort.__version__, ort.get_available_providers(), cv2.__version__)"
+
+WORKDIR /app
+COPY scripts/render_burst_gifs.py scripts/burst_tracker_v2.py scripts/label_hand_bursts.py /app/scripts/
+COPY scripts/cloud_render_bursts.sh /app/scripts/cloud_render_bursts.sh
+RUN chmod +x /app/scripts/cloud_render_bursts.sh
+
+ENTRYPOINT ["/app/scripts/cloud_render_bursts.sh"]

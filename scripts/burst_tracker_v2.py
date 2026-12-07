@@ -23,7 +23,8 @@ SEG_MODEL = Path("data/runtime/models/yolo26s-seg.pt")
 RTMW_URL = ("https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/"
             "rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.zip")
 SEG_EVERY, POSE_EVERY = 2, 3
-SEG_DEVICE = os.environ.get("BURST_SEG_DEVICE", "cpu")  # "mps" on Apple silicon
+SEG_DEVICE = os.environ.get("BURST_SEG_DEVICE", "cpu")  # "mps" on Apple silicon, "cuda" on Cloud Run L4
+POSE_DEVICE = os.environ.get("BURST_POSE_DEVICE", "cpu")  # "cuda" needs onnxruntime-gpu
 JUMP_FRAC = 0.35
 HAND_KP = {"left": (91, 112, 9, 7), "right": (112, 133, 10, 8)}  # hand kp slice, wrist, elbow (COCO-WholeBody)
 MODELS_USED = {"seg_track": "yolo26s-seg + botsort", "pose": "rtmw-dw-x-l 384x288 (133 kp)"}
@@ -53,7 +54,7 @@ def _models() -> tuple[Any, Any]:
             ort.InferenceSession = _limited
             ort._burst_patched = True
         _SEG = YOLO(str(SEG_MODEL))
-        _RTMW = RTMPose(RTMW_URL, model_input_size=(288, 384), backend="onnxruntime", device="cpu")
+        _RTMW = RTMPose(RTMW_URL, model_input_size=(288, 384), backend="onnxruntime", device=POSE_DEVICE)
     return _SEG, _RTMW
 
 

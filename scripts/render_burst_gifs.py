@@ -8,6 +8,11 @@ GIFs land in <crops>/gifs/<safe_burst_id>.gif, rendered in labeling-queue order.
 
 Usage:
   .venv/bin/python scripts/render_burst_gifs.py --crops data/runtime/hand_crops/hand_harvest_v2 [--workers 6]
+
+Cloud Run (see scripts/run_burst_render_cloud.sh): matches are split across tasks with --shard-index / --shard-count
+(defaulting to CLOUD_RUN_TASK_INDEX / CLOUD_RUN_TASK_COUNT), and --upload-gcs copies each burst's _stack.mp4,
+_side.mp4 and _track.json to a GCS prefix as soon as its match finishes. Bursts whose _track.json already exists
+under that prefix are skipped, so a retried task resumes instead of starting over.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import json
+import os
 import re
 import subprocess
 import sys
@@ -39,7 +45,7 @@ PAD_SEC, GIF_FPS, TILE = 0.6, 10.0, 240
 HAND_SCALE = 2.8
 VID_TILE, VID_GAP = 360, 6
 VID_PRE, VID_POST = 1.0, 0.8  # seconds of context before / after the held arm (raise and drop)
-_CLAHE = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(4, 4))
+_CLAHE = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(3, 3))  # gentle; strong CLAHE haloes small hands
 def _isolate(bgr: np.ndarray, mask: np.ndarray | None, win: tuple[int, int, int], hand: tuple[float, float],
              hand_side: int) -> np.ndarray:
     """Keeps the referee (and a soft disk around the tracked hand) in colour; dims and greys the background."""
@@ -133,12 +139,14 @@ def render_burst_videos(cap: Any, nfps: float, W: int, H: int, b: dict[str, Any]
     w_stack = _ffmpeg_writer(t_stack, T, 2 * T + G, nfps)
     w_side = _ffmpeg_writer(t_side, 2 * T + G, T, nfps)
     for i, t in enumerate(ts):
-        bgr = bgrs[i]
+        raw = bgr = bgrs[i]
         hx, hy = hand_xy[i]
         if masks is not None:
             bgr = _isolate(bgr, masks[i], (x0, y0, side), (hx, hy), hand_side)
         ref_tile = cv2.resize(bgr[y0:y0 + side, x0:x0 + side], (T, T), interpolation=cv2.INTER_AREA)
-        hand_tile = cv2.resize(BT.crop_pad(bgr, hx, hy, hand_side), (T, T),
+        # Hand tile always uses raw pixels: background dimming only applies to the referee tile, so a hand at the
+        # edge of the person mask never turns grey and ghosty
+        hand_tile = cv2.resize(BT.crop_pad(raw, hx, hy, hand_side), (T, T),
                                interpolation=cv2.INTER_CUBIC if hand_side < T else cv2.INTER_AREA)
         if masks is not None:
             lab = cv2.cvtColor(hand_tile, cv2.COLOR_BGR2LAB)
@@ -175,13 +183,52 @@ def _video_uri_map(extra: Path | None) -> dict[str, str]:
             for line in p.read_text().splitlines():
                 if line.strip():
                     r = json.loads(line)
+                    if r.get("split") == "heldout":  # labeling clips are calibration-only
+                        continue
                     out[r["match_id"]] = r.get("gcs_masked_uri") or r.get("gcs_video_uri")
     return out
 
 
+def shard_matches(by_match: dict[str, list[dict[str, Any]]], index: int, count: int) -> set[str]:
+    """Deterministic burst-balanced split of matches across shards (greedy largest-first bin packing)."""
+    if count <= 1:
+        return set(by_match)
+    load = [0] * count
+    mine: set[str] = set()
+    for mid in sorted(by_match, key=lambda m: (-len(by_match[m]), m)):
+        k = min(range(count), key=lambda i: (load[i], i))
+        load[k] += len(by_match[mid])
+        if k == index:
+            mine.add(mid)
+    return mine
+
+
+def _gcs_done(prefix: str) -> set[str]:
+    """Safe burst ids whose _track.json (written last) already sits under the GCS prefix."""
+    r = subprocess.run(["gcloud", "storage", "ls", f"{prefix.rstrip('/')}/*_track.json"], check=False,
+                       capture_output=True, text=True)
+    return {Path(x.strip()).name[: -len("_track.json")] for x in r.stdout.splitlines() if x.strip().endswith("_track.json")}
+
+
+def _upload(vid_dir: Path, bursts: list[dict[str, Any]], prefix: str) -> None:
+    """Uploads each rendered burst's MP4s, then its _track.json, so a present track file means a complete burst."""
+    dst = prefix.rstrip("/") + "/"
+    mp4s, tracks = [], []
+    for b in bursts:
+        sid = safe_id(b["burst_id"])
+        trio = [vid_dir / f"{sid}_stack.mp4", vid_dir / f"{sid}_side.mp4", vid_dir / f"{sid}_track.json"]
+        if all(p.exists() for p in trio):
+            mp4s += [str(p) for p in trio[:2]]
+            tracks.append(str(trio[2]))
+    for group in (mp4s, tracks):
+        if group:
+            subprocess.run(["gcloud", "storage", "cp", "--quiet", *group, dst], check=True, capture_output=True,
+                           timeout=600)
+
+
 def render_match(mid: str, uri: str, bursts: list[dict[str, Any]], crops: list[dict[str, Any]],
                  frames: list[dict[str, Any]], gif_dir: Path, cache_dir: Path, fmt: str = "mp4",
-                 redo_before: float = 0.0, isolate: bool = True, video_dir: str = "") -> int:
+                 redo_before: float = 0.0, isolate: bool = True, video_dir: str = "", upload_gcs: str = "") -> int:
     vid_dir = Path(video_dir) if video_dir else gif_dir.parent / "videos"
     vid_dir.mkdir(exist_ok=True)
     if fmt == "mp4":
@@ -200,8 +247,20 @@ def render_match(mid: str, uri: str, bursts: list[dict[str, Any]], crops: list[d
     nfps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if fmt == "mp4":
-        made = sum(1 for b in todo if render_burst_videos(cap, nfps, W, H, b, crops, frames, vid_dir, isolate))
+        made = 0
+        for b in todo:
+            try:
+                ok = render_burst_videos(cap, nfps, W, H, b, crops, frames, vid_dir, isolate)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[gif] burst error {b['burst_id']}: {exc}", flush=True)
+                ok = False
+            if ok:
+                made += 1
+            else:
+                print(f"[gif] burst skipped {b['burst_id']}", flush=True)
         cap.release()
+        if upload_gcs:
+            _upload(vid_dir, todo, upload_gcs)
         return made
     f_ts = [f["t"] for f in frames]
     made = 0
@@ -269,6 +328,10 @@ def main() -> int:
     ap.add_argument("--video-dir", default="", help="Override output dir for MP4s (default <crops>/videos)")
     ap.add_argument("--only", default="", help="Render a single burst id (debug)")
     ap.add_argument("--skip-labeled", action="store_true", help="Skip bursts already in the human labels file")
+    ap.add_argument("--shard-index", type=int, default=int(os.environ.get("CLOUD_RUN_TASK_INDEX", "0")))
+    ap.add_argument("--shard-count", type=int, default=int(os.environ.get("CLOUD_RUN_TASK_COUNT", "1")))
+    ap.add_argument("--upload-gcs", default="", help="gs:// prefix to upload each burst's 3 output files to")
+    ap.add_argument("--limit", type=int, default=0, help="Render at most N bursts (smoke tests)")
     args = ap.parse_args()
     gif_dir = args.crops / "gifs"
     cache_dir = args.crops / "video_cache"
@@ -290,14 +353,23 @@ def main() -> int:
     uris = _video_uri_map(args.dataset)
     order: list[str] = []
     by_match: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    if args.upload_gcs and args.redo_before <= 0:
+        done_gcs = _gcs_done(args.upload_gcs)
+        bursts = [b for b in bursts if safe_id(b["burst_id"]) not in done_gcs]
+    if args.limit:
+        bursts = bursts[: args.limit]
     for b in bursts:  # keep labeling-queue order across matches
         if b["match_id"] not in by_match:
             order.append(b["match_id"])
         by_match[b["match_id"]].append(b)
+    mine = shard_matches(by_match, args.shard_index, args.shard_count)
+    order = [m for m in order if m in mine]
+    print(f"[gif] shard {args.shard_index}/{args.shard_count}: {len(order)} matches, "
+          f"{sum(len(by_match[m]) for m in order)} bursts", flush=True)
     total = 0
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         futs = {pool.submit(render_match, mid, uris[mid], by_match[mid], crops_by[mid], frames_by[mid], gif_dir, cache_dir,
-                            args.format, args.redo_before, not args.no_isolate, args.video_dir): mid
+                            args.format, args.redo_before, not args.no_isolate, args.video_dir, args.upload_gcs): mid
                 for mid in order if mid in uris}
         for i, fut in enumerate(as_completed(futs), 1):
             mid = futs[fut]
