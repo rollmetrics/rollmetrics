@@ -341,6 +341,17 @@ class AttachMatchVideoRequest(BaseModel):
     gcs_object: str = Field(..., min_length=1, max_length=500)
 
 
+class AttachMatchGooglePhotosRequest(BaseModel):
+    access_token: str = Field(..., min_length=10, max_length=4096)
+    base_url: str = Field(..., min_length=10, max_length=4096)
+    filename: str = Field(default="google_photos_match.mp4", max_length=240)
+
+
+class AttachMatchGoogleDriveRequest(BaseModel):
+    drive_url: str = Field(..., min_length=5, max_length=1000)
+    access_token: str = Field(default="", max_length=4096)
+
+
 class GoogleDriveUploadRequest(BaseModel):
     drive_url: str = Field(..., min_length=5, max_length=1000)
     title: str = ""
@@ -3374,6 +3385,35 @@ def _finalize_match_video_storage(
     return match_entry
 
 
+async def _finalize_attached_local_video(
+    match_id: str,
+    tmp_dest: Path,
+    match_entry: dict[str, Any],
+    app_cfg: Settings,
+) -> dict[str, Any]:
+    """Preserve YouTube metadata, clear stale caches, and persist an attached local video file."""
+    existing_yt = _extract_match_youtube_url(match_entry)
+    if existing_yt:
+        match_entry["youtube_url"] = existing_yt
+
+    bucket = app_cfg.gcs_bucket.strip()
+    old_obj = str(match_entry.get("gcs_object") or "").strip()
+    if bucket and old_obj:
+        _GCS_OBJECT_SIZE_CACHE.pop((bucket, old_obj), None)
+    if bucket:
+        _GCS_OBJECT_SIZE_CACHE.pop((bucket, f"matches/{match_id}.mp4"), None)
+
+    (app_cfg.runtime_dir / "matches" / f"{match_id}.mp4").unlink(missing_ok=True)
+
+    updated = await asyncio.to_thread(_finalize_match_video_storage, tmp_dest, match_entry, app_cfg)
+    video_source, yt_url = _classify_match_video_source(match_id, updated, app_cfg)
+    return {
+        "match": updated,
+        "video_source": video_source,
+        "youtube_url": yt_url,
+    }
+
+
 def _extract_keyframe_jpeg(video_file: Path, seek_sec: float, dest_path: Path) -> Path:
     """Extracts a lightweight 640px-wide JPEG keyframe at seek_sec using fast input seeking."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4584,6 +4624,126 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "video_source": video_source,
             "youtube_url": yt_url,
         }
+
+    @application.post("/api/matches/{match_id}/attach-video/google-photos")
+    async def attach_match_video_google_photos(
+        match_id: str,
+        payload: AttachMatchGooglePhotosRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _email, match_entry = _resolve_editable_match_for_attach(match_id, user, app_cfg)
+        from rollmetrics.video.google_photos import (
+            download_google_photos_video,
+            is_valid_google_photos_base_url,
+        )
+
+        if not is_valid_google_photos_base_url(payload.base_url):
+            raise HTTPException(status_code=400, detail="Invalid Google Photos media URL.")
+
+        orig_name = Path(payload.filename or "google_photos_match.mp4").name
+        suffix = Path(orig_name).suffix.lower()
+        if suffix not in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
+            suffix = ".mp4"
+
+        matches_dir = app_cfg.runtime_dir / "matches"
+        matches_dir.mkdir(parents=True, exist_ok=True)
+        tmp_dest = matches_dir / f"{match_id}.{uuid.uuid4().hex[:8]}.gphotos{suffix}"
+        try:
+            await download_google_photos_video(payload.access_token, payload.base_url, tmp_dest)
+        except ValueError as exc:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except httpx.HTTPError as exc:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=502,
+                detail="Failed to download video from Google Photos. Please try again.",
+            ) from exc
+
+        size_bytes = tmp_dest.stat().st_size if tmp_dest.is_file() else 0
+        if size_bytes <= 0:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="Google Photos returned an empty video file.")
+        if size_bytes > ATTACH_VIDEO_MAX_BYTES:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=413,
+                detail="Google Photos video exceeds 500 MiB limit.",
+            )
+
+        return await _finalize_attached_local_video(match_id, tmp_dest, match_entry, app_cfg)
+
+    @application.post("/api/matches/{match_id}/attach-video/google-drive")
+    async def attach_match_video_google_drive(
+        match_id: str,
+        payload: AttachMatchGoogleDriveRequest,
+        app_cfg: SettingsDep,
+        user: UserDep,
+    ) -> dict[str, Any]:
+        _email, match_entry = _resolve_editable_match_for_attach(match_id, user, app_cfg)
+        file_id = _extract_google_drive_file_id(payload.drive_url)
+        if not file_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide a valid shared Google Drive video URL or file ID.",
+            )
+
+        matches_dir = app_cfg.runtime_dir / "matches"
+        matches_dir.mkdir(parents=True, exist_ok=True)
+        tmp_dest = matches_dir / f"{match_id}.{uuid.uuid4().hex[:8]}.gdrive.mp4"
+
+        token = payload.access_token.strip()
+        if token:
+            download_url = f"https://www.googleapis.com/drive/v3/files/{file_id}?alt=media"
+            headers = {"Authorization": f"Bearer {token}"}
+        else:
+            download_url = (
+                f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+            )
+            headers = {}
+
+        max_bytes = ATTACH_VIDEO_MAX_BYTES
+        written = 0
+        try:
+            async with (
+                httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client,
+                client.stream("GET", download_url, headers=headers) as resp,
+            ):
+                resp.raise_for_status()
+                content_type = str(resp.headers.get("content-type") or "").strip().lower()
+                if content_type.startswith("text/html"):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            "Could not download from Google Drive. "
+                            "Make sure link sharing is set to 'Anyone with the link'."
+                        ),
+                    )
+                with tmp_dest.open("wb") as fh:
+                    async for chunk in resp.aiter_bytes(chunk_size=1024 * 1024):
+                        written += len(chunk)
+                        if written > max_bytes:
+                            raise HTTPException(
+                                status_code=413,
+                                detail="Google Drive video exceeds 500 MiB limit.",
+                            )
+                        fh.write(chunk)
+        except HTTPException:
+            tmp_dest.unlink(missing_ok=True)
+            raise
+        except httpx.HTTPError as exc:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=502,
+                detail="Failed to download Google Drive video.",
+            ) from exc
+
+        if written == 0:
+            tmp_dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="Google Drive file returned empty content.")
+
+        return await _finalize_attached_local_video(match_id, tmp_dest, match_entry, app_cfg)
 
     @application.get("/api/me/coaching-summary")
     async def get_personal_coaching_summary(
