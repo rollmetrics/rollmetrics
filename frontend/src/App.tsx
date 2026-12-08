@@ -28,6 +28,7 @@ import type {
   BeltRank,
   ConnectionTestResult,
   FilmStudySummary,
+  HighlightReelJobResponse,
   IdentityDiscoveryPayload,
   LocalHardwareStatus,
   LocalVideoFile,
@@ -540,7 +541,15 @@ export function App() {
 
   const [uploadModalOpen, setUploadModalOpen] = useState<boolean>(false);
   const [highlightReelOpen, setHighlightReelOpen] = useState<boolean>(false);
-  const [savedReelMatchIds, setSavedReelMatchIds] = useState<Record<string, boolean>>({});
+  const [readyReelsByMatch, setReadyReelsByMatch] = useState<
+    Record<string, HighlightReelJobResponse>
+  >({});
+  const [inlineReelJob, setInlineReelJob] = useState<HighlightReelJobResponse | null>(null);
+  const [inlineReelBusy, setInlineReelBusy] = useState<boolean>(false);
+  const [inlineReelError, setInlineReelError] = useState<string>("");
+  const inlineReelVideoRef = useRef<HTMLVideoElement | null>(null);
+  const inlineReelPollRef = useRef<number | null>(null);
+  const autoPlayInlineReelRef = useRef<boolean>(false);
   const [uploadTab, setUploadTab] = useState<"file" | "link" | "live">("file");
   const [profileNameInput, setProfileNameInput] = useState<string>("");
   const [profilePictureInput, setProfilePictureInput] = useState<string>("");
@@ -667,7 +676,13 @@ export function App() {
   const [profile, setProfile] = useState<ModelProfile>("local");
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
-  const [coachExpanded, setCoachExpanded] = useState<boolean>(false);
+  const [railTab, setRailTab] = useState<"moments" | "reel" | "coach">(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "reel") return "reel";
+    }
+    return "moments";
+  });
   const [demoLoginBusy, setDemoLoginBusy] = useState<boolean>(false);
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<
@@ -1129,6 +1144,9 @@ export function App() {
         if (res.match.events.length > 0) {
           setSelectedEventId(res.match.events[0].id);
         }
+        if (!res.match.highlight_reel) {
+          setRailTab((prev) => (prev === "reel" ? "moments" : prev));
+        }
         setShareLoadError("");
       })
       .catch((err) => {
@@ -1265,10 +1283,111 @@ export function App() {
   const effectiveDuration =
     videoDuration > 0 ? videoDuration : Math.max(1, activeMatch.video_duration_sec);
 
+  const activeHighlightReel =
+    readyReelsByMatch[activeMatch.id] || activeMatch.highlight_reel || null;
+
+  const clearInlineReelPoll = useCallback(() => {
+    if (inlineReelPollRef.current !== null) {
+      window.clearTimeout(inlineReelPollRef.current);
+      inlineReelPollRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    clearInlineReelPoll();
+    setInlineReelJob(null);
+    setInlineReelBusy(false);
+    setInlineReelError("");
+    autoPlayInlineReelRef.current = false;
+  }, [activeMatch.id, clearInlineReelPoll]);
+
+  useEffect(() => () => clearInlineReelPoll(), [clearInlineReelPoll]);
+
+  useEffect(() => {
+    if (railTab !== "reel") {
+      inlineReelVideoRef.current?.pause();
+      return;
+    }
+    videoRef.current?.pause();
+    if (autoPlayInlineReelRef.current && inlineReelVideoRef.current) {
+      autoPlayInlineReelRef.current = false;
+      const playPromise = inlineReelVideoRef.current.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        void playPromise.catch(() => {});
+      }
+    }
+  }, [railTab, activeHighlightReel?.url]);
+
+  const openInlineReel = useCallback((autoplay = false) => {
+    videoRef.current?.pause();
+    autoPlayInlineReelRef.current = autoplay;
+    setRailTab("reel");
+  }, []);
+
+  const pollInlineReelJob = useCallback(
+    (jobId: string, matchId: string) => {
+      clearInlineReelPoll();
+      inlineReelPollRef.current = window.setTimeout(async () => {
+        try {
+          const next = await api.getHighlightReelJob(jobId);
+          setInlineReelJob(next);
+          if (next.status === "queued" || next.status === "rendering") {
+            pollInlineReelJob(jobId, matchId);
+          } else if (next.status === "completed" && next.url) {
+            setReadyReelsByMatch((prev) => ({ ...prev, [matchId]: next }));
+            setInlineReelJob(null);
+          } else if (next.status === "failed") {
+            setInlineReelError(next.error || "Highlight reel render failed.");
+            setInlineReelJob(null);
+          }
+        } catch (err) {
+          setInlineReelError((err as Error)?.message || "Could not check highlight reel progress.");
+          setInlineReelJob(null);
+        }
+      }, 900);
+    },
+    [clearInlineReelPoll],
+  );
+
+  const handleQuickMakeInlineReel = useCallback(async () => {
+    if (!activeMatch?.id || shareToken) return;
+    clearInlineReelPoll();
+    setInlineReelBusy(true);
+    setInlineReelError("");
+    setInlineReelJob(null);
+    try {
+      const created = await api.createHighlightReel({
+        match_id: activeMatch.id,
+        video_path: activeMatch.video_path,
+        aspect_ratio: "9:16",
+        athlete_filter: "both",
+        smart_crop: true,
+        keep_audio: true,
+        show_overlays: false,
+        show_watermark: true,
+        music_track: "boom_bap",
+        include_all: false,
+      });
+      if (created.status === "completed" && created.url) {
+        setReadyReelsByMatch((prev) => ({ ...prev, [activeMatch.id]: created }));
+      } else if (created.status === "queued" || created.status === "rendering") {
+        setInlineReelJob(created);
+        pollInlineReelJob(created.job_id, activeMatch.id);
+      } else if (created.status === "failed") {
+        setInlineReelError(created.error || "Highlight reel render failed.");
+      }
+    } catch (err) {
+      setInlineReelError((err as Error)?.message || "Could not make highlight reel.");
+    } finally {
+      setInlineReelBusy(false);
+    }
+  }, [activeMatch, clearInlineReelPoll, pollInlineReelJob, shareToken]);
+
   const togglePlayPause = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
+      inlineReelVideoRef.current?.pause();
       const playPromise = v.play();
       if (playPromise && typeof playPromise.catch === "function") {
         void playPromise.catch(() => {
@@ -1765,7 +1884,8 @@ export function App() {
       const res = await api.createShareLink(activeMatch.id);
       setLastShareToken(res.token);
       const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const urlToCopy = origin.startsWith("http") ? `${origin}${res.share_path}` : res.share_url;
+      const baseShareUrl = origin.startsWith("http") ? `${origin}${res.share_path}` : res.share_url;
+      const urlToCopy = railTab === "reel" ? `${baseShareUrl}?tab=reel` : baseShareUrl;
       await navigator.clipboard?.writeText?.(urlToCopy).catch(() => {});
       setShareCopiedMsg("Link copied");
       window.setTimeout(() => setShareCopiedMsg(""), 2500);
@@ -3925,7 +4045,10 @@ export function App() {
                 setVideoError(false);
                 setSeekPreviewUrl("");
               }}
-              onPlay={() => setIsPlaying(true)}
+              onPlay={() => {
+                inlineReelVideoRef.current?.pause();
+                setIsPlaying(true);
+              }}
               onPause={() => {
                 setIsPlaying(false);
                 setVideoBuffering(false);
@@ -4242,29 +4365,44 @@ export function App() {
           }}
         />
 
-        {/* Right Column: Full-Height Moments | Coach Segmented Rail */}
+        {/* Right Column: Full-Height Moments | Reel | Coach Segmented Rail */}
         <aside className="event-rail" aria-label="Match Moments">
           <div className="rail-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.45rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", minWidth: 0 }}>
-              <div className="rail-seg-tabs" role="tablist" aria-label="Moments and Coach Tabs">
+              <div className="rail-seg-tabs" role="tablist" aria-label="Moments, Highlight Reel, and Coach Tabs">
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={!coachExpanded}
-                  className={`rail-seg-tab ${!coachExpanded ? "active" : ""}`}
+                  aria-selected={railTab === "moments"}
+                  className={`rail-seg-tab ${railTab === "moments" ? "active" : ""}`}
                   data-testid="rail-tab-moments"
-                  onClick={() => setCoachExpanded(false)}
+                  onClick={() => setRailTab("moments")}
                 >
                   Moments ({displayedEvents.length})
                 </button>
+                {(Boolean(activeHighlightReel) || !shareToken) && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={railTab === "reel"}
+                    className={`rail-seg-tab ${railTab === "reel" ? "active" : ""}`}
+                    data-testid="rail-tab-reel"
+                    onClick={() => openInlineReel(false)}
+                  >
+                    <span>Reel</span>
+                    {activeHighlightReel && (
+                      <span className="reel-ready-dot" aria-label="Highlight reel ready" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={coachExpanded}
-                  aria-expanded={coachExpanded}
-                  className={`rail-seg-tab ${coachExpanded ? "active" : ""}`}
+                  aria-selected={railTab === "coach"}
+                  aria-expanded={railTab === "coach"}
+                  className={`rail-seg-tab ${railTab === "coach" ? "active" : ""}`}
                   data-testid="moments-coach-toggle"
-                  onClick={() => setCoachExpanded((prev) => !prev)}
+                  onClick={() => setRailTab((prev) => (prev === "coach" ? "moments" : "coach"))}
                 >
                   Coach
                 </button>
@@ -4277,15 +4415,6 @@ export function App() {
             </div>
             {!shareToken && (
               <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-                <button
-                  type="button"
-                  className={`mini-btn ${savedReelMatchIds[activeMatch.id] ? "reel-ready-btn" : ""}`}
-                  data-testid="open-highlight-reel-btn"
-                  aria-label={savedReelMatchIds[activeMatch.id] ? "View Saved Highlight Reel" : "Create Match Highlight Reel"}
-                  onClick={() => setHighlightReelOpen(true)}
-                >
-                  {savedReelMatchIds[activeMatch.id] ? "Reel ✓" : "Reel"}
-                </button>
                 <button
                   type="button"
                   className="mini-btn"
@@ -4336,7 +4465,7 @@ export function App() {
                 </div>
               </div>
             )}
-            {coachExpanded ? (
+            {railTab === "coach" ? (
               <div className="coach-summary-panel" data-testid="coach-summary-panel" style={{ marginBottom: "0.65rem" }}>
                 {!shareToken && !isDemoUser && (
                   <div className="coach-identity-tools" data-testid="coach-identity-tools">
@@ -4418,8 +4547,151 @@ export function App() {
                   </div>
                 ))}
               </div>
+            ) : railTab === "reel" ? (
+              <div className="inline-reel-panel" data-testid="inline-reel-panel">
+                {activeHighlightReel ? (
+                  <>
+                    <video
+                      ref={inlineReelVideoRef}
+                      key={activeHighlightReel.url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className={`inline-reel-video ${activeHighlightReel.aspect_ratio === "9:16" ? "vertical" : "landscape"}`}
+                      data-testid="inline-reel-video"
+                      src={shareToken ? activeHighlightReel.url : withAuthUrl(activeHighlightReel.url)}
+                      onPlay={() => videoRef.current?.pause()}
+                    />
+                    <div className="inline-reel-meta-bar">
+                      <span className="highlight-ready-meta">
+                        {activeHighlightReel.clip_count}{" "}
+                        {activeHighlightReel.clip_count === 1 ? "clip" : "clips"} ·{" "}
+                        {activeHighlightReel.duration_sec.toFixed(1)}s
+                      </span>
+                      <div className="inline-reel-actions">
+                        {!shareToken && (
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            data-testid="open-highlight-reel-btn"
+                            onClick={() => setHighlightReelOpen(true)}
+                          >
+                            Customize
+                          </button>
+                        )}
+                        <a
+                          href={
+                            shareToken
+                              ? activeHighlightReel.download_url
+                              : withAuthUrl(activeHighlightReel.download_url)
+                          }
+                          download={activeHighlightReel.filename}
+                          className="highlight-download-btn"
+                          data-testid="inline-reel-download-btn"
+                        >
+                          Download MP4
+                        </a>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="inline-reel-empty" data-testid="inline-reel-empty">
+                    <div className="inline-reel-empty-title">Match Highlight Reel</div>
+                    <p className="inline-reel-empty-sub">
+                      Auto-cuts the top scoring moments and submission attempts in 9:16 vertical.
+                    </p>
+                    {(inlineReelBusy ||
+                      inlineReelJob?.status === "queued" ||
+                      inlineReelJob?.status === "rendering") && (
+                      <div className="highlight-progress-box" data-testid="inline-reel-progress">
+                        <div className="highlight-progress-meta">
+                          <span>{inlineReelJob?.stage || "Making your highlight reel..."}</span>
+                          <span>{inlineReelJob?.progress ?? 5}%</span>
+                        </div>
+                        <div className="upload-progress-track">
+                          <div
+                            className="upload-progress-fill"
+                            style={{ width: `${Math.max(5, inlineReelJob?.progress ?? 5)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {inlineReelError && (
+                      <div className="highlight-error-banner" role="alert" data-testid="inline-reel-error">
+                        {inlineReelError}
+                      </div>
+                    )}
+                    {!shareToken && (
+                      <div className="inline-reel-empty-actions">
+                        <button
+                          type="button"
+                          className="highlight-primary-cta"
+                          data-testid="inline-reel-make-btn"
+                          disabled={
+                            inlineReelBusy ||
+                            inlineReelJob?.status === "queued" ||
+                            inlineReelJob?.status === "rendering"
+                          }
+                          onClick={() => void handleQuickMakeInlineReel()}
+                        >
+                          {inlineReelBusy ||
+                          inlineReelJob?.status === "queued" ||
+                          inlineReelJob?.status === "rendering"
+                            ? "Making Reel..."
+                            : "Make Highlight Reel"}
+                        </button>
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          data-testid="open-highlight-reel-btn"
+                          onClick={() => setHighlightReelOpen(true)}
+                        >
+                          Customize clips & options
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             ) : (
-            displayedEvents.map((ev, idx) => {
+            <>
+            {activeHighlightReel && (
+              <div className="inline-reel-banner" data-testid="inline-reel-banner">
+                <button
+                  type="button"
+                  className="inline-reel-banner-main"
+                  data-testid="inline-reel-watch-btn"
+                  onClick={() => openInlineReel(true)}
+                >
+                  <span className="inline-reel-play-badge" aria-hidden="true">
+                    ▶
+                  </span>
+                  <span className="inline-reel-banner-copy">
+                    <strong>Highlight Reel</strong>
+                    <span>
+                      {activeHighlightReel.clip_count}{" "}
+                      {activeHighlightReel.clip_count === 1 ? "clip" : "clips"} ·{" "}
+                      {Math.round(activeHighlightReel.duration_sec)}s
+                    </span>
+                  </span>
+                </button>
+                <a
+                  href={
+                    shareToken
+                      ? activeHighlightReel.download_url
+                      : withAuthUrl(activeHighlightReel.download_url)
+                  }
+                  download={activeHighlightReel.filename}
+                  className="mini-btn inline-reel-dl-icon"
+                  data-testid="inline-reel-banner-download"
+                  aria-label="Download highlight reel MP4"
+                  title="Download MP4"
+                >
+                  ↓ MP4
+                </a>
+              </div>
+            )}
+            {displayedEvents.map((ev, idx) => {
               const num = idx + 1;
               const isSelected = ev.id === (selectedEventId || highlightedEventId);
               const isHovered = hoveredEventId === ev.id;
@@ -4698,7 +4970,8 @@ export function App() {
                   )}
                 </div>
               );
-            })
+            })}
+            </>
             )}
           </div>
         </aside>
@@ -5504,9 +5777,10 @@ export function App() {
         <Suspense fallback={null}>
           <LazyHighlightReelModal
             match={activeMatch}
+            defaultCustomizeOpen={Boolean(activeHighlightReel)}
             onClose={() => setHighlightReelOpen(false)}
-            onReelReady={(matchId) =>
-              setSavedReelMatchIds((prev) => (prev[matchId] ? prev : { ...prev, [matchId]: true }))
+            onReelReady={(matchId, reel) =>
+              setReadyReelsByMatch((prev) => ({ ...prev, [matchId]: reel }))
             }
           />
         </Suspense>

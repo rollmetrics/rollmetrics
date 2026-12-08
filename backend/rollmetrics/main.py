@@ -15,6 +15,7 @@ import secrets
 import shutil
 import sqlite3
 import subprocess
+import threading
 import time
 import uuid
 from collections.abc import Iterator
@@ -1515,6 +1516,7 @@ def _resolve_matches_for_user(
         )
         visible_matches.append(m)
     _attach_direct_video_urls(visible_matches, app_cfg)
+    _attach_latest_highlight_reels(visible_matches, app_cfg)
     return visible_matches
 
 
@@ -2391,6 +2393,207 @@ def _attach_direct_video_urls(matches: list[dict[str, Any]], app_cfg: Settings) 
             m["direct_video_url"] = signed
 
 
+_AUTO_REEL_LOCK = threading.Lock()
+_AUTO_REEL_INFLIGHT: set[str] = set()
+
+
+def _resolve_latest_highlight_reels_by_match(app_cfg: Settings) -> dict[str, dict[str, Any]]:
+    """Return the latest completed highlight reel record per match_id."""
+    try:
+        from rollmetrics.storage import RuntimeStateStore
+        from rollmetrics.video.highlight_reel import RENDER_PIPELINE_VERSION
+
+        all_reels = RuntimeStateStore(app_cfg).list_records("highlight_reels")
+    except Exception:  # noqa: BLE001
+        return {}
+
+    best_by_match: dict[str, tuple[tuple[int, float], dict[str, Any]]] = {}
+    for rec in all_reels:
+        if not isinstance(rec, dict):
+            continue
+        mid = str(rec.get("match_id") or "").strip()
+        if not mid or rec.get("status") != "completed" or not rec.get("url"):
+            continue
+        rank = (
+            1 if rec.get("renderer_version") == RENDER_PIPELINE_VERSION else 0,
+            float(rec.get("created_at") or 0.0),
+        )
+        prev = best_by_match.get(mid)
+        if prev is None or rank > prev[0]:
+            cleaned = {**rec, "cached": True}
+            cleaned.pop("owner_email", None)
+            best_by_match[mid] = (rank, cleaned)
+    return {mid: payload for mid, (_rank, payload) in best_by_match.items()}
+
+
+def _attach_latest_highlight_reels(matches: list[dict[str, Any]], app_cfg: Settings) -> None:
+    """Attach ready cached highlight reel metadata onto each match payload."""
+    if not matches:
+        return
+    reels_by_match = _resolve_latest_highlight_reels_by_match(app_cfg)
+    if not reels_by_match:
+        return
+    for match in matches:
+        mid = str(match.get("id") or "").strip()
+        reel = reels_by_match.get(mid)
+        if reel is not None:
+            match["highlight_reel"] = dict(reel)
+
+
+def _schedule_default_highlight_reel(
+    app_cfg: Settings,
+    match_entry: dict[str, Any],
+    *,
+    force: bool = False,
+) -> bool:
+    """Pre-render the default 9:16 highlight reel in a background daemon thread when missing."""
+    if not force and (os.environ.get("PYTEST_CURRENT_TEST") or app_cfg.environment == "test"):
+        return False
+    match_id = str(match_entry.get("id") or "").strip()
+    if not match_id or not SAFE_FILENAME_RE.match(match_id) or ".." in match_id:
+        return False
+
+    video_source, _yt_url = _classify_match_video_source(match_id, match_entry, app_cfg)
+    if video_source not in {"local", "gcs"}:
+        return False
+
+    from rollmetrics.storage import RuntimeStateStore
+    from rollmetrics.video.highlight_reel import (
+        RENDER_PIPELINE_VERSION,
+        build_reel_cache_key,
+        render_highlight_reel,
+        select_highlight_clips,
+    )
+
+    athlete_a_name = str((match_entry.get("athlete_a") or {}).get("name") or "Athlete A")
+    athlete_b_name = str((match_entry.get("athlete_b") or {}).get("name") or "Athlete B")
+    athlete_gi_colors = (
+        str((match_entry.get("athlete_a") or {}).get("gi") or "").strip().lower(),
+        str((match_entry.get("athlete_b") or {}).get("gi") or "").strip().lower(),
+    )
+    raw_dur = match_entry.get("duration_sec") or match_entry.get("video_duration_sec")
+    vid_dur = float(raw_dur) if isinstance(raw_dur, (int, float)) and raw_dur > 0 else None
+    auto_clips = select_highlight_clips(
+        list(match_entry.get("events") or []),
+        video_duration_sec=vid_dur,
+        athlete_filter="both",
+        athlete_a_name=athlete_a_name,
+        athlete_b_name=athlete_b_name,
+        include_all=False,
+    )
+    chosen_clips = [c.to_dict() for c in auto_clips if c.selected and c.end_sec > c.start_sec]
+    if not chosen_clips:
+        return False
+
+    cache_key = build_reel_cache_key(
+        match_id,
+        aspect_ratio="9:16",
+        smart_crop=True,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=True,
+        music_track="boom_bap",
+        clips=chosen_clips,
+    )
+    filename = f"reel_{match_id}_{cache_key}.mp4"
+    out_path = app_cfg.runtime_dir / "renders" / filename
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    reel_url = f"/api/media/reels/{filename}"
+    download_url = f"{reel_url}?download=1"
+    est_duration = round(
+        sum(max(0.5, float(c["end_sec"]) - float(c["start_sec"])) for c in chosen_clips), 2
+    )
+
+    store = RuntimeStateStore(app_cfg)
+    if (out_path.is_file() and out_path.stat().st_size > 1024) or _gcs_reel_exists(filename, app_cfg):
+        if store.get_record("highlight_reels", cache_key) is None:
+            store.put_record(
+                "highlight_reels",
+                cache_key,
+                {
+                    "job_id": f"cached_{cache_key}",
+                    "match_id": match_id,
+                    "status": "completed",
+                    "progress": 100,
+                    "stage": "Ready",
+                    "cached": True,
+                    "filename": filename,
+                    "url": reel_url,
+                    "download_url": download_url,
+                    "aspect_ratio": "9:16",
+                    "clip_count": len(chosen_clips),
+                    "duration_sec": est_duration,
+                    "renderer_version": RENDER_PIPELINE_VERSION,
+                    "created_at": time.time(),
+                },
+            )
+        return False
+
+    with _AUTO_REEL_LOCK:
+        if match_id in _AUTO_REEL_INFLIGHT:
+            return False
+        _AUTO_REEL_INFLIGHT.add(match_id)
+
+    match_snapshot = dict(match_entry)
+
+    def _run_auto_reel() -> None:
+        try:
+            src_video = _try_resolve_local_media_video(
+                match_snapshot.get("video_path"),
+                app_cfg,
+                match_id=match_id,
+            )
+            gcs_obj = str(match_snapshot.get("gcs_object") or "").strip()
+            if src_video is None and app_cfg.gcs_bucket.strip():
+                src_video = _download_gcs_match_to_cache(
+                    match_id,
+                    app_cfg,
+                    gcs_object=gcs_obj,
+                )
+            if src_video is None:
+                return
+            meta_out = render_highlight_reel(
+                video_path=src_video,
+                clips=chosen_clips,
+                output_path=out_path,
+                aspect_ratio="9:16",
+                smart_crop=True,
+                keep_audio=True,
+                show_overlays=False,
+                show_watermark=True,
+                music_track="boom_bap",
+                athlete_gi_colors=athlete_gi_colors,
+            )
+            if app_cfg.gcs_bucket.strip():
+                _upload_reel_to_gcs(out_path, filename, app_cfg)
+            done_payload = {
+                "job_id": f"auto_{cache_key}",
+                "match_id": match_id,
+                "status": "completed",
+                "progress": 100,
+                "stage": "Ready",
+                "cached": True,
+                "filename": filename,
+                "url": reel_url,
+                "download_url": download_url,
+                "aspect_ratio": "9:16",
+                "clip_count": len(chosen_clips),
+                "duration_sec": meta_out.get("duration_sec", est_duration),
+                "size_bytes": meta_out.get("size_bytes", 0),
+                "renderer_version": RENDER_PIPELINE_VERSION,
+                "created_at": time.time(),
+            }
+            RuntimeStateStore(app_cfg).put_record("highlight_reels", cache_key, done_payload)
+        except Exception:
+            _LOGGER.warning("Background default highlight reel render failed for %s", match_id, exc_info=True)
+        finally:
+            with _AUTO_REEL_LOCK:
+                _AUTO_REEL_INFLIGHT.discard(match_id)
+
+    threading.Thread(target=_run_auto_reel, daemon=True, name=f"rollmetrics-autoreel-{match_id}").start()
+    return True
+
+
 def _classify_analysis_error(exc: Exception) -> tuple[int, str]:
     """Maps raw backend/upstream vision errors into clean user-facing HTTP status and copy."""
     raw = f"{type(exc).__name__}: {exc}"
@@ -2697,6 +2900,7 @@ def _persist_analyzed_match(
     from rollmetrics.storage import RuntimeStateStore
 
     RuntimeStateStore(app_cfg).put_record("matches", match_id, match_entry)
+    _schedule_default_highlight_reel(app_cfg, match_entry)
     return match_entry
 
 
@@ -3440,6 +3644,7 @@ def _finalize_match_video_storage(
     from rollmetrics.storage import RuntimeStateStore
 
     RuntimeStateStore(settings).put_record("matches", match_id, match_entry)
+    _schedule_default_highlight_reel(settings, match_entry)
     return match_entry
 
 
@@ -3572,6 +3777,26 @@ async def _proxy_gcs_reel_range(
                 headers={
                     "Content-Length": head_resp.headers.get("content-length", "0"),
                     "Accept-Ranges": "bytes",
+                    "Cache-Control": "private, max-age=3600",
+                    **disp_headers,
+                },
+            )
+
+        if download and not range_header:
+            gcs_resp = await client.get(url, headers=auth_headers)
+            if gcs_resp.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Highlight reel '{filename}' unavailable from GCS ({gcs_resp.status_code}).",
+                )
+            body = gcs_resp.content
+            return Response(
+                content=body,
+                status_code=status.HTTP_200_OK,
+                media_type="video/mp4",
+                headers={
+                    "Accept-Ranges": "bytes",
+                    "Content-Length": str(len(body)),
                     "Cache-Control": "private, max-age=3600",
                     **disp_headers,
                 },
@@ -3875,7 +4100,10 @@ class _SelectiveGZipMiddleware:
         if (
             path.endswith(_GZIP_BYPASS_SUFFIXES)
             or path.startswith(_GZIP_BYPASS_PREFIXES)
-            or (path.startswith("/api/share/") and "/media/" in path)
+            or (
+                path.startswith("/api/share/")
+                and ("/media/" in path or path.endswith(("/video", "/reel")))
+            )
         ):
             await self.app(scope, receive, send)
             return
@@ -4628,6 +4856,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from rollmetrics.storage import RuntimeStateStore
 
         RuntimeStateStore(app_cfg).put_record("matches", match_id, match_entry)
+        _schedule_default_highlight_reel(app_cfg, match_entry)
         return {
             "match": match_entry,
             "video_source": "gcs",
@@ -7269,6 +7498,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     **public_match[ath_k],
                     "avatar_url": f"/api/share/{token}/athlete-crop/{slot_ch}",
                 }
+        best_reel = _resolve_latest_highlight_reels_by_match(app_cfg).get(match_id)
+        if best_reel is not None:
+            public_reel = {
+                **best_reel,
+                "cached": True,
+                "url": f"/api/share/{token}/reel",
+                "download_url": f"/api/share/{token}/reel?download=1",
+            }
+            public_reel.pop("owner_email", None)
+            public_match["highlight_reel"] = public_reel
         public_match.pop("video_path", None)
         public_match.pop("owner_email", None)
         return {
@@ -7276,6 +7515,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "academy_name": str(record.get("academy_name") or "Academy Library"),
             "match": public_match,
         }
+
+    @application.api_route(
+        "/api/share/{token}/reel",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    async def stream_shared_match_reel(
+        token: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        download: int = Query(default=0),
+    ) -> Response:
+        record = _get_share_record(app_cfg, token)
+        if not record:
+            raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
+        match_id = str(record.get("match_id") or "")
+        best_reel = _resolve_latest_highlight_reels_by_match(app_cfg).get(match_id)
+        filename = str((best_reel or {}).get("filename") or "")
+        if not filename or not SAFE_FILENAME_RE.match(filename) or ".." in filename or not filename.endswith(".mp4"):
+            raise HTTPException(status_code=404, detail="Highlight reel not available for this shared match.")
+        head_only = request.method.upper() == "HEAD"
+        local_file = (app_cfg.runtime_dir / "renders" / filename).resolve()
+        if local_file.is_file() and local_file.stat().st_size > 0:
+            if download and not head_only and not request.headers.get("range"):
+                return FileResponse(local_file, media_type="video/mp4", filename=filename)
+            resp = _stream_file_with_range(local_file, request.headers.get("range"), head_only=head_only)
+            if download:
+                resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return resp
+        return await _proxy_gcs_reel_range(
+            filename,
+            app_cfg,
+            request.headers.get("range"),
+            head_only=head_only,
+            download=bool(download),
+        )
 
     @application.get("/api/share/{token}/athlete-crop/{slot}")
     async def get_shared_match_athlete_crop(
@@ -8465,6 +8740,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         head_only = request.method.upper() == "HEAD"
         local_file = (app_cfg.runtime_dir / "renders" / filename).resolve()
         if local_file.is_file() and local_file.stat().st_size > 0:
+            if download and not head_only and not request.headers.get("range"):
+                return FileResponse(local_file, media_type="video/mp4", filename=filename)
             resp = _stream_file_with_range(local_file, request.headers.get("range"), head_only=head_only)
             if download:
                 resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
