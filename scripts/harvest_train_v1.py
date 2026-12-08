@@ -113,14 +113,15 @@ DEFAULT_MASTER_COOKIES = REPO_ROOT / "data/runtime/youtube_cookies_master.txt"
 DEFAULT_OUT_DIR = REPO_ROOT / "knowledge_base/evals/scoreboard_v2/train_v1"
 DEFAULT_GCS_PREFIX = "gs://rollmetrics-ibjjf-vault/train_clips_hd"
 
-# Prefer 1080p30 AVC1 (137) before 1080p60 (299); reject <1080p immediately without wasting bandwidth.
+# Prefer 1080p30 AVC1 (137) before 1080p60 (299), with >=720p HD fallback; reject <720p immediately.
 YT_FORMAT_1080P = (
-    "137/299/"
+    "137/299/136/298/"
     "bestvideo[height>=960][height<=1080][fps<=35][vcodec^=avc1][ext=mp4]/"
     "bestvideo[height>=960][height<=1080][vcodec^=avc1][ext=mp4]/"
-    "bestvideo[height>=960][height<=1080][ext=mp4]/"
-    "best[height>=960][height<=1080][ext=mp4]/"
-    "best[height>=960][height<=1080]"
+    "bestvideo[height>=720][height<=1080][fps<=35][vcodec^=avc1][ext=mp4]/"
+    "bestvideo[height>=720][height<=1080][ext=mp4]/"
+    "best[height>=720][height<=1080][ext=mp4]/"
+    "best[height>=720][height<=1080]"
 )
 
 KIDS_STREAM_RE = re.compile(
@@ -376,10 +377,12 @@ def probe_video_dimensions(video_path: Path) -> tuple[int, int, float]:
 
 
 def compute_stream_slice(duration_sec: float, slice_duration_sec: int) -> tuple[int, int, str]:
-    """Returns `(start_sec, end_sec, yt_dlp_section_spec)` for bounded stream harvesting."""
+    """Returns `(start_sec, end_sec, yt_dlp_section_spec)` targeting afternoon adult brackets."""
     if slice_duration_sec <= 0 or duration_sec <= slice_duration_sec + 900:
         return 0, int(max(0.0, duration_sec)), ""
-    start_sec = min(3600, max(600, int(duration_sec * 0.25)))
+    # Target ~55% into full-day streams to skip morning kids divisions and hit adult/master brackets
+    max_start = max(0, int(duration_sec) - int(slice_duration_sec) - 300)
+    start_sec = min(max_start, max(1800, int(duration_sec * 0.55)))
     end_sec = min(int(duration_sec), start_sec + int(slice_duration_sec))
     return start_sec, end_sec, f"*{start_sec}-{end_sec}"
 
@@ -453,14 +456,14 @@ def download_stream_1080p_safe(
         return {"ok": False, "reason": "empty_download", "error": "file missing or <1MB"}
 
     width, height, native_fps = probe_video_dimensions(dst_mp4)
-    if height < 960:
+    if height < 720:
         dst_mp4.unlink(missing_ok=True)
         return {"ok": False, "reason": f"probed_height_{height}p", "height": height, "width": width}
 
     return {
         "ok": True,
         "width": width,
-        "height": 1080,
+        "height": 1080 if height >= 960 else 720,
         "raw_height": height,
         "native_fps": round(native_fps, 3),
         "bytes": dst_mp4.stat().st_size,
@@ -1037,36 +1040,50 @@ def render_masked_train_clip_1080p(
     vf_parts.append(f"scale=-2:{target_height}")
     vf_chain = ",".join(vf_parts)
 
-    subprocess.run(
+    encoder_attempts: list[tuple[list[str], list[str]]] = (
         [
-            ffmpeg_bin,
-            "-y",
-            "-loglevel",
-            "error",
-            "-ss",
-            f"{max(0.0, start_sec):.2f}",
-            "-t",
-            f"{duration:.2f}",
-            "-i",
-            str(src_video),
-            "-vf",
-            vf_chain,
-            "-an",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "23",
-            "-pix_fmt",
-            "yuv420p",
-            str(dst_video),
-        ],
-        env=_env(),
-        check=True,
-        capture_output=True,
-        timeout=420,
+            (["-hwaccel", "videotoolbox"], ["-c:v", "h264_videotoolbox", "-b:v", "4500k", "-allow_sw", "1"]),
+            ([], ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]),
+        ]
+        if sys.platform == "darwin"
+        else [([], ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])]
     )
+    last_exc: Exception | None = None
+    for hw_in, enc_args in encoder_attempts:
+        try:
+            subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    *hw_in,
+                    "-ss",
+                    f"{max(0.0, start_sec):.2f}",
+                    "-t",
+                    f"{duration:.2f}",
+                    "-i",
+                    str(src_video),
+                    "-vf",
+                    vf_chain,
+                    "-an",
+                    *enc_args,
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(dst_video),
+                ],
+                env=_env(),
+                check=True,
+                capture_output=True,
+                timeout=420,
+            )
+            last_exc = None
+            break
+        except subprocess.CalledProcessError as exc:
+            last_exc = exc
+            dst_video.unlink(missing_ok=True)
+    if last_exc is not None:
+        raise last_exc
 
 
 def determine_winner_and_method(
@@ -1459,7 +1476,7 @@ def process_downloaded_stream(
     def _encode_and_verify(job: tuple[int, BoutSegment, TimelineExtraction, dict[str, Any]]) -> None:
         nonlocal encoded_ready, leak_failures
         seg_idx, seg, timeline, bout_meta = job
-        match_id = f"trn_{_slugify(fam, 16)}_{vid}_{round(seg.start_sec):05d}"
+        match_id = f"trn_{_slugify(fam, 16)}_{vid}_{round(slice_offset + seg.start_sec):05d}"
         bout_dir = work_dir / f"bout_{seg_idx:03d}"
         bout_dir.mkdir(parents=True, exist_ok=True)
         try:
@@ -1499,6 +1516,7 @@ def process_downloaded_stream(
                 return
 
             masked_mp4 = bout_dir / "masked_v2.mp4"
+            target_h = int(dl_info.get("height") or 1080)
             render_masked_train_clip_1080p(
                 ffmpeg_bin=ffmpeg_bin,
                 src_video=stream_mp4,
@@ -1508,10 +1526,10 @@ def process_downloaded_stream(
                 preset_name=preset_key,
                 source_fps=source_fps,
                 max_fps=max_clip_fps,
-                target_height=1080,
+                target_height=target_h,
             )
             ver = verify_rendered_clip_12frames(masked_mp4, preset_key, graphics, n_frames=verify_frames)
-            if ver["failures"] or ver["frames_checked"] < verify_frames or ver["height"] < 960:
+            if ver["failures"] or ver["frames_checked"] < verify_frames or ver["height"] < 720:
                 with count_lock:
                     leak_failures += 1
                 print(
