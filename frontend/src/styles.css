@@ -23,8 +23,8 @@
   --border-subtle: rgba(148, 163, 184, 0.22);
   --border-focus: #38465e;
   --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
 
   /* 5-Belt Jiu-Jitsu Progression & Gi Palette */
   --belt-white: #f8fafc;
@@ -5232,23 +5232,32 @@ body {
 }
 
 .match-card-action-btn {
-  font-size: 0.72rem;
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.76rem;
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
-  padding: 0.1rem 0;
-  transition: color 0.14s ease;
+  padding: 0.22rem 0.45rem;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
   white-space: nowrap;
 }
 
 .match-card-action-btn:hover,
 .match-card-action-btn:focus-visible {
   color: var(--text-primary);
+  background: rgba(248, 250, 252, 0.08);
+  border-color: var(--border-hairline);
 }
 
 .match-card-action-btn.danger:hover,
 .match-card-action-btn.danger:focus-visible {
   color: #f87171;
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
 .match-card-trash-btn {
@@ -5259,6 +5268,9 @@ body {
   min-height: 30px;
   border-radius: 6px;
   padding: 0.25rem;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
 }
 
 .match-card-trash-btn:hover,

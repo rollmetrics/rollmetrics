@@ -598,7 +598,7 @@ export function AnnotationStudioView({ onBack }: { onBack: () => void }) {
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
                 {active.moments.length === 0 ? (
-                  <span style={{ fontSize: "0.74rem", color: "#64748B" }}>No pre-detected scoring exchanges; scrub or use 2x speed.</span>
+                  <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>No pre-detected scoring exchanges; scrub or use 2x speed.</span>
                 ) : (
                   active.moments.map((m, mi) => (
                     <button
