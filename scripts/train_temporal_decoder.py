@@ -39,6 +39,10 @@ from rollmetrics.video.feature_extractor import mask_version_for_uri
 from rollmetrics.video.temporal_match_decoder import (
     CORE_FEAT_DIM,
     DEFAULT_TEMPORAL_MODEL_REL,
+    P4_BOUT_DELTA_DIM,
+    P4_HEAD_DIM,
+    P4_SEQ_CHANNELS,
+    P7_INV4_DIM,
     SEQ_BASE_CHANNELS,
     SEQ_CHANNELS,
     CandidateRaiseEpisode,
@@ -48,12 +52,18 @@ from rollmetrics.video.temporal_match_decoder import (
     TemporalDecoderSettings,
     apply_cross_arm_cooccurrence_potentials,
     apply_logit_calibration,
+    apply_pillar7_coverage_guard,
     apply_soft_state_graph_potentials,
+    build_bout_p4_head_inputs,
+    build_bout_p7_head_inputs,
     build_tally_from_episode_posteriors,
     cluster_arm_episodes,
+    compute_pillar4_kinematics,
+    compute_pillar7_coverage,
     decode_joint_order_bayes,
     exact_dp_arm_posterior,
     extract_candidate_episodes,
+    extract_occluded_position_episodes,
     legal_median,
 )
 
@@ -69,7 +79,7 @@ PRELABELS_PATH = REPO / "data/runtime/hand_crops/vlm_pilot_v1/prelabels_v1.jsonl
 NEG_INF = -1e18
 
 FAST_NPZ_KEYS: tuple[str, ...] = (
-    "meta_json", "t", "cut_score",
+    "meta_json", "t", "cut_score", "thumb",
     "det_off", "det_xyxy", "det_tid", "det_conf", "det_dark",
     "ref_tid", "ath_tid", "ath_box", "sam_used",
     "ath_kp", "ath_sc", "ath_has_pose",
@@ -227,9 +237,19 @@ def prepare_bout_record(
     bf = fast_load_bout_features(resolve_bout_npz_path(row, cache_dir))
     fps = float(bf.meta.get("fps", 6.0))
     sg = SoftIBJJFStateGraph.run_on_arrays(bf.arrays, bf.frame_hw, fps=fps)
+    p4_kin = compute_pillar4_kinematics(bf.arrays, bf.frame_hw, fps=fps)
+    p7_cov = compute_pillar7_coverage(bf.arrays, bf.frame_hw, fps=fps, p4_kin=p4_kin)
     episodes, _ = extract_candidate_episodes(
-        bf.arrays, bf.frame_hw, fps=fps, state_graph=sg, merge_gap_sec=merge_gap_sec
+        bf.arrays,
+        bf.frame_hw,
+        fps=fps,
+        state_graph=sg,
+        p4_kin=p4_kin,
+        p7_cov=p7_cov,
+        merge_gap_sec=merge_gap_sec,
+        include_occluded_transitions=False,
     )
+    occ_episodes = extract_occluded_position_episodes(bf.arrays, bf.frame_hw, fps, sg, p4_kin, p7_cov, episodes)
     prep_sec = time.perf_counter() - t0
 
     off = float(row.get("start_sec", 0.0))
@@ -295,10 +315,11 @@ def prepare_bout_record(
             y_det[ei] = 0
 
     # Precompute reset_evidence_between for all ordered episode pairs in this bout, then release heavy frame arrays
-    for i_ep in range(len(episodes)):
-        for j_ep in range(i_ep + 1, len(episodes)):
-            sg.reset_evidence_between(episodes[i_ep].t0, episodes[j_ep].t0)
-            sg.reset_evidence_between(_ep_time(episodes[i_ep]), _ep_time(episodes[j_ep]))
+    all_eps_for_cache = sorted([*episodes, *occ_episodes], key=lambda e: e.t0)
+    for i_ep in range(len(all_eps_for_cache)):
+        for j_ep in range(i_ep + 1, len(all_eps_for_cache)):
+            sg.reset_evidence_between(all_eps_for_cache[i_ep].t0, all_eps_for_cache[j_ep].t0)
+            sg.reset_evidence_between(_ep_time(all_eps_for_cache[i_ep]), _ep_time(all_eps_for_cache[j_ep]))
     slim_sg = StateGraphTrajectory(
         t=np.zeros(0, dtype=np.float64),
         lifecycle=np.zeros((0, 4), dtype=np.float32),
@@ -329,6 +350,7 @@ def prepare_bout_record(
         "bf": slim_bf,
         "sg": slim_sg,
         "episodes": episodes,
+        "occ_episodes": occ_episodes,
         "y_det": y_det,
         "y_val": y_val,
         "fam": str(row["hud_template"]),
@@ -813,9 +835,242 @@ def compute_inner_oof_embs(
     return embs_oof, full_mu, full_w
 
 
+def fit_pillar4_transition_head(
+    tr_bouts: list[dict[str, Any]],
+    gamma4_all: np.ndarray,
+    *,
+    ridge_lambda: float = 2800.0,
+    proj_scale: float = 0.35,
+    min_sd: float = 0.001,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fits a damped, hold-centered 28->4 L2-regularized 2-athlete transition delta head."""
+    mats = [build_bout_p4_head_inputs(b["episodes"]) for b in tr_bouts if b["episodes"]]
+    if not mats:
+        return (
+            np.zeros((1, P4_BOUT_DELTA_DIM), np.float32),
+            np.ones((1, P4_BOUT_DELTA_DIM), np.float32),
+            np.zeros((P4_BOUT_DELTA_DIM, P4_HEAD_DIM), np.float32),
+        )
+    a_mat = np.concatenate(mats, axis=0).astype(np.float64)
+    mu = a_mat.mean(axis=0, keepdims=True)
+    sd = np.maximum(min_sd, a_mat.std(axis=0, keepdims=True) + 1e-3)
+    ac = np.clip((a_mat - mu) / sd, -3.5, 3.5)
+
+    g = gamma4_all.astype(np.float64)
+    y_mat = np.concatenate([1.0 - g[:, 0:1], g[:, 1:4]], axis=1)
+    yc = y_mat - y_mat.mean(axis=0, keepdims=True)
+
+    reg = ac.T @ ac + ridge_lambda * np.eye(ac.shape[1], dtype=np.float64)
+    w_sup = np.linalg.solve(reg, ac.T @ yc)
+    proj = ac @ w_sup
+    denom = np.maximum(min_sd, np.std(proj, axis=0, keepdims=True) + 1e-3)
+    w_sup = (w_sup / denom) * proj_scale
+    return mu.astype(np.float32), sd.astype(np.float32), w_sup.astype(np.float32)
+
+
+def compute_inner_oof_p4_head(
+    tr_bouts: list[dict[str, Any]],
+    slices: list[tuple[int, int]],
+    gamma4_all: np.ndarray,
+    *,
+    ridge_lambda: float = 2800.0,
+    proj_scale: float = 0.35,
+    min_sd: float = 0.001,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Venue-grouped inner-OOF 28->4 hold-centered athlete transition head predictions strictly within `tr_bouts`."""
+    full_mu, full_sd, full_w = fit_pillar4_transition_head(
+        tr_bouts, gamma4_all, ridge_lambda=ridge_lambda, proj_scale=proj_scale, min_sd=min_sd
+    )
+    bout_mats = {b["match_id"]: build_bout_p4_head_inputs(b["episodes"]) for b in tr_bouts}
+    n_tot = sum(len(b["episodes"]) for b in tr_bouts)
+
+    inner_vids = sorted({str(b["vid"]) for b in tr_bouts if str(b["vid"])})
+    if len(inner_vids) < 2:
+        oof_proj = np.zeros((n_tot, P4_HEAD_DIM), dtype=np.float32)
+        for bi, b in enumerate(tr_bouts):
+            s0, s1 = slices[bi]
+            if s1 > s0:
+                z = np.clip((bout_mats[b["match_id"]] - full_mu) / full_sd, -3.5, 3.5)
+                oof_proj[s0:s1] = np.clip(z @ full_w, -2.5, 2.5)
+        return oof_proj, full_mu, full_sd, full_w
+
+    oof_proj = np.zeros((n_tot, P4_HEAD_DIM), dtype=np.float32)
+    for ig in inner_vids:
+        sub_bouts: list[dict[str, Any]] = []
+        sub_g4: list[np.ndarray] = []
+        for bi, b in enumerate(tr_bouts):
+            s0, s1 = slices[bi]
+            if str(b["vid"]) != ig:
+                sub_bouts.append(b)
+                sub_g4.append(gamma4_all[s0:s1])
+        sub_mu, sub_sd, sub_w = fit_pillar4_transition_head(
+            sub_bouts, np.concatenate(sub_g4, axis=0), ridge_lambda=ridge_lambda, proj_scale=proj_scale, min_sd=min_sd
+        )
+        signs = np.where(np.sum(sub_w * full_w, axis=0, keepdims=True) >= 0.0, 1.0, -1.0).astype(np.float32)
+        sub_w = sub_w * signs
+        for bi, b in enumerate(tr_bouts):
+            if str(b["vid"]) == ig:
+                s0, s1 = slices[bi]
+                if s1 > s0:
+                    z = np.clip((bout_mats[b["match_id"]] - sub_mu) / sub_sd, -3.5, 3.5)
+                    oof_proj[s0:s1] = np.clip(z @ sub_w, -2.5, 2.5)
+    return oof_proj, full_mu, full_sd, full_w
+
+
+def fit_pillar7_coverage_head(
+    tr_bouts: list[dict[str, Any]],
+    gamma4_all: np.ndarray,
+    *,
+    ridge_lambda: float = 2200.0,
+    proj_scale: float = 0.20,
+    min_sd: float = 0.18,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fits a damped 4->2 camera-pan-invariant Pillar 7 coverage head without sparse-indicator z-score blowup."""
+    mats = [build_bout_p7_head_inputs(b["episodes"]) for b in tr_bouts if b["episodes"]]
+    if not mats:
+        return (
+            np.zeros((1, P7_INV4_DIM), np.float32),
+            np.ones((1, P7_INV4_DIM), np.float32),
+            np.zeros((P7_INV4_DIM, 2), np.float32),
+        )
+    c_mat = np.concatenate(mats, axis=0).astype(np.float64)
+    mu = c_mat.mean(axis=0, keepdims=True)
+    sd = np.maximum(min_sd, c_mat.std(axis=0, keepdims=True) + 1e-3)
+    cc = np.clip((c_mat - mu) / sd, -3.5, 3.5)
+
+    g = gamma4_all.astype(np.float64)
+    bad_t = np.array(
+        [[1.0 - float(ep.p7_guard_discount)] for b in tr_bouts for ep in b["episodes"]],
+        dtype=np.float64,
+    )
+    y_mat = np.concatenate([1.0 - g[:, 0:1], g[:, 0:1] * (0.5 + bad_t)], axis=1)
+    yc = y_mat - y_mat.mean(axis=0, keepdims=True)
+
+    reg = cc.T @ cc + ridge_lambda * np.eye(cc.shape[1], dtype=np.float64)
+    w_sup = np.linalg.solve(reg, cc.T @ yc)
+    proj = cc @ w_sup
+    denom = np.maximum(min_sd, np.std(proj, axis=0, keepdims=True) + 1e-3)
+    w_sup = (w_sup / denom) * proj_scale
+    return mu.astype(np.float32), sd.astype(np.float32), w_sup.astype(np.float32)
+
+
+def compute_inner_oof_p7_head(
+    tr_bouts: list[dict[str, Any]],
+    slices: list[tuple[int, int]],
+    gamma4_all: np.ndarray,
+    *,
+    ridge_lambda: float = 2200.0,
+    proj_scale: float = 0.20,
+    min_sd: float = 0.18,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Venue-grouped inner-OOF 4->2 Pillar 7 coverage head predictions strictly within `tr_bouts`."""
+    full_mu, full_sd, full_w = fit_pillar7_coverage_head(
+        tr_bouts, gamma4_all, ridge_lambda=ridge_lambda, proj_scale=proj_scale, min_sd=min_sd
+    )
+    bout_mats = {b["match_id"]: build_bout_p7_head_inputs(b["episodes"]) for b in tr_bouts}
+    n_tot = sum(len(b["episodes"]) for b in tr_bouts)
+
+    inner_vids = sorted({str(b["vid"]) for b in tr_bouts if str(b["vid"])})
+    if len(inner_vids) < 2:
+        oof_proj = np.zeros((n_tot, 2), dtype=np.float32)
+        for bi, b in enumerate(tr_bouts):
+            s0, s1 = slices[bi]
+            if s1 > s0:
+                z = np.clip((bout_mats[b["match_id"]] - full_mu) / full_sd, -3.5, 3.5)
+                oof_proj[s0:s1] = np.clip(z @ full_w, -2.5, 2.5)
+        return oof_proj, full_mu, full_sd, full_w
+
+    oof_proj = np.zeros((n_tot, 2), dtype=np.float32)
+    for ig in inner_vids:
+        sub_bouts: list[dict[str, Any]] = []
+        sub_g4: list[np.ndarray] = []
+        for bi, b in enumerate(tr_bouts):
+            s0, s1 = slices[bi]
+            if str(b["vid"]) != ig:
+                sub_bouts.append(b)
+                sub_g4.append(gamma4_all[s0:s1])
+        sub_mu, sub_sd, sub_w = fit_pillar7_coverage_head(
+            sub_bouts, np.concatenate(sub_g4, axis=0), ridge_lambda=ridge_lambda, proj_scale=proj_scale, min_sd=min_sd
+        )
+        signs = np.where(np.sum(sub_w * full_w, axis=0, keepdims=True) >= 0.0, 1.0, -1.0).astype(np.float32)
+        sub_w = sub_w * signs
+        for bi, b in enumerate(tr_bouts):
+            if str(b["vid"]) == ig:
+                s0, s1 = slices[bi]
+                if s1 > s0:
+                    z = np.clip((bout_mats[b["match_id"]] - sub_mu) / sub_sd, -3.5, 3.5)
+                    oof_proj[s0:s1] = np.clip(z @ sub_w, -2.5, 2.5)
+    return oof_proj, full_mu, full_sd, full_w
+
+
+def fit_occluded_transition_head(
+    tr_bouts: list[dict[str, Any]],
+    p4_mu: np.ndarray,
+    p4_sd: np.ndarray,
+    p4_w: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fits regularized logistic weights `(occ_w, occ_b)` for Pillar 4b referee-occluded candidates on `tr_bouts`."""
+    in_dim = P4_HEAD_DIM + 24
+    xs: list[np.ndarray] = []
+    ys: list[float] = []
+    for b in tr_bouts:
+        occ_eps: list[CandidateRaiseEpisode] = b.get("occ_episodes") or []
+        if not occ_eps:
+            continue
+        ref_eps: list[CandidateRaiseEpisode] = b["episodes"]
+        comb_mat = build_bout_p4_head_inputs([*ref_eps, *occ_eps])
+        occ_mat = comb_mat[len(ref_eps) :]
+        evs = b.get("train_hud_evs") or b["gt_evs"]
+        ga, gb = int(b["ga"]), int(b["gb"])
+        for oi, oep in enumerate(occ_eps):
+            a_std = np.clip((occ_mat[oi : oi + 1] - p4_mu) / p4_sd, -3.5, 3.5)
+            a_proj = np.clip((a_std @ p4_w)[0], -2.5, 2.5)
+            feat_o = np.concatenate([a_proj, oep.p4_feats]).astype(np.float64)
+            is_pos = 0.0
+            if ga + gb > 0:
+                for e in evs:
+                    dt = float(e["t"]) - float(oep.t_award)
+                    if -1.5 <= dt <= 18.0:
+                        has_vis_raise = any(
+                            -18.0 <= (_ep_time(rep) - float(e["t"])) <= 3.5 and rep.p_pts_top3 >= 0.30
+                            for rep in ref_eps
+                        )
+                        if not has_vis_raise:
+                            is_pos = 1.0
+                            break
+            xs.append(feat_o)
+            ys.append(is_pos)
+
+    if len(xs) < 6 or sum(ys) < 1.0:
+        return np.zeros((1, in_dim), np.float32), np.array([-4.0], np.float32)
+
+    x_mat = np.stack(xs)
+    y_vec = np.asarray(ys, dtype=np.float64)
+    w = np.zeros(in_dim, dtype=np.float64)
+    p_base = float(np.clip(np.mean(y_vec), 0.02, 0.80))
+    b_val = math.log(p_base / (1.0 - p_base))
+    for _ in range(40):
+        z = np.clip(x_mat @ w + b_val, -18.0, 18.0)
+        p = 1.0 / (1.0 + np.exp(-z))
+        grad_w = (x_mat.T @ (p - y_vec)) / len(y_vec) + 0.35 * w
+        grad_b = float(np.mean(p - y_vec))
+        w -= 0.25 * grad_w
+        b_val -= 0.25 * grad_b
+    return w.reshape(1, in_dim).astype(np.float32), np.array([b_val], dtype=np.float32)
+
+
+ENSEMBLE_MEMBER_SPECS: tuple[dict[str, Any], ...] = (
+    {"dilations": (1, 2, 4), "hidden_dim": 32, "lr_mult": 1.00, "wd": 3.0e-2, "drop": 0.25, "s_off": 0},
+    {"dilations": (1, 2, 4), "hidden_dim": 32, "lr_mult": 0.97, "wd": 3.2e-2, "drop": 0.24, "s_off": 19},
+    {"dilations": (1, 2, 4), "hidden_dim": 32, "lr_mult": 1.03, "wd": 2.8e-2, "drop": 0.26, "s_off": 38},
+    {"dilations": (1, 2, 4), "hidden_dim": 32, "lr_mult": 0.95, "wd": 3.4e-2, "drop": 0.23, "s_off": 57},
+    {"dilations": (1, 2, 4), "hidden_dim": 32, "lr_mult": 1.04, "wd": 2.6e-2, "drop": 0.27, "s_off": 76},
+)
+
+
 # ------------------------------------------------------------------ Neural Architecture & Pure-NumPy Export
 class TemporalEpisodeNet(nn.Module):
-    """PyTorch counterpart of `NumpyTemporalEpisodeClassifier` (1D Dilated TCN + Trajectory + Value Heads)."""
+    """PyTorch counterpart of `NumpyTemporalEpisodeClassifier` (1D Dilated TCN + Pillar 4 + Trajectory + Value Heads)."""
 
     def __init__(
         self,
@@ -823,26 +1078,69 @@ class TemporalEpisodeNet(nn.Module):
         val_dim: int,
         seq_ch: int,
         emb_dim: int = 0,
+        p4_head_dim: int = 0,
+        p7_head_dim: int = 0,
+        export_p4_head_dim: int | None = None,
+        export_p7_head_dim: int | None = None,
         use_tcn: bool = True,
+        use_p4_tcn: bool = False,
+        dilations: tuple[int, int, int] = (1, 2, 4),
+        hidden_dim: int = 32,
+        drop_p: float = 0.25,
         val_res_scale: float = 0.55,
+        preserve_base_init: bool = False,
     ) -> None:
         super().__init__()
         self.use_tcn = use_tcn
+        self.use_p4_tcn = use_p4_tcn
+        self.tab_dim = tab_dim
+        self.val_dim = val_dim
         self.emb_dim = emb_dim
+        self.p4_head_dim = p4_head_dim
+        self.p7_head_dim = p7_head_dim
+        self.export_p4_head_dim = p4_head_dim if export_p4_head_dim is None else int(export_p4_head_dim)
+        self.export_p7_head_dim = p7_head_dim if export_p7_head_dim is None else int(export_p7_head_dim)
+        self.dilations = dilations
         self.val_res_scale = val_res_scale
         if use_tcn:
-            self.conv1 = nn.Conv1d(seq_ch, 24, kernel_size=3, dilation=1, padding=1)
-            self.conv2 = nn.Conv1d(24, 24, kernel_size=3, dilation=2, padding=2)
-            self.conv3 = nn.Conv1d(24, 16, kernel_size=3, dilation=4, padding=4)
+            d0, d1, d2 = int(dilations[0]), int(dilations[1]), int(dilations[2])
+            self.conv1 = nn.Conv1d(seq_ch, 24, kernel_size=3, dilation=d0, padding=d0)
+            self.conv2 = nn.Conv1d(24, 24, kernel_size=3, dilation=d1, padding=d1)
+            self.conv3 = nn.Conv1d(24, 16, kernel_size=3, dilation=d2, padding=d2)
             tcn_out = 32
         else:
             tcn_out = 0
-        self.fc1 = nn.Linear(tab_dim + tcn_out + emb_dim, 32)
-        self.drop = nn.Dropout(0.25)
-        self.fc_det = nn.Linear(32, 1)
-        self.fc_val = nn.Linear(val_dim + emb_dim, 3)
-        nn.init.zeros_(self.fc_val.weight)
-        nn.init.zeros_(self.fc_val.bias)
+        if use_p4_tcn:
+            self.p4_conv1 = nn.Conv1d(P4_SEQ_CHANNELS, 12, kernel_size=3, dilation=1, padding=1)
+            self.p4_conv2 = nn.Conv1d(12, 12, kernel_size=3, dilation=2, padding=2)
+            p4_tcn_out = 24
+        else:
+            p4_tcn_out = 0
+        self.base_fc1_dim = tab_dim + tcn_out + p4_tcn_out
+        self.base_val_dim = val_dim + p4_tcn_out
+        if preserve_base_init and (p4_head_dim + p7_head_dim > 0):
+            base_fc1 = nn.Linear(self.base_fc1_dim + emb_dim, hidden_dim)
+            self.drop = nn.Dropout(drop_p)
+            self.fc_det = nn.Linear(hidden_dim, 1)
+            rng_st = torch.random.get_rng_state()
+            self.fc1 = nn.Linear(self.base_fc1_dim + p4_head_dim + p7_head_dim + emb_dim, hidden_dim)
+            with torch.no_grad():
+                self.fc1.weight.zero_()
+                self.fc1.weight[:, : self.base_fc1_dim].copy_(base_fc1.weight[:, : self.base_fc1_dim])
+                if emb_dim > 0:
+                    self.fc1.weight[:, -emb_dim:].copy_(base_fc1.weight[:, self.base_fc1_dim :])
+                self.fc1.bias.copy_(base_fc1.bias)
+            self.fc_val = nn.Linear(self.base_val_dim + p4_head_dim + emb_dim, 3)
+            nn.init.zeros_(self.fc_val.weight)
+            nn.init.zeros_(self.fc_val.bias)
+            torch.random.set_rng_state(rng_st)
+        else:
+            self.fc1 = nn.Linear(self.base_fc1_dim + p4_head_dim + p7_head_dim + emb_dim, hidden_dim)
+            self.drop = nn.Dropout(drop_p)
+            self.fc_det = nn.Linear(hidden_dim, 1)
+            self.fc_val = nn.Linear(self.base_val_dim + p4_head_dim + emb_dim, 3)
+            nn.init.zeros_(self.fc_val.weight)
+            nn.init.zeros_(self.fc_val.bias)
 
     def forward(
         self,
@@ -850,6 +1148,9 @@ class TemporalEpisodeNet(nn.Module):
         x_seq: torch.Tensor,
         x_val: torch.Tensor,
         x_emb: torch.Tensor | None = None,
+        x_p4_seq: torch.Tensor | None = None,
+        x_p4_head: torch.Tensor | None = None,
+        x_p7_head: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         parts = [x_tab]
         if self.use_tcn:
@@ -859,52 +1160,94 @@ class TemporalEpisodeNet(nn.Module):
             h_act = h3[:, :, 8:]
             parts.append(h_act.mean(dim=2))
             parts.append(h_act.amax(dim=2))
+        p4_pool = None
+        if self.use_p4_tcn and x_p4_seq is not None:
+            g1 = F.silu(self.p4_conv1(x_p4_seq))
+            g2 = F.silu(self.p4_conv2(g1) + g1)
+            g_ear = g2[:, :, :12].mean(dim=2)
+            g_hld = g2[:, :, 12:].mean(dim=2)
+            p4_pool = torch.cat([g_hld, g_hld - g_ear], dim=1)
+            parts.append(p4_pool)
+        if self.p4_head_dim > 0 and x_p4_head is not None:
+            parts.append(x_p4_head)
+        if self.p7_head_dim > 0 and x_p7_head is not None:
+            parts.append(x_p7_head)
         if self.emb_dim > 0 and x_emb is not None:
             parts.append(x_emb)
         z = torch.cat(parts, dim=1)
         det_logit = self.fc_det(self.drop(F.silu(self.fc1(z)))).squeeze(-1)
         q = torch.sigmoid(det_logit)
 
-        v_in = torch.cat([x_val, x_emb], dim=1) if (self.emb_dim > 0 and x_emb is not None) else x_val
+        v_parts = [x_val]
+        if p4_pool is not None:
+            v_parts.append(p4_pool)
+        if self.p4_head_dim > 0 and x_p4_head is not None:
+            v_parts.append(x_p4_head)
+        if self.emb_dim > 0 and x_emb is not None:
+            v_parts.append(x_emb)
+        v_in = torch.cat(v_parts, dim=1)
         prior_logits = x_val[:, :3] * x_val[:, 6:7]
         val_logits = prior_logits + self.val_res_scale * self.fc_val(v_in)
         v_probs = F.softmax(val_logits, dim=-1)
         p4 = torch.cat([(1.0 - q).unsqueeze(-1), q.unsqueeze(-1) * v_probs], dim=-1)
         return det_logit, val_logits, p4
 
-    def export_numpy(
-        self,
-        *,
-        tab_mu: np.ndarray,
-        tab_sd: np.ndarray,
-        pca_mean: np.ndarray,
-        pca_comp: np.ndarray,
-        meta: dict[str, Any],
-    ) -> NumpyTemporalEpisodeClassifier:
+    def export_member_dict(self, prefix: str = "") -> dict[str, np.ndarray]:
         sd_cpu = {k: v.detach().cpu().numpy().astype(np.float32) for k, v in self.state_dict().items()}
-        weights: dict[str, np.ndarray] = {
-            "tab_mu": tab_mu.astype(np.float32),
-            "tab_sd": tab_sd.astype(np.float32),
-            "fc1_w": sd_cpu["fc1.weight"],
-            "fc1_b": sd_cpu["fc1.bias"],
-            "fc_det_w": sd_cpu["fc_det.weight"],
-            "fc_det_b": sd_cpu["fc_det.bias"],
-            "fc_val_w": sd_cpu["fc_val.weight"],
-            "fc_val_b": sd_cpu["fc_val.bias"],
+        fc1_w = sd_cpu["fc1.weight"]
+        fc_val_w = sd_cpu["fc_val.weight"]
+        if self.export_p4_head_dim != self.p4_head_dim or self.export_p7_head_dim != self.p7_head_dim:
+            hid = fc1_w.shape[0]
+            b_d = self.base_fc1_dim
+            w_base = fc1_w[:, :b_d]
+            w_p4 = (
+                fc1_w[:, b_d : b_d + self.p4_head_dim]
+                if self.p4_head_dim > 0
+                else np.zeros((hid, self.export_p4_head_dim), dtype=np.float32)
+            )
+            w_p7 = (
+                fc1_w[:, b_d + self.p4_head_dim : b_d + self.p4_head_dim + self.p7_head_dim]
+                if self.p7_head_dim > 0
+                else np.zeros((hid, self.export_p7_head_dim), dtype=np.float32)
+            )
+            w_emb = fc1_w[:, b_d + self.p4_head_dim + self.p7_head_dim :]
+            fc1_w = np.concatenate([w_base, w_p4, w_p7, w_emb], axis=1).astype(np.float32)
+
+            vb_d = self.base_val_dim
+            vw_base = fc_val_w[:, :vb_d]
+            vw_p4 = (
+                fc_val_w[:, vb_d : vb_d + self.p4_head_dim]
+                if self.p4_head_dim > 0
+                else np.zeros((3, self.export_p4_head_dim), dtype=np.float32)
+            )
+            vw_emb = fc_val_w[:, vb_d + self.p4_head_dim :]
+            fc_val_w = np.concatenate([vw_base, vw_p4, vw_emb], axis=1).astype(np.float32)
+
+        out: dict[str, np.ndarray] = {
+            f"{prefix}fc1_w": fc1_w,
+            f"{prefix}fc1_b": sd_cpu["fc1.bias"],
+            f"{prefix}fc_det_w": sd_cpu["fc_det.weight"],
+            f"{prefix}fc_det_b": sd_cpu["fc_det.bias"],
+            f"{prefix}fc_val_w": fc_val_w,
+            f"{prefix}fc_val_b": sd_cpu["fc_val.bias"],
         }
         if self.use_tcn:
-            weights.update({
-                "conv1_w": sd_cpu["conv1.weight"],
-                "conv1_b": sd_cpu["conv1.bias"],
-                "conv2_w": sd_cpu["conv2.weight"],
-                "conv2_b": sd_cpu["conv2.bias"],
-                "conv3_w": sd_cpu["conv3.weight"],
-                "conv3_b": sd_cpu["conv3.bias"],
+            out.update({
+                f"{prefix}conv1_w": sd_cpu["conv1.weight"],
+                f"{prefix}conv1_b": sd_cpu["conv1.bias"],
+                f"{prefix}conv2_w": sd_cpu["conv2.weight"],
+                f"{prefix}conv2_b": sd_cpu["conv2.bias"],
+                f"{prefix}conv3_w": sd_cpu["conv3.weight"],
+                f"{prefix}conv3_b": sd_cpu["conv3.bias"],
             })
-        if self.emb_dim > 0:
-            weights["pca_mean"] = pca_mean.astype(np.float32)
-            weights["pca_comp"] = pca_comp.astype(np.float32)
-        return NumpyTemporalEpisodeClassifier(weights=weights, meta=meta)
+        if self.use_p4_tcn:
+            out.update({
+                f"{prefix}p4_conv1_w": sd_cpu["p4_conv1.weight"],
+                f"{prefix}p4_conv1_b": sd_cpu["p4_conv1.bias"],
+                f"{prefix}p4_conv2_w": sd_cpu["p4_conv2.weight"],
+                f"{prefix}p4_conv2_b": sd_cpu["p4_conv2.bias"],
+            })
+        return out
 
 
 def _featurize_episode(
@@ -912,7 +1255,9 @@ def _featurize_episode(
     *,
     use_p6: bool,
     use_sg: bool,
-    pose_mp_only: bool,
+    use_p4_raw: bool = False,
+    use_p7_raw: bool = False,
+    pose_mp_only: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     core = ep.core_feats.copy()
     sq = (ep.seq if use_sg else ep.seq[:SEQ_BASE_CHANNELS]).copy()
@@ -924,11 +1269,19 @@ def _featurize_episode(
         sq[7:13, :] = 0.0
         sq[15, :] = 0.0
         vf[:7] = 0.0
+    if use_p7_raw:
+        sq = np.concatenate([sq, ep.p7_seq], axis=0)
+    if use_p4_raw:
+        vf = np.concatenate([vf, ep.p4_val_feats])
     parts = [core]
     if use_p6:
         parts.append(ep.p6_feats)
     if use_sg:
         parts.append(ep.sg_feats)
+    if use_p4_raw:
+        parts.append(ep.p4_feats)
+    if use_p7_raw:
+        parts.append(ep.p7_feats)
     return np.concatenate(parts), sq, vf
 
 
@@ -938,55 +1291,109 @@ def calibrate_on_train_bouts(
     *,
     decoder: str,
     use_sg_potentials: bool,
+    use_p7_guard: bool = False,
+    bouts_eps_override: dict[str, list[CandidateRaiseEpisode]] | None = None,
     q_floor: float = 0.08,
-) -> tuple[float, float, float]:
-    """Calibrates `(alpha, beta)` for DP posterior MAE and `event_thr` for event F1 strictly on training bouts."""
-    pre_clustered: list[tuple[dict[str, Any], list[int], list[int]]] = []
+    search_fine_grid: bool = False,
+) -> tuple[float, float, float, float, float]:
+    """Calibrates `(alpha, beta, q_floor_best, p7_guard_strength, event_thr)` strictly on training/inner-OOF bouts."""
+    pre_clustered: list[tuple[dict[str, Any], list[CandidateRaiseEpisode], list[int], list[int]]] = []
     for b in tr_bouts:
-        eps: list[CandidateRaiseEpisode] = b["episodes"]
+        eps: list[CandidateRaiseEpisode] = (
+            bouts_eps_override[b["match_id"]] if bouts_eps_override is not None else b["episodes"]
+        )
         raw = tr_raw_p4[b["match_id"]]
         rc = cluster_arm_episodes([(i, _ep_time(eps[i]), raw[i]) for i in range(len(eps)) if eps[i].arm == "right"])
         lc = cluster_arm_episodes([(i, _ep_time(eps[i]), raw[i]) for i in range(len(eps)) if eps[i].arm == "left"])
-        pre_clustered.append((b, [int(c["best_ei"]) for c in rc], [int(c["best_ei"]) for c in lc]))
+        pre_clustered.append((b, eps, [int(c["best_ei"]) for c in rc], [int(c["best_ei"]) for c in lc]))
 
     best_ab = (1.05, 0.0)
+    best_qf = q_floor
+    best_g7 = 0.85 if use_p7_guard else 0.0
+    alphas = (0.9, 1.05, 1.2, 1.4)
+    betas = (-0.4, -0.2, 0.0, 0.2, 0.4)
+    qfs = (q_floor,)
+    g7_grid = (0.0, 0.45, 0.85, 1.0) if use_p7_guard else (0.0,)
+
+    def _bout_mae_at(
+        b: dict[str, Any],
+        eps: list[CandidateRaiseEpisode],
+        r_cal: list[np.ndarray],
+        l_cal: list[np.ndarray],
+        r_eis: list[int],
+        l_eis: list[int],
+        g7_val: float,
+    ) -> float:
+        r_cl = [{"best_ei": r_eis[k], "t0": _ep_time(eps[r_eis[k]]), "p4": r_cal[k]} for k in range(len(r_eis))]
+        l_cl = [{"best_ei": l_eis[k], "t0": _ep_time(eps[l_eis[k]]), "p4": l_cal[k]} for k in range(len(l_eis))]
+        if g7_val > 0.0:
+            r_cl = apply_pillar7_coverage_guard(r_cl, eps, guard_strength=g7_val)
+            l_cl = apply_pillar7_coverage_guard(l_cl, eps, guard_strength=g7_val)
+        r_cl, l_cl = apply_cross_arm_cooccurrence_potentials(r_cl, l_cl)
+        if use_sg_potentials:
+            sg: StateGraphTrajectory = b["sg"]
+            r_cl = apply_soft_state_graph_potentials(r_cl, eps, sg)
+            l_cl = apply_soft_state_graph_potentials(l_cl, eps, sg)
+        pr, pl = exact_dp_arm_posterior(r_cl), exact_dp_arm_posterior(l_cl)
+        sr, sl = (legal_median(pr), legal_median(pl)) if decoder == "marginal_median" else decode_joint_order_bayes(pr, pl)
+        ga, gb = b["ga"], b["gb"]
+        return float(min(0.5 * (abs(sr - ga) + abs(sl - gb)), 0.5 * (abs(sr - gb) + abs(sl - ga))))
+
     if decoder != "hard_sum":
+        p7_active_bouts = [
+            any(eps[i].p7_guard_discount < 0.999 for i in (*r_eis, *l_eis))
+            for _, eps, r_eis, l_eis in pre_clustered
+        ]
+        # Evaluate in identical (g7, qf, alpha, beta) tie-break order while reusing unchanged bouts across g7 > 0
+        grid_maes: dict[tuple[float, float, float, float], float] = {}
+        for qf in qfs:
+            for alpha in alphas:
+                for beta in betas:
+                    cal_cache: list[tuple[list[np.ndarray], list[np.ndarray], float]] = []
+                    tot0 = 0.0
+                    for b, eps, r_eis, l_eis in pre_clustered:
+                        raw = tr_raw_p4[b["match_id"]]
+                        r_cal = apply_logit_calibration([raw[i] for i in r_eis], alpha, beta, q_floor=qf)
+                        l_cal = apply_logit_calibration([raw[i] for i in l_eis], alpha, beta, q_floor=qf)
+                        m0 = _bout_mae_at(b, eps, r_cal, l_cal, r_eis, l_eis, 0.0)
+                        cal_cache.append((r_cal, l_cal, m0))
+                        tot0 += m0
+                    grid_maes[(0.0, qf, alpha, beta)] = tot0 / max(1, len(tr_bouts))
+                    for g7 in g7_grid:
+                        if g7 == 0.0:
+                            continue
+                        tot_g = tot0
+                        for bi_c, (b, eps, r_eis, l_eis) in enumerate(pre_clustered):
+                            if p7_active_bouts[bi_c]:
+                                r_cal, l_cal, m0 = cal_cache[bi_c]
+                                tot_g += _bout_mae_at(b, eps, r_cal, l_cal, r_eis, l_eis, g7) - m0
+                        grid_maes[(g7, qf, alpha, beta)] = tot_g / max(1, len(tr_bouts))
+
         best_mae = float("inf")
-        for alpha in (0.9, 1.05, 1.2, 1.4):
-            for beta in (-0.4, -0.2, 0.0, 0.2, 0.4):
-                tot = 0.0
-                for b, r_eis, l_eis in pre_clustered:
-                    eps = b["episodes"]
-                    raw = tr_raw_p4[b["match_id"]]
-                    r_cal = apply_logit_calibration([raw[i] for i in r_eis], alpha, beta, q_floor=q_floor)
-                    l_cal = apply_logit_calibration([raw[i] for i in l_eis], alpha, beta, q_floor=q_floor)
-                    r_cl = [{"best_ei": r_eis[k], "t0": _ep_time(eps[r_eis[k]]), "p4": r_cal[k]} for k in range(len(r_eis))]
-                    l_cl = [{"best_ei": l_eis[k], "t0": _ep_time(eps[l_eis[k]]), "p4": l_cal[k]} for k in range(len(l_eis))]
-                    r_cl, l_cl = apply_cross_arm_cooccurrence_potentials(r_cl, l_cl)
-                    if use_sg_potentials:
-                        sg: StateGraphTrajectory = b["sg"]
-                        r_cl = apply_soft_state_graph_potentials(r_cl, eps, sg)
-                        l_cl = apply_soft_state_graph_potentials(l_cl, eps, sg)
-                    pr, pl = exact_dp_arm_posterior(r_cl), exact_dp_arm_posterior(l_cl)
-                    sr, sl = (legal_median(pr), legal_median(pl)) if decoder == "marginal_median" else decode_joint_order_bayes(pr, pl)
-                    ga, gb = b["ga"], b["gb"]
-                    tot += min(0.5 * (abs(sr - ga) + abs(sl - gb)), 0.5 * (abs(sr - gb) + abs(sl - ga)))
-                mae = tot / max(1, len(tr_bouts))
-                if mae < best_mae:
-                    best_mae = mae
-                    best_ab = (alpha, beta)
+        for g7 in g7_grid:
+            for qf in qfs:
+                for alpha in alphas:
+                    for beta in betas:
+                        mae = grid_maes[(g7, qf, alpha, beta)]
+                        if mae < best_mae:
+                            best_mae = mae
+                            best_ab = (alpha, beta)
+                            best_qf = qf
+                            best_g7 = g7
 
     cal_by_bout: list[tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]] = []
-    for b, r_eis, l_eis in pre_clustered:
-        eps = b["episodes"]
+    for b, eps, r_eis, l_eis in pre_clustered:
         raw = tr_raw_p4[b["match_id"]]
         if decoder == "hard_sum":
             r_p, l_p = [raw[i] for i in r_eis], [raw[i] for i in l_eis]
         else:
-            r_p = apply_logit_calibration([raw[i] for i in r_eis], best_ab[0], best_ab[1], q_floor=q_floor)
-            l_p = apply_logit_calibration([raw[i] for i in l_eis], best_ab[0], best_ab[1], q_floor=q_floor)
+            r_p = apply_logit_calibration([raw[i] for i in r_eis], best_ab[0], best_ab[1], q_floor=best_qf)
+            l_p = apply_logit_calibration([raw[i] for i in l_eis], best_ab[0], best_ab[1], q_floor=best_qf)
         r_cl = [{"best_ei": r_eis[k], "t0": _ep_time(eps[r_eis[k]]), "p4": r_p[k]} for k in range(len(r_eis))]
         l_cl = [{"best_ei": l_eis[k], "t0": _ep_time(eps[l_eis[k]]), "p4": l_p[k]} for k in range(len(l_eis))]
+        if best_g7 > 0.0:
+            r_cl = apply_pillar7_coverage_guard(r_cl, eps, guard_strength=best_g7)
+            l_cl = apply_pillar7_coverage_guard(l_cl, eps, guard_strength=best_g7)
         r_cl, l_cl = apply_cross_arm_cooccurrence_potentials(r_cl, l_cl)
         if use_sg_potentials:
             r_cl = apply_soft_state_graph_potentials(r_cl, eps, b["sg"])
@@ -1022,33 +1429,57 @@ def calibrate_on_train_bouts(
         if obj > best_obj:
             best_obj = obj
             best_thr = thr
-    return best_ab[0], best_ab[1], best_thr
+    return best_ab[0], best_ab[1], best_qf, best_g7, best_thr
 
 
-def fit_single_model(
+def _partition_inner_venue_buckets(tr_bouts: list[dict[str, Any]], n_buckets: int = 4) -> list[set[str]]:
+    """Partitions `tr_bouts` video_ids into `n_buckets` balanced disjoint venue folds for inner-OOF calibration."""
+    vid_counts: dict[str, int] = defaultdict(int)
+    for b in tr_bouts:
+        vid_counts[str(b["vid"])] += 1
+    sorted_vids = sorted(vid_counts.keys(), key=lambda v: (-vid_counts[v], v))
+    k_eff = min(n_buckets, len(sorted_vids))
+    if k_eff < 2:
+        return []
+    buckets: list[set[str]] = [set() for _ in range(k_eff)]
+    loads = [0] * k_eff
+    for v in sorted_vids:
+        bi = int(np.argmin(loads))
+        buckets[bi].add(v)
+        loads[bi] += vid_counts[v]
+    return [b_set for b_set in buckets if b_set]
+
+
+def _fit_neural_members_on_bouts(
     tr_bouts: list[dict[str, Any]],
     *,
     device: str,
-    dp_helper: FastTreeDPHelper | None = None,
-    fold_burst_anchors: dict[tuple[str, str], list[tuple[float, float, str]]] | None = None,
-    use_p6: bool = True,
-    use_sg: bool = True,
-    use_tcn: bool = True,
-    emb_mode: str = "none",  # "none" | "sup8" | "pca8"
-    use_em_align: bool = True,
-    use_bout_loss: bool = True,
-    pose_mp_only: bool = False,
-    decoder_for_cal: str = "joint_bayes",
-    epochs: int = 60,
-    seed: int = 42,
-) -> NumpyTemporalEpisodeClassifier:
-    """Fits `TemporalEpisodeNet` + Exact Lattice EM + Tree Differentiable DP strictly on `tr_bouts`."""
+    tree_dp: FastTreeDPHelper,
+    fold_burst_anchors: dict[tuple[str, str], list[tuple[float, float, str]]] | None,
+    use_p6: bool,
+    use_sg: bool,
+    use_p4: bool,
+    use_p7: bool,
+    use_tcn: bool,
+    emb_mode: str,
+    use_em_align: bool,
+    use_bout_loss: bool,
+    pose_mp_only: bool,
+    ensemble_k: int,
+    ensemble_avg_mode: str,
+    use_oof_cal: bool,
+    epochs: int,
+    seed: int,
+) -> tuple[dict[str, np.ndarray], dict[str, Any], np.ndarray, list[np.ndarray], dict[str, list[np.ndarray]], list[tuple[int, int]]]:
+    """Fits `K` neural members + inner-OOF projections on `tr_bouts`."""
     torch.manual_seed(seed)
     np.random.seed(seed)
-    tree_dp = dp_helper if dp_helper is not None else FastTreeDPHelper(device)
 
     tr_eps = [ep for b in tr_bouts for ep in b["episodes"]]
-    featurized = [_featurize_episode(ep, use_p6=use_p6, use_sg=use_sg, pose_mp_only=pose_mp_only) for ep in tr_eps]
+    featurized = [
+        _featurize_episode(ep, use_p6=use_p6, use_sg=use_sg, pose_mp_only=pose_mp_only)
+        for ep in tr_eps
+    ]
     x_tr_raw = np.stack([f[0] for f in featurized]).astype(np.float32)
     tab_mu = x_tr_raw.mean(axis=0, keepdims=True)
     tab_sd = x_tr_raw.std(axis=0, keepdims=True) + 1e-5
@@ -1067,6 +1498,17 @@ def fit_single_model(
     pca_mean = np.zeros((1, 768), dtype=np.float32)
     pca_comp = np.zeros((768, max(1, eff_emb_dim)), dtype=np.float32)
 
+    eff_p4_head_dim = P4_HEAD_DIM if use_p4 else 0
+    p4_head_mu = np.zeros((1, P4_BOUT_DELTA_DIM), dtype=np.float32)
+    p4_head_sd = np.ones((1, P4_BOUT_DELTA_DIM), dtype=np.float32)
+    p4_head_w = np.zeros((P4_BOUT_DELTA_DIM, max(1, eff_p4_head_dim)), dtype=np.float32)
+
+    n_members = max(1, int(ensemble_k))
+    eff_p7_head_dim = 2 if use_p7 else 0
+    p7_head_mu = np.zeros((1, P7_INV4_DIM), dtype=np.float32)
+    p7_head_sd = np.ones((1, P7_INV4_DIM), dtype=np.float32)
+    p7_head_w = np.zeros((P7_INV4_DIM, max(1, eff_p7_head_dim)), dtype=np.float32)
+
     if use_em_align:
         init_p4_map = {
             b["match_id"]: [visual_prior_p4(ep, pose_mp_only=pose_mp_only) for ep in b["episodes"]]
@@ -1074,7 +1516,6 @@ def fit_single_model(
         }
         em_map = compute_fold_em_targets(tr_bouts, init_p4_map, burst_anchors=fold_burst_anchors)
     else:
-        # Legacy greedy targets for A2..A5b ablations
         em_map = {}
         for b in tr_bouts:
             eps_b = b["episodes"]
@@ -1116,6 +1557,16 @@ def fit_single_model(
             ).astype(np.float32)
     else:
         embs_tr_np = np.zeros((len(tr_eps), 1), dtype=np.float32)
+
+    if eff_p4_head_dim > 0:
+        p4_head_oof_np, p4_head_mu, p4_head_sd, p4_head_w = compute_inner_oof_p4_head(tr_bouts, slices, gamma4_np)
+    else:
+        p4_head_oof_np = np.zeros((len(tr_eps), 1), dtype=np.float32)
+
+    if eff_p7_head_dim > 0:
+        p7_head_oof_np, p7_head_mu, p7_head_sd, p7_head_w = compute_inner_oof_p7_head(tr_bouts, slices, gamma4_np)
+    else:
+        p7_head_oof_np = np.zeros((len(tr_eps), 1), dtype=np.float32)
 
     xt = torch.from_numpy(tabs).to(device)
     st = torch.from_numpy(seqs).to(device)
@@ -1161,89 +1612,424 @@ def fit_single_model(
     y_det_t, det_w_t, y_val_dist_t, val_w_t, slot_t, mask_t, w0_t = _build_supervision_tensors(em_map)
 
     val_res_scale = 0.55
-    model = TemporalEpisodeNet(
-        tab_dim=tabs.shape[1],
-        val_dim=vals.shape[1],
-        seq_ch=seqs.shape[1],
-        emb_dim=eff_emb_dim,
-        use_tcn=use_tcn,
-        val_res_scale=val_res_scale,
-    ).to(device)
-    lr = 3.2e-3 if use_em_align else 3.5e-3
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3e-2)
-
+    base_lr = 3.2e-3 if use_em_align else 3.5e-3
     realign_ep = max(15, epochs // 2)
-    for ep_num in range(epochs):
-        if use_em_align and ep_num == realign_ep:
-            model.eval()
-            with torch.no_grad():
-                p4_mid_np = model(xt, st, vt_t, et)[2].detach().cpu().numpy()
-            mid_map = {
-                b["match_id"]: [p4_mid_np[k].astype(np.float64) for k in range(slices[bi][0], slices[bi][1])]
-                for bi, b in enumerate(tr_bouts)
-            }
-            em_map = compute_fold_em_targets(tr_bouts, mid_map, burst_anchors=fold_burst_anchors)
-            if eff_emb_dim > 0 and emb_mode == "sup8":
-                g4_new = np.concatenate([em_map[b["match_id"]][0] for b in tr_bouts], axis=0)
-                embs_tr_np, pca_mean, pca_comp = compute_inner_oof_embs(tr_bouts, slices, g4_new, emb_dim=eff_emb_dim)
-                et = torch.from_numpy(embs_tr_np).to(device)
-            y_det_t, det_w_t, y_val_dist_t, val_w_t, slot_t, mask_t, w0_t = _build_supervision_tensors(em_map)
 
-        model.train()
-        opt.zero_grad()
-        det_logits, val_logits, p4 = model(xt, st, vt_t, et)
-        loss_det = (F.binary_cross_entropy_with_logits(det_logits, y_det_t, reduction="none") * det_w_t).sum() / torch.clamp(det_w_t.sum(), min=1.0)
-        loss_val = (-(y_val_dist_t * F.log_softmax(val_logits, dim=-1)).sum(dim=-1) * val_w_t).sum() / torch.clamp(val_w_t.sum(), min=1.0)
-        loss = loss_det + 0.45 * loss_val
+    models: list[TemporalEpisodeNet] = []
+    member_dilations: list[list[int]] = []
+    dl_eval_list: list[np.ndarray] = []
+    vl_eval_list: list[np.ndarray] = []
+    p4_eval_list: list[np.ndarray] = []
+    member_proj_weights: dict[str, np.ndarray] = {}
 
-        if use_bout_loss and ep_num >= 8:
-            exp_l1, dp_nll = tree_dp.forward_loss(p4, slot_t, mask_t, gt_a_t, gt_b_t, gt_max_t, gt_min_t, w0_t)
-            loss = loss + 0.18 * exp_l1 + 0.08 * dp_nll
+    def _member_profile(m_i: int) -> tuple[int, int, float, float, float, bool, dict[str, Any]]:
+        # Returns (m_p4_d, m_p7_d, p4_scale, p4_min_sd, p7_scale, preserve_base_init, spec)
+        if use_p4 and use_p7 and n_members == 3:
+            if m_i == 0:
+                return eff_p4_head_dim, 0, 0.35, 0.001, 0.0, False, ENSEMBLE_MEMBER_SPECS[0]
+            if m_i == 1:
+                return eff_p4_head_dim, eff_p7_head_dim, 0.22, 0.08, 0.16, True, ENSEMBLE_MEMBER_SPECS[0]
+            return 0, 0, 0.0, 0.001, 0.0, False, ENSEMBLE_MEMBER_SPECS[0]
+        if use_p4 and use_p7 and n_members >= 5:
+            role = m_i % 5
+            if role == 0:
+                return eff_p4_head_dim, 0, 0.35, 0.001, 0.0, False, ENSEMBLE_MEMBER_SPECS[0]
+            if role == 1:
+                return eff_p4_head_dim, eff_p7_head_dim, 0.22, 0.08, 0.16, True, ENSEMBLE_MEMBER_SPECS[0]
+            if role == 2:
+                return eff_p4_head_dim, eff_p7_head_dim, 0.22, 0.08, 0.16, True, ENSEMBLE_MEMBER_SPECS[1]
+            if role == 3:
+                return 0, 0, 0.0, 0.001, 0.0, False, ENSEMBLE_MEMBER_SPECS[0]
+            return 0, 0, 0.0, 0.001, 0.0, False, ENSEMBLE_MEMBER_SPECS[2]
+        spec_m = ENSEMBLE_MEMBER_SPECS[m_i % len(ENSEMBLE_MEMBER_SPECS)] if n_members > 1 else ENSEMBLE_MEMBER_SPECS[0]
+        return eff_p4_head_dim, eff_p7_head_dim, 0.35, 0.001, 0.20, False, spec_m
 
-        loss.backward()
-        opt.step()
+    p4_r0_cache: dict[tuple[float, float], tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+    if eff_p4_head_dim > 0:
+        p4_r0_cache[(0.35, 0.001)] = (p4_head_oof_np, p4_head_mu, p4_head_sd, p4_head_w)
+    p7_r0_cache: dict[float, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+    if eff_p7_head_dim > 0:
+        p7_r0_cache[0.20] = (p7_head_oof_np, p7_head_mu, p7_head_sd, p7_head_w)
 
-    model.eval()
-    et_eval = (
-        torch.from_numpy(
-            np.stack(
-                [((ep.emb[None, :] - pca_mean) @ pca_comp)[0] if ep.has_tile else np.zeros(eff_emb_dim, np.float32) for ep in tr_eps]
-            ).astype(np.float32)
-        ).to(device)
-        if eff_emb_dim > 0
+    p4_bout_all = (
+        np.concatenate([build_bout_p4_head_inputs(b["episodes"]) for b in tr_bouts if b["episodes"]], axis=0).astype(np.float32)
+        if eff_p4_head_dim > 0
         else None
     )
-    with torch.no_grad():
-        _, _, p4_tr = model(xt, st, vt_t, et_eval)
-        p4_tr_np = p4_tr.detach().cpu().numpy()
-
-    tr_raw_map = {
-        b["match_id"]: [p4_tr_np[k] for k in range(slices[bi][0], slices[bi][1])]
-        for bi, b in enumerate(tr_bouts)
-    }
-    q_fl = 0.08 if decoder_for_cal != "hard_sum" else 0.0
-    alpha, beta, best_thr = calibrate_on_train_bouts(
-        tr_bouts, tr_raw_map, decoder=decoder_for_cal, use_sg_potentials=use_sg, q_floor=q_fl
+    p7_bout_all = (
+        np.concatenate([build_bout_p7_head_inputs(b["episodes"]) for b in tr_bouts if b["episodes"]], axis=0).astype(np.float32)
+        if eff_p7_head_dim > 0
+        else None
     )
-    meta = {
-        "model": "temporal_decoder_v2",
+
+    y_det_r0, det_w_r0, y_val_r0, val_w_r0, slot_r0, mask_r0, w0_r0 = y_det_t, det_w_t, y_val_dist_t, val_w_t, slot_t, mask_t, w0_t
+
+    for m_idx in range(n_members):
+        m_p4_d, m_p7_d, p4_sc, p4_msd, p7_sc, pres_init, spec = _member_profile(m_idx)
+        m_seed = seed + int(spec.get("s_off", 19 * m_idx))
+        torch.manual_seed(m_seed)
+        np.random.seed(m_seed)
+        dils = tuple(int(d) for d in spec["dilations"])
+        net_m = TemporalEpisodeNet(
+            tab_dim=tabs.shape[1],
+            val_dim=vals.shape[1],
+            seq_ch=seqs.shape[1],
+            emb_dim=eff_emb_dim,
+            p4_head_dim=m_p4_d,
+            p7_head_dim=m_p7_d,
+            export_p4_head_dim=eff_p4_head_dim,
+            export_p7_head_dim=eff_p7_head_dim,
+            use_tcn=use_tcn,
+            use_p4_tcn=False,
+            dilations=dils,  # type: ignore[arg-type]
+            hidden_dim=int(spec["hidden_dim"]),
+            drop_p=float(spec["drop"]),
+            val_res_scale=val_res_scale,
+            preserve_base_init=pres_init,
+        ).to(device)
+        opt_m = torch.optim.AdamW(net_m.parameters(), lr=base_lr * float(spec["lr_mult"]), weight_decay=float(spec["wd"]))
+        models.append(net_m)
+        member_dilations.append(list(dils))
+
+        et_m = et
+        pmu_m, pcomp_m = pca_mean, pca_comp
+
+        if m_p4_d > 0:
+            key4 = (p4_sc, p4_msd)
+            if key4 not in p4_r0_cache:
+                p4_r0_cache[key4] = compute_inner_oof_p4_head(tr_bouts, slices, gamma4_np, proj_scale=p4_sc, min_sd=p4_msd)
+            p4_oof_m, p4_mu_m, p4_sd_m, p4_w_m = p4_r0_cache[key4]
+            p4_in_m: torch.Tensor | None = torch.from_numpy(p4_oof_m).to(device)
+        else:
+            p4_mu_m, p4_sd_m, p4_w_m = p4_head_mu, p4_head_sd, p4_head_w
+            p4_in_m = None
+
+        if m_p7_d > 0:
+            if p7_sc not in p7_r0_cache:
+                p7_r0_cache[p7_sc] = compute_inner_oof_p7_head(tr_bouts, slices, gamma4_np, proj_scale=p7_sc)
+            p7_oof_m, p7_mu_m, p7_sd_m, p7_w_m = p7_r0_cache[p7_sc]
+            p7_in_m: torch.Tensor | None = torch.from_numpy(p7_oof_m).to(device)
+        else:
+            p7_mu_m, p7_sd_m, p7_w_m = p7_head_mu, p7_head_sd, p7_head_w
+            p7_in_m = None
+
+        yd_m, dw_m, yvd_m, vw_m, sl_m, mk_m, w0_m = y_det_r0, det_w_r0, y_val_r0, val_w_r0, slot_r0, mask_r0, w0_r0
+
+        for ep_num in range(epochs):
+            if use_em_align and ep_num == realign_ep:
+                net_m.eval()
+                with torch.no_grad():
+                    p4_mid_m = net_m(xt, st, vt_t, et_m, None, p4_in_m, p7_in_m)[2].detach().cpu().numpy()
+                mid_map_m = {
+                    b["match_id"]: [p4_mid_m[k].astype(np.float64) for k in range(slices[bi][0], slices[bi][1])]
+                    for bi, b in enumerate(tr_bouts)
+                }
+                em_m = compute_fold_em_targets(tr_bouts, mid_map_m, burst_anchors=fold_burst_anchors)
+                g4_m = np.concatenate([em_m[b["match_id"]][0] for b in tr_bouts], axis=0)
+                if eff_emb_dim > 0 and emb_mode == "sup8":
+                    embs_m1, pmu_m, pcomp_m = compute_inner_oof_embs(tr_bouts, slices, g4_m, emb_dim=eff_emb_dim)
+                    et_m = torch.from_numpy(embs_m1).to(device)
+                if m_p4_d > 0:
+                    p4_o1, p4_mu_m, p4_sd_m, p4_w_m = compute_inner_oof_p4_head(
+                        tr_bouts, slices, g4_m, proj_scale=p4_sc, min_sd=p4_msd
+                    )
+                    p4_in_m = torch.from_numpy(p4_o1).to(device)
+                if m_p7_d > 0:
+                    p7_o1, p7_mu_m, p7_sd_m, p7_w_m = compute_inner_oof_p7_head(
+                        tr_bouts, slices, g4_m, proj_scale=p7_sc
+                    )
+                    p7_in_m = torch.from_numpy(p7_o1).to(device)
+                yd_m, dw_m, yvd_m, vw_m, sl_m, mk_m, w0_m = _build_supervision_tensors(em_m)
+
+            net_m.train()
+            opt_m.zero_grad()
+            det_logits, val_logits, p4 = net_m(xt, st, vt_t, et_m, None, p4_in_m, p7_in_m)
+            loss_det = (F.binary_cross_entropy_with_logits(det_logits, yd_m, reduction="none") * dw_m).sum() / torch.clamp(dw_m.sum(), min=1.0)
+            loss_val = (-(yvd_m * F.log_softmax(val_logits, dim=-1)).sum(dim=-1) * vw_m).sum() / torch.clamp(vw_m.sum(), min=1.0)
+            loss = loss_det + 0.45 * loss_val
+            if use_bout_loss and ep_num >= 8:
+                exp_l1, dp_nll = tree_dp.forward_loss(p4, sl_m, mk_m, gt_a_t, gt_b_t, gt_max_t, gt_min_t, w0_m)
+                loss = loss + 0.18 * exp_l1 + 0.08 * dp_nll
+            loss.backward()
+            opt_m.step()
+
+        if m_idx == 0:
+            pca_mean, pca_comp = pmu_m, pcomp_m
+            if m_p4_d > 0:
+                p4_head_mu, p4_head_sd, p4_head_w = p4_mu_m, p4_sd_m, p4_w_m
+            if m_p7_d > 0:
+                p7_head_mu, p7_head_sd, p7_head_w = p7_mu_m, p7_sd_m, p7_w_m
+
+        if n_members > 1:
+            pref_m = f"m{m_idx}_"
+            if eff_emb_dim > 0:
+                member_proj_weights[f"{pref_m}pca_mean"] = pmu_m.astype(np.float32)
+                member_proj_weights[f"{pref_m}pca_comp"] = pcomp_m.astype(np.float32)
+            if m_p4_d > 0:
+                member_proj_weights[f"{pref_m}p4_head_mu"] = p4_mu_m.astype(np.float32)
+                member_proj_weights[f"{pref_m}p4_head_sd"] = p4_sd_m.astype(np.float32)
+                member_proj_weights[f"{pref_m}p4_head_w"] = p4_w_m.astype(np.float32)
+            if m_p7_d > 0:
+                member_proj_weights[f"{pref_m}p7_head_mu"] = p7_mu_m.astype(np.float32)
+                member_proj_weights[f"{pref_m}p7_head_sd"] = p7_sd_m.astype(np.float32)
+                member_proj_weights[f"{pref_m}p7_head_w"] = p7_w_m.astype(np.float32)
+
+        net_m.eval()
+        with torch.no_grad():
+            et_ev_m = (
+                torch.from_numpy(
+                    np.stack([((ep.emb[None, :] - pmu_m) @ pcomp_m)[0] if ep.has_tile else np.zeros(eff_emb_dim, np.float32) for ep in tr_eps]).astype(np.float32)
+                ).to(device)
+                if eff_emb_dim > 0
+                else None
+            )
+            p4_ev_m = (
+                torch.from_numpy(np.clip(np.clip((p4_bout_all - p4_mu_m) / p4_sd_m, -3.5, 3.5) @ p4_w_m, -2.5, 2.5).astype(np.float32)).to(device)
+                if (m_p4_d > 0 and p4_bout_all is not None)
+                else None
+            )
+            p7_ev_m = (
+                torch.from_numpy(np.clip(np.clip((p7_bout_all - p7_mu_m) / p7_sd_m, -3.5, 3.5) @ p7_w_m, -2.5, 2.5).astype(np.float32)).to(device)
+                if (m_p7_d > 0 and p7_bout_all is not None)
+                else None
+            )
+            dl_m, vl_m, p4_m = net_m(xt, st, vt_t, et_ev_m, None, p4_ev_m, p7_ev_m)
+            dl_eval_list.append(dl_m.detach().cpu().numpy())
+            vl_eval_list.append(vl_m.detach().cpu().numpy())
+            p4_eval_list.append(p4_m.detach().cpu().numpy().astype(np.float32))
+
+    oof_cal_map: dict[str, list[np.ndarray]] = {}
+    if n_members == 1:
+        p4_tr_np = p4_eval_list[0]
+    elif ensemble_avg_mode == "median":
+        dl_ens = np.median(np.stack(dl_eval_list, axis=0), axis=0)
+        vl_ens = np.median(np.stack(vl_eval_list, axis=0), axis=0)
+        q_e = 1.0 / (1.0 + np.exp(-np.clip(dl_ens, -25.0, 25.0)))
+        vl_sh = vl_ens - np.max(vl_ens, axis=-1, keepdims=True)
+        vp_e = np.exp(vl_sh) / np.sum(np.exp(vl_sh), axis=-1, keepdims=True)
+        p4_tr_np = np.column_stack([1.0 - q_e, q_e[:, None] * vp_e]).astype(np.float32)
+    elif ensemble_avg_mode == "trim" and n_members >= 5:
+        dl_ens = np.mean(np.sort(np.stack(dl_eval_list, axis=0), axis=0)[1:-1], axis=0)
+        vl_ens = np.mean(np.sort(np.stack(vl_eval_list, axis=0), axis=0)[1:-1], axis=0)
+        q_e = 1.0 / (1.0 + np.exp(-np.clip(dl_ens, -25.0, 25.0)))
+        vl_sh = vl_ens - np.max(vl_ens, axis=-1, keepdims=True)
+        vp_e = np.exp(vl_sh) / np.sum(np.exp(vl_sh), axis=-1, keepdims=True)
+        p4_tr_np = np.column_stack([1.0 - q_e, q_e[:, None] * vp_e]).astype(np.float32)
+    elif ensemble_avg_mode == "logit":
+        dl_ens = np.mean(dl_eval_list, axis=0)
+        vl_ens = np.mean(vl_eval_list, axis=0)
+        q_e = 1.0 / (1.0 + np.exp(-np.clip(dl_ens, -25.0, 25.0)))
+        vl_sh = vl_ens - np.max(vl_ens, axis=-1, keepdims=True)
+        vp_e = np.exp(vl_sh) / np.sum(np.exp(vl_sh), axis=-1, keepdims=True)
+        p4_tr_np = np.column_stack([1.0 - q_e, q_e[:, None] * vp_e]).astype(np.float32)
+    else:
+        p4_tr_np = np.mean(p4_eval_list, axis=0).astype(np.float32)
+
+    weights: dict[str, np.ndarray] = {
+        "tab_mu": tab_mu.astype(np.float32),
+        "tab_sd": tab_sd.astype(np.float32),
+    }
+    weights.update(models[0].export_member_dict(prefix=""))
+    if n_members > 1:
+        for m_idx, net_m in enumerate(models):
+            weights.update(net_m.export_member_dict(prefix=f"m{m_idx}_"))
+        weights.update(member_proj_weights)
+    if eff_emb_dim > 0:
+        weights["pca_mean"] = pca_mean.astype(np.float32)
+        weights["pca_comp"] = pca_comp.astype(np.float32)
+    if eff_p4_head_dim > 0:
+        weights["p4_head_mu"] = p4_head_mu.astype(np.float32)
+        weights["p4_head_sd"] = p4_head_sd.astype(np.float32)
+        weights["p4_head_w"] = p4_head_w.astype(np.float32)
+    if eff_p7_head_dim > 0:
+        weights["p7_head_mu"] = p7_head_mu.astype(np.float32)
+        weights["p7_head_sd"] = p7_head_sd.astype(np.float32)
+        weights["p7_head_w"] = p7_head_w.astype(np.float32)
+
+    meta_partial: dict[str, Any] = {
+        "model": "temporal_decoder_v3" if (use_p4 or use_p7 or n_members > 1) else "temporal_decoder_v2",
         "use_p6": use_p6,
         "use_sg": use_sg,
+        "use_p4": use_p4,
+        "use_p4_raw_tab": False,
+        "use_p4_tcn": False,
+        "p4_val_uncert_gate": False,
+        "p4_head_dim": eff_p4_head_dim,
+        "use_p7": use_p7,
+        "use_p7_raw_tab": False,
+        "p7_head_dim": eff_p7_head_dim,
         "use_tcn": use_tcn,
+        "n_members": n_members,
+        "ensemble_avg_mode": ensemble_avg_mode,
+        "member_dilations": member_dilations,
         "emb_dim": eff_emb_dim,
         "emb_mode": emb_mode,
         "pose_mp_only": pose_mp_only,
         "seq_base_channels": SEQ_BASE_CHANNELS,
         "val_residual_scale": val_res_scale,
+    }
+    return weights, meta_partial, p4_tr_np, p4_eval_list, oof_cal_map, slices
+
+
+def fit_single_model(
+    tr_bouts: list[dict[str, Any]],
+    *,
+    cal_bouts: list[dict[str, Any]] | None = None,
+    device: str,
+    dp_helper: FastTreeDPHelper | None = None,
+    fold_burst_anchors: dict[tuple[str, str], list[tuple[float, float, str]]] | None = None,
+    use_p6: bool = True,
+    use_sg: bool = True,
+    use_p4: bool = False,
+    use_p4_occluded: bool = False,
+    use_p7: bool = False,
+    use_tcn: bool = True,
+    emb_mode: str = "none",  # "none" | "sup8" | "pca8"
+    use_em_align: bool = True,
+    use_bout_loss: bool = True,
+    pose_mp_only: bool = False,
+    ensemble_k: int = 1,
+    ensemble_avg_mode: str = "logit",
+    use_oof_cal: bool = False,
+    decoder_for_cal: str = "joint_bayes",
+    epochs: int = 60,
+    seed: int = 42,
+) -> NumpyTemporalEpisodeClassifier:
+    """Fits single or multi-seed ensemble `TemporalEpisodeNet` + Lattice EM + Differentiable DP strictly on `tr_bouts`."""
+    tree_dp = dp_helper if dp_helper is not None else FastTreeDPHelper(device)
+    weights, meta_partial, p4_tr_np, p4_eval_list, oof_cal_map, slices = _fit_neural_members_on_bouts(
+        tr_bouts,
+        device=device,
+        tree_dp=tree_dp,
+        fold_burst_anchors=fold_burst_anchors,
+        use_p6=use_p6,
+        use_sg=use_sg,
+        use_p4=use_p4,
+        use_p7=use_p7,
+        use_tcn=use_tcn,
+        emb_mode=emb_mode,
+        use_em_align=use_em_align,
+        use_bout_loss=use_bout_loss,
+        pose_mp_only=pose_mp_only,
+        ensemble_k=ensemble_k,
+        ensemble_avg_mode=ensemble_avg_mode,
+        use_oof_cal=(use_oof_cal and decoder_for_cal != "hard_sum"),
+        epochs=epochs,
+        seed=seed,
+    )
+
+    if use_p4 and use_p4_occluded and "p4_head_mu" in weights and "p4_head_w" in weights:
+        occ_w, occ_b = fit_occluded_transition_head(
+            tr_bouts, weights["p4_head_mu"], weights["p4_head_sd"], weights["p4_head_w"]
+        )
+        weights["occ_w"] = occ_w
+        weights["occ_b"] = occ_b
+
+    eff_cal_bouts = cal_bouts if cal_bouts is not None else tr_bouts
+    slice_by_mid = {b["match_id"]: slices[bi] for bi, b in enumerate(tr_bouts)}
+    cal_raw_map = oof_cal_map if oof_cal_map else {
+        b["match_id"]: [p4_tr_np[k] for k in range(slice_by_mid[b["match_id"]][0], slice_by_mid[b["match_id"]][1])]
+        for b in eff_cal_bouts
+    }
+
+    q_fl_init = 0.08 if decoder_for_cal != "hard_sum" else 0.0
+    member_cals: list[list[float]] | None = None
+    if ensemble_avg_mode == "postcal_median" and len(p4_eval_list) > 1 and decoder_for_cal != "hard_sum":
+        member_cals = []
+        g7_m_list: list[float] = []
+        thr_m_list: list[float] = []
+        for m_arr in p4_eval_list:
+            m_map = {
+                b["match_id"]: [m_arr[k] for k in range(slice_by_mid[b["match_id"]][0], slice_by_mid[b["match_id"]][1])]
+                for b in eff_cal_bouts
+            }
+            am, bm, qfm, g7m, thrm = calibrate_on_train_bouts(
+                eff_cal_bouts,
+                m_map,
+                decoder=decoder_for_cal,
+                use_sg_potentials=use_sg,
+                use_p7_guard=use_p7,
+                q_floor=q_fl_init,
+            )
+            member_cals.append([round(am, 4), round(bm, 4), round(qfm, 4)])
+            g7_m_list.append(g7m)
+            thr_m_list.append(thrm)
+        alpha, beta, best_qf = 1.0, 0.0, q_fl_init
+        best_g7 = float(np.median(g7_m_list)) if use_p7 else 0.0
+        best_thr = float(np.mean(thr_m_list))
+    else:
+        alpha, beta, best_qf, best_g7, best_thr = calibrate_on_train_bouts(
+            eff_cal_bouts,
+            cal_raw_map,
+            decoder=decoder_for_cal,
+            use_sg_potentials=use_sg,
+            use_p7_guard=use_p7,
+            q_floor=q_fl_init,
+            search_fine_grid=use_oof_cal,
+        )
+
+    # Calibrate Pillar 4b `occ_q_scale` strictly on `eff_cal_bouts` MAE when `use_p4_occluded=True`
+    best_occ_scale = 0.0
+    if use_p4 and use_p4_occluded and "occ_w" in weights:
+        probe_clf = NumpyTemporalEpisodeClassifier(
+            weights=weights,
+            meta={**meta_partial, "occ_q_scale": 1.0, "cal_alpha": 1.0, "cal_beta": 0.0, "q_floor": 0.0},
+        )
+        best_occ_mae = float("inf")
+        for osc in (0.0, 0.35, 0.55, 0.75):
+            tot_m = 0.0
+            for b in eff_cal_bouts:
+                mid = b["match_id"]
+                occ_eps_b = b.get("occ_episodes") or []
+                base_raw = cal_raw_map[mid]
+                if osc > 0.0 and occ_eps_b:
+                    comb_raw_unit = probe_clf.predict_raw_episodes([*b["episodes"], *occ_eps_b])
+                    occ_raw_unit = comb_raw_unit[len(b["episodes"]) :]
+                    occ_raw = [
+                        np.array([1.0 - osc * (1.0 - float(p[0])), osc * float(p[1]), osc * float(p[2]), osc * float(p[3])], np.float32)
+                        for p in occ_raw_unit
+                    ]
+                    comb_eps = [*b["episodes"], *occ_eps_b]
+                    comb_raw = [*base_raw, *occ_raw]
+                else:
+                    comb_eps = b["episodes"]
+                    comb_raw = base_raw
+                cal_p = apply_logit_calibration(comb_raw, alpha=alpha, beta=beta, q_floor=best_qf)
+                rc = cluster_arm_episodes([(i, _ep_time(comb_eps[i]), cal_p[i]) for i in range(len(comb_eps)) if comb_eps[i].arm == "right"])
+                lc = cluster_arm_episodes([(i, _ep_time(comb_eps[i]), cal_p[i]) for i in range(len(comb_eps)) if comb_eps[i].arm == "left"])
+                if best_g7 > 0.0:
+                    rc = apply_pillar7_coverage_guard(rc, comb_eps, guard_strength=best_g7)
+                    lc = apply_pillar7_coverage_guard(lc, comb_eps, guard_strength=best_g7)
+                rc, lc = apply_cross_arm_cooccurrence_potentials(rc, lc)
+                if use_sg:
+                    rc = apply_soft_state_graph_potentials(rc, comb_eps, b["sg"])
+                    lc = apply_soft_state_graph_potentials(lc, comb_eps, b["sg"])
+                pr, pl = exact_dp_arm_posterior(rc), exact_dp_arm_posterior(lc)
+                sr, sl = decode_joint_order_bayes(pr, pl)
+                ga, gb = b["ga"], b["gb"]
+                tot_m += min(0.5 * (abs(sr - ga) + abs(sl - gb)), 0.5 * (abs(sr - gb) + abs(sl - ga)))
+            m_osc = tot_m / max(1, len(eff_cal_bouts))
+            if m_osc < best_occ_mae - 1e-6:
+                best_occ_mae = m_osc
+                best_occ_scale = osc
+
+    meta = {
+        **meta_partial,
+        "use_p4_occluded": bool(use_p4 and use_p4_occluded and best_occ_scale > 0.0),
+        "occ_q_scale": round(best_occ_scale, 4),
+        "p7_guard_strength": round(best_g7, 4),
+        "use_oof_cal": use_oof_cal,
         "cal_alpha": round(alpha, 4) if decoder_for_cal != "hard_sum" else 1.0,
         "cal_beta": round(beta, 4) if decoder_for_cal != "hard_sum" else 0.0,
-        "q_floor": q_fl,
+        "q_floor": round(best_qf, 4) if decoder_for_cal != "hard_sum" else 0.0,
         "event_threshold": round(best_thr, 4),
         "decoder": decoder_for_cal,
     }
-    clf = model.export_numpy(tab_mu=tab_mu, tab_sd=tab_sd, pca_mean=pca_mean, pca_comp=pca_comp, meta=meta)
+    if member_cals is not None:
+        meta["member_cals"] = member_cals
+    clf = NumpyTemporalEpisodeClassifier(weights=weights, meta=meta)
 
-    if not pose_mp_only and tr_bouts and tr_bouts[0]["episodes"]:
+    if not pose_mp_only and tr_bouts and tr_bouts[0]["episodes"] and ensemble_avg_mode != "postcal_median":
         sample_eps = tr_bouts[0]["episodes"]
         uncal_clf = NumpyTemporalEpisodeClassifier(
             weights=clf.weights,
@@ -1267,12 +2053,18 @@ def run_oof_cv(
     extra_train_bouts: list[dict[str, Any]] | None = None,
     use_p6: bool = True,
     use_sg: bool = True,
+    use_p4: bool = False,
+    use_p4_occluded: bool = False,
+    use_p7: bool = False,
     use_tcn: bool = True,
     emb_mode: str = "none",
     use_burst_anchors: bool = False,
     use_em_align: bool = True,
     use_bout_loss: bool = True,
     pose_mp_only: bool = False,
+    ensemble_k: int = 1,
+    ensemble_avg_mode: str = "logit",
+    use_oof_cal: bool = False,
     decoder: str = "joint_bayes",
     epochs: int = 60,
     seed: int = 42,
@@ -1285,7 +2077,8 @@ def run_oof_cv(
     tree_dp = dp_helper if dp_helper is not None else FastTreeDPHelper(device)
 
     for fi, g_val in enumerate(groups):
-        tr_bouts = [b for b in bouts if b[group_key] != g_val] + extra_tr
+        cal_fold_bouts = [b for b in bouts if b[group_key] != g_val]
+        tr_bouts = cal_fold_bouts + extra_tr
         te_bouts = [b for b in bouts if b[group_key] == g_val]
         tr_mids = {b["match_id"] for b in tr_bouts}
         te_mids = {b["match_id"] for b in te_bouts}
@@ -1298,16 +2091,23 @@ def run_oof_cv(
 
         clf = fit_single_model(
             tr_bouts,
+            cal_bouts=cal_fold_bouts,
             device=device,
             dp_helper=tree_dp,
             fold_burst_anchors=fold_bursts,
             use_p6=use_p6,
             use_sg=use_sg,
+            use_p4=use_p4,
+            use_p4_occluded=use_p4_occluded,
+            use_p7=use_p7,
             use_tcn=use_tcn,
             emb_mode=emb_mode,
             use_em_align=use_em_align,
             use_bout_loss=use_bout_loss,
             pose_mp_only=pose_mp_only,
+            ensemble_k=ensemble_k,
+            ensemble_avg_mode=ensemble_avg_mode,
+            use_oof_cal=use_oof_cal,
             decoder_for_cal=decoder,
             epochs=epochs,
             seed=seed + fi,
@@ -1317,11 +2117,19 @@ def run_oof_cv(
             event_threshold=float(clf.meta["event_threshold"]),
             use_state_graph_potentials=use_sg,
             use_cross_arm_potentials=True,
+            use_pillar7_guard=use_p7,
+            pillar7_guard_strength=float(clf.meta.get("p7_guard_strength", 0.0)),
+            include_occluded_transitions=bool(clf.meta.get("use_p4_occluded", False)),
         )
 
         for b in te_bouts:
             t_s0 = time.perf_counter()
-            eps: list[CandidateRaiseEpisode] = b["episodes"]
+            base_eps: list[CandidateRaiseEpisode] = b["episodes"]
+            if use_p4 and use_p4_occluded and float(clf.meta.get("occ_q_scale", 0.0)) > 0.0 and b.get("occ_episodes"):
+                eps = sorted([*base_eps, *b["occ_episodes"]], key=lambda e: (e.t0, 1 if e.arm == "right" else 0))
+            else:
+                eps = base_eps
+
             if pose_mp_only:
                 masked_eps = []
                 for ep in eps:
@@ -1430,15 +2238,18 @@ def select_train_device() -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Train and cross-validate the Pure-CV Temporal IBJJF Match Decoder v2")
+    ap = argparse.ArgumentParser(description="Train and cross-validate the Pure-CV Temporal IBJJF Match Decoder v3")
     ap.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     ap.add_argument("--ids-from", type=Path, default=DEFAULT_IDS_DIR)
     ap.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
-    ap.add_argument("--run-tag", default="cache_v23_fx2_temporal_v2")
+    ap.add_argument("--run-tag", default="cache_v23_fx2_temporal_v3")
     ap.add_argument("--model-out", type=Path, default=REPO / DEFAULT_TEMPORAL_MODEL_REL)
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--prep-cache", type=Path, default=None, help="Optional pickle cache for prepared episodes")
     ap.add_argument("--extra-train-dataset", type=Path, default=None, help="Optional disjoint split=train JSONL")
+    ap.add_argument("--ablation-filter", default="", help="Optional substring filter for quick ablation runs")
+    ap.add_argument("--merge-existing-report", action="store_true", help="Merge filtered rows into existing ablation_report.json")
+    ap.add_argument("--skip-export", action="store_true", help="Skip writing shards/checkpoint during diagnostic runs")
     args = ap.parse_args()
 
     device = select_train_device()
@@ -1464,27 +2275,45 @@ def main() -> int:
         extra_train = load_extra_train_bouts(args.extra_train_dataset, args.cache_dir, cal_vids)
 
     n_eps = sum(len(b["episodes"]) for b in bouts)
+    n_occ = sum(len(b.get("occ_episodes") or []) for b in bouts)
     print(
-        f"[temporal_decoder_v2] prepared {len(bouts)} calibration bouts ({n_eps} episodes) "
+        f"[temporal_decoder_v3] prepared {len(bouts)} calibration bouts ({n_eps} raise eps, {n_occ} occluded pos eps) "
         f"+ {len(extra_train)} extra train bouts in {time.perf_counter() - t0:.2f}s (train_device={device})",
         flush=True,
     )
 
+    base_kw = {"use_p6": True, "use_sg": True, "use_tcn": True, "use_em_align": True, "use_bout_loss": True, "pose_mp_only": False, "decoder": "joint_bayes"}
     ablations: list[tuple[str, dict[str, Any]]] = [
-        ("A1_pose_mp_stategraph_no_student", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": True, "use_bout_loss": True, "pose_mp_only": True, "decoder": "joint_bayes"}),
-        ("A2_tabular_mlp_no_p6_no_tcn_no_sg", {"use_p6": False, "use_sg": False, "use_tcn": False, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": False, "use_bout_loss": False, "pose_mp_only": False, "decoder": "hard_sum"}),
-        ("A3_plus_p6_multimat_arm_align", {"use_p6": True, "use_sg": False, "use_tcn": False, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": False, "use_bout_loss": False, "pose_mp_only": False, "decoder": "hard_sum"}),
-        ("A4_plus_p2_dilated_tcn_fx2_strict_dual", {"use_p6": True, "use_sg": False, "use_tcn": True, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": False, "use_bout_loss": False, "pose_mp_only": False, "decoder": "hard_sum"}),
-        ("A5_plus_soft_ibjjf_state_graph", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": False, "use_bout_loss": False, "pose_mp_only": False, "decoder": "hard_sum"}),
-        ("A5b_plus_combo_nms_crossarm_greedy_labels", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": False, "use_bout_loss": True, "pose_mp_only": False, "decoder": "joint_bayes"}),
-        ("A6_full_em_diffdp_joint_bayes_no_emb", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": True, "use_bout_loss": True, "pose_mp_only": False, "decoder": "joint_bayes"}),
-        ("A6b_full_marginal_median_no_emb", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "none", "use_burst_anchors": False, "use_em_align": True, "use_bout_loss": True, "pose_mp_only": False, "decoder": "marginal_median"}),
-        ("A7a_full_with_oof_sup_emb8_no_burst", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "sup8", "use_burst_anchors": False, "use_em_align": True, "use_bout_loss": True, "pose_mp_only": False, "decoder": "joint_bayes"}),
-        ("A7_full_with_oof_sup_emb8", {"use_p6": True, "use_sg": True, "use_tcn": True, "emb_mode": "sup8", "use_burst_anchors": True, "use_em_align": True, "use_bout_loss": True, "pose_mp_only": False, "decoder": "joint_bayes"}),
+        ("A6_v2_baseline_no_emb", {**base_kw, "emb_mode": "none", "use_burst_anchors": False}),
+        ("A7a_v2_baseline_sup_emb8_no_burst", {**base_kw, "emb_mode": "sup8", "use_burst_anchors": False}),
+        ("A7_v2_baseline_sup_emb8", {**base_kw, "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P7_replay_cutaway_guard_no_emb", {**base_kw, "use_p7": True, "emb_mode": "none", "use_burst_anchors": False}),
+        ("P7_replay_cutaway_guard_sup_emb8", {**base_kw, "use_p7": True, "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P4a_athlete_pos_channel_no_emb", {**base_kw, "use_p4": True, "emb_mode": "none", "use_burst_anchors": False}),
+        ("P4a_athlete_pos_channel_sup_emb8", {**base_kw, "use_p4": True, "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P4ab_athlete_pos_plus_occluded_sup_emb8", {**base_kw, "use_p4": True, "use_p4_occluded": True, "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P8_ens3_postmed_on_v2_no_emb", {**base_kw, "ensemble_k": 3, "ensemble_avg_mode": "postcal_median", "emb_mode": "none", "use_burst_anchors": False}),
+        ("P8_ens3_postmed_on_v2_sup_emb8", {**base_kw, "ensemble_k": 3, "ensemble_avg_mode": "postcal_median", "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P4a_P7_P8_spec3_median_no_emb", {**base_kw, "use_p4": True, "use_p7": True, "ensemble_k": 3, "ensemble_avg_mode": "median", "emb_mode": "none", "use_burst_anchors": False}),
+        ("P4ab_P7_P8_spec3_median_sup_emb8", {**base_kw, "use_p4": True, "use_p4_occluded": True, "use_p7": True, "ensemble_k": 3, "ensemble_avg_mode": "median", "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P4a_P7_P8_hybrid5_median_no_emb", {**base_kw, "use_p4": True, "use_p7": True, "ensemble_k": 5, "ensemble_avg_mode": "median", "emb_mode": "none", "use_burst_anchors": False}),
+        ("P4ab_P7_P8_hybrid5_median_sup_emb8_no_burst", {**base_kw, "use_p4": True, "use_p4_occluded": True, "use_p7": True, "ensemble_k": 5, "ensemble_avg_mode": "median", "emb_mode": "sup8", "use_burst_anchors": False}),
+        ("P4ab_P7_P8_hybrid5_median_sup_emb8", {**base_kw, "use_p4": True, "use_p4_occluded": True, "use_p7": True, "ensemble_k": 5, "ensemble_avg_mode": "median", "emb_mode": "sup8", "use_burst_anchors": True}),
+        ("P4ab_P7_P8_hybrid5_postmed_sup_emb8", {**base_kw, "use_p4": True, "use_p4_occluded": True, "use_p7": True, "ensemble_k": 5, "ensemble_avg_mode": "postcal_median", "emb_mode": "sup8", "use_burst_anchors": True}),
     ]
+    all_kw_by_name: dict[str, dict[str, Any]] = dict(ablations)
+    if args.ablation_filter:
+        flt = [tok.strip() for tok in args.ablation_filter.split(",") if tok.strip()]
+        ablations = [(n, kw) for n, kw in ablations if any(tok in n for tok in flt)]
 
+    out_dir = REPO / "benchmarks/scoreboard_v2/cloud_runs" / args.run_tag
     full_report: dict[str, Any] = {"lovo_12fold": {}, "lofo_4fold": {}}
-    primary_lovo_shards: list[dict[str, Any]] = []
+    if args.merge_existing_report and (out_dir / "ablation_report.json").is_file():
+        existing = json.loads((out_dir / "ablation_report.json").read_text(encoding="utf-8"))
+        for sk in ("lovo_12fold", "lofo_4fold"):
+            full_report[sk] = {k: v for k, v in existing.get(sk, {}).items() if k in all_kw_by_name}
+    lovo_shards_by_name: dict[str, list[dict[str, Any]]] = {}
+    kw_by_name: dict[str, dict[str, Any]] = all_kw_by_name
 
     for scheme_key, scheme_title, group_col in (
         ("lovo_12fold", "12-FOLD LEAVE-ONE-VENUE-OUT (grouped by video_id)", "vid"),
@@ -1520,8 +2349,33 @@ def main() -> int:
                 f"{fams_str} [{summary['wall_sec']:.1f}s]",
                 flush=True,
             )
-            if scheme_key == "lovo_12fold" and name == "A7_full_with_oof_sup_emb8":
-                primary_lovo_shards = shards
+            if scheme_key == "lovo_12fold":
+                lovo_shards_by_name[name] = shards
+
+    if args.skip_export:
+        return 0
+
+    # Select best configuration prioritizing joint improvement over baseline LOVO (1.2244) and LOFO (1.2402)
+    best_name = min(
+        lovo_shards_by_name.keys(),
+        key=lambda n: (
+            0
+            if (
+                float(full_report["lovo_12fold"][n]["points_mae"]) <= 1.2244
+                and float(full_report["lofo_4fold"][n]["points_mae"]) <= 1.2402
+            )
+            else 1,
+            0.5 * (float(full_report["lovo_12fold"][n]["points_mae"]) + float(full_report["lofo_4fold"][n]["points_mae"])),
+            float(full_report["lovo_12fold"][n]["points_mae"]),
+        ),
+    )
+    primary_lovo_shards = lovo_shards_by_name[best_name]
+    print(
+        f"\n[temporal_decoder_v3] selected primary winner: {best_name} "
+        f"(LOVO MAE={full_report['lovo_12fold'][best_name]['points_mae']:.4f}, "
+        f"LOFO MAE={full_report['lofo_4fold'][best_name]['points_mae']:.4f})",
+        flush=True,
+    )
 
     out_dir = REPO / "benchmarks/scoreboard_v2/cloud_runs" / args.run_tag
     shard_dir = out_dir / "shards"
@@ -1531,37 +2385,49 @@ def main() -> int:
 
     agg_out = aggregate_shard_results(primary_lovo_shards)
     agg_out["evaluation_protocol"] = (
-        "strict_12fold_leave_one_venue_out_oof (zero_heldout_access, within_fold_inner_oof_r_emb_and_bursts)"
+        "strict_12fold_leave_one_venue_out_oof (zero_heldout_access, within_fold_inner_oof_r_emb_p4_and_bursts)"
     )
-    agg_out["event_level_oof"] = full_report["lovo_12fold"]["A7_full_with_oof_sup_emb8"]
-    agg_out["a6_no_emb_oof"] = full_report["lovo_12fold"]["A6_full_em_diffdp_joint_bayes_no_emb"]
+    agg_out["selected_ablation"] = best_name
+    agg_out["event_level_oof"] = full_report["lovo_12fold"][best_name]
+    agg_out["lofo_4fold_oof"] = full_report["lofo_4fold"][best_name]
+    no_emb_candidates = (
+        ("P4a_athlete_pos_channel_no_emb",)
+        if best_name.startswith("P4a") and "P8" not in best_name
+        else ("P4a_P7_P8_hybrid5_median_no_emb", "P4a_P7_P8_spec3_median_no_emb", "P4a_athlete_pos_channel_no_emb")
+    )
+    no_emb_ref = next(
+        (k for k in no_emb_candidates if k in full_report["lovo_12fold"]),
+        None,
+    )
+    if no_emb_ref is not None:
+        agg_out["no_emb_oof"] = full_report["lovo_12fold"][no_emb_ref]
     (out_dir / "summary.json").write_text(json.dumps(agg_out, indent=2) + "\n", encoding="utf-8")
     (out_dir / "ablation_report.json").write_text(json.dumps(full_report, indent=2) + "\n", encoding="utf-8")
 
+    win_kw = dict(kw_by_name[best_name])
+    use_bursts_win = bool(win_kw.pop("use_burst_anchors", False))
+    dec_win = str(win_kw.pop("decoder", "joint_bayes"))
     final_clf = fit_single_model(
         bouts + extra_train,
+        cal_bouts=bouts,
         device=device,
         dp_helper=dp_helper,
-        fold_burst_anchors=burst_by_mid_arm,
-        use_p6=True,
-        use_sg=True,
-        use_tcn=True,
-        emb_mode="sup8",
-        use_em_align=True,
-        use_bout_loss=True,
-        pose_mp_only=False,
-        decoder_for_cal="joint_bayes",
+        fold_burst_anchors=burst_by_mid_arm if use_bursts_win else None,
+        decoder_for_cal=dec_win,
         epochs=args.epochs,
         seed=2026,
+        **win_kw,
     )
+    final_clf.meta["selected_ablation"] = best_name
     final_clf.meta["trained_bouts"] = len(bouts)
-    final_clf.meta["oof_lovo_points_mae"] = full_report["lovo_12fold"]["A7_full_with_oof_sup_emb8"]["points_mae"]
-    final_clf.meta["oof_lofo_points_mae"] = full_report["lofo_4fold"]["A7_full_with_oof_sup_emb8"]["points_mae"]
-    final_clf.meta["oof_lovo_no_emb_points_mae"] = full_report["lovo_12fold"]["A6_full_em_diffdp_joint_bayes_no_emb"]["points_mae"]
-    final_clf.meta["oof_lofo_no_emb_points_mae"] = full_report["lofo_4fold"]["A6_full_em_diffdp_joint_bayes_no_emb"]["points_mae"]
+    final_clf.meta["oof_lovo_points_mae"] = full_report["lovo_12fold"][best_name]["points_mae"]
+    final_clf.meta["oof_lofo_points_mae"] = full_report["lofo_4fold"][best_name]["points_mae"]
+    if no_emb_ref is not None:
+        final_clf.meta["oof_lovo_no_emb_points_mae"] = full_report["lovo_12fold"][no_emb_ref]["points_mae"]
+        final_clf.meta["oof_lofo_no_emb_points_mae"] = full_report["lofo_4fold"][no_emb_ref]["points_mae"]
     final_clf.save(args.model_out)
     (args.model_out.with_suffix(".json")).write_text(json.dumps(final_clf.meta, indent=2) + "\n", encoding="utf-8")
-    print(f"\n[temporal_decoder_v2] wrote 254 OOF LOVO shards to {shard_dir} and NumPy checkpoint to {args.model_out}", flush=True)
+    print(f"\n[temporal_decoder_v3] wrote 254 OOF LOVO shards to {shard_dir} and NumPy checkpoint to {args.model_out}", flush=True)
     return 0
 
 

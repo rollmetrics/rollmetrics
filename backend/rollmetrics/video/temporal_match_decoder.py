@@ -56,6 +56,14 @@ P6_FEAT_DIM = 13
 SG_FEAT_DIM = 12
 VAL_FEAT_DIM = 26
 
+# Pillar 4 (Learned Athlete-Position & Transition Channel) and Pillar 7 (Replay/Cutaway Coverage Guard)
+P4_FEAT_DIM = 24
+P4_VAL_DIM = 12
+P4_SEQ_CHANNELS = 6
+P4_HEAD_DIM = 4
+P7_FEAT_DIM = 8
+P7_SEQ_CHANNELS = 2
+
 DEFAULT_TEMPORAL_MODEL_REL = Path("data/runtime/models/temporal_decoder_v1/temporal_decoder_v1.npz")
 
 POINT_KIND_BY_VAL: dict[int, str] = {
@@ -627,7 +635,711 @@ class SoftIBJJFStateGraph:
         )
 
 
-# ----------------------------------------------------------------------- 2. Episode & Feature Extraction (Pillars 2 & 6)
+# ----------------------------------------------------------------------- 1b. Pillar 7 & Pillar 4 Frame Trajectories
+@dataclass
+class Pillar7CoverageTrajectory:
+    """Frame-level shot-boundary, non-mat cutaway, static-slate, replay, and scale-invariant winner guard."""
+
+    t: np.ndarray  # (F,)
+    shot_id: np.ndarray  # (F,) int32
+    hard_cut: np.ndarray  # (F,) bool
+    mat_shift: np.ndarray  # (F,) float32 L1 distance to active-mat reference thumbnail
+    mat_z: np.ndarray  # (F,) float32 robust z-score of mat appearance shift
+    static_slate: np.ndarray  # (F,) float32 in [0, 1]
+    cutaway_score: np.ndarray  # (F,) float32 in [0, 1]
+    replay_score: np.ndarray  # (F,) float32 in [0, 1]
+    ath_vis: np.ndarray  # (F,) float32 in [0, 1]
+    ref_vis: np.ndarray  # (F,) float32 in [0, 1]
+    winner_raise_cue: np.ndarray  # (F,) float32 in [0, 1] scale-invariant winner hand-raise cue
+
+
+@dataclass
+class Pillar4KinematicsTrajectory:
+    """Scale-normalized, venue-invariant 2-athlete relative kinematics and 3.0s IBJJF transition clocks."""
+
+    t: np.ndarray  # (F,)
+    scale_px: np.ndarray  # (F,) float32 local athlete body scale in pixels (never raw coords downstream)
+    stand_0: np.ndarray  # (F,) float32 in [0, 1]
+    stand_1: np.ndarray  # (F,) float32 in [0, 1]
+    both_stand: np.ndarray  # (F,) float32 in [0, 1]
+    raw_contact: np.ndarray  # (F,) bool
+    bystander_pair: np.ndarray  # (F,) bool off-mat bystander occupying second slot while pair is merged
+    pose_dual_vis: np.ndarray  # (F,) float32 in [0, 1]
+    box_iou: np.ndarray  # (F,) float32 in [0, 1]
+    box_contain: np.ndarray  # (F,) float32 in [0, 1]
+    hip_dy: np.ndarray  # (F,) float32 in [-1, 1]
+    hip_dx: np.ndarray  # (F,) float32 in [0, 1.5]
+    hip_dist: np.ndarray  # (F,) float32 in [0, 2.0]
+    sh_dy: np.ndarray  # (F,) float32 in [-1, 1]
+    chest_dist: np.ndarray  # (F,) float32 in [0, 2.0]
+    sh_cos: np.ndarray  # (F,) float32 in [-1, 1]
+    spine_cos: np.ndarray  # (F,) float32 in [-1, 1]
+    spine_perp: np.ndarray  # (F,) float32 in [0, 1]
+    top_dom: np.ndarray  # (F,) float32 instantaneous continuous top dominance in [-1, 1]
+    top_dom_1p5s: np.ndarray  # (F,) float32 1.5s causal sliding average
+    top_dom_3s: np.ndarray  # (F,) float32 3.0s causal sliding average
+    top_dom_6s: np.ndarray  # (F,) float32 6.0s causal sliding average
+    guard_wrap_cue: np.ndarray  # (F,) float32 in [0, 1]
+    side_pin_cue: np.ndarray  # (F,) float32 in [0, 1]
+    kob_cue: np.ndarray  # (F,) float32 in [0, 1]
+    mount_cue: np.ndarray  # (F,) float32 in [0, 1]
+    back_cue: np.ndarray  # (F,) float32 in [0, 1]
+    pair_vel: np.ndarray  # (F,) float32 scale-normalized pair velocity
+    takedown_stab_sec: np.ndarray  # (F,) float32 causal 3.0s takedown stabilization clock
+    sweep_stab_sec: np.ndarray  # (F,) float32 causal 3.0s sweep reversal stabilization clock
+    pass_pin_stab_sec: np.ndarray  # (F,) float32 causal 3.0s non-guard dominant pin stabilization clock
+    mount_back_stab_sec: np.ndarray  # (F,) float32 causal 3.0s mount/back stabilization clock
+
+
+def _causal_box_mean(arr: np.ndarray, win: int) -> np.ndarray:
+    """Fast O(F) causal trailing moving average of window length `win` frames."""
+    n = len(arr)
+    if n == 0 or win <= 1:
+        return arr.astype(np.float32, copy=True)
+    w = min(int(win), n)
+    cs = np.cumsum(np.insert(arr.astype(np.float64), 0, 0.0))
+    out = np.empty(n, dtype=np.float32)
+    idx = np.arange(1, w, dtype=np.float64)
+    if w > 1:
+        out[: w - 1] = (cs[1:w] / idx).astype(np.float32)
+    out[w - 1 :] = ((cs[w:] - cs[: n - w + 1]) / float(w)).astype(np.float32)
+    return out
+
+
+def compute_pillar4_kinematics(
+    arrays: dict[str, np.ndarray],
+    frame_hw: tuple[int, int],
+    fps: float = 6.0,
+) -> Pillar4KinematicsTrajectory:
+    """Computes scale-normalized, venue-invariant 2-athlete relative kinematics & 3.0s transition clocks."""
+    t = arrays["t"]
+    f_len = len(t)
+    h, w = max(1, int(frame_hw[0])), max(1, int(frame_hw[1]))
+    if f_len == 0:
+        z = np.zeros(0, dtype=np.float32)
+        zb = np.zeros(0, dtype=bool)
+        return Pillar4KinematicsTrajectory(
+            t=t, scale_px=z, stand_0=z, stand_1=z, both_stand=z, raw_contact=zb, bystander_pair=zb,
+            pose_dual_vis=z, box_iou=z, box_contain=z, hip_dy=z, hip_dx=z, hip_dist=z, sh_dy=z,
+            chest_dist=z, sh_cos=z, spine_cos=z, spine_perp=z, top_dom=z, top_dom_1p5s=z, top_dom_3s=z,
+            top_dom_6s=z, guard_wrap_cue=z, side_pin_cue=z, kob_cue=z, mount_cue=z, back_cue=z,
+            pair_vel=z, takedown_stab_sec=z, sweep_stab_sec=z, pass_pin_stab_sec=z, mount_back_stab_sec=z,
+        )
+
+    ath_box = arrays["ath_box"].astype(np.float32)  # (F, 2, 4) native px
+    ath_kp = arrays["ath_kp"].astype(np.float32)  # (F, 2, 17, 2) native px
+    ath_sc = arrays["ath_sc"].astype(np.float32)  # (F, 2, 17)
+    ath_has = arrays["ath_has_pose"].astype(bool)  # (F, 2)
+    sam_used = arrays["sam_used"].astype(bool)  # (F,)
+
+    b0, b1 = ath_box[:, 0], ath_box[:, 1]
+    f0 = np.all(np.isfinite(b0), axis=1)
+    f1 = np.all(np.isfinite(b1), axis=1)
+    both_boxes = f0 & f1
+
+    bw0 = np.where(f0, np.maximum(1.0, b0[:, 2] - b0[:, 0]), 0.0)
+    bh0 = np.where(f0, np.maximum(1.0, b0[:, 3] - b0[:, 1]), 0.0)
+    bw1 = np.where(f1, np.maximum(1.0, b1[:, 2] - b1[:, 0]), 0.0)
+    bh1 = np.where(f1, np.maximum(1.0, b1[:, 3] - b1[:, 1]), 0.0)
+
+    all_hs = np.concatenate([bh0[f0], bh1[f1]])
+    all_spans = np.concatenate([np.maximum(bw0[f0], bh0[f0]), np.maximum(bw1[f1], bh1[f1])])
+    bout_p85_h = float(np.percentile(all_hs, 85)) if len(all_hs) > 0 else 0.30 * float(h)
+    bout_p85_h = max(24.0, bout_p85_h)
+    bout_span = float(np.percentile(all_spans, 75)) if len(all_spans) > 0 else 0.34 * float(h)
+    bout_span = max(28.0, bout_span)
+
+    inst_span = np.maximum(np.maximum(bw0, bh0), np.maximum(bw1, bh1))
+    raw_scale = np.where(f0 | f1, 0.50 * inst_span + 0.50 * bout_span, bout_span)
+    scale_px = np.maximum(24.0, _causal_box_mean(raw_scale, max(2, round(1.0 * fps))))
+
+    px_asp0 = np.where(f0, bh0 / np.maximum(1.0, bw0), 1.0)
+    px_asp1 = np.where(f1, bh1 / np.maximum(1.0, bw1), 1.0)
+    c0x = np.where(f0, 0.5 * (b0[:, 0] + b0[:, 2]), 0.5 * w)
+    c0y = np.where(f0, 0.5 * (b0[:, 1] + b0[:, 3]), 0.5 * h)
+    c1x = np.where(f1, 0.5 * (b1[:, 0] + b1[:, 2]), 0.5 * w)
+    c1y = np.where(f1, 0.5 * (b1[:, 1] + b1[:, 3]), 0.5 * h)
+
+    ix0, iy0 = np.maximum(b0[:, 0], b1[:, 0]), np.maximum(b0[:, 1], b1[:, 1])
+    ix1, iy1 = np.minimum(b0[:, 2], b1[:, 2]), np.minimum(b0[:, 3], b1[:, 3])
+    inter_px = np.where(both_boxes, np.maximum(0.0, ix1 - ix0) * np.maximum(0.0, iy1 - iy0), 0.0)
+    area0_px = bw0 * bh0
+    area1_px = bw1 * bh1
+    union_px = np.maximum(1.0, area0_px + area1_px - inter_px)
+    box_iou = np.where(both_boxes, inter_px / union_px, 0.0).astype(np.float32)
+    box_contain = np.where(
+        both_boxes, inter_px / np.maximum(1.0, np.minimum(area0_px, area1_px)), np.where(sam_used, 0.65, 0.0)
+    ).astype(np.float32)
+
+    cdist_norm = np.where(both_boxes, np.hypot(c0x - c1x, c0y - c1y) / scale_px, 1.5).astype(np.float32)
+    raw_contact = sam_used | (both_boxes & ((box_iou > 0.01) | (cdist_norm < 0.78)))
+    contact_4s = _causal_box_mean(raw_contact.astype(np.float32), max(3, round(4.0 * fps)))
+    bystander_pair = (
+        both_boxes
+        & (~raw_contact)
+        & (contact_4s < 0.16)
+        & (cdist_norm > 1.02)
+        & ((px_asp0 < 1.28) | (px_asp1 < 1.28))
+    )
+
+    def _slot_joints(slot: int, fs: np.ndarray, bs: np.ndarray, bws: np.ndarray, bhs: np.ndarray):
+        kp_s = ath_kp[:, slot]  # (F, 17, 2)
+        sc_s = ath_sc[:, slot]  # (F, 17)
+        hp_s = ath_has[:, slot] & fs
+
+        def _wmean(idxs: tuple[int, ...], fb_x: np.ndarray, fb_y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            pts = kp_s[:, idxs, :]
+            wts = np.where(hp_s[:, None] & (sc_s[:, idxs] > 0.20), sc_s[:, idxs], 0.0)
+            wsum = np.sum(wts, axis=1)
+            ok = wsum > 1e-3
+            mx = np.where(ok, np.sum(pts[:, :, 0] * wts, axis=1) / np.maximum(1e-3, wsum), fb_x)
+            my = np.where(ok, np.sum(pts[:, :, 1] * wts, axis=1) / np.maximum(1e-3, wsum), fb_y)
+            return np.stack([mx, my], axis=1).astype(np.float32), ok
+
+        cx_b = np.where(fs, 0.5 * (bs[:, 0] + bs[:, 2]), 0.5 * w)
+        top_b = np.where(fs, bs[:, 1], 0.35 * h)
+        sh_xy, sh_ok = _wmean((5, 6), cx_b, top_b + 0.20 * bhs)
+        hip_xy, hip_ok = _wmean((11, 12), cx_b, top_b + 0.54 * bhs)
+        knee_xy, _ = _wmean((13, 14), cx_b, top_b + 0.76 * bhs)
+        ank_xy, _ = _wmean((15, 16), cx_b, top_b + 0.94 * bhs)
+
+        has_lr_sh = hp_s & (sc_s[:, 5] > 0.20) & (sc_s[:, 6] > 0.20)
+        sh_lr = np.where(has_lr_sh[:, None], kp_s[:, 6] - kp_s[:, 5], np.zeros((f_len, 2), dtype=np.float32))
+        t_vec = sh_xy - hip_xy
+        t_len = np.linalg.norm(t_vec, axis=1) + 1e-4
+        torso_up = np.where(sh_ok & hip_ok, (hip_xy[:, 1] - sh_xy[:, 1]) / t_len, np.clip((bhs / np.maximum(1.0, bws) - 0.9) / 0.9, -0.5, 1.0))
+
+        rel_h = bhs / bout_p85_h
+        asp_s = bhs / np.maximum(1.0, bws)
+        ext_s = (ank_xy[:, 1] - sh_xy[:, 1]) / scale_px
+        stand_s = np.where(
+            fs,
+            np.clip(
+                0.36 * np.clip(torso_up, 0.0, 1.0)
+                + 0.32 * np.clip((rel_h - 0.46) / 0.46, 0.0, 1.0)
+                + 0.20 * np.clip((asp_s - 1.08) / 0.82, 0.0, 1.0)
+                + 0.12 * np.clip((ext_s - 0.32) / 0.45, 0.0, 1.0),
+                0.0,
+                1.0,
+            ),
+            0.0,
+        ).astype(np.float32)
+        return sh_xy, hip_xy, knee_xy, ank_xy, sh_lr, has_lr_sh, t_vec, stand_s, hp_s, kp_s, sc_s
+
+    sh0, hip0, kn0, ank0, sh_lr0, lr_ok0, tv0, stand_0, hp0, kp0, sc0 = _slot_joints(0, f0, b0, bw0, bh0)
+    sh1, hip1, kn1, ank1, sh_lr1, lr_ok1, tv1, stand_1, hp1, kp1, sc1 = _slot_joints(1, f1, b1, bw1, bh1)
+
+    stand_0 = np.where(bystander_pair & (px_asp0 < 1.28), 0.0, stand_0)
+    stand_1 = np.where(bystander_pair & (px_asp0 < 1.28), 0.0, stand_1)
+    stand_0 = np.where(bystander_pair & (px_asp1 < 1.28), 0.0, stand_0)
+    stand_1 = np.where(bystander_pair & (px_asp1 < 1.28), 0.0, stand_1)
+
+    both_stand = (stand_0 * stand_1 * np.where(sam_used, 0.15, 1.0)).astype(np.float32)
+    valid_pair = (both_boxes | sam_used) & (~bystander_pair)
+    dual_pose = (hp0 & hp1 & (~bystander_pair)).astype(np.float32)
+
+    hip_dy = np.where(valid_pair, np.clip((hip1[:, 1] - hip0[:, 1]) / scale_px, -1.0, 1.0), 0.0).astype(np.float32)
+    sh_dy = np.where(valid_pair, np.clip((sh1[:, 1] - sh0[:, 1]) / scale_px, -1.0, 1.0), 0.0).astype(np.float32)
+    hip_dx = np.where(valid_pair, np.clip(np.abs(hip0[:, 0] - hip1[:, 0]) / scale_px, 0.0, 1.5), 0.5).astype(np.float32)
+    hip_dist = np.where(valid_pair, np.clip(np.linalg.norm(hip0 - hip1, axis=1) / scale_px, 0.0, 2.0), 1.0).astype(np.float32)
+    chest_dist = np.where(valid_pair, np.clip(np.linalg.norm(sh0 - sh1, axis=1) / scale_px, 0.0, 2.0), 1.0).astype(np.float32)
+
+    lr_both = lr_ok0 & lr_ok1 & (~bystander_pair)
+    sh_denom = np.linalg.norm(sh_lr0, axis=1) * np.linalg.norm(sh_lr1, axis=1) + 1e-4
+    sh_cos = np.where(lr_both, np.clip(np.sum(sh_lr0 * sh_lr1, axis=1) / sh_denom, -1.0, 1.0), 0.0).astype(np.float32)
+
+    sp_denom = np.linalg.norm(tv0, axis=1) * np.linalg.norm(tv1, axis=1) + 1e-4
+    spine_cos = np.where(dual_pose > 0.5, np.clip(np.sum(tv0 * tv1, axis=1) / sp_denom, -1.0, 1.0), 0.0).astype(np.float32)
+    spine_perp = np.where(dual_pose > 0.5, np.sqrt(np.maximum(0.0, 1.0 - np.square(spine_cos))), 0.0).astype(np.float32)
+
+    ground_gate = np.clip(1.0 - 1.35 * both_stand, 0.0, 1.0)
+    top_dom = np.where(
+        raw_contact & (~bystander_pair),
+        ground_gate * np.tanh(3.0 * (0.55 * sh_dy + 0.45 * hip_dy)),
+        0.0,
+    ).astype(np.float32)
+
+    top_dom_1p5s = _causal_box_mean(top_dom, max(2, round(1.5 * fps)))
+    top_dom_3s = _causal_box_mean(top_dom, max(3, round(3.0 * fps)))
+    top_dom_6s = _causal_box_mean(top_dom, max(4, round(6.0 * fps)))
+
+    # Knee-to-opponent-torso and leg-wrap cues normalized by scale_px
+    torso_mid0 = 0.5 * (sh0 + hip0)
+    torso_mid1 = 0.5 * (sh1 + hip1)
+
+    def _min_joint_dist(kp_a: np.ndarray, sc_a: np.ndarray, idxs: tuple[int, ...], target_xy: np.ndarray) -> np.ndarray:
+        pts = kp_a[:, idxs, :]  # (F, M, 2)
+        d = np.linalg.norm(pts - target_xy[:, None, :], axis=2) / scale_px[:, None]
+        ok = sc_a[:, idxs] > 0.20
+        d_masked = np.where(ok, d, 2.0)
+        return np.min(d_masked, axis=1).astype(np.float32)
+
+    kn0_to_t1 = _min_joint_dist(kp0, sc0, (13, 14), torso_mid1)
+    kn1_to_t0 = _min_joint_dist(kp1, sc1, (13, 14), torso_mid0)
+    leg0_to_h1 = _min_joint_dist(kp0, sc0, (13, 14, 15, 16), hip1)
+    leg1_to_h0 = _min_joint_dist(kp1, sc1, (13, 14, 15, 16), hip0)
+
+    # Guard leg-wrap: bottom athlete's legs elevated and wrapping/framing top athlete's hips
+    a_is_bot = top_dom <= 0.05
+    b_is_bot = top_dom >= -0.05
+    wrap_a = (
+        a_is_bot.astype(np.float32)
+        * np.clip((0.40 - leg0_to_h1) / 0.26, 0.0, 1.0)
+        * np.clip(((hip0[:, 1] + 0.14 * scale_px) - np.minimum(kn0[:, 1], ank0[:, 1])) / (0.28 * scale_px), 0.0, 1.0)
+    )
+    wrap_b = (
+        b_is_bot.astype(np.float32)
+        * np.clip((0.40 - leg1_to_h0) / 0.26, 0.0, 1.0)
+        * np.clip(((hip1[:, 1] + 0.14 * scale_px) - np.minimum(kn1[:, 1], ank1[:, 1])) / (0.28 * scale_px), 0.0, 1.0)
+    )
+    seated_pull = np.clip(1.0 - np.abs(stand_0 - 0.35) / 0.30, 0.0, 1.0) * np.clip(1.0 - np.abs(stand_1 - 0.35) / 0.30, 0.0, 1.0)
+    guard_wrap_cue = np.where(
+        raw_contact & (~bystander_pair),
+        np.clip(np.maximum(np.maximum(wrap_a, wrap_b), 0.55 * seated_pull * (1.0 - np.clip(sh_cos, 0.0, 1.0))), 0.0, 1.0),
+        0.0,
+    ).astype(np.float32)
+
+    both_low = np.clip(1.0 - np.maximum(stand_0, stand_1) / 0.62, 0.0, 1.0)
+    bot_flat = np.clip(1.0 - np.minimum(stand_0, stand_1) / 0.48, 0.0, 1.0)
+    contact_f = (raw_contact & (~bystander_pair)).astype(np.float32)
+
+    # +3 Side Control / North-South cue: tight chest-to-chest, cross-body or anti-parallel spines, clear of guard leg wrap
+    cross_or_ns = np.maximum(spine_perp, np.clip(-spine_cos, 0.0, 1.0))
+    chest_close = np.clip((0.48 - chest_dist) / 0.32, 0.0, 1.0)
+    side_geom = 0.45 * chest_close + 0.35 * np.maximum(cross_or_ns, np.clip((hip_dx - 0.06) / 0.24, 0.0, 1.0)) + 0.20 * both_low
+    side_pin_cue = (contact_f * np.where(both_low > 0.15, 1.0, 0.0) * side_geom * (1.0 - 0.65 * guard_wrap_cue)).astype(np.float32)
+
+    # +2 Knee-on-Belly cue: top knee pressed onto supine opponent's torso with elevated top posture
+    kob_a = (top_dom > 0.06).astype(np.float32) * (0.60 * np.clip((0.32 - kn0_to_t1) / 0.22, 0.0, 1.0) + 0.40 * np.clip((stand_0 - stand_1 + 0.10) / 0.45, 0.0, 1.0))
+    kob_b = (top_dom < -0.06).astype(np.float32) * (0.60 * np.clip((0.32 - kn1_to_t0) / 0.22, 0.0, 1.0) + 0.40 * np.clip((stand_1 - stand_0 + 0.10) / 0.45, 0.0, 1.0))
+    kob_cue = (contact_f * np.where(bot_flat > 0.15, 1.0, 0.0) * np.clip(np.maximum(kob_a, kob_b), 0.0, 1.0)).astype(np.float32)
+
+    # +4 Mount cue: centered hips over flat supine torso, high containment, non-same-facing
+    mount_geom = (
+        0.38 * np.clip((0.30 - hip_dx) / 0.22, 0.0, 1.0)
+        + 0.32 * np.clip((0.40 - hip_dist) / 0.28, 0.0, 1.0)
+        + 0.30 * np.clip(box_contain / 0.55, 0.0, 1.0)
+    )
+    mount_cue = (
+        contact_f
+        * np.where(bot_flat > 0.15, 1.0, 0.0)
+        * mount_geom
+        * np.clip(1.0 - np.maximum(0.0, sh_cos - 0.20) / 0.50, 0.25, 1.0)
+        * (1.0 - 0.60 * guard_wrap_cue)
+    ).astype(np.float32)
+
+    # +4 Back Control cue: aligned shoulder & spine vectors + tight hip/chest overlap
+    back_geom = (
+        0.42 * np.clip((sh_cos - 0.10) / 0.50, 0.0, 1.0)
+        + 0.28 * np.clip((spine_cos - 0.05) / 0.55, 0.0, 1.0)
+        + 0.30 * np.clip((0.42 - np.minimum(hip_dist, chest_dist)) / 0.30, 0.0, 1.0)
+    )
+    back_cue = (contact_f * np.where(sh_cos > 0.10, 1.0, 0.0) * (1.0 - both_stand) * back_geom).astype(np.float32)
+
+    pair_cx = np.where(both_boxes & (~bystander_pair), 0.5 * (c0x + c1x), np.where(f0, c0x, c1x))
+    pair_cy = np.where(both_boxes & (~bystander_pair), 0.5 * (c0y + c1y), np.where(f0, c0y, c1y))
+    pair_vel = np.zeros(f_len, dtype=np.float32)
+    if f_len > 1:
+        step_px = np.hypot(np.diff(pair_cx), np.diff(pair_cy))
+        pair_vel[1:] = np.where(np.isfinite(step_px), np.clip(step_px / scale_px[1:], 0.0, 1.5), 0.04)
+
+    # Causal 3.0-second IBJJF transition stabilization clocks
+    both_stand_5s = _causal_box_mean(both_stand, max(3, round(5.0 * fps)))
+    dom_pin_s = _causal_box_mean(np.maximum.reduce([side_pin_cue, kob_cue, mount_cue, back_cue]), max(2, round(1.0 * fps)))
+    mb_pin_s = _causal_box_mean(np.maximum(mount_cue, back_cue), max(2, round(1.0 * fps)))
+
+    td_stab = np.zeros(f_len, dtype=np.float32)
+    sw_stab = np.zeros(f_len, dtype=np.float32)
+    pp_stab = np.zeros(f_len, dtype=np.float32)
+    mb_stab = np.zeros(f_len, dtype=np.float32)
+
+    inv_fps = 1.0 / max(1.0, fps)
+    t_l = t.tolist()
+    bs_l = both_stand.tolist()
+    bs5_l = both_stand_5s.tolist()
+    rc_l = (raw_contact & (~bystander_pair)).tolist()
+    td1_l = top_dom_1p5s.tolist()
+    dp_l = dom_pin_s.tolist()
+    mb_l = mb_pin_s.tolist()
+    gw_l = guard_wrap_cue.tolist()
+    pv_l = pair_vel.tolist()
+
+    cur_td, cur_sw, cur_pp, cur_mb = 0.0, 0.0, 0.0, 0.0
+    td_active_sign = 0
+    sw_active_sign = 0
+    established_top_sign = 0
+    established_sec = 0.0
+    pin_sign = 0
+
+    for k in range(f_len):
+        dt = inv_fps if k == 0 else min(1.0, max(0.02, float(t_l[k]) - float(t_l[k - 1])))
+        cur_sign = 1 if td1_l[k] > 0.14 else (-1 if td1_l[k] < -0.14 else 0)
+
+        # 1) Takedown 3.0s stabilization: triggered by transition from standing (bs5 > 0.42) to controlled ground
+        if bs_l[k] > 0.52:
+            cur_td = max(0.0, cur_td - 2.0 * dt)
+            td_active_sign = 0
+            established_top_sign = 0
+            established_sec = 0.0
+        else:
+            if td_active_sign == 0 and bs5_l[max(0, k - max(2, round(1.5 * fps)))] > 0.40 and rc_l[k] and cur_sign != 0:
+                td_active_sign = cur_sign
+                cur_td = dt
+            elif td_active_sign != 0 and rc_l[k] and (cur_sign == td_active_sign or cur_sign == 0) and pv_l[k] < 0.22:
+                cur_td = min(8.0, cur_td + dt)
+            else:
+                cur_td = max(0.0, cur_td - 1.5 * dt)
+                if cur_td == 0.0:
+                    td_active_sign = 0
+        td_stab[k] = cur_td
+
+        # 2) Sweep reversal 3.0s stabilization: triggered when established ground top sign (>=1.8s) reverses
+        if bs_l[k] < 0.45 and rc_l[k]:
+            if cur_sign != 0:
+                if established_top_sign == 0:
+                    established_top_sign = cur_sign
+                    established_sec = dt
+                elif cur_sign == established_top_sign:
+                    established_sec = min(10.0, established_sec + dt)
+                    if sw_active_sign == cur_sign:
+                        cur_sw = min(8.0, cur_sw + dt)
+                    else:
+                        cur_sw = max(0.0, cur_sw - 1.5 * dt)
+                elif established_sec >= 1.8:
+                    # Top athlete reversed on the ground!
+                    sw_active_sign = cur_sign
+                    established_top_sign = cur_sign
+                    established_sec = dt
+                    cur_sw = dt
+                else:
+                    established_top_sign = cur_sign
+                    established_sec = dt
+            elif sw_active_sign != 0 and pv_l[k] < 0.20:
+                cur_sw = min(8.0, cur_sw + 0.5 * dt)
+        else:
+            cur_sw = max(0.0, cur_sw - 1.5 * dt)
+            if bs_l[k] > 0.55:
+                sw_active_sign = 0
+        sw_stab[k] = cur_sw
+
+        # 3) Non-guard dominant pin (Side Control / KOB / Mount / Back) 3.0s stabilization
+        flipped_pin = pin_sign != 0 and cur_sign != 0 and cur_sign != pin_sign
+        if rc_l[k] and bs_l[k] < 0.40 and dp_l[k] >= 0.22 and gw_l[k] < 0.55 and pv_l[k] < 0.20 and not flipped_pin:
+            cur_pp = min(10.0, cur_pp + dt)
+            if cur_sign != 0:
+                pin_sign = cur_sign
+        else:
+            cur_pp = max(0.0, cur_pp - (2.5 * dt if (flipped_pin or gw_l[k] >= 0.60 or bs_l[k] > 0.50) else 1.2 * dt))
+            if cur_pp == 0.0:
+                pin_sign = cur_sign
+        pp_stab[k] = cur_pp
+
+        # 4) +4 Mount / Back Control 3.0s stabilization
+        if rc_l[k] and bs_l[k] < 0.40 and mb_l[k] >= 0.22 and pv_l[k] < 0.20 and not flipped_pin:
+            cur_mb = min(10.0, cur_mb + dt)
+        else:
+            cur_mb = max(0.0, cur_mb - 1.5 * dt)
+        mb_stab[k] = cur_mb
+
+    return Pillar4KinematicsTrajectory(
+        t=t,
+        scale_px=scale_px,
+        stand_0=stand_0,
+        stand_1=stand_1,
+        both_stand=both_stand,
+        raw_contact=raw_contact,
+        bystander_pair=bystander_pair,
+        pose_dual_vis=dual_pose,
+        box_iou=box_iou,
+        box_contain=box_contain,
+        hip_dy=hip_dy,
+        hip_dx=hip_dx,
+        hip_dist=hip_dist,
+        sh_dy=sh_dy,
+        chest_dist=chest_dist,
+        sh_cos=sh_cos,
+        spine_cos=spine_cos,
+        spine_perp=spine_perp,
+        top_dom=top_dom,
+        top_dom_1p5s=top_dom_1p5s,
+        top_dom_3s=top_dom_3s,
+        top_dom_6s=top_dom_6s,
+        guard_wrap_cue=guard_wrap_cue,
+        side_pin_cue=side_pin_cue,
+        kob_cue=kob_cue,
+        mount_cue=mount_cue,
+        back_cue=back_cue,
+        pair_vel=pair_vel,
+        takedown_stab_sec=td_stab,
+        sweep_stab_sec=sw_stab,
+        pass_pin_stab_sec=pp_stab,
+        mount_back_stab_sec=mb_stab,
+    )
+
+
+def compute_pillar7_coverage(
+    arrays: dict[str, np.ndarray],
+    frame_hw: tuple[int, int],
+    fps: float = 6.0,
+    *,
+    p4_kin: Pillar4KinematicsTrajectory | None = None,
+) -> Pillar7CoverageTrajectory:
+    """Pure-NumPy shot-boundary, non-mat cutaway, static-card, instant replay, and winner-raise detector."""
+    t = arrays["t"]
+    f_len = len(t)
+    if f_len == 0:
+        z = np.zeros(0, dtype=np.float32)
+        return Pillar7CoverageTrajectory(
+            t=t, shot_id=np.zeros(0, dtype=np.int32), hard_cut=np.zeros(0, dtype=bool),
+            mat_shift=z, mat_z=z, static_slate=z, cutaway_score=z, replay_score=z,
+            ath_vis=z, ref_vis=z, winner_raise_cue=z,
+        )
+
+    cs = arrays.get("cut_score", np.zeros(f_len, dtype=np.float32)).astype(np.float32)
+    ath_box = arrays["ath_box"]
+    f0 = np.all(np.isfinite(ath_box[:, 0]), axis=1)
+    f1 = np.all(np.isfinite(ath_box[:, 1]), axis=1)
+    sam_used = arrays["sam_used"].astype(bool)
+    ref_tid = arrays["ref_tid"]
+    ref_has_kp = arrays["ref_has_kp"].astype(bool)
+
+    ath_vis = np.where((f0 & f1) | sam_used, 1.0, np.where(f0 | f1, 0.5, 0.0)).astype(np.float32)
+    ref_vis = ((ref_tid >= 0) & ref_has_kp).astype(np.float32)
+
+    med_cs = float(np.median(cs))
+    cut_thr = max(0.034, min(0.075, 8.5 * max(0.002, med_cs)))
+    raw_cut = cs >= cut_thr
+    raw_cut[0] = False
+
+    # Group adjacent transition/wipe frames within 0.5s into one shot transition
+    shot_id = np.zeros(f_len, dtype=np.int32)
+    hard_cut = np.zeros(f_len, dtype=bool)
+    cur_shot = 0
+    last_cut_t = -10.0
+    for k in range(1, f_len):
+        if bool(raw_cut[k]):
+            hard_cut[k] = True
+            if float(t[k]) - last_cut_t > 0.55:
+                cur_shot += 1
+            last_cut_t = float(t[k])
+        shot_id[k] = cur_shot
+    n_shots = cur_shot + 1
+
+    mat_shift = np.zeros(f_len, dtype=np.float32)
+    mat_z = np.zeros(f_len, dtype=np.float32)
+    static_slate = np.zeros(f_len, dtype=np.float32)
+    cutaway_score = np.zeros(f_len, dtype=np.float32)
+    replay_score = np.zeros(f_len, dtype=np.float32)
+
+    thumb = arrays.get("thumb")
+    has_real_thumb = thumb is not None and thumb.ndim == 4 and len(thumb) == f_len and int(np.max(thumb)) >= 10
+    if has_real_thumb:
+        # Exclude constant-black HUD-masked border pixels so mask boxes never distort mat histograms
+        p90 = np.max(np.percentile(thumb[:: max(1, f_len // 120)], 90, axis=0), axis=-1)
+        valid_mask = p90 > 10.0
+        if int(np.sum(valid_mask)) < 32:
+            valid_mask = np.zeros((thumb.shape[1], thumb.shape[2]), dtype=bool)
+            valid_mask[3:15, 2:30] = True
+        th_px = thumb[:, valid_mask, :].astype(np.float32) / 255.0  # (F, P, 3)
+
+        act_f = ((f0 & f1) | sam_used) & (ref_tid >= 0) & (~hard_cut)
+        if int(np.sum(act_f)) < 12:
+            act_f = (f0 | f1 | sam_used) & (~hard_cut)
+        if int(np.sum(act_f)) < 6:
+            act_f = np.ones(f_len, dtype=bool)
+
+        act_idx = np.where(act_f)[0]
+        act_sub = act_idx[:: max(1, len(act_idx) // 96)]
+        ref_med = np.median(th_px[act_sub], axis=0)  # (P, 3) in < 3ms
+        mat_shift = np.mean(np.abs(th_px - ref_med[None, :, :]), axis=(1, 2)).astype(np.float32)
+        base_med = float(np.median(mat_shift[act_sub]))
+        base_iqr = max(0.015, float(np.percentile(mat_shift[act_sub], 80) - np.percentile(mat_shift[act_sub], 20)))
+        mat_z = np.maximum(0.0, (mat_shift - base_med) / base_iqr).astype(np.float32)
+
+        cs_1p5s = _causal_box_mean(cs, max(3, round(1.5 * fps)))
+        frozen = (cs_1p5s < 1e-5) | ((cs_1p5s < 0.00025) & (ath_vis < 0.5))
+        graphic_card = (mat_shift > max(0.115, base_med + 3.2 * base_iqr)) & ((cs_1p5s < 0.0022) | (ath_vis < 0.5))
+        static_slate = np.where(frozen | graphic_card, 1.0, 0.0).astype(np.float32)
+
+        # Shot-level cutaway & foreground-residual instant replay detection across post-cut shots
+        if n_shots >= 2:
+            # 6x8x3 = 144-d foreground residual pooled grid (static mat background subtracted!)
+            th_f = thumb.astype(np.float32) / 255.0
+            grid = th_f.reshape(f_len, 6, 3, 8, 4, 3).mean(axis=(2, 4)).reshape(f_len, 144)
+            ref_grid = np.median(grid[act_sub], axis=0, keepdims=True)
+            fg_res = grid - ref_grid  # (F, 144)
+            fg_diff = np.zeros(f_len, dtype=np.float32)
+            if f_len > 1:
+                fg_diff[1:] = np.mean(np.abs(np.diff(fg_res, axis=0)), axis=1)
+            fg_mot = _causal_box_mean(fg_diff, max(4, round(2.0 * fps)))
+
+            shot_is_main = np.ones(n_shots, dtype=bool)
+            shot_shifted = np.zeros(n_shots, dtype=bool)
+            shot_ath = np.ones(n_shots, dtype=np.float32)
+            shot_bounds: list[tuple[int, int]] = []
+            for s_idx in range(n_shots):
+                idxs = np.where(shot_id == s_idx)[0]
+                if len(idxs) == 0:
+                    shot_bounds.append((0, 0))
+                    continue
+                i0, i1 = int(idxs[0]), int(idxs[-1]) + 1
+                shot_bounds.append((i0, i1))
+                s_shift = float(np.median(mat_shift[i0:i1]))
+                s_z = float(np.median(mat_z[i0:i1]))
+                s_ath = float(np.mean(ath_vis[i0:i1]))
+                shot_ath[s_idx] = s_ath
+                if s_shift > max(0.115, base_med + 3.2 * base_iqr):
+                    shot_shifted[s_idx] = True
+                if (shot_shifted[s_idx] and s_ath < 0.50) or (s_z > 2.6 and s_ath < 0.35):
+                    shot_is_main[s_idx] = False
+                    cutaway_score[i0:i1] = float(np.clip((s_z - 1.8) / 2.2, 0.35, 1.0))
+
+            # Detect bounded alternate-angle insert replays (main -> short shifted low-tracking insert <= 30s -> main)
+            for s_idx in range(1, n_shots - 1):
+                i0, i1 = shot_bounds[s_idx]
+                if i1 <= i0:
+                    continue
+                s_dur = float(t[i1 - 1] - t[i0])
+                if (
+                    shot_shifted[s_idx]
+                    and float(shot_ath[s_idx]) < 0.65
+                    and 2.5 <= s_dur <= 30.0
+                    and shot_is_main[s_idx - 1]
+                    and shot_is_main[s_idx + 1]
+                ):
+                    replay_score[i0:i1] = np.maximum(replay_score[i0:i1], 0.85)
+
+            # Same-angle foreground-trajectory replay check with monotonic source-time consistency
+            step2 = max(1, round(fps / 3.0))  # ~0.33s spacing
+            offs_1x = np.array([-2, -1, 0, 1, 2, 3], dtype=np.int32) * step2
+            offs_slow = np.array([-4, -2, 0, 2, 4, 6], dtype=np.int32) * max(1, step2 // 2)
+            max_off = int(max(np.max(np.abs(offs_1x)), np.max(np.abs(offs_slow))))
+
+            if f_len > 2 * max_off + round(8.0 * fps):
+                valid_c = np.arange(max_off, f_len - max_off, step2, dtype=np.int32)
+                if len(valid_c) > 8:
+                    patches_1x = fg_res[valid_c[:, None] + offs_1x[None, :]].reshape(len(valid_c), -1)
+                    patches_1x = patches_1x - patches_1x.mean(axis=1, keepdims=True)
+                    norms_1x = np.linalg.norm(patches_1x, axis=1, keepdims=True)
+                    patches_1x = np.where(norms_1x > 1e-3, patches_1x / np.maximum(1e-3, norms_1x), 0.0)
+
+                    lookback_f = round(105.0 * fps)
+                    min_lag_f = round(6.0 * fps)
+                    for s_idx in range(1, n_shots):
+                        i0, i1 = shot_bounds[s_idx]
+                        if i1 - i0 < round(2.0 * fps) or float(t[i1 - 1] - t[i0]) > 45.0:
+                            continue
+                        q_mask = (valid_c >= max(max_off, i0 + step2)) & (valid_c < min(f_len - max_off, i1 - step2))
+                        q_pos = np.where(q_mask)[0]
+                        if len(q_pos) < 3:
+                            continue
+                        matched_pairs: list[tuple[float, float]] = []
+                        for qp in q_pos[:18]:
+                            kc = int(valid_c[qp])
+                            if float(fg_mot[kc]) < 0.0055:
+                                continue
+                            h_mask = (valid_c >= kc - lookback_f) & (valid_c <= kc - min_lag_f) & shot_is_main[shot_id[valid_c]]
+                            h_pos = np.where(h_mask)[0]
+                            if len(h_pos) == 0:
+                                continue
+                            sims_1x = patches_1x[h_pos] @ patches_1x[qp]
+                            bi_1x = int(np.argmax(sims_1x))
+                            sim_1x = float(sims_1x[bi_1x])
+
+                            p_sl = fg_res[kc + offs_slow].reshape(-1)
+                            p_sl = p_sl - float(np.mean(p_sl))
+                            n_sl = float(np.linalg.norm(p_sl))
+                            if n_sl > 1e-3:
+                                sims_sl = patches_1x[h_pos] @ (p_sl / n_sl)
+                                bi_sl = int(np.argmax(sims_sl))
+                                sim_sl = float(sims_sl[bi_sl])
+                            else:
+                                bi_sl, sim_sl = 0, 0.0
+
+                            best_sim = max(sim_1x, sim_sl)
+                            if best_sim >= 0.86:
+                                best_hc = int(valid_c[h_pos[bi_1x if sim_1x >= sim_sl else bi_sl]])
+                                matched_pairs.append((float(t[kc]), float(t[best_hc])))
+
+                        # Verify coherent monotonic replay progression (0.35x slow-mo up to 1.35x normal speed)
+                        coherent = 0
+                        if len(matched_pairs) >= 3:
+                            for idx_a in range(len(matched_pairs)):
+                                tq_a, ts_a = matched_pairs[idx_a]
+                                chain = 1
+                                for idx_b in range(idx_a + 1, len(matched_pairs)):
+                                    dt_q = matched_pairs[idx_b][0] - tq_a
+                                    dt_s = matched_pairs[idx_b][1] - ts_a
+                                    if dt_q >= 0.30 and (0.30 * dt_q - 0.8) <= dt_s <= (1.35 * dt_q + 0.8):
+                                        chain += 1
+                                coherent = max(coherent, chain)
+                        match_frac = coherent / max(1, len(q_pos[:18]))
+                        if coherent >= 3 and match_frac >= 0.30:
+                            rep_v = float(np.clip(0.50 + 0.85 * match_frac, 0.0, 0.95))
+                            replay_score[i0:i1] = np.maximum(replay_score[i0:i1], rep_v)
+
+    # Off-mat loss of athletes sustained >= 1.2s
+    no_people = ((ath_vis == 0.0) & (ref_vis == 0.0)).astype(np.float32)
+    no_people_sm = _causal_box_mean(no_people, max(3, round(1.2 * fps)))
+    cutaway_score = np.maximum(cutaway_score, np.where(no_people_sm > 0.75, 0.75, 0.0)).astype(np.float32)
+
+    # Scale-invariant Winner Hand-Raise cue (works across both wide 15%-height and closeup 50%-height venues!)
+    winner_cue = np.zeros(f_len, dtype=np.float32)
+    kin = p4_kin if p4_kin is not None else compute_pillar4_kinematics(arrays, frame_hw, fps=fps)
+    kp_idx = np.where(ref_has_kp)[0]
+    if len(kp_idx) > 0:
+        rk = arrays["ref_kp"][kp_idx]
+        rc = arrays["ref_crop"][kp_idx]
+        rb = arrays["ref_box"][kp_idx]
+        sh_l, sh_r = rk[:, 5], rk[:, 6]
+        wr_l, wr_r = rk[:, 9], rk[:, 10]
+        hip_l, hip_r = rk[:, 11], rk[:, 12]
+        torso_h = np.linalg.norm(0.5 * (hip_l + hip_r) - 0.5 * (sh_l + sh_r), axis=1) + 1e-6
+        r_up = (sh_r[:, 1] - wr_r[:, 1]) / torso_h
+        l_up = (sh_l[:, 1] - wr_l[:, 1]) / torso_h
+        max_up = np.maximum(r_up, l_up)
+        cand_mask = np.where(max_up > 0.22)[0]
+        for sub_i in cand_mask:
+            fk = int(kp_idx[sub_i])
+            if sam_used[fk] or not (f0[fk] and f1[fk]) or kin.bystander_pair[fk]:
+                continue
+            if kin.stand_0[fk] < 0.52 or kin.stand_1[fk] < 0.52 or kin.box_iou[fk] > 0.12:
+                continue
+            sc_px = float(kin.scale_px[fk])
+            wi = 10 if r_up[sub_i] >= l_up[sub_i] else 9
+            wfx = float(rk[sub_i, wi, 0]) + float(rc[sub_i, 0])
+            wfy = float(rk[sub_i, wi, 1]) + float(rc[sub_i, 1])
+            rcx = 0.5 * (float(rb[sub_i, 0]) + float(rb[sub_i, 2])) if np.all(np.isfinite(rb[sub_i])) else wfx
+
+            c0x_p = 0.5 * float(ath_box[fk, 0, 0] + ath_box[fk, 0, 2])
+            c1x_p = 0.5 * float(ath_box[fk, 1, 0] + ath_box[fk, 1, 2])
+            y0_sh = float(ath_box[fk, 0, 1]) + 0.26 * float(ath_box[fk, 0, 3] - ath_box[fk, 0, 1])
+            y1_sh = float(ath_box[fk, 1, 1]) + 0.26 * float(ath_box[fk, 1, 3] - ath_box[fk, 1, 1])
+
+            d_min = min(math.hypot(wfx - c0x_p, wfy - y0_sh), math.hypot(wfx - c1x_p, wfy - y1_sh)) / sc_px
+            ref_between = (min(c0x_p, c1x_p) - 0.35 * sc_px) <= rcx <= (max(c0x_p, c1x_p) + 0.35 * sc_px)
+            if d_min < 0.82:
+                prox = float(np.clip(1.0 - d_min / 0.85, 0.0, 1.0))
+                if ref_between:
+                    prox = min(1.0, prox * 1.25 + 0.15)
+                winner_cue[fk] = prox
+
+    return Pillar7CoverageTrajectory(
+        t=t,
+        shot_id=shot_id,
+        hard_cut=hard_cut,
+        mat_shift=mat_shift,
+        mat_z=mat_z,
+        static_slate=static_slate,
+        cutaway_score=cutaway_score,
+        replay_score=replay_score,
+        ath_vis=ath_vis,
+        ref_vis=ref_vis,
+        winner_raise_cue=winner_cue,
+    )
+
+
+
 @dataclass
 class CandidateRaiseEpisode:
     """Merged vertical-raise episode enriched with Pillar 6, Pillar 2, and SoftIBJJFStateGraph observables."""
@@ -657,6 +1369,192 @@ class CandidateRaiseEpisode:
     p_pts_top3: float = 0.0
     strict_frac: float = 1.0
     dual_strict_frac: float = 0.0
+    p4_feats: np.ndarray = field(default_factory=lambda: np.zeros(P4_FEAT_DIM, dtype=np.float32))
+    p4_val_feats: np.ndarray = field(default_factory=lambda: np.zeros(P4_VAL_DIM, dtype=np.float32))
+    p4_seq: np.ndarray = field(default_factory=lambda: np.zeros((P4_SEQ_CHANNELS, SEQ_LEN), dtype=np.float32))
+    p7_feats: np.ndarray = field(default_factory=lambda: np.zeros(P7_FEAT_DIM, dtype=np.float32))
+    p7_seq: np.ndarray = field(default_factory=lambda: np.zeros((P7_SEQ_CHANNELS, SEQ_LEN), dtype=np.float32))
+    p7_guard_discount: float = 1.0
+    is_occluded_pos_candidate: bool = False
+    top_slot_sign: int = 0
+
+
+def _slice_for_time(t: np.ndarray, t_lo: float, t_hi: float, fallback_idx: int) -> slice:
+    i0 = int(np.searchsorted(t, t_lo, side="left"))
+    i1 = int(np.searchsorted(t, t_hi, side="right"))
+    if i1 > i0:
+        return slice(i0, i1)
+    k = int(np.clip(fallback_idx, 0, max(0, len(t) - 1)))
+    return slice(k, min(len(t), k + 1))
+
+
+def _extract_p4_p7_for_window(
+    t0_ep: float,
+    t1_ep: float,
+    p4_kin: Pillar4KinematicsTrajectory,
+    p7_cov: Pillar7CoverageTrajectory,
+    ep_seq_grid: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, int]:
+    """Extracts scale-invariant Pillar 4 transition & Pillar 7 coverage features for `[t0_ep, t1_ep]`."""
+    t = p4_kin.t
+    f_len = len(t)
+    if f_len == 0:
+        return (
+            np.zeros(P4_FEAT_DIM, np.float32),
+            np.zeros(P4_VAL_DIM, np.float32),
+            np.zeros((P4_SEQ_CHANNELS, SEQ_LEN), np.float32),
+            np.zeros(P7_FEAT_DIM, np.float32),
+            np.zeros((P7_SEQ_CHANNELS, SEQ_LEN), np.float32),
+            1.0,
+            0,
+        )
+
+    k_t0 = int(np.clip(np.searchsorted(t, t0_ep), 0, f_len - 1))
+    t_bout_end = float(t[-1])
+    t_hold_end = min(t_bout_end + 0.01, max(t1_ep + 0.01, t0_ep + 2.0))
+
+    ear_sl = _slice_for_time(t, t0_ep - 7.5, t0_ep - 2.8, max(0, k_t0 - 18))
+    trn_sl = _slice_for_time(t, t0_ep - 3.0, t0_ep + 0.5, max(0, k_t0 - 6))
+    hld_sl = _slice_for_time(t, t0_ep - 0.3, t_hold_end, k_t0)
+    th_sl = _slice_for_time(t, t0_ep - 3.0, t_hold_end, k_t0)
+    spn_sl = _slice_for_time(t, t0_ep - 5.0, t_hold_end, k_t0)
+    ep_sl = _slice_for_time(t, t0_ep - 0.5, t1_ep + 0.5, k_t0)
+
+    bs_ear = float(np.mean(p4_kin.both_stand[ear_sl]))
+    bs_trn = float(np.mean(p4_kin.both_stand[trn_sl]))
+    td_stab_pk = float(np.max(p4_kin.takedown_stab_sec[th_sl]))
+    sw_stab_pk = float(np.max(p4_kin.sweep_stab_sec[th_sl]))
+    pp_stab_pk = float(np.max(p4_kin.pass_pin_stab_sec[th_sl]))
+    mb_stab_pk = float(np.max(p4_kin.mount_back_stab_sec[th_sl]))
+
+    td_stab_ratio = min(1.5, td_stab_pk / 3.0)
+    sw_stab_ratio = min(1.5, sw_stab_pk / 3.0)
+    pin_stab_ratio = min(2.0, pp_stab_pk / 3.0)
+
+    td_trans = bs_ear * max(0.0, 1.0 - bs_trn) * max(0.25, td_stab_ratio)
+    top_ear = float(np.mean(p4_kin.top_dom_1p5s[ear_sl]))
+    top_hld = float(np.mean(p4_kin.top_dom_1p5s[hld_sl]))
+    sweep_flip = float(np.clip(-top_ear * top_hld * 2.5, 0.0, 1.5))
+
+    gw_ear = float(np.mean(p4_kin.guard_wrap_cue[ear_sl]))
+    gw_hld = float(np.mean(p4_kin.guard_wrap_cue[hld_sl]))
+    sp_ear = float(np.mean(p4_kin.side_pin_cue[ear_sl]))
+    sp_hld = float(np.mean(p4_kin.side_pin_cue[hld_sl]))
+    mn_ear = float(np.mean(p4_kin.mount_cue[ear_sl]))
+    mn_hld = float(np.mean(p4_kin.mount_cue[hld_sl]))
+    bk_ear = float(np.mean(p4_kin.back_cue[ear_sl]))
+    bk_hld = float(np.mean(p4_kin.back_cue[hld_sl]))
+
+    kob_pk = float(np.max(p4_kin.kob_cue[th_sl]))
+    side_gain = sp_hld - sp_ear
+    mount_gain = mn_hld - mn_ear
+    back_gain = bk_hld - bk_ear
+    gw_drop = max(0.0, gw_ear - gw_hld)
+    pass_g2s = gw_ear * max(0.0, sp_hld - 0.40 * gw_hld)
+
+    pp_ear_min = float(np.min(p4_kin.pass_pin_stab_sec[ear_sl]))
+    mb_ear_min = float(np.min(p4_kin.mount_back_stab_sec[ear_sl]))
+    fresh_3s_pin = 1.0 if (pp_ear_min < 2.0 and pp_stab_pk >= 2.4) else 0.0
+    fresh_3s_mb = 1.0 if (mb_ear_min < 2.0 and mb_stab_pk >= 2.4) else 0.0
+    stale_hold = 1.0 if (pp_ear_min > 4.8 and max(side_gain, mount_gain, back_gain, sweep_flip) < 0.08) else 0.0
+    max_any_stab = max(pp_stab_pk, td_stab_pk, sw_stab_pk)
+    scramble_collapse = 1.0 if (float(np.max(p4_kin.pair_vel[trn_sl])) > 0.08 and max_any_stab < 1.6) else 0.0
+
+    top_abs_3s = abs(float(np.mean(p4_kin.top_dom_3s[hld_sl])))
+    top_flip_mag = abs(top_hld - top_ear)
+    sh_cos_hld = float(np.mean(p4_kin.sh_cos[hld_sl]))
+    sp_perp_hld = float(np.mean(p4_kin.spine_perp[hld_sl]))
+    true_cont = float(np.mean((p4_kin.raw_contact & (~p4_kin.bystander_pair))[spn_sl]))
+    bys_frac = float(np.mean(p4_kin.bystander_pair[spn_sl]))
+    pose_vis = float(np.mean(p4_kin.pose_dual_vis[spn_sl]))
+
+    p4_feats = np.array([
+        td_trans, td_stab_ratio, sweep_flip, sw_stab_ratio, kob_pk,
+        pass_g2s, side_gain, sp_hld, mount_gain, mn_hld, back_gain, bk_hld,
+        fresh_3s_pin, fresh_3s_mb, pin_stab_ratio, stale_hold, scramble_collapse,
+        top_abs_3s, top_flip_mag, gw_drop, sh_cos_hld, sp_perp_hld,
+        true_cont, bys_frac - 0.5 * pose_vis,
+    ], dtype=np.float32)
+
+    p4_val_feats = np.array([
+        td_trans, sw_stab_ratio, kob_pk,
+        pass_g2s, sp_hld, side_gain, gw_drop, sp_perp_hld,
+        mn_hld, mount_gain, bk_hld, sh_cos_hld,
+    ], dtype=np.float32)
+
+    grid_p4 = np.concatenate([
+        np.linspace(t0_ep - 6.0, t0_ep - 0.25, 12),
+        np.linspace(t0_ep, max(t0_ep + 2.0, t1_ep), 12),
+    ])
+    idx_g = np.clip(np.searchsorted(t, grid_p4), 0, f_len - 1)
+    p4_seq = np.zeros((P4_SEQ_CHANNELS, SEQ_LEN), dtype=np.float32)
+    p4_seq[0] = p4_kin.both_stand[idx_g]
+    p4_seq[1] = np.abs(p4_kin.top_dom_1p5s[idx_g])
+    p4_seq[2] = p4_kin.guard_wrap_cue[idx_g]
+    p4_seq[3] = np.maximum(p4_kin.side_pin_cue[idx_g], 0.65 * p4_kin.kob_cue[idx_g])
+    p4_seq[4] = np.maximum(p4_kin.mount_cue[idx_g], p4_kin.back_cue[idx_g])
+    p4_seq[5] = np.minimum(
+        6.0,
+        np.maximum.reduce([p4_kin.pass_pin_stab_sec[idx_g], p4_kin.takedown_stab_sec[idx_g], p4_kin.sweep_stab_sec[idx_g]]),
+    ) / 3.0
+
+    # Pillar 7 coverage, replay, cutaway, static-slate, and terminal post-match winner-raise observables
+    ep_cutaway = float(np.mean(p7_cov.cutaway_score[ep_sl]))
+    ep_replay = float(np.max(p7_cov.replay_score[ep_sl]))
+    ep_slate = float(np.mean(p7_cov.static_slate[ep_sl]))
+    ep_mshift = float(np.mean(p7_cov.mat_shift[ep_sl]))
+    ep_mz = min(6.0, float(np.mean(p7_cov.mat_z[ep_sl]))) / 3.0
+    ep_cut_prox = 1.0 if bool(np.any(p7_cov.hard_cut[spn_sl])) else 0.0
+    ep_ath_vis = float(np.mean(p7_cov.ath_vis[spn_sl]))
+    ep_winner_raw = float(np.max(p7_cov.winner_raise_cue[ep_sl]))
+
+    bs_hld = float(np.mean(p4_kin.both_stand[hld_sl]))
+    iou_hld = float(np.mean(p4_kin.box_iou[hld_sl]))
+    post_i0 = int(np.searchsorted(t, t1_ep + 0.5, side="left"))
+    if post_i0 < f_len:
+        post_ground = float(
+            np.mean((p4_kin.raw_contact & (~p4_kin.bystander_pair) & (p4_kin.both_stand < 0.38))[post_i0:])
+        )
+    else:
+        post_ground = 0.0
+
+    # True terminal post-match winner raise requires BOTH athletes STILL standing separated and ZERO resumed grappling
+    is_terminal_win = (
+        t_bout_end > 35.0
+        and t0_ep >= t_bout_end - 24.0
+        and ep_winner_raw >= 0.65
+        and bs_hld >= 0.52
+        and iou_hld < 0.08
+        and post_ground < 0.10
+    )
+    ep_terminal_winner = ep_winner_raw if is_terminal_win else 0.0
+
+    p7_feats = np.array([
+        ep_cutaway, ep_replay, ep_slate, ep_mshift, ep_mz, ep_cut_prox, ep_ath_vis, ep_terminal_winner,
+    ], dtype=np.float32)
+
+    idx_ep_g = np.clip(np.searchsorted(t, ep_seq_grid), 0, f_len - 1)
+    p7_seq = np.zeros((P7_SEQ_CHANNELS, SEQ_LEN), dtype=np.float32)
+    p7_seq[0] = np.maximum.reduce([p7_cov.replay_score[idx_ep_g], p7_cov.cutaway_score[idx_ep_g], p7_cov.static_slate[idx_ep_g]])
+    p7_seq[1] = p7_cov.winner_raise_cue[idx_ep_g] if is_terminal_win else 0.0
+
+    bad_cov = max(
+        ep_replay if ep_replay >= 0.65 else 0.0,
+        ep_slate if ep_slate >= 0.65 else 0.0,
+        0.90 * ep_cutaway if ep_cutaway >= 0.65 else 0.0,
+    )
+    p7_discount = float(np.clip(1.0 - 0.85 * max(bad_cov, ep_terminal_winner), 0.12, 1.0))
+
+    top_sign = 1 if top_hld > 0.10 else (-1 if top_hld < -0.10 else 0)
+    return (
+        np.nan_to_num(p4_feats, nan=0.0, posinf=0.0, neginf=0.0),
+        np.nan_to_num(p4_val_feats, nan=0.0, posinf=0.0, neginf=0.0),
+        np.nan_to_num(p4_seq, nan=0.0, posinf=0.0, neginf=0.0),
+        np.nan_to_num(p7_feats, nan=0.0, posinf=0.0, neginf=0.0),
+        np.nan_to_num(p7_seq, nan=0.0, posinf=0.0, neginf=0.0),
+        p7_discount,
+        top_sign,
+    )
 
 
 def extract_candidate_episodes(
@@ -665,13 +1563,22 @@ def extract_candidate_episodes(
     fps: float = 6.0,
     *,
     state_graph: StateGraphTrajectory | None = None,
+    p4_kin: Pillar4KinematicsTrajectory | None = None,
+    p7_cov: Pillar7CoverageTrajectory | None = None,
     merge_gap_sec: float = 1.6,
+    include_occluded_transitions: bool = False,
 ) -> tuple[list[CandidateRaiseEpisode], StateGraphTrajectory]:
-    """Extracts merged raise episodes with Pillar 6 multi-mat geometry, fx2 strict/dual-arm cues, and SoftIBJJFStateGraph features."""
+    """Extracts merged raise episodes with Pillar 6, Pillar 4 athlete kinematics, Pillar 7 coverage, and SoftIBJJFStateGraph."""
     sg = state_graph if state_graph is not None else SoftIBJJFStateGraph.run_on_arrays(arrays, frame_hw, fps)
+    kin = p4_kin if p4_kin is not None else compute_pillar4_kinematics(arrays, frame_hw, fps=fps)
+    cov = p7_cov if p7_cov is not None else compute_pillar7_coverage(arrays, frame_hw, fps=fps, p4_kin=kin)
     r_frame = arrays["r_frame"]
     r_arm = arrays["r_arm"]
-    if len(r_frame) == 0 or len(arrays["t"]) == 0:
+    if len(arrays["t"]) == 0:
+        return [], sg
+    if len(r_frame) == 0:
+        if include_occluded_transitions:
+            return extract_occluded_position_episodes(arrays, frame_hw, fps, sg, kin, cov, []), sg
         return [], sg
 
     h, w = max(1, int(frame_hw[0])), max(1, int(frame_hw[1]))
@@ -1403,6 +2310,10 @@ def extract_candidate_episodes(
             * math.log1p(n_r)
             * (0.3 if p6_outlier else 1.0)
         )
+        p4_feats, p4_val_feats, p4_seq, p7_feats, p7_seq, p7_discount, top_sign = _extract_p4_p7_for_window(
+            t0_ep, t1_ep, kin, cov, grid
+        )
+
         out.append(
             CandidateRaiseEpisode(
                 t0=t0_ep,
@@ -1430,9 +2341,185 @@ def extract_candidate_episodes(
                 p_pts_top3=p_pts_top3,
                 strict_frac=strict_frac,
                 dual_strict_frac=dual_strict_frac,
+                p4_feats=p4_feats,
+                p4_val_feats=p4_val_feats,
+                p4_seq=p4_seq,
+                p7_feats=p7_feats,
+                p7_seq=p7_seq,
+                p7_guard_discount=p7_discount,
+                is_occluded_pos_candidate=False,
+                top_slot_sign=top_sign,
             )
         )
+    if include_occluded_transitions:
+        occ_eps = extract_occluded_position_episodes(arrays, frame_hw, fps, sg, kin, cov, out)
+        if occ_eps:
+            out.extend(occ_eps)
+            out.sort(key=lambda e: (e.t0, 1 if e.arm == "right" else 0))
     return out, sg
+
+
+def extract_occluded_position_episodes(
+    arrays: dict[str, np.ndarray],
+    frame_hw: tuple[int, int],
+    fps: float,
+    sg: StateGraphTrajectory,
+    kin: Pillar4KinematicsTrajectory,
+    cov: Pillar7CoverageTrajectory,
+    existing_eps: list[CandidateRaiseEpisode],
+) -> list[CandidateRaiseEpisode]:
+    """Generates Pillar 4b candidate episodes during referee-occluded spans with >= 3.0s stabilized transitions."""
+    t = arrays["t"]
+    f_len = len(t)
+    if f_len < round(5.0 * fps):
+        return []
+
+    ref_tid = arrays["ref_tid"]
+    ref_has_kp = arrays["ref_has_kp"].astype(bool)
+    ref_sc = arrays["ref_sc"]
+    arm_occ = np.ones(f_len, dtype=bool)
+    kp_ok = np.where((ref_tid >= 0) & ref_has_kp)[0]
+    if len(kp_ok) > 0:
+        min_wr_sc = np.minimum(ref_sc[kp_ok, 9], ref_sc[kp_ok, 10])
+        arm_occ[kp_ok] = min_wr_sc < 0.25
+    occ_3s = _causal_box_mean(arm_occ.astype(np.float32), max(3, round(3.0 * fps)))
+
+    # Map top_slot_sign (+1/-1) to ("right"/"left") using confident visible raises in the same bout when available
+    vote_pos_is_right = 0.0
+    for ep in existing_eps:
+        if ep.top_slot_sign != 0 and ep.p_pts_top3 >= 0.55 and not ep.p6_outlier:
+            arm_s = 1.0 if ep.arm == "right" else -1.0
+            vote_pos_is_right += float(ep.top_slot_sign) * arm_s * float(ep.p_pts_top3)
+    pos_slot_arm = "right" if vote_pos_is_right >= 0.0 else "left"
+    neg_slot_arm = "left" if pos_slot_arm == "right" else "right"
+
+    # Detect frames where a 3.0s transition timer newly crosses 3.0s while referee/wrists are occluded
+    any_3s = np.maximum.reduce([kin.takedown_stab_sec, kin.sweep_stab_sec, kin.pass_pin_stab_sec, kin.mount_back_stab_sec])
+    cand_frames: list[tuple[float, int]] = []
+    for k in range(max(4, round(3.5 * fps)), f_len - max(2, round(1.0 * fps))):
+        if float(occ_3s[k]) < 0.45:
+            continue
+        if float(cov.replay_score[k]) > 0.30 or float(cov.cutaway_score[k]) > 0.30 or float(cov.static_slate[k]) > 0.30:
+            continue
+        if float(sg.lifecycle[k, 1]) < 0.50 or float(kin.pose_dual_vis[k]) < 0.50 or bool(kin.bystander_pair[k]):
+            continue
+        prev_k = max(0, k - round(3.5 * fps))
+        if float(any_3s[prev_k]) < 1.5 and float(any_3s[k]) >= 2.9:
+            tk = float(t[k])
+            if any(abs((ep.t_award if ep.t_award > 0 else ep.t0) - tk) < 8.5 for ep in existing_eps):
+                continue
+            score_k = float(
+                max(
+                    kin.side_pin_cue[k],
+                    kin.mount_cue[k],
+                    kin.back_cue[k],
+                    0.8 * kin.kob_cue[k],
+                    0.7 * float(any_3s[k] >= 3.0),
+                )
+            )
+            if score_k >= 0.32:
+                cand_frames.append((-score_k, k))
+
+    cand_frames.sort()
+    chosen_ks: list[int] = []
+    for _, k in cand_frames:
+        tk = float(t[k])
+        if all(abs(tk - float(t[ck])) >= 9.0 for ck in chosen_ks):
+            chosen_ks.append(k)
+        if len(chosen_ks) >= 6:
+            break
+    chosen_ks.sort()
+
+    occ_out: list[CandidateRaiseEpisode] = []
+    for k in chosen_ks:
+        tk = float(t[k])
+        t0_ep, t1_ep = tk, min(float(t[-1]), tk + 1.0)
+        grid = np.concatenate([
+            np.linspace(t0_ep - 2.0, t0_ep - 0.15, 8),
+            np.linspace(t0_ep, max(t0_ep + 0.05, t1_ep), 16),
+        ])
+        p4_f, p4_vf, p4_sq, p7_f, p7_sq, p7_disc, top_sign = _extract_p4_p7_for_window(t0_ep, t1_ep, kin, cov, grid)
+        arm_s = pos_slot_arm if top_sign >= 0 else neg_slot_arm
+
+        ear_sl = _slice_for_time(t, t0_ep - 7.5, t0_ep - 2.5, max(0, k - 18))
+        rec_sl = _slice_for_time(t, t0_ep - 3.0, t1_ep + 0.01, k)
+        dur_sl = _slice_for_time(t, t0_ep - 0.8, t1_ep + 0.01, k)
+        ear_pos = np.mean(sg.position[ear_sl], axis=0)
+        rec_pos = np.mean(sg.position[rec_sl], axis=0)
+        dur_pos = np.mean(sg.position[dur_sl], axis=0)
+        stab_peak = float(np.max(sg.stab_sec[rec_sl]))
+
+        sg_td = float(ear_pos[0] * (1.0 - rec_pos[0]))
+        sg_sw = float(np.max(sg.reversal_score[rec_sl]) * max(0.25, float(ear_pos[1] + ear_pos[3])))
+        sg_kb = float(np.max(sg.position[rec_sl, 6]))
+        sg_ps = float((ear_pos[3] + ear_pos[4]) * (rec_pos[5] + rec_pos[6] + rec_pos[7]))
+        sg_mb = float(rec_pos[7] + rec_pos[8])
+        sg_sd = float(dur_pos[0])
+        sg_feats = np.array([
+            float(np.mean(sg.lifecycle[rec_sl, 1])),
+            float(np.max(sg.lifecycle[dur_sl, 2] + sg.lifecycle[dur_sl, 3])),
+            float(np.mean(sg.lifecycle[dur_sl, 0])),
+            min(stab_peak, 6.0) / 3.0,
+            0.0,
+            sg_td, sg_sw, sg_kb, sg_ps, sg_mb, sg_sd,
+            min(float(np.max(sg.stalling_sec[rec_sl])), 25.0) / 20.0,
+        ], dtype=np.float32)
+
+        # Infer IBJJF point value prior purely from athlete transition geometry
+        v2_prior = float(max(p4_vf[0], p4_vf[1], p4_vf[2], sg_td, sg_sw)) + 0.15
+        v3_prior = float(max(p4_vf[3], p4_vf[4], sg_ps)) + 0.12
+        v4_prior = float(max(p4_vf[8], p4_vf[10], sg_mb)) + 0.12
+        pv_occ = np.array([v2_prior, v3_prior, v4_prior], dtype=np.float32)
+        pv_occ /= float(np.sum(pv_occ))
+
+        val_feats = np.zeros(VAL_FEAT_DIM, dtype=np.float32)
+        val_feats[:3] = np.log(np.maximum(1e-3, pv_occ))
+        val_feats[3:6] = pv_occ
+        val_feats[21:26] = np.array([sg_td, sg_sw, sg_ps, sg_mb, sg_sd], dtype=np.float32)
+
+        from_state = POSITION_NAMES[int(np.argmax(ear_pos))]
+        ev2 = ("TAKEDOWN", "SIDE_CONTROL") if p4_vf[0] >= p4_vf[1] else ("SWEEP", "SIDE_CONTROL")
+        ev3 = ("GUARD_PASS", "SIDE_CONTROL")
+        ev4 = ("BACK_CONTROL", "BACK_CONTROL") if p4_vf[10] > p4_vf[8] else ("MOUNT", "MOUNT")
+
+        occ_out.append(
+            CandidateRaiseEpisode(
+                t0=t0_ep,
+                t1=t1_ep,
+                dur=1.0,
+                n_r=0,
+                arm=arm_s,
+                has_tile=False,
+                p6_outlier=False,
+                core_feats=np.zeros(CORE_FEAT_DIM, dtype=np.float32),
+                p6_feats=np.zeros(P6_FEAT_DIM, dtype=np.float32),
+                sg_feats=np.nan_to_num(sg_feats, nan=0.0),
+                val_feats=np.nan_to_num(val_feats, nan=0.0),
+                seq=np.zeros((SEQ_CHANNELS, SEQ_LEN), dtype=np.float32),
+                emb=np.zeros(768, dtype=np.float32),
+                pv_wmean=pv_occ,
+                p_pts_mean=0.0,
+                stab_sec_peak=max(3.0, stab_peak),
+                standing_during=sg_sd,
+                paused_or_ended=float(sg_feats[1]),
+                from_state=from_state,
+                inferred_events_by_pts={2: ev2, 3: ev3, 4: ev4},
+                strength=0.15,
+                t_award=t0_ep,
+                p_pts_top3=0.0,
+                strict_frac=0.0,
+                dual_strict_frac=0.0,
+                p4_feats=p4_f,
+                p4_val_feats=p4_vf,
+                p4_seq=p4_sq,
+                p7_feats=p7_f,
+                p7_seq=p7_sq,
+                p7_guard_discount=p7_disc,
+                is_occluded_pos_candidate=True,
+                top_slot_sign=top_sign,
+            )
+        )
+    return occ_out
 
 
 # ----------------------------------------------------------------- 3. Pure-NumPy 1D Dilated TCN + Trajectory Classifier
@@ -1450,9 +2537,46 @@ def conv1d_dilated_np(x: np.ndarray, weight: np.ndarray, bias: np.ndarray, dilat
     return out.astype(np.float32)
 
 
+P4_DELTA_TRANS_IDX: tuple[int, ...] = (0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 15, 16, 18, 19)
+P4_DELTA_HOLD_IDX: tuple[int, ...] = (7, 9, 11, 17, 20, 21)
+P4_BOUT_DELTA_DIM = 28
+P7_INV4_DIM = 4
+
+
+def build_bout_p4_head_inputs(episodes: list[CandidateRaiseEpisode]) -> np.ndarray:
+    """Builds 28-d 2-athlete transition delta + bout-median-centered hold stabilization vectors."""
+    if not episodes:
+        return np.zeros((0, P4_BOUT_DELTA_DIM), dtype=np.float32)
+    t_idx = list(P4_DELTA_TRANS_IDX)
+    h_idx = list(P4_DELTA_HOLD_IDX)
+    non_occ_holds = [ep.p4_feats[h_idx] for ep in episodes if not ep.is_occluded_pos_candidate]
+    ref_holds = np.stack(non_occ_holds if non_occ_holds else [ep.p4_feats[h_idx] for ep in episodes]).astype(np.float32)
+    hold_med = np.median(ref_holds, axis=0).astype(np.float32)
+    rows: list[np.ndarray] = []
+    for ep in episodes:
+        e_m = np.mean(ep.p4_seq[:, :12], axis=1)
+        h_m = np.mean(ep.p4_seq[:, 12:], axis=1)
+        rows.append(
+            np.concatenate([ep.p4_feats[t_idx], ep.p4_feats[h_idx] - hold_med, h_m - e_m]).astype(np.float32)
+        )
+    return np.stack(rows).astype(np.float32)
+
+
+def build_bout_p7_head_inputs(episodes: list[CandidateRaiseEpisode]) -> np.ndarray:
+    """Builds 4-d camera-pan-invariant coverage cues `[cutaway, replay, graphic_slate, terminal_winner]`."""
+    if not episodes:
+        return np.zeros((0, P7_INV4_DIM), dtype=np.float32)
+    return np.stack(
+        [
+            np.array([ep.p7_feats[0], ep.p7_feats[1], ep.p7_feats[2], ep.p7_feats[7]], dtype=np.float32)
+            for ep in episodes
+        ]
+    ).astype(np.float32)
+
+
 @dataclass
 class NumpyTemporalEpisodeClassifier:
-    """Pure-NumPy runtime inference for `TemporalEpisodeNet` exported `.npz` checkpoints."""
+    """Pure-NumPy runtime inference for single or multi-seed/multi-dilation ensemble `.npz` checkpoints."""
 
     weights: dict[str, np.ndarray]
     meta: dict[str, Any]
@@ -1471,14 +2595,21 @@ class NumpyTemporalEpisodeClassifier:
         payload["meta_json"] = np.frombuffer(json.dumps(self.meta, sort_keys=True).encode("utf-8"), dtype=np.uint8)
         np.savez_compressed(str(p), **payload)
 
-    def predict_episodes(self, episodes: list[CandidateRaiseEpisode]) -> list[np.ndarray]:
-        """Returns calibrated 4-way point posteriors `[p_0, p_2, p_3, p_4]` for each episode."""
+    def predict_raw_episodes(self, episodes: list[CandidateRaiseEpisode]) -> list[np.ndarray]:
+        """Returns uncalibrated ensemble-averaged 4-way posteriors `[p_0, p_2, p_3, p_4]` per episode."""
         if not episodes:
             return []
         use_p6 = bool(self.meta.get("use_p6", True))
         use_sg = bool(self.meta.get("use_sg", True))
+        use_p4 = bool(self.meta.get("use_p4", False))
+        use_p4_raw_tab = bool(self.meta.get("use_p4_raw_tab", False))
+        use_p4_tcn = bool(self.meta.get("use_p4_tcn", False))
+        use_p7 = bool(self.meta.get("use_p7", False))
+        use_p7_raw_tab = bool(self.meta.get("use_p7_raw_tab", False))
         use_tcn = bool(self.meta.get("use_tcn", True))
         emb_dim = int(self.meta.get("emb_dim", 0))
+        p4_head_dim = int(self.meta.get("p4_head_dim", 0))
+        p7_head_dim = int(self.meta.get("p7_head_dim", 0))
 
         seq_base_ch = int(self.meta.get("seq_base_channels", SEQ_BASE_CHANNELS))
         val_res_scale = float(self.meta.get("val_residual_scale", 0.55))
@@ -1486,17 +2617,42 @@ class NumpyTemporalEpisodeClassifier:
         tab_list = []
         seq_list = []
         val_list = []
+        p4_seq_list = []
+        p4_raw_list = []
+        p7_raw_list = []
+        occ_mask = np.array([bool(ep.is_occluded_pos_candidate) for ep in episodes], dtype=bool)
+
         for ep in episodes:
             parts_ep = [ep.core_feats]
             if use_p6:
                 parts_ep.append(ep.p6_feats)
             if use_sg:
                 parts_ep.append(ep.sg_feats)
+            if use_p4 and use_p4_raw_tab:
+                parts_ep.append(ep.p4_feats)
+            if use_p7 and use_p7_raw_tab:
+                parts_ep.append(ep.p7_feats)
             tab_list.append(np.concatenate(parts_ep))
+
             sq = ep.seq if use_sg else ep.seq[:seq_base_ch]
+            if use_p7 and use_p7_raw_tab:
+                sq = np.concatenate([sq, ep.p7_seq], axis=0)
             seq_list.append(sq)
+
             vf = ep.val_feats if use_sg else ep.val_feats[:21]
+            if use_p4 and use_p4_raw_tab:
+                vf = np.concatenate([vf, ep.p4_val_feats])
             val_list.append(vf)
+
+            if use_p4:
+                p4_seq_list.append(ep.p4_seq)
+                e_m = np.mean(ep.p4_seq[:, :12], axis=1)
+                h_m = np.mean(ep.p4_seq[:, 12:], axis=1)
+                p4_raw_list.append(
+                    np.concatenate([ep.p4_feats, ep.p4_val_feats, ep.sg_feats, e_m, h_m, h_m - e_m])
+                )
+            if use_p7:
+                p7_raw_list.append(ep.p7_feats)
 
         x_tab_raw = np.stack(tab_list).astype(np.float32)
         mu = self.weights["tab_mu"].astype(np.float32)
@@ -1504,48 +2660,213 @@ class NumpyTemporalEpisodeClassifier:
         x_tab = (x_tab_raw - mu) / sd
         x_seq = np.stack(seq_list).astype(np.float32)
         x_val = np.stack(val_list).astype(np.float32)
+        x_p4_seq = np.stack(p4_seq_list).astype(np.float32) if (use_p4 and use_p4_tcn) else None
 
-        feat_parts = [x_tab]
-        if use_tcn:
-            h1 = _silu(conv1d_dilated_np(x_seq, self.weights["conv1_w"], self.weights["conv1_b"], dilation=1))
-            h2 = _silu(conv1d_dilated_np(h1, self.weights["conv2_w"], self.weights["conv2_b"], dilation=2) + h1)
-            h3 = _silu(conv1d_dilated_np(h2, self.weights["conv3_w"], self.weights["conv3_b"], dilation=4))
-            h_act = h3[:, :, 8:]
-            feat_parts.append(np.mean(h_act, axis=2))
-            feat_parts.append(np.max(h_act, axis=2))
+        p4_delta_mat = build_bout_p4_head_inputs(episodes) if (use_p4 and p4_head_dim > 0) else None
+        p7_inv4_mat = build_bout_p7_head_inputs(episodes) if (use_p7 and p7_head_dim > 0) else None
 
-        x_emb_proj = None
-        if emb_dim > 0:
-            pca_mean = self.weights["pca_mean"].astype(np.float32)
-            pca_comp = self.weights["pca_comp"].astype(np.float32)
-            embs = []
-            for ep in episodes:
-                if ep.has_tile:
-                    embs.append(((ep.emb[None, :] - pca_mean) @ pca_comp)[0])
+        def _proj_p4(pref_k: str) -> np.ndarray | None:
+            if not (use_p4 and p4_head_dim > 0):
+                return None
+            w_key = f"{pref_k}p4_head_w" if f"{pref_k}p4_head_w" in self.weights else "p4_head_w"
+            mu_key = f"{pref_k}p4_head_mu" if f"{pref_k}p4_head_mu" in self.weights else "p4_head_mu"
+            sd_key = f"{pref_k}p4_head_sd" if f"{pref_k}p4_head_sd" in self.weights else "p4_head_sd"
+            if w_key not in self.weights or mu_key not in self.weights:
+                return None
+            p4_mu = self.weights[mu_key].astype(np.float32)
+            p4_sd = self.weights.get(sd_key, np.ones_like(p4_mu)).astype(np.float32)
+            p4_w = self.weights[w_key].astype(np.float32)
+            a_mat = p4_delta_mat if (p4_delta_mat is not None and p4_w.shape[0] == P4_BOUT_DELTA_DIM) else np.stack(p4_raw_list).astype(np.float32)
+            return np.clip(np.clip((a_mat - p4_mu) / p4_sd, -3.5, 3.5) @ p4_w, -2.5, 2.5).astype(np.float32)
+
+        def _proj_p7(pref_k: str) -> np.ndarray | None:
+            if not (use_p7 and p7_head_dim > 0):
+                return None
+            w_key = f"{pref_k}p7_head_w" if f"{pref_k}p7_head_w" in self.weights else "p7_head_w"
+            mu_key = f"{pref_k}p7_head_mu" if f"{pref_k}p7_head_mu" in self.weights else "p7_head_mu"
+            sd_key = f"{pref_k}p7_head_sd" if f"{pref_k}p7_head_sd" in self.weights else "p7_head_sd"
+            if w_key not in self.weights or mu_key not in self.weights:
+                return None
+            p7_mu = self.weights[mu_key].astype(np.float32)
+            p7_sd = self.weights.get(sd_key, np.ones_like(p7_mu)).astype(np.float32)
+            p7_w = self.weights[w_key].astype(np.float32)
+            c_mat = p7_inv4_mat if (p7_inv4_mat is not None and p7_w.shape[0] == P7_INV4_DIM) else np.stack(p7_raw_list).astype(np.float32)
+            return np.clip(np.clip((c_mat - p7_mu) / p7_sd, -3.5, 3.5) @ p7_w, -2.5, 2.5).astype(np.float32)
+
+        def _proj_emb(pref_k: str) -> np.ndarray | None:
+            if emb_dim <= 0:
+                return None
+            mu_key = f"{pref_k}pca_mean" if f"{pref_k}pca_mean" in self.weights else "pca_mean"
+            cp_key = f"{pref_k}pca_comp" if f"{pref_k}pca_comp" in self.weights else "pca_comp"
+            pca_mean = self.weights[mu_key].astype(np.float32)
+            pca_comp = self.weights[cp_key].astype(np.float32)
+            return np.stack(
+                [
+                    ((ep.emb[None, :] - pca_mean) @ pca_comp)[0] if ep.has_tile else np.zeros(emb_dim, dtype=np.float32)
+                    for ep in episodes
+                ]
+            ).astype(np.float32)
+
+        x_p4_head = _proj_p4("")
+        x_p7_head = _proj_p7("")
+        x_emb_proj = _proj_emb("")
+
+        n_members = max(1, int(self.meta.get("n_members", 1)))
+        dilations_list = self.meta.get("member_dilations") or [[1, 2, 4]] * n_members
+        ens_mode = str(self.meta.get("ensemble_avg_mode", "logit"))
+        p4_val_uncert_gate = bool(self.meta.get("p4_val_uncert_gate", False))
+
+        prior_gate = np.where(occ_mask[:, None], 1.0, x_val[:, 6:7])
+        prior_logits = x_val[:, :3] * prior_gate
+
+        det_logits_members: list[np.ndarray] = []
+        val_logits_members: list[np.ndarray] = []
+        p4_members: list[np.ndarray] = []
+
+        for m_idx in range(n_members):
+            pref = f"m{m_idx}_" if f"m{m_idx}_fc1_w" in self.weights else ""
+            dils = dilations_list[m_idx] if m_idx < len(dilations_list) else [1, 2, 4]
+            m_p4_h = _proj_p4(pref) if (pref and f"{pref}p4_head_w" in self.weights) else x_p4_head
+            m_p7_h = _proj_p7(pref) if (pref and f"{pref}p7_head_w" in self.weights) else x_p7_head
+            m_emb_h = _proj_emb(pref) if (pref and f"{pref}pca_comp" in self.weights) else x_emb_proj
+            feat_parts = [x_tab]
+            if use_tcn:
+                h1 = _silu(conv1d_dilated_np(x_seq, self.weights[f"{pref}conv1_w"], self.weights[f"{pref}conv1_b"], dilation=int(dils[0])))
+                h2 = _silu(conv1d_dilated_np(h1, self.weights[f"{pref}conv2_w"], self.weights[f"{pref}conv2_b"], dilation=int(dils[1])) + h1)
+                h3 = _silu(conv1d_dilated_np(h2, self.weights[f"{pref}conv3_w"], self.weights[f"{pref}conv3_b"], dilation=int(dils[2])))
+                h_act = h3[:, :, 8:]
+                feat_parts.append(np.mean(h_act, axis=2))
+                feat_parts.append(np.max(h_act, axis=2))
+
+            p4_seq_pool = None
+            if use_p4 and use_p4_tcn and x_p4_seq is not None and f"{pref}p4_conv1_w" in self.weights:
+                g1 = _silu(conv1d_dilated_np(x_p4_seq, self.weights[f"{pref}p4_conv1_w"], self.weights[f"{pref}p4_conv1_b"], dilation=1))
+                g2 = _silu(conv1d_dilated_np(g1, self.weights[f"{pref}p4_conv2_w"], self.weights[f"{pref}p4_conv2_b"], dilation=2) + g1)
+                g_ear = np.mean(g2[:, :, :12], axis=2)
+                g_hld = np.mean(g2[:, :, 12:], axis=2)
+                p4_seq_pool = np.concatenate([g_hld, g_hld - g_ear], axis=1)
+                feat_parts.append(p4_seq_pool)
+
+            if m_p4_h is not None:
+                feat_parts.append(m_p4_h)
+            if m_p7_h is not None:
+                feat_parts.append(m_p7_h)
+            if m_emb_h is not None:
+                feat_parts.append(m_emb_h)
+
+            z = np.concatenate(feat_parts, axis=1)
+            h_det = _silu(z @ self.weights[f"{pref}fc1_w"].T + self.weights[f"{pref}fc1_b"])
+            det_logits = (h_det @ self.weights[f"{pref}fc_det_w"].T + self.weights[f"{pref}fc_det_b"]).reshape(-1)
+
+            v_parts = [x_val]
+            if p4_seq_pool is not None:
+                v_parts.append(p4_seq_pool)
+            if m_p4_h is not None:
+                if p4_val_uncert_gate:
+                    prior_max = np.max(np.clip(np.exp(x_val[:, :3]), 0.0, 1.0), axis=1, keepdims=True) * x_val[:, 6:7]
+                    v_parts.append((m_p4_h * np.clip(1.0 - prior_max, 0.05, 1.0)).astype(np.float32))
                 else:
-                    embs.append(np.zeros(emb_dim, dtype=np.float32))
-            x_emb_proj = np.stack(embs).astype(np.float32)
-            feat_parts.append(x_emb_proj)
+                    v_parts.append(m_p4_h)
+            if m_emb_h is not None:
+                v_parts.append(m_emb_h)
+            v_in = np.concatenate(v_parts, axis=1)
+            val_logits = prior_logits + val_res_scale * (v_in @ self.weights[f"{pref}fc_val_w"].T + self.weights[f"{pref}fc_val_b"])
 
-        z = np.concatenate(feat_parts, axis=1)
-        h_det = _silu(z @ self.weights["fc1_w"].T + self.weights["fc1_b"])
-        det_logits = (h_det @ self.weights["fc_det_w"].T + self.weights["fc_det_b"]).reshape(-1)
-        q_raw = np.asarray(_sigmoid(det_logits), dtype=np.float32)
+            det_logits_members.append(det_logits.astype(np.float64))
+            val_logits_members.append(val_logits.astype(np.float64))
+            q_raw_m = np.asarray(_sigmoid(det_logits), dtype=np.float32)
+            v_probs_m = _softmax(val_logits, axis=-1).astype(np.float32)
+            p4_members.append(np.column_stack([1.0 - q_raw_m, q_raw_m[:, None] * v_probs_m]).astype(np.float32))
 
-        v_in = np.concatenate([x_val, x_emb_proj], axis=1) if x_emb_proj is not None else x_val
-        prior_logits = x_val[:, :3] * x_val[:, 6:7]
-        val_logits = prior_logits + val_res_scale * (v_in @ self.weights["fc_val_w"].T + self.weights["fc_val_b"])
-        v_probs = _softmax(val_logits, axis=-1).astype(np.float32)
+        self._last_member_p4 = p4_members
+        if n_members == 1:
+            p4_avg = p4_members[0]
+        elif ens_mode == "median":
+            dl_med = np.median(np.stack(det_logits_members, axis=0), axis=0).astype(np.float32)
+            vl_med = np.median(np.stack(val_logits_members, axis=0), axis=0).astype(np.float32)
+            q_ens = np.asarray(_sigmoid(dl_med), dtype=np.float32)
+            v_ens = _softmax(vl_med, axis=-1).astype(np.float32)
+            p4_avg = np.column_stack([1.0 - q_ens, q_ens[:, None] * v_ens]).astype(np.float32)
+        elif ens_mode == "trim" and n_members >= 5:
+            dl_trm = np.mean(np.sort(np.stack(det_logits_members, axis=0), axis=0)[1:-1], axis=0).astype(np.float32)
+            vl_trm = np.mean(np.sort(np.stack(val_logits_members, axis=0), axis=0)[1:-1], axis=0).astype(np.float32)
+            q_ens = np.asarray(_sigmoid(dl_trm), dtype=np.float32)
+            v_ens = _softmax(vl_trm, axis=-1).astype(np.float32)
+            p4_avg = np.column_stack([1.0 - q_ens, q_ens[:, None] * v_ens]).astype(np.float32)
+        elif ens_mode == "logit":
+            dl_mean = np.mean(det_logits_members, axis=0).astype(np.float32)
+            vl_mean = np.mean(val_logits_members, axis=0).astype(np.float32)
+            q_ens = np.asarray(_sigmoid(dl_mean), dtype=np.float32)
+            v_ens = _softmax(vl_mean, axis=-1).astype(np.float32)
+            p4_avg = np.column_stack([1.0 - q_ens, q_ens[:, None] * v_ens]).astype(np.float32)
+        else:
+            p4_avg = np.mean(p4_members, axis=0).astype(np.float32)
 
+        # Dedicated pure-athlete scoring branch for Pillar 4b referee-occluded transition candidates
+        if np.any(occ_mask):
+            occ_scale = float(self.meta.get("occ_q_scale", 0.0))
+            if occ_scale > 0.0 and "occ_w" in self.weights and "occ_b" in self.weights and x_p4_head is not None:
+                occ_in = np.concatenate([x_p4_head[occ_mask], np.stack([episodes[i].p4_feats for i in np.where(occ_mask)[0]])], axis=1)
+                occ_logits = (occ_in @ self.weights["occ_w"].T + self.weights["occ_b"]).reshape(-1)
+                q_occ = np.clip(np.asarray(_sigmoid(occ_logits), dtype=np.float32) * occ_scale, 0.0, 0.92)
+                for sub_k, ei in enumerate(np.where(occ_mask)[0]):
+                    vp = episodes[ei].pv_wmean.astype(np.float32)
+                    vp = vp / max(1e-6, float(np.sum(vp)))
+                    qo = float(q_occ[sub_k])
+                    p4_avg[ei] = np.array([1.0 - qo, qo * float(vp[0]), qo * float(vp[1]), qo * float(vp[2])], dtype=np.float32)
+            else:
+                for ei in np.where(occ_mask)[0]:
+                    p4_avg[ei] = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+
+        return [p4_avg[i] for i in range(len(episodes))]
+
+    def predict_episodes(self, episodes: list[CandidateRaiseEpisode]) -> list[np.ndarray]:
+        """Returns calibrated 4-way point posteriors `[p_0, p_2, p_3, p_4]` for each episode."""
+        raw_p4 = self.predict_raw_episodes(episodes)
+        if not raw_p4:
+            return []
+        ens_mode = str(self.meta.get("ensemble_avg_mode", "logit"))
+        member_cals = self.meta.get("member_cals")
+        member_p4 = getattr(self, "_last_member_p4", None)
+        q_floor = float(self.meta.get("q_floor", 0.10))
+        if (
+            ens_mode == "postcal_median"
+            and isinstance(member_cals, list)
+            and member_p4 is not None
+            and len(member_cals) == len(member_p4)
+            and len(member_p4) > 1
+        ):
+            cal_members = [
+                apply_logit_calibration(
+                    [member_p4[m][i] for i in range(len(episodes))],
+                    alpha=float(member_cals[m][0]),
+                    beta=float(member_cals[m][1]),
+                    q_floor=float(member_cals[m][2]),
+                )
+                for m in range(len(member_p4))
+            ]
+            out: list[np.ndarray] = []
+            occ_flags = [bool(ep.is_occluded_pos_candidate) for ep in episodes]
+            for i in range(len(episodes)):
+                if occ_flags[i]:
+                    out.append(raw_p4[i])
+                    continue
+                st = np.stack([cal_members[m][i].astype(np.float64) for m in range(len(cal_members))], axis=0)
+                q_med = float(np.median(1.0 - st[:, 0]))
+                if q_med < q_floor:
+                    out.append(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32))
+                else:
+                    vv = np.mean(st[:, 1:4], axis=0)
+                    vs = float(np.sum(vv))
+                    vd = (vv / vs) if vs > 1e-8 else np.full(3, 1.0 / 3, dtype=np.float64)
+                    out.append(np.array([1.0 - q_med, q_med * vd[0], q_med * vd[1], q_med * vd[2]], dtype=np.float32))
+            return out
         alpha = float(self.meta.get("cal_alpha", 1.0))
         beta = float(self.meta.get("cal_beta", 0.0))
-        q_floor = float(self.meta.get("q_floor", 0.10))
-
-        raw_p4 = [
-            np.array([1.0 - float(q_raw[i]), float(q_raw[i] * v_probs[i, 0]), float(q_raw[i] * v_probs[i, 1]), float(q_raw[i] * v_probs[i, 2])], dtype=np.float32)
-            for i in range(len(episodes))
-        ]
         return apply_logit_calibration(raw_p4, alpha=alpha, beta=beta, q_floor=q_floor)
+
+
+NumpyTemporalEnsemble = NumpyTemporalEpisodeClassifier
 
 
 # ------------------------------------------------------- 4. Pillar 5 Soft State-Graph Potentials & Exact DP Decoder
@@ -1787,6 +3108,32 @@ def decode_joint_order_bayes(p_r: np.ndarray, p_l: np.ndarray) -> tuple[int, int
     return (a_star, b_star) if mean_r >= mean_l else (b_star, a_star)
 
 
+def apply_pillar7_coverage_guard(
+    clusters: list[dict[str, Any]],
+    episodes: list[CandidateRaiseEpisode],
+    *,
+    guard_strength: float = 0.85,
+) -> list[dict[str, Any]]:
+    """Discounts episodes occurring inside broadcast replays, non-mat cutaways, static slates, or winner raises."""
+    if not clusters or guard_strength <= 0.0:
+        return clusters
+    out: list[dict[str, Any]] = []
+    for cl in clusters:
+        p4 = np.asarray(cl["p4"], dtype=np.float64).copy()
+        ei = int(cl["best_ei"])
+        ep = episodes[ei] if 0 <= ei < len(episodes) else None
+        if ep is not None and ep.p7_guard_discount < 0.999:
+            eff_scale = 1.0 - guard_strength * (1.0 - float(ep.p7_guard_discount))
+            eff_scale = float(np.clip(eff_scale, 0.08, 1.0))
+            p4[1:4] *= eff_scale
+            p4[0] = max(0.0, 1.0 - float(np.sum(p4[1:4])))
+            s = float(np.sum(p4))
+            if s > 1e-9:
+                p4 /= s
+        out.append({**cl, "p4": p4})
+    return out
+
+
 # --------------------------------------------------------------------------- End-to-End Bout Scoring Entrypoint
 @dataclass
 class TemporalDecoderSettings:
@@ -1799,6 +3146,9 @@ class TemporalDecoderSettings:
     merge_gap_sec: float = 1.6
     use_state_graph_potentials: bool = True
     use_cross_arm_potentials: bool = True
+    use_pillar7_guard: bool = False
+    pillar7_guard_strength: float = 0.85
+    include_occluded_transitions: bool = False
     dup_pin_discount: float = 0.45
     standing_high_pts_discount: float = 0.35
 
@@ -1824,6 +3174,10 @@ def build_tally_from_episode_posteriors(
     l_raw = [(i, _episode_award_time(episodes[i]), p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "left"]
     r_cl = cluster_arm_episodes(r_raw, refractory_sec=cfg.refractory_sec, diff_val_refractory_sec=cfg.diff_val_refractory_sec)
     l_cl = cluster_arm_episodes(l_raw, refractory_sec=cfg.refractory_sec, diff_val_refractory_sec=cfg.diff_val_refractory_sec)
+
+    if cfg.use_pillar7_guard:
+        r_cl = apply_pillar7_coverage_guard(r_cl, episodes, guard_strength=cfg.pillar7_guard_strength)
+        l_cl = apply_pillar7_coverage_guard(l_cl, episodes, guard_strength=cfg.pillar7_guard_strength)
 
     if cfg.use_cross_arm_potentials:
         r_cl, l_cl = apply_cross_arm_cooccurrence_potentials(r_cl, l_cl)
@@ -1927,11 +3281,22 @@ def score_bout_with_temporal_decoder(
     settings: TemporalDecoderSettings | None = None,
 ) -> tuple[CascadedMatchTally, dict[str, Any]]:
     """Scores one `BoutFeatures` instance end-to-end on CPU using `SoftIBJJFStateGraph` + TCN + Exact DP."""
-    cfg = settings or TemporalDecoderSettings()
+    cfg = settings
+    if cfg is None:
+        cfg = TemporalDecoderSettings(
+            use_pillar7_guard=bool(classifier.meta.get("use_p7", False)),
+            pillar7_guard_strength=float(classifier.meta.get("p7_guard_strength", 0.85)),
+            include_occluded_transitions=bool(classifier.meta.get("use_p4_occluded", False)),
+        )
     fps = float(bf.meta.get("fps", 6.0))
     sg = SoftIBJJFStateGraph.run_on_arrays(bf.arrays, bf.frame_hw, fps=fps)
     episodes, _ = extract_candidate_episodes(
-        bf.arrays, bf.frame_hw, fps=fps, state_graph=sg, merge_gap_sec=cfg.merge_gap_sec
+        bf.arrays,
+        bf.frame_hw,
+        fps=fps,
+        state_graph=sg,
+        merge_gap_sec=cfg.merge_gap_sec,
+        include_occluded_transitions=cfg.include_occluded_transitions,
     )
     p4_list = classifier.predict_episodes(episodes)
     default_thr = float(classifier.meta.get("event_threshold", 0.42))
