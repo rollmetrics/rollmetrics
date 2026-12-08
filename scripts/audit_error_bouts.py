@@ -1560,6 +1560,48 @@ def make_handler(store: ErrorAuditStore, page_path: Path = DEFAULT_PAGE_HTML) ->
             if u.path in ("/", "/summary"):
                 self._send_bytes(200, page_path.read_bytes(), "text/html; charset=utf-8")
                 return
+            if u.path == "/ocr-proof":
+                proof_dir = REPO_ROOT / "data" / "runtime" / "ocr_proof"
+                imgs = sorted(
+                    p.name
+                    for p in proof_dir.iterdir()
+                    if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png")
+                ) if proof_dir.is_dir() else []
+                cards_html = "\n".join(
+                    f'<section style="margin:20px 0;background:#131821;border:1px solid #222B3A;border-radius:12px;padding:14px;">'
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-family:monospace;color:#CBD5E1;">'
+                    f'<span>{name}</span>'
+                    f'<a href="/ocr-proof/img/{name}" target="_blank" style="color:#60A5FA;text-decoration:none;">Open full size</a></div>'
+                    f'<a href="/ocr-proof/img/{name}" target="_blank">'
+                    f'<img src="/ocr-proof/img/{name}" alt="{name}" style="width:100%;height:auto;border-radius:8px;display:block;cursor:zoom-in;"></a>'
+                    f'</section>'
+                    for name in imgs
+                ) or '<p style="color:#94A3B8;">No OCR proof sheets found in data/runtime/ocr_proof/.</p>'
+                html = (
+                    '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                    '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                    '<title>RollMetrics | HUD to OCR Proof Sheets</title></head>'
+                    '<body style="margin:0;background:#0B0E13;color:#F8FAFC;font-family:Inter,-apple-system,sans-serif;">'
+                    '<header style="position:sticky;top:0;background:rgba(11,14,19,0.94);border-bottom:1px solid #222B3A;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;">'
+                    '<strong style="font-size:16px;">RollMetrics HUD to OCR Proof Sheets</strong>'
+                    '<a href="/" style="color:#F8FAFC;background:#19202C;border:1px solid #334155;border-radius:8px;padding:6px 12px;text-decoration:none;font-size:13px;">Back to Auditor</a>'
+                    '</header>'
+                    '<main style="max-width:1400px;margin:0 auto;padding:16px 18px 40px;">'
+                    '<p style="color:#CBD5E1;margin:4px 0 14px;">Random blind sample across all 4 broadcast scoreboard layouts. Click any sheet to zoom full size.</p>'
+                    f'{cards_html}</main></body></html>'
+                )
+                self._send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8")
+                return
+            if u.path.startswith("/ocr-proof/img/"):
+                name = Path(unquote(u.path[len("/ocr-proof/img/") :])).name
+                target = (REPO_ROOT / "data" / "runtime" / "ocr_proof" / name).resolve()
+                proof_root = (REPO_ROOT / "data" / "runtime" / "ocr_proof").resolve()
+                if not target.is_file() or target.parent != proof_root or target.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+                    self._send_json(404, {"error": "proof image not found"})
+                    return
+                ctype = "image/png" if target.suffix.lower() == ".png" else "image/jpeg"
+                self._send_bytes(200, target.read_bytes(), ctype, extra_headers={"Cache-Control": "no-cache"})
+                return
             if u.path == "/healthz":
                 self._send_json(200, {"status": "ok", "top_k": len(store.bouts)})
                 return
