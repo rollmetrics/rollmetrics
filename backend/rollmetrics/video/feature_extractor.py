@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import queue
 import shutil
@@ -35,10 +36,10 @@ from rollmetrics.video.cv_referee_cascade import crop_referee_for_wholebody, ext
 from rollmetrics.video.feature_cache import (
     ATHLETE_ROLES,
     DEFAULT_CACHE_ROOT,
+    ActiveMatRoleTracker,
     BoutFeatureBuilder,
-    assign_roles,
     cache_prefix,
-    foreground_gate,
+    wide_foreground_gate,
 )
 from rollmetrics.video.hand_student import (
     MIN_HAND_SIDE,
@@ -50,7 +51,8 @@ from rollmetrics.video.hand_student import (
 from rollmetrics.video.ref_gesture_detector import classify_ref_arm_posture
 from rollmetrics.video.streaming_state_cascade import mask_opponent_pixels
 
-EXTRACTOR_CODE_VERSION = "fx1"
+EXTRACTOR_CODE_VERSION = "fx2"
+EXTRACTOR_VERSION = "fx2-wide-prox-raise-6fps"
 RTMW_URLS = {
     "balanced": ("https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-256x192_20231122.zip", (192, 256)),
     "performance": ("https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.zip", (288, 384)),
@@ -59,9 +61,69 @@ BODY_URL = ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sd
 BATCH_BUCKETS = (1, 2, 4, 8, 16, 32, 48, 64)
 
 
-def extractor_version_name(*, rtmw_mode: str, sam2: bool, fps: float, student: bool = True) -> str:
+def extractor_version_name(*, rtmw_mode: str = "performance", sam2: bool = True, fps: float = 6.0, student: bool = True) -> str:
+    if rtmw_mode == "performance" and sam2 and student and abs(fps - 6.0) < 1e-6:
+        return EXTRACTOR_VERSION
     rt = "rtmwperf" if rtmw_mode == "performance" else "rtmwbal"
-    return f"{EXTRACTOR_CODE_VERSION}-{rt}-{'sam2' if sam2 else 'nosam'}-{'st1' if student else 'nost'}-{fps:g}fps"
+    return f"{EXTRACTOR_CODE_VERSION}-wide-prox-raise-{rt}-{'sam2' if sam2 else 'nosam'}-{'st1' if student else 'nost'}-{fps:g}fps"
+
+
+def candidate_raise_arms(kp133: np.ndarray, sc133: np.ndarray, cw: int, ch: int) -> list[tuple[str, bool]]:
+    """Returns `(arm, is_strict_vertical)` entries for all raised referee arms on this frame.
+
+    Covers single-arm vertical raises, simultaneous dual-arm raises (`signaling_arm == 'both'` or overhead X),
+    and angled or bent-elbow shoulder-to-chest IBJJF scoring poses that fall just shy of the strict 48-degree
+    vertical gate.
+    """
+    if cw <= 0 or ch <= 0:
+        return []
+    pts = [(float(x) / cw, float(y) / ch) for x, y in kp133[:17]]
+    post = classify_ref_arm_posture(pts, layout="coco17")
+    strict_arms: set[str] = set()
+    if post.posture == "vertical_raise":
+        if post.signaling_arm in ("left", "right"):
+            strict_arms.add(post.signaling_arm)
+        elif post.signaling_arm == "both":
+            strict_arms.update(("left", "right"))
+
+    cand_arms: set[str] = set(strict_arms)
+    if post.posture == "crossed_overhead_x":
+        cand_arms.update(("left", "right"))
+
+    ls, rs = pts[5], pts[6]
+    le, re = pts[7], pts[8]
+    lw, rw = pts[9], pts[10]
+    lh, rh = pts[11], pts[12]
+    sw = max(0.04, math.hypot(ls[0] - rs[0], ls[1] - rs[1]))
+    th = max(
+        0.05,
+        math.hypot(0.5 * (lh[0] + rh[0]) - 0.5 * (ls[0] + rs[0]), 0.5 * (lh[1] + rh[1]) - 0.5 * (ls[1] + rs[1])),
+    )
+
+    for arm_name, sh, el, wr, idxs in (
+        ("left", ls, le, lw, (5, 7, 9)),
+        ("right", rs, re, rw, (6, 8, 10)),
+    ):
+        if arm_name in cand_arms:
+            continue
+        if float(sc133[idxs[0]]) < 0.22 or float(sc133[idxs[2]]) < 0.22:
+            continue
+        dx = abs(wr[0] - sh[0])
+        dy = sh[1] - wr[1]
+        ang = math.degrees(math.atan2(dy, max(dx, 1e-6)))
+        f_dx = abs(wr[0] - el[0])
+        f_dy = el[1] - wr[1]
+        f_ang = math.degrees(math.atan2(f_dy, max(f_dx, 1e-6)))
+        el_ok = (
+            math.hypot(el[0] - sh[0], el[1] - sh[1]) >= sw * 0.18
+            and math.hypot(el[0] - wr[0], el[1] - wr[1]) >= sw * 0.18
+        )
+        angled_overhead = ang >= 20.0 and dy >= 0.10 * th
+        bent_forearm_up = el_ok and f_ang >= 32.0 and f_dy >= 0.16 * th and dy >= -0.10 * th
+        if angled_overhead or bent_forearm_up:
+            cand_arms.add(arm_name)
+
+    return [(arm_name, arm_name in strict_arms) for arm_name in ("left", "right") if arm_name in cand_arms]
 
 
 def mask_version_for_uri(uri: str) -> str:
@@ -374,9 +436,9 @@ def extract_bout_features(
     reader = FrameReader(video_path, target_fps, start_sec, end_sec, maxsize=3 * batch_frames)
     reader.start()
     builder = BoutFeatureBuilder()
-    track_ref_votes: dict[int, list[float]] = {}
+    role_tracker = ActiveMatRoleTracker()
     last_ath_centers: dict[str, tuple[int, int]] = {}
-    crop_vote = StudentHandVote()  # only its causal crop geometry is used here; gating happens at scoring time
+    crop_votes = {"left": StudentHandVote(), "right": StudentHandVote()}
     timers = {"yolo": 0.0, "roles": 0.0, "sam2": 0.0, "pose_prep": 0.0, "pose_gpu": 0.0, "hands": 0.0, "student": 0.0, "wait_decode": 0.0}
     n_sam = 0
     frame_hw: tuple[int, int] | None = None
@@ -423,12 +485,12 @@ def extract_bout_features(
             dark: list[float] = []
             for bi in range(len(ids26)):
                 x0, y0, x1, y1 = boxes26[bi]
-                if not foreground_gate(boxes26[bi], w, h):
-                    dark.append(-1.0)  # background person: the referee vote is gated to 0, dark ratio not needed
+                if not wide_foreground_gate(boxes26[bi], w, h):
+                    dark.append(-1.0)  # tiny distant bleacher box: gated to 0, dark ratio not needed
                     continue
                 crop_b = bgr[max(0, int(y0)):min(h, int(y1)), max(0, int(x0)):min(w, int(x1))]
                 dark.append(fast_dark_suit_ratio(crop_b) if crop_b.size > 0 else 0.0)
-            ref_tid, role_map = assign_roles(track_ref_votes, ids26, boxes26, dark, w, h)
+            ref_tid, role_map = role_tracker.step(ids26, boxes26, dark, w, h)
             dets = [
                 {"xyxy": boxes26[bi], "tid": tid, "conf": float(confs[bi]) if bi < len(confs) else 0.0, "dark": dark[bi],
                  "poly": polys26[bi] if bi < len(polys26) else None}
@@ -444,19 +506,27 @@ def extract_bout_features(
             timers["roles"] += time.perf_counter() - t0
             sam_used = False
             if models.sam2 is not None and len(ath) < 2 and len(last_ath_centers) == 2:
-                t0 = time.perf_counter()
-                pts = [[list(last_ath_centers["athlete_a"])], [list(last_ath_centers["athlete_b"])]]
-                sres = models.sam2.predict(bgr, points=pts, labels=[[1], [1]], device=models.device, verbose=False)[0]
-                if sres.masks is not None and len(sres.masks.xy) >= 2:
-                    for idx_s, rname in enumerate(ATHLETE_ROLES):
-                        poly = sres.masks.xy[idx_s]
-                        if len(poly) >= 3:
-                            prev_tid = ath.get(rname, {}).get("tid")
-                            ath[rname] = {"tid": prev_tid, "poly": poly, "src": 2, "box": [
-                                float(poly[:, 0].min()), float(poly[:, 1].min()), float(poly[:, 0].max()), float(poly[:, 1].max())]}
-                            sam_used = True
-                n_sam += 1
-                timers["sam2"] += time.perf_counter() - t0
+                run_sam = True
+                if len(ath) == 1:
+                    only_box = next(iter(ath.values()))["box"]
+                    ocx = 0.5 * (only_box[0] + only_box[2])
+                    ocy = 0.5 * (only_box[1] + only_box[3])
+                    rad = 1.65 * max(only_box[2] - only_box[0], only_box[3] - only_box[1], 0.12 * max(w, h))
+                    run_sam = all(math.hypot(cx_l - ocx, cy_l - ocy) <= rad for cx_l, cy_l in last_ath_centers.values())
+                if run_sam:
+                    t0 = time.perf_counter()
+                    pts = [[list(last_ath_centers["athlete_a"])], [list(last_ath_centers["athlete_b"])]]
+                    sres = models.sam2.predict(bgr, points=pts, labels=[[1], [1]], device=models.device, verbose=False)[0]
+                    if sres.masks is not None and len(sres.masks.xy) >= 2:
+                        for idx_s, rname in enumerate(ATHLETE_ROLES):
+                            poly = sres.masks.xy[idx_s]
+                            if len(poly) >= 3:
+                                prev_tid = ath.get(rname, {}).get("tid")
+                                ath[rname] = {"tid": prev_tid, "poly": poly, "src": 2, "box": [
+                                    float(poly[:, 0].min()), float(poly[:, 1].min()), float(poly[:, 0].max()), float(poly[:, 1].max())]}
+                                sam_used = True
+                    n_sam += 1
+                    timers["sam2"] += time.perf_counter() - t0
 
             t0 = time.perf_counter()
             for rname, opp in (("athlete_a", "athlete_b"), ("athlete_b", "athlete_a")):
@@ -495,29 +565,26 @@ def extract_bout_features(
             rec = recs[j]
             rec["ref"]["kp"], rec["ref"]["sc"] = kp133, sc133
             ch, cw = rcrop.shape[:2]
-            post = classify_ref_arm_posture([(float(x) / cw, float(y) / ch) for x, y in kp133[:17]], layout="coco17")
-            arm = post.signaling_arm
-            if not (post.posture == "vertical_raise" and arm in ("left", "right")):
-                continue
-            r: dict[str, Any] = {"arm": arm, "zoom_ok": False, "mp_lms": None, "tile_ok": False}
-            h_rgb = extract_zoomed_hand_rgb(rcrop, kp133, arm)
-            if h_rgb is not None and h_rgb.size > 0 and models.mp_hand is not None:
-                r["zoom_ok"] = True
-                mp_res = models.mp_hand.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(h_rgb)))
-                if mp_res.hand_landmarks:
-                    r["mp_lms"] = np.array([[lm.x, lm.y, lm.z] for lm in mp_res.hand_landmarks[0]], dtype=np.float32)
             kp_frame = kp133[:, :2] + np.array(roff[:2], dtype=np.float32)
-            geom = crop_vote.hand_tile_geometry(kp_frame, sc133, arm, rec["t"])
-            if geom is not None:
-                (cx, cy), side = geom
-                bgr = batch[j][2]
-                r.update({"tile_ok": True, "tile_center": (cx, cy), "tile_side": side})
-                side_i = int(max(MIN_HAND_SIDE, round(side)))
-                r["crop_jpeg"] = _encode_jpeg(crop_pad(bgr, cx, cy, side_i))
-                if models.student is not None:
-                    tiles.append(build_student_hand_crop(bgr, (cx, cy), side))
-                    tile_slots.append(r)
-            rec["raises"].append(r)
+            for arm, is_strict in candidate_raise_arms(kp133, sc133, cw, ch):
+                r: dict[str, Any] = {"arm": arm, "strict": is_strict, "zoom_ok": False, "mp_lms": None, "tile_ok": False}
+                h_rgb = extract_zoomed_hand_rgb(rcrop, kp133, arm)
+                if h_rgb is not None and h_rgb.size > 0 and models.mp_hand is not None:
+                    r["zoom_ok"] = True
+                    mp_res = models.mp_hand.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(h_rgb)))
+                    if mp_res.hand_landmarks:
+                        r["mp_lms"] = np.array([[lm.x, lm.y, lm.z] for lm in mp_res.hand_landmarks[0]], dtype=np.float32)
+                geom = crop_votes[arm].hand_tile_geometry(kp_frame, sc133, arm, rec["t"])
+                if geom is not None:
+                    (cx, cy), side = geom
+                    bgr = batch[j][2]
+                    r.update({"tile_ok": True, "tile_center": (cx, cy), "tile_side": side})
+                    side_i = int(max(MIN_HAND_SIDE, round(side)))
+                    r["crop_jpeg"] = _encode_jpeg(crop_pad(bgr, cx, cy, side_i))
+                    if models.student is not None:
+                        tiles.append(build_student_hand_crop(bgr, (cx, cy), side))
+                        tile_slots.append(r)
+                rec["raises"].append(r)
         timers["hands"] += time.perf_counter() - t0
         if tiles:
             t0 = time.perf_counter()
@@ -566,11 +633,15 @@ def extract_bout_features(
 # ------------------------------------------------------------------------------------------- dense raise pass
 def _raise_episodes(builder: BoutFeatureBuilder, gap_sec: float = 1.0) -> list[list[dict[str, Any]]]:
     eps: list[list[dict[str, Any]]] = []
+    last_ep_by_arm: dict[str, int] = {}
     for r in builder.raises:
         t = builder.t[r["frame"]]
-        if eps and eps[-1][-1]["arm"] == r["arm"] and t - builder.t[eps[-1][-1]["frame"]] <= gap_sec:
-            eps[-1].append(r)
+        arm = str(r["arm"])
+        prev_ei = last_ep_by_arm.get(arm)
+        if prev_ei is not None and t - builder.t[eps[prev_ei][-1]["frame"]] <= gap_sec:
+            eps[prev_ei].append(r)
         else:
+            last_ep_by_arm[arm] = len(eps)
             eps.append([r])
     return eps
 

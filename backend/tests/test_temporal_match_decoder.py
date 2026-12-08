@@ -363,3 +363,78 @@ def test_numpy_classifier_save_load_and_end_to_end_scoring(tmp_path: Path) -> No
     )
     assert shard_rec["exact_pts"] is True
     assert shard_rec["pts_mae_best_side"] == 0.0
+
+
+def test_fx2_dual_arm_episodes_and_wide_shot_non_outlier() -> None:
+    builder = BoutFeatureBuilder()
+    w, h = 1280, 720
+    thumb = np.zeros((18, 32, 3), dtype=np.uint8)
+    kp_dual, sc_dual = _make_ref_pose(right_up=True, left_up=True)
+    # Scale skeleton down into an 80x130 wide-shot referee crop
+    kp_wide = kp_dual * np.array([80.0 / 240.0, 130.0 / 400.0], dtype=np.float32)
+
+    for k in range(18):
+        t_sec = round(k / 6.0, 4)
+        # Wide-shot active mat: athletes ~0.0065 area, referee ~0.0058 area right next to them
+        box_a = [510.0, 330.0, 610.0, 390.0]
+        box_b = [535.0, 345.0, 635.0, 405.0]
+        rbox = [550.0, 235.0, 598.0, 347.0]  # 48x112 -> area = 0.00583 (< 0.0085), rh_vs_ath > 0.85
+        rcrop = [535, 225, 615, 355]
+        raises = []
+        if 6 <= k <= 12:
+            raises.extend([
+                {
+                    "arm": "left",
+                    "strict": True,
+                    "zoom_ok": True,
+                    "mp_lms": None,
+                    "tile_ok": True,
+                    "tile_center": (585.0, 245.0),
+                    "tile_side": 44.0,
+                    "pv": np.array([0.85, 0.10, 0.05], dtype=np.float32),
+                    "ps": np.array([0.88, 0.03, 0.03, 0.03, 0.03], dtype=np.float32),
+                    "emb": np.zeros(768, dtype=np.float16),
+                },
+                {
+                    "arm": "right",
+                    "strict": True,
+                    "zoom_ok": True,
+                    "mp_lms": None,
+                    "tile_ok": True,
+                    "tile_center": (558.0, 245.0),
+                    "tile_side": 44.0,
+                    "pv": np.array([0.10, 0.10, 0.80], dtype=np.float32),
+                    "ps": np.array([0.12, 0.68, 0.05, 0.05, 0.10], dtype=np.float32),
+                    "emb": np.zeros(768, dtype=np.float16),
+                },
+            ])
+        builder.add_frame({
+            "t": t_sec,
+            "fi": k * 5,
+            "cut_score": 0.01,
+            "thumb": thumb,
+            "dets": [
+                {"xyxy": rbox, "tid": 1, "conf": 0.90, "dark": 0.45},
+                {"xyxy": box_a, "tid": 2, "conf": 0.88, "dark": 0.10},
+                {"xyxy": box_b, "tid": 3, "conf": 0.87, "dark": 0.15},
+            ],
+            "ref_tid": 1,
+            "ath": {
+                "athlete_a": {"tid": 2, "box": box_a, "src": 1, "pose": None},
+                "athlete_b": {"tid": 3, "box": box_b, "src": 1, "pose": None},
+            },
+            "sam_used": False,
+            "ref": {"box": rbox, "crop": rcrop, "lbox": [15.0, 10.0, 63.0, 122.0], "kp": kp_wide, "sc": sc_dual},
+            "raises": raises,
+        })
+
+    bf = builder.build({"match_id": "wide_dual_01", "fps": 6.0, "frame_hw": [h, w]})
+    episodes, _ = extract_candidate_episodes(bf.arrays, bf.frame_hw, fps=6.0)
+    assert len(episodes) == 2
+    by_arm = {ep.arm: ep for ep in episodes}
+    assert set(by_arm) == {"left", "right"}
+    assert by_arm["left"].n_r == 7 and by_arm["right"].n_r == 7
+    assert by_arm["left"].p_pts_mean > 0.80 and by_arm["right"].p_pts_mean < 0.20
+    # Commensurate wide-shot active-mat referee is NOT flagged as a background multi-mat outlier
+    assert not by_arm["left"].p6_outlier
+    assert not by_arm["right"].p6_outlier

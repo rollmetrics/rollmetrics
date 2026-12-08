@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -295,8 +295,10 @@ class SoftIBJJFStateGraph:
                         if ha > 0.28 and math.hypot(wfx - float(cx_a), wfy - float(cy_a)) < 0.18:
                             winner_cue[fk] = 1.0
 
-        # Also check student non-point raises (penalty / advantage) for non-point tallies
-        r_frame_map = {int(f): idx for idx, f in enumerate(arrays.get("r_frame", []))}
+        # Also check student non-point raises (penalty / advantage) for non-point tallies (supports dual-arm frames)
+        r_frames_by_k: dict[int, list[int]] = defaultdict(list)
+        for idx_rf, f_rf in enumerate(arrays.get("r_frame", [])):
+            r_frames_by_k[int(f_rf)].append(idx_rf)
         r_tile_ok = arrays.get("r_tile_ok", np.zeros(0, dtype=bool))
         r_ps = arrays.get("r_ps", np.zeros((0, 5), dtype=np.float32))
         r_arm_arr = arrays.get("r_arm", np.zeros(0, dtype=np.int8))
@@ -535,15 +537,15 @@ class SoftIBJJFStateGraph:
                 parou_streak = 0
 
             # Horizontal advantage or student-confirmed advantage/penalty
-            ri = r_frame_map.get(k)
             st_adv_arm = 0
             st_pen_arm = 0
-            if ri is not None and ri < len(r_tile_ok) and bool(r_tile_ok[ri]) and np.all(np.isfinite(r_ps[ri])):
-                arm_sign = 1 if int(r_arm_arr[ri]) == 1 else -1
-                if float(r_ps[ri, 1]) >= 0.62 and float(r_ps[ri, 0]) < 0.25:
-                    st_adv_arm = arm_sign
-                elif float(r_ps[ri, 2]) >= 0.65 and float(r_ps[ri, 0]) < 0.25:
-                    st_pen_arm = arm_sign
+            for ri in r_frames_by_k.get(k, ()):
+                if ri < len(r_tile_ok) and bool(r_tile_ok[ri]) and np.all(np.isfinite(r_ps[ri])):
+                    arm_sign = 1 if int(r_arm_arr[ri]) == 1 else -1
+                    if float(r_ps[ri, 1]) >= 0.62 and float(r_ps[ri, 0]) < 0.25 and st_adv_arm == 0:
+                        st_adv_arm = arm_sign
+                    elif float(r_ps[ri, 2]) >= 0.65 and float(r_ps[ri, 0]) < 0.25 and st_pen_arm == 0:
+                        st_pen_arm = arm_sign
 
             eff_adv = st_adv_arm if st_adv_arm != 0 else int(adv_arm_cue[k])
             if eff_adv == 1:
@@ -702,25 +704,56 @@ def extract_candidate_episodes(
     ref_box = arrays["ref_box"]
     ref_has_kp = arrays["ref_has_kp"]
 
-    # Base episodes match feature_extractor._raise_episodes (gap <= 1.0s, same r_arm) for dr_episode alignment
+    # Base episodes match feature_extractor._raise_episodes (per-arm in fx2; sequential in fx1) for dr_episode alignment
+    frame_arm_seen: dict[int, set[int]] = defaultdict(set)
+    for ri in range(len(r_frame)):
+        frame_arm_seen[int(r_frame[ri])].add(int(r_arm[ri]))
+    dual_frames: set[int] = {fk for fk, arms_set in frame_arm_seen.items() if len(arms_set) >= 2}
+    per_arm_grouping = "r_strict" in arrays or bool(dual_frames)
+
     base_eps: list[dict[str, Any]] = []
+    last_base_by_arm: dict[int, int] = {}
     for ri in range(len(r_frame)):
         fk = int(r_frame[ri])
-        if base_eps and base_eps[-1]["arm_int"] == int(r_arm[ri]) and (float(t[fk]) - base_eps[-1]["t1"]) <= 1.0:
+        arm_i = int(r_arm[ri])
+        if per_arm_grouping:
+            prev_bi = last_base_by_arm.get(arm_i)
+            if prev_bi is not None and (float(t[fk]) - base_eps[prev_bi]["t1"]) <= 1.0:
+                base_eps[prev_bi]["r_idxs"].append(ri)
+                base_eps[prev_bi]["fks"].append(fk)
+                base_eps[prev_bi]["t1"] = float(t[fk])
+            else:
+                last_base_by_arm[arm_i] = len(base_eps)
+                base_eps.append({
+                    "base_eis": [len(base_eps)],
+                    "arm_int": arm_i,
+                    "r_idxs": [ri],
+                    "fks": [fk],
+                    "t0": float(t[fk]),
+                    "t1": float(t[fk]),
+                })
+        elif base_eps and base_eps[-1]["arm_int"] == arm_i and (float(t[fk]) - base_eps[-1]["t1"]) <= 1.0:
             base_eps[-1]["r_idxs"].append(ri)
             base_eps[-1]["fks"].append(fk)
             base_eps[-1]["t1"] = float(t[fk])
         else:
             base_eps.append({
                 "base_eis": [len(base_eps)],
-                "arm_int": int(r_arm[ri]),
+                "arm_int": arm_i,
                 "r_idxs": [ri],
                 "fks": [fk],
                 "t0": float(t[fk]),
                 "t1": float(t[fk]),
             })
 
+    def _is_dual_episode(fks_sub: list[int]) -> bool:
+        if not dual_frames or not fks_sub:
+            return False
+        return sum(1 for fk_s in fks_sub if fk_s in dual_frames) >= max(1, int(0.25 * len(fks_sub)))
+
     def _resolve_base_arm(fks_sub: list[int], default_arm_int: int) -> int:
+        if _is_dual_episode(fks_sub):
+            return default_arm_int
         kps_sub = ref_kp[fks_sub]
         th_sub = np.linalg.norm(0.5 * (kps_sub[:, 11] + kps_sub[:, 12]) - 0.5 * (kps_sub[:, 5] + kps_sub[:, 6]), axis=1) + 1e-6
         fc_sub = np.clip(np.abs(kps_sub[:, 5, 0] - kps_sub[:, 6, 0]) / th_sub, 0.0, 1.2)
@@ -735,19 +768,45 @@ def extract_candidate_episodes(
         be["resolved_arm_int"] = _resolve_base_arm(be["fks"], be["arm_int"])
 
     merged_eps: list[dict[str, Any]] = []
-    for be in base_eps:
-        if (
-            merged_eps
-            and merged_eps[-1]["resolved_arm_int"] == be["resolved_arm_int"]
-            and (be["t0"] - merged_eps[-1]["t1"]) <= merge_gap_sec
-        ):
-            prev = merged_eps[-1]
-            prev["base_eis"].extend(be["base_eis"])
-            prev["r_idxs"].extend(be["r_idxs"])
-            prev["fks"].extend(be["fks"])
-            prev["t1"] = be["t1"]
-        else:
-            merged_eps.append(dict(be))
+    if per_arm_grouping:
+        last_merged_by_arm: dict[int, int] = {}
+        for be in base_eps:
+            arm_res = int(be["resolved_arm_int"])
+            prev_mi = last_merged_by_arm.get(arm_res)
+            if (
+                prev_mi is not None
+                and (be["t0"] - merged_eps[prev_mi]["t1"]) <= merge_gap_sec
+                and (merged_eps[prev_mi]["t0"] - be["t1"]) <= merge_gap_sec
+            ):
+                prev = merged_eps[prev_mi]
+                prev["base_eis"].extend(be["base_eis"])
+                prev["r_idxs"].extend(be["r_idxs"])
+                prev["fks"].extend(be["fks"])
+                prev["t0"] = min(prev["t0"], be["t0"])
+                prev["t1"] = max(prev["t1"], be["t1"])
+            else:
+                last_merged_by_arm[arm_res] = len(merged_eps)
+                merged_eps.append(dict(be))
+        for me_item in merged_eps:
+            if len(me_item["r_idxs"]) > 1:
+                ord_r = sorted(range(len(me_item["r_idxs"])), key=lambda idx_o: (me_item["fks"][idx_o], me_item["r_idxs"][idx_o]))
+                me_item["r_idxs"] = [me_item["r_idxs"][idx_o] for idx_o in ord_r]
+                me_item["fks"] = [me_item["fks"][idx_o] for idx_o in ord_r]
+        merged_eps.sort(key=lambda x: (x["t0"], x["resolved_arm_int"]))
+    else:
+        for be in base_eps:
+            if (
+                merged_eps
+                and merged_eps[-1]["resolved_arm_int"] == be["resolved_arm_int"]
+                and (be["t0"] - merged_eps[-1]["t1"]) <= merge_gap_sec
+            ):
+                prev = merged_eps[-1]
+                prev["base_eis"].extend(be["base_eis"])
+                prev["r_idxs"].extend(be["r_idxs"])
+                prev["fks"].extend(be["fks"])
+                prev["t1"] = be["t1"]
+            else:
+                merged_eps.append(dict(be))
 
     dr_ep = arrays.get("dr_episode", np.zeros(0, dtype=np.int32))
     dr_t = arrays.get("dr_t", np.zeros(0, dtype=np.float64))
@@ -891,7 +950,7 @@ def extract_candidate_episodes(
         r_wr_up = (kps[:, 6, 1] - kps[:, 10, 1]) / torso_hs
         l_wr_up = (kps[:, 5, 1] - kps[:, 9, 1]) / torso_hs
         arm_vote_r = float(np.sum((0.25 + frontal_clarity) * (r_wr_up - l_wr_up)))
-        if abs(arm_vote_r) > 0.15 * len(fks):
+        if (not _is_dual_episode(fks)) and abs(arm_vote_r) > 0.15 * len(fks):
             arm_str = "right" if arm_vote_r > 0 else "left"
         else:
             arm_str = "right" if me["resolved_arm_int"] == 1 else "left"
@@ -1162,7 +1221,7 @@ def extract_candidate_episodes(
         ], dtype=np.float32)
 
         p6_feats = np.array([
-            math.log(max(0.003, med_area) / 0.03), float(np.clip(rh_vs_ath, 0.3, 3.0)), float(np.clip(rh_rel_fg_dark, 0.3, 2.0)),
+            math.log(max(0.002, med_area) / 0.03), float(np.clip(rh_vs_ath, 0.3, 3.0)), float(np.clip(rh_rel_fg_dark, 0.3, 2.0)),
             local_ath_dx, local_ath_dist, bg_above_ath, fg_below_ath, tid_share,
             log_tile_px, tile_px_extreme, alt_fg_dark_frac, torso_upright / 5.0, box_aspect / 5.0,
         ], dtype=np.float32)
@@ -1183,7 +1242,7 @@ def extract_candidate_episodes(
         seq = np.nan_to_num(seq, nan=0.0, posinf=0.0, neginf=0.0)
 
         p6_outlier = bool(
-            med_area < 0.0085 or torso_upright < 0.8 or box_aspect < 1.35
+            med_area < 0.0025 or (med_area < 0.0085 and rh_vs_ath < 0.75) or torso_upright < 0.8 or box_aspect < 1.35
             or (rh_vs_ath < 0.72 and local_ath_dist > 0.26)
             or bg_above_ath > 0.24 or fg_below_ath > 0.22 or alt_fg_dark_frac > 0.5
         )

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from rollmetrics.video.cv_referee_cascade import compute_referee_attire_ratios
 from rollmetrics.video.feature_cache import (
+    ActiveMatRoleTracker,
     BoutFeatureBuilder,
     BoutFeatures,
     CachedScorerSettings,
@@ -18,11 +19,15 @@ from rollmetrics.video.feature_cache import (
     compare_tallies,
     pack_bytes,
     score_from_cache,
+    wide_foreground_gate,
 )
 from rollmetrics.video.feature_extractor import (
+    EXTRACTOR_VERSION,
     BatchedTopDownPose,
     GpuSampler,
     _bucket,
+    _raise_episodes,
+    candidate_raise_arms,
     extract_bout_features,
     extractor_version_name,
     fast_dark_suit_ratio,
@@ -234,9 +239,75 @@ def test_assign_roles_and_versions() -> None:
     assert ref2 is None and set(roles2.values()) == {"athlete_a", "athlete_b"}
     assert mask_version_for_uri("gs://b/factory_clips_hd/x/masked.mp4") == "hudmask_v1"
     assert mask_version_for_uri("gs://b/factory_clips_hd/x/masked_v2.mp4") == "hudmask_v2"
-    assert extractor_version_name(rtmw_mode="performance", sam2=True, fps=6.0) == "fx1-rtmwperf-sam2-st1-6fps"
+    assert EXTRACTOR_VERSION == "fx2-wide-prox-raise-6fps"
+    assert extractor_version_name(rtmw_mode="performance", sam2=True, fps=6.0) == "fx2-wide-prox-raise-6fps"
+    assert extractor_version_name(rtmw_mode="balanced", sam2=False, fps=6.0) == "fx2-wide-prox-raise-rtmwbal-nosam-st1-6fps"
     assert cache_prefix("gs://r/", "fx", "m", "id") == "gs://r/fx/m/id"
     assert _bucket(3) == 4 and _bucket(100) == 100
+
+
+def test_fx2_wide_prox_role_tracker_and_dual_angled_raises() -> None:
+    w, h = 1280, 720
+    tracker = ActiveMatRoleTracker()
+    # Wide-shot Smoothcomp layout:
+    # tid 10: center-mat referee (area ~0.0056 < 0.012, cx=0.45, upright dark suit)
+    # tid 11: center-mat merged grappling pair (area ~0.0070, cx=0.43, horizontal ground box)
+    # tid 99: adjacent-mat referee on far right edge (area ~0.016 > 0.012, cx=0.96, upright dark suit)
+    # tid 88: distant bleacher spectator (area ~0.0013, foot=0.36)
+    boxes = np.array([
+        [554.0, 220.0, 600.0, 332.0],   # tid 10: area 5152 / 921600 = 0.00559, cx=0.451, foot=0.461, asp=2.43
+        [495.0, 330.0, 605.0, 390.0],   # tid 11: area 6600 / 921600 = 0.00716, cx=0.430, foot=0.542, asp=0.55
+        [1200.0, 210.0, 1265.0, 440.0],  # tid 99: area 14950 / 921600 = 0.01622, cx=0.963, foot=0.611, asp=3.54
+        [300.0, 225.0, 332.0, 262.0],   # tid 88: area 1184 / 921600 = 0.00128, cx=0.247, foot=0.364
+    ], dtype=float)
+    assert wide_foreground_gate(boxes[0], w, h)
+    assert not wide_foreground_gate(boxes[3], w, h)
+
+    for _ in range(6):
+        ref_tid, roles = tracker.step([10, 11, 99, 88], boxes, [0.44, 0.20, 0.42, -1.0], w, h)
+    assert ref_tid == 10
+    assert roles[10] == "referee"
+    assert roles[11] == "athlete_a"
+    assert 88 not in roles  # bleacher spectator excluded so merged athletes do not pair with bleachers
+
+    # Dual-arm raise + angled raise detection in candidate_raise_arms
+    kp_both, sc_both = _ref_kp133()
+    kp_both[7], kp_both[9] = [55.0, 75.0], [55.0, 25.0]  # raise left arm vertically too
+    arms_both = candidate_raise_arms(kp_both, sc_both, 200, 200)
+    assert arms_both == [("left", True), ("right", True)]
+
+    kp_angled, sc_angled = _ref_kp133()
+    # Right arm neutral down; left arm angled 28 deg above shoulder (below strict 48 deg gate)
+    kp_angled[8], kp_angled[10] = [125.0, 115.0], [125.0, 148.0]
+    kp_angled[7], kp_angled[9] = [52.0, 74.0], [30.0, 53.0]
+    arms_angled = candidate_raise_arms(kp_angled, sc_angled, 200, 200)
+    assert arms_angled == [("left", False)]
+
+    # Dual-arm frames inside BoutFeatureBuilder + _raise_episodes + score_from_cache
+    builder = BoutFeatureBuilder()
+    thumb = np.zeros((18, 32, 3), dtype=np.uint8)
+    for k in range(4):
+        builder.add_frame({
+            "t": k / 6.0,
+            "fi": k * 5,
+            "thumb": thumb,
+            "dets": [],
+            "ref_tid": 1,
+            "ath": {},
+            "ref": {"box": [10.0, 10.0, 90.0, 190.0], "crop": [0, 0, 200, 200], "lbox": [10.0, 10.0, 90.0, 190.0],
+                    "kp": kp_both, "sc": sc_both},
+            "raises": [
+                {"arm": "left", "strict": True, "tile_ok": True, "pv": [0.1, 0.8, 0.1], "ps": [0.2, 0.6, 0.05, 0.05, 0.1]},
+                {"arm": "right", "strict": True, "tile_ok": True, "pv": [0.85, 0.1, 0.05], "ps": [0.92, 0.02, 0.02, 0.02, 0.02]},
+            ],
+        })
+    eps = _raise_episodes(builder)
+    assert len(eps) == 2 and len(eps[0]) == 4 and len(eps[1]) == 4
+    bf_dual = builder.build({"match_id": "dual", "frame_hw": [240, 320]})
+    assert bf_dual["r_strict"].shape == (8,) and bool(bf_dual["r_strict"].all())
+    tally_dual, extras_dual = score_from_cache(bf_dual, CachedScorerSettings(value_threshold=0.8, nonpoints_threshold=0.6))
+    assert extras_dual["posture_mismatch"] == 0
+    assert tally_dual.frames_processed == 4
 
 
 def test_builder_empty_and_storage(tmp_path: Path) -> None:

@@ -59,7 +59,7 @@ FAST_NPZ_KEYS: tuple[str, ...] = (
     "ref_tid", "ath_tid", "ath_box", "sam_used",
     "ath_kp", "ath_sc", "ath_has_pose",
     "ref_box", "ref_crop", "ref_kp", "ref_sc", "ref_has_kp",
-    "r_frame", "r_arm", "r_mp_found", "r_mp_lms",
+    "r_frame", "r_arm", "r_strict", "r_mp_found", "r_mp_lms",
     "r_tile_ok", "r_tile_center", "r_tile_side", "r_pv", "r_ps", "r_emb",
     "dr_t", "dr_episode", "dr_arm", "dr_mp_lms", "dr_tile_ok", "dr_pv", "dr_ps", "dr_emb",
 )
@@ -712,11 +712,30 @@ def run_oof_cv(
     prec_all = a_all["tp"] / max(1.0, a_all["cv"])
     f1_all = 2 * rec_all * prec_all / max(1e-9, rec_all + prec_all)
 
+    by_fam_out: dict[str, dict[str, Any]] = {}
+    for f, s in agg["by_family"].items():
+        fa = ev_agg[f]
+        f_rec = fa["tp"] / max(1.0, fa["gt"])
+        f_prec = fa["tp"] / max(1.0, fa["cv"])
+        f_f1 = 2 * f_rec * f_prec / max(1e-9, f_rec + f_prec)
+        by_fam_out[f] = {
+            "points_mae": s["points_mae"],
+            "exact_pts_count": s["exact_pts_count"],
+            "exact_pts_pct": s["exact_pts_pct"],
+            "recall": round(f_rec, 3),
+            "precision": round(f_prec, 3),
+            "f1": round(f_f1, 3),
+            "value_acc": round(fa["val_ok"] / max(1.0, fa["val_n"]), 3),
+            "side_consistency": round(fa["side_ok"] / max(1.0, fa["side_n"]), 3),
+            "cv_events": int(fa["cv"]),
+            "gt_events": int(fa["gt"]),
+        }
+
     summary_metrics = {
         "points_mae": agg["overall"]["points_mae"],
         "exact_pts_count": agg["overall"]["exact_pts_count"],
         "exact_pts_pct": agg["overall"]["exact_pts_pct"],
-        "by_family": {f: {"points_mae": s["points_mae"], "exact_pts_count": s["exact_pts_count"]} for f, s in agg["by_family"].items()},
+        "by_family": by_fam_out,
         "cv_events": int(a_all["cv"]),
         "recall": round(rec_all, 3),
         "precision": round(prec_all, 3),
