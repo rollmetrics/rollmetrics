@@ -6,6 +6,7 @@ import asyncio
 import base64
 import contextlib
 import hashlib
+import html as html_lib
 import inspect
 import json
 import logging
@@ -7552,6 +7553,236 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             download=bool(download),
         )
 
+    def _build_share_meta(
+        app_cfg: Settings,
+        token: str,
+        *,
+        tab: str = "",
+    ) -> dict[str, Any] | None:
+        if not SAFE_FILENAME_RE.match(token) or ".." in token:
+            return None
+        record = _get_share_record(app_cfg, token)
+        if not record:
+            return None
+        match_id = str(record.get("match_id") or "").strip()
+        match = _resolve_match_by_id_unscoped(app_cfg, match_id)
+        if not match:
+            return None
+        best_reel = _resolve_latest_highlight_reels_by_match(app_cfg).get(match_id)
+        is_reel_focus = tab.strip().lower() == "reel" or best_reel is not None
+        ath_a = str((match.get("athlete_a") or {}).get("name") or "").strip()
+        ath_b = str((match.get("athlete_b") or {}).get("name") or "").strip()
+        match_label = (
+            f"{ath_a} vs. {ath_b}"
+            if ath_a and ath_b
+            else str(match.get("title") or match.get("pill") or "Match Breakdown").strip()
+        )
+        title = f"{match_label} | Highlight Reel" if is_reel_focus else f"{match_label} | RollMetrics"
+        description = (
+            f"Watch the highlight reel and full match breakdown of {match_label} on RollMetrics."
+            if is_reel_focus
+            else f"Watch the full match breakdown of {match_label} on RollMetrics."
+        )
+        base_url = app_cfg.public_url.rstrip("/")
+        tab_suffix = "?tab=reel" if tab.strip().lower() == "reel" else ""
+        reel_ver = str((best_reel or {}).get("filename") or match_id)[-12:]
+        img_tab = "&tab=reel" if is_reel_focus else ""
+        return {
+            "token": token,
+            "match_id": match_id,
+            "match": match,
+            "reel": best_reel,
+            "is_reel_focus": is_reel_focus,
+            "title": title,
+            "description": description,
+            "canonical_url": f"{base_url}/share/{token}{tab_suffix}",
+            "og_image_url": f"{base_url}/api/share/{token}/og-card.jpg?v={reel_ver}{img_tab}",
+            "oembed_url": f"{base_url}/api/share/{token}/oembed.json{tab_suffix}",
+        }
+
+    def _inject_share_meta_into_html(raw_html: str, meta: dict[str, Any]) -> str:
+        t = html_lib.escape(str(meta["title"]), quote=True)
+        d = html_lib.escape(str(meta["description"]), quote=True)
+        u = html_lib.escape(str(meta["canonical_url"]), quote=True)
+        img = html_lib.escape(str(meta["og_image_url"]), quote=True)
+        oem = html_lib.escape(str(meta["oembed_url"]), quote=True)
+
+        out = re.sub(r"<title>.*?</title>", f"<title>{t}</title>", raw_html, count=1, flags=re.DOTALL)
+        out = re.sub(
+            r'<link\s+rel="canonical"\s+href="[^"]*"\s*/?>',
+            f'<link rel="canonical" href="{u}" />',
+            out,
+            count=1,
+        )
+        out = re.sub(
+            r'<link\s+rel="alternate"\s+type="application/json\+oembed"[^>]*/>',
+            f'<link rel="alternate" type="application/json+oembed" href="{oem}" title="{t}" />',
+            out,
+            count=1,
+            flags=re.DOTALL,
+        )
+        replacements = [
+            (r'(<meta\s+name="description"\s+content=")[^"]*(")', rf"\g<1>{d}\g<2>"),
+            (r'(<meta\s+property="og:url"\s+content=")[^"]*(")', rf"\g<1>{u}\g<2>"),
+            (r'(<meta\s+property="og:title"\s+content=")[^"]*(")', rf"\g<1>{t}\g<2>"),
+            (r'(<meta\s+property="og:description"\s+content=")[^"]*(")', rf"\g<1>{d}\g<2>"),
+            (r'(<meta\s+property="og:image"\s+content=")[^"]*(")', rf"\g<1>{img}\g<2>"),
+            (r'(<meta\s+property="og:image:secure_url"\s+content=")[^"]*(")', rf"\g<1>{img}\g<2>"),
+            (r'(<meta\s+property="og:image:type"\s+content=")[^"]*(")', r"\g<1>image/jpeg\g<2>"),
+            (r'(<meta\s+property="og:image:alt"\s+content=")[^"]*(")', rf"\g<1>{t}\g<2>"),
+            (r'(<meta\s+name="twitter:url"\s+content=")[^"]*(")', rf"\g<1>{u}\g<2>"),
+            (r'(<meta\s+name="twitter:title"\s+content=")[^"]*(")', rf"\g<1>{t}\g<2>"),
+            (r'(<meta\s+name="twitter:description"\s+content=")[^"]*(")', rf"\g<1>{d}\g<2>"),
+            (r'(<meta\s+name="twitter:image"\s+content=")[^"]*(")', rf"\g<1>{img}\g<2>"),
+            (r'(<meta\s+name="twitter:image:alt"\s+content=")[^"]*(")', rf"\g<1>{t}\g<2>"),
+        ]
+        for pattern, repl in replacements:
+            out = re.sub(pattern, repl, out, count=1, flags=re.DOTALL)
+        return out
+
+    @application.get("/api/share/{token}/oembed.json")
+    async def get_shared_match_oembed(
+        token: str,
+        app_cfg: SettingsDep,
+        tab: str = Query(default=""),
+    ) -> dict[str, Any]:
+        meta = _build_share_meta(app_cfg, token, tab=tab)
+        if meta is None:
+            raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
+        base_url = app_cfg.public_url.rstrip("/")
+        return {
+            "version": "1.0",
+            "type": "link",
+            "title": meta["title"],
+            "author_name": "RollMetrics",
+            "author_url": f"{base_url}/",
+            "provider_name": "RollMetrics",
+            "provider_url": f"{base_url}/",
+            "thumbnail_url": meta["og_image_url"],
+            "thumbnail_width": 1200,
+            "thumbnail_height": 630,
+        }
+
+    @application.api_route(
+        "/api/share/{token}/og-card.jpg",
+        methods=["GET", "HEAD"],
+        response_model=None,
+    )
+    def get_shared_match_og_card(
+        token: str,
+        request: Request,
+        app_cfg: SettingsDep,
+        tab: str = Query(default=""),
+    ) -> Response:
+        meta = _build_share_meta(app_cfg, token, tab=tab)
+        if meta is None:
+            raise HTTPException(status_code=404, detail="Shared breakdown link not found.")
+        match_id = str(meta["match_id"])
+        match = meta["match"]
+        best_reel = meta["reel"]
+        is_reel_focus = bool(meta["is_reel_focus"])
+
+        poster_dir = app_cfg.runtime_dir / "posters"
+        poster_dir.mkdir(parents=True, exist_ok=True)
+        reel_tag = (
+            hashlib.sha256(str(best_reel.get("filename") or "").encode("utf-8")).hexdigest()[:10]
+            if isinstance(best_reel, dict) and best_reel.get("filename")
+            else "noreel"
+        )
+        variant = "reel" if is_reel_focus else "match"
+        card_path = poster_dir / f"og_share_{match_id}_{variant}_{reel_tag}.jpg"
+
+        if not card_path.is_file() or card_path.stat().st_size < 2000:
+            from rollmetrics.video.og_card import (
+                extract_preview_frame_to_jpeg,
+                render_share_og_card,
+            )
+
+            ffmpeg_bin = _resolve_ffmpeg_bin()
+            bucket = (app_cfg.gcs_bucket or "").strip()
+            gcs_token = _get_gcs_bearer_token() if bucket else None
+            gcs_headers = f"Authorization: Bearer {gcs_token}\r\n" if gcs_token else None
+
+            reel_frame_path: Path | None = None
+            if isinstance(best_reel, dict) and best_reel.get("filename"):
+                rname = str(best_reel["filename"])
+                r_cache = poster_dir / f"reel_frame_{match_id}_{reel_tag}.jpg"
+                if r_cache.is_file() and r_cache.stat().st_size >= 1000:
+                    reel_frame_path = r_cache
+                else:
+                    local_reel = (app_cfg.runtime_dir / "renders" / rname).resolve()
+                    r_dur = float(best_reel.get("duration_sec") or 20.0)
+                    r_seek = max(2.0, min(18.0, r_dur * 0.28))
+                    if local_reel.is_file() and local_reel.stat().st_size > 1024:
+                        reel_frame_path = extract_preview_frame_to_jpeg(
+                            str(local_reel),
+                            r_cache,
+                            seek_sec=r_seek,
+                            ffmpeg_bin=ffmpeg_bin,
+                        )
+                    elif bucket and gcs_headers:
+                        reel_frame_path = extract_preview_frame_to_jpeg(
+                            f"https://storage.googleapis.com/{bucket}/renders/{rname}",
+                            r_cache,
+                            seek_sec=r_seek,
+                            headers=gcs_headers,
+                            ffmpeg_bin=ffmpeg_bin,
+                        )
+
+            action_frame_path: Path | None = None
+            match_poster = poster_dir / f"{match_id}.jpg"
+            if match_poster.is_file() and match_poster.stat().st_size >= 1000:
+                action_frame_path = match_poster
+            elif reel_frame_path is None:
+                events = match.get("events") if isinstance(match.get("events"), list) else []
+                seek_match = 30.0
+                if events and isinstance(events[0], dict):
+                    mid_ev = events[min(len(events) - 1, max(0, len(events) // 2))]
+                    if isinstance(mid_ev, dict) and float(mid_ev.get("video_sec") or 0) > 1.0:
+                        seek_match = float(mid_ev["video_sec"])
+                local_vid = _try_resolve_local_media_video(
+                    match.get("video_path"), app_cfg, match_id=match_id
+                )
+                if local_vid is not None:
+                    action_frame_path = extract_preview_frame_to_jpeg(
+                        str(local_vid),
+                        match_poster,
+                        seek_sec=seek_match,
+                        ffmpeg_bin=ffmpeg_bin,
+                    )
+                elif bucket and gcs_headers:
+                    gcs_obj = str(match.get("gcs_object") or f"matches/{match_id}.mp4").lstrip("/")
+                    action_frame_path = extract_preview_frame_to_jpeg(
+                        f"https://storage.googleapis.com/{bucket}/{gcs_obj}",
+                        match_poster,
+                        seek_sec=seek_match,
+                        headers=gcs_headers,
+                        ffmpeg_bin=ffmpeg_bin,
+                    )
+
+            render_share_og_card(
+                card_path,
+                match=match,
+                action_frame_path=action_frame_path,
+                reel_frame_path=reel_frame_path,
+                is_reel_focus=is_reel_focus,
+            )
+
+        if request.method.upper() == "HEAD":
+            return Response(
+                status_code=status.HTTP_200_OK,
+                media_type="image/jpeg",
+                headers={
+                    "Content-Length": str(card_path.stat().st_size),
+                    "Cache-Control": "public, max-age=3600",
+                },
+            )
+        return FileResponse(
+            card_path,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
     @application.get("/api/share/{token}/athlete-crop/{slot}")
     async def get_shared_match_athlete_crop(
         token: str,
@@ -9757,8 +9988,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def redirect_legacy_pitch() -> RedirectResponse:
         return RedirectResponse(url="/", status_code=302)
 
+    @application.get("/oembed.json", response_model=None)
+    async def serve_dynamic_oembed(
+        app_cfg: SettingsDep,
+        url: str = Query(default=""),
+    ) -> Response:
+        if url:
+            from urllib.parse import parse_qs, urlparse
+
+            parsed = urlparse(url)
+            m_tok = re.match(r"^/share/([^/]+?)/?$", parsed.path or "")
+            if m_tok:
+                tok = m_tok.group(1)
+                qs = parse_qs(parsed.query)
+                tab_val = (qs.get("tab") or [""])[0]
+                meta = _build_share_meta(app_cfg, tok, tab=tab_val)
+                if meta is not None:
+                    base_url = app_cfg.public_url.rstrip("/")
+                    return JSONResponse(
+                        {
+                            "version": "1.0",
+                            "type": "link",
+                            "title": meta["title"],
+                            "author_name": "RollMetrics",
+                            "author_url": f"{base_url}/",
+                            "provider_name": "RollMetrics",
+                            "provider_url": f"{base_url}/",
+                            "thumbnail_url": meta["og_image_url"],
+                            "thumbnail_width": 1200,
+                            "thumbnail_height": 630,
+                        },
+                        headers={"Cache-Control": "public, max-age=3600"},
+                    )
+        static_oembed = dist_dir / "oembed.json"
+        if static_oembed.is_file():
+            return FileResponse(static_oembed, headers={"Cache-Control": "public, max-age=86400"})
+        base_url = app_cfg.public_url.rstrip("/")
+        return JSONResponse(
+            {
+                "version": "1.0",
+                "type": "link",
+                "title": "RollMetrics",
+                "author_name": "RollMetrics",
+                "author_url": f"{base_url}/",
+                "provider_name": "RollMetrics",
+                "provider_url": f"{base_url}/",
+                "thumbnail_url": f"{base_url}/og-card.png?v=2",
+                "thumbnail_width": 1200,
+                "thumbnail_height": 630,
+            },
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     @application.api_route("/{full_path:path}", methods=["GET", "HEAD"], response_model=None)
-    async def serve_spa_fallback(full_path: str) -> FileResponse | HTMLResponse:
+    async def serve_spa_fallback(
+        full_path: str,
+        request: Request,
+        app_cfg: SettingsDep,
+    ) -> FileResponse | HTMLResponse:
         if full_path.startswith(("api/", "ws/", "healthz")):
             raise HTTPException(status_code=404, detail="Route not found.")
         if dist_dir.is_dir():
@@ -9769,6 +10056,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return FileResponse(static_candidate, headers={"Cache-Control": cache_hdr})
             index_html = dist_dir / "index.html"
             if index_html.is_file():
+                share_match = re.match(r"^share/([^/]+?)/?$", full_path)
+                if share_match:
+                    meta = _build_share_meta(
+                        app_cfg,
+                        share_match.group(1),
+                        tab=request.query_params.get("tab", ""),
+                    )
+                    if meta is not None:
+                        rendered = _inject_share_meta_into_html(
+                            index_html.read_text(encoding="utf-8"),
+                            meta,
+                        )
+                        return HTMLResponse(rendered, headers={"Cache-Control": "no-cache"})
                 return FileResponse(index_html, headers={"Cache-Control": "no-cache"})
         raise HTTPException(status_code=404, detail="Frontend bundle not built.")
 

@@ -739,29 +739,28 @@ export function HighlightReelModal({
               src={withAuthUrl(job.url)}
             />
             <div className="highlight-preview-actions">
-              <span className="highlight-ready-meta">
-                {job.clip_count} {job.clip_count === 1 ? "clip" : "clips"} ·{" "}
-                {job.duration_sec.toFixed(1)}s
-              </span>
-              <div className="highlight-preview-cta-group">
-                <button
-                  type="button"
-                  className="mini-btn"
-                  data-testid="reel-generate-btn"
-                  disabled={attaching || isRendering || loadingPlan || selectedClips.length === 0}
-                  onClick={() => void handleGenerate()}
-                >
-                  Remake
-                </button>
-                <a
-                  href={withAuthUrl(job.download_url)}
-                  download={job.filename}
-                  className="highlight-download-btn"
-                  data-testid="reel-download-btn"
-                >
-                  Download MP4
-                </a>
-              </div>
+              <a
+                href={withAuthUrl(job.download_url)}
+                download={job.filename}
+                className="inline-reel-download-btn"
+                data-testid="reel-download-btn"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Download</span>
+              </a>
+              <button
+                type="button"
+                className="inline-reel-edit-btn"
+                data-testid="reel-generate-btn"
+                disabled={attaching || isRendering || loadingPlan || selectedClips.length === 0}
+                onClick={() => void handleGenerate()}
+              >
+                Remake
+              </button>
             </div>
           </div>
         )}
@@ -769,25 +768,9 @@ export function HighlightReelModal({
         {!loadingPlan && !planError && !isReady && (
           <div className="highlight-quick-stage" data-testid="reel-quick-stage">
             <div className="highlight-quick-summary">
-              {clips.length > 0 ? (
-                <>
-                  <span>
-                    {selectedClips.length} top {selectedClips.length === 1 ? "moment" : "moments"}
-                  </span>
-                  <span className="highlight-quick-dot" aria-hidden="true">
-                    ·
-                  </span>
-                  <span data-testid="reel-total-duration">
-                    Est. {totalSelectedDuration.toFixed(1)}s
-                  </span>
-                  <span className="highlight-quick-dot" aria-hidden="true">
-                    ·
-                  </span>
-                  <span>{aspectRatio}</span>
-                </>
-              ) : (
-                <span data-testid="reel-total-duration">No highlight moments detected yet.</span>
-              )}
+              {clips.length > 0
+                ? "Auto-cuts the best moments into a vertical highlight reel."
+                : "No highlight moments detected yet."}
             </div>
 
             <button
@@ -888,11 +871,9 @@ export function HighlightReelModal({
                   <span>
                     Clips ({selectedClips.length}/{clips.length})
                   </span>
-                  {isReady && (
-                    <span data-testid="reel-total-duration">
-                      Est. {totalSelectedDuration.toFixed(1)}s
-                    </span>
-                  )}
+                  <span data-testid="reel-total-duration">
+                    Est. {totalSelectedDuration.toFixed(1)}s
+                  </span>
                 </div>
                 <div className="highlight-clip-list" data-testid="reel-clip-list">
                   {clips.map((clip, idx) => (

@@ -4550,7 +4550,9 @@ export function App() {
             ) : railTab === "reel" ? (
               <div className="inline-reel-panel" data-testid="inline-reel-panel">
                 {activeHighlightReel ? (
-                  <>
+                  <div
+                    className={`inline-reel-stage ${activeHighlightReel.aspect_ratio === "9:16" ? "vertical" : "landscape"}`}
+                  >
                     <video
                       ref={inlineReelVideoRef}
                       key={activeHighlightReel.url}
@@ -4562,38 +4564,47 @@ export function App() {
                       src={shareToken ? activeHighlightReel.url : withAuthUrl(activeHighlightReel.url)}
                       onPlay={() => videoRef.current?.pause()}
                     />
-                    <div className="inline-reel-meta-bar">
-                      <span className="highlight-ready-meta">
-                        {activeHighlightReel.clip_count}{" "}
-                        {activeHighlightReel.clip_count === 1 ? "clip" : "clips"} ·{" "}
-                        {activeHighlightReel.duration_sec.toFixed(1)}s
-                      </span>
-                      <div className="inline-reel-actions">
-                        {!shareToken && (
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            data-testid="open-highlight-reel-btn"
-                            onClick={() => setHighlightReelOpen(true)}
-                          >
-                            Customize
-                          </button>
-                        )}
-                        <a
-                          href={
-                            shareToken
-                              ? activeHighlightReel.download_url
-                              : withAuthUrl(activeHighlightReel.download_url)
-                          }
-                          download={activeHighlightReel.filename}
-                          className="highlight-download-btn"
-                          data-testid="inline-reel-download-btn"
+                    <div className="inline-reel-actions">
+                      <a
+                        href={
+                          shareToken
+                            ? activeHighlightReel.download_url
+                            : withAuthUrl(activeHighlightReel.download_url)
+                        }
+                        download={activeHighlightReel.filename}
+                        className="inline-reel-download-btn"
+                        data-testid="inline-reel-download-btn"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        <span>Download</span>
+                      </a>
+                      {!shareToken && (
+                        <button
+                          type="button"
+                          className="inline-reel-edit-btn"
+                          data-testid="open-highlight-reel-btn"
+                          onClick={() => setHighlightReelOpen(true)}
                         >
-                          Download MP4
-                        </a>
-                      </div>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <line x1="4" y1="21" x2="4" y2="14" />
+                            <line x1="4" y1="10" x2="4" y2="3" />
+                            <line x1="12" y1="21" x2="12" y2="12" />
+                            <line x1="12" y1="8" x2="12" y2="3" />
+                            <line x1="20" y1="21" x2="20" y2="16" />
+                            <line x1="20" y1="12" x2="20" y2="3" />
+                            <line x1="1" y1="14" x2="7" y2="14" />
+                            <line x1="9" y1="8" x2="15" y2="8" />
+                            <line x1="17" y1="16" x2="23" y2="16" />
+                          </svg>
+                          <span>Edit</span>
+                        </button>
+                      )}
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <div className="inline-reel-empty" data-testid="inline-reel-empty">
                     <div className="inline-reel-empty-title">Match Highlight Reel</div>
@@ -4667,12 +4678,7 @@ export function App() {
                     ▶
                   </span>
                   <span className="inline-reel-banner-copy">
-                    <strong>Highlight Reel</strong>
-                    <span>
-                      {activeHighlightReel.clip_count}{" "}
-                      {activeHighlightReel.clip_count === 1 ? "clip" : "clips"} ·{" "}
-                      {Math.round(activeHighlightReel.duration_sec)}s
-                    </span>
+                    <strong>Watch Highlight Reel</strong>
                   </span>
                 </button>
                 <a
@@ -4685,9 +4691,13 @@ export function App() {
                   className="mini-btn inline-reel-dl-icon"
                   data-testid="inline-reel-banner-download"
                   aria-label="Download highlight reel MP4"
-                  title="Download MP4"
+                  title="Download"
                 >
-                  ↓ MP4
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
                 </a>
               </div>
             )}

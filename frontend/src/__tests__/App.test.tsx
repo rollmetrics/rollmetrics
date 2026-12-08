@@ -2658,12 +2658,12 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       window.history.pushState({}, "", "/m/caio_vitor_2014");
       const { unmount } = render(<App />);
 
-      // 1. Ready highlight reel banner is visible immediately on Moments without opening any modal
+      // 1. Ready highlight reel banner is visible immediately on Moments without clip-count clutter
       await waitFor(() => {
         expect(screen.getByTestId("inline-reel-banner")).toBeInTheDocument();
       });
-      expect(screen.getByTestId("inline-reel-banner")).toHaveTextContent("Highlight Reel");
-      expect(screen.getByTestId("inline-reel-banner")).toHaveTextContent("5 clips");
+      expect(screen.getByTestId("inline-reel-banner")).toHaveTextContent("Watch Highlight Reel");
+      expect(screen.getByTestId("inline-reel-banner")).not.toHaveTextContent("5 clips");
 
       // 2. Clicking Watch opens the inline Reel tab with the ready video player
       fireEvent.click(screen.getByTestId("inline-reel-watch-btn"));

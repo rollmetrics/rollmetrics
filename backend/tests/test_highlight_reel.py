@@ -2817,6 +2817,39 @@ def test_match_payload_and_share_link_expose_ready_highlight_reel_and_auto_prere
 
     assert client.get("/api/share/does_not_exist/reel").status_code == 404
 
+    # 2b. Dynamic share oEmbed JSON, 1200x630 OG card JPEG, and HTML meta tag injection
+    from io import BytesIO
+
+    from PIL import Image
+
+    oembed_resp = client.get(f"/api/share/{token}/oembed.json?tab=reel")
+    assert oembed_resp.status_code == 200
+    oembed_data = oembed_resp.json()
+    assert "Kory vs. Keyfer" in oembed_data["title"]
+    assert "Highlight Reel" in oembed_data["title"]
+    assert f"/api/share/{token}/og-card.jpg" in oembed_data["thumbnail_url"]
+    assert oembed_data["thumbnail_width"] == 1200
+    assert oembed_data["thumbnail_height"] == 630
+
+    root_oembed = client.get(f"/oembed.json?url=https://rollmetrics.ca/share/{token}?tab=reel")
+    assert root_oembed.status_code == 200
+    assert root_oembed.json()["thumbnail_url"] == oembed_data["thumbnail_url"]
+
+    og_resp = client.get(f"/api/share/{token}/og-card.jpg?tab=reel")
+    assert og_resp.status_code == 200
+    assert og_resp.headers["content-type"].startswith("image/jpeg")
+    og_img = Image.open(BytesIO(og_resp.content))
+    assert og_img.size == (1200, 630)
+    assert client.head(f"/api/share/{token}/og-card.jpg?tab=reel").status_code == 200
+    assert client.get("/api/share/does_not_exist/og-card.jpg").status_code == 404
+
+    html_resp = client.get(f"/share/{token}?tab=reel")
+    if html_resp.status_code == 200:
+        body = html_resp.text
+        assert "Kory vs. Keyfer | Highlight Reel" in body
+        assert f"/api/share/{token}/og-card.jpg" in body
+        assert f"/api/share/{token}/oembed.json?tab=reel" in body
+
     # 3. Background auto-pre-render renders default 9:16 reel for a newly persisted match
     auto_mp4 = matches_dir / "autoMatch2.mp4"
     auto_mp4.write_bytes(b"V" * 4096)
