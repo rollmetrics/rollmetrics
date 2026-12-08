@@ -1,0 +1,15 @@
+# Feature-cache extractor layer on top of the student GPU image (same CUDA 12.4, onnxruntime-gpu 1.20.2,
+# YOLO26s-seg, SAM 2.1 tiny, RTMPose, MediaPipe, hand student). Adds RTMW-x-l 384x288 (performance mode), the
+# student ONNX with its embedding output, and pynvml for GPU utilisation logging.
+#
+# Build (Cloud Build stages student_final_emb.onnx from GCS into build_models/ first):
+#   gcloud builds submit --config cloudbuild.cv-gpu-cache.yaml .
+ARG BASE_IMAGE=us-central1-docker.pkg.dev/collyder-74093/cloud-run-source-deploy/rollmetrics-cv-gpu:student-v1
+FROM ${BASE_IMAGE}
+
+RUN pip install --no-deps nvidia-ml-py \
+    && python -c "from rtmlib import Wholebody; Wholebody(mode='performance', backend='onnxruntime', device='cpu')" \
+    && python -c "import ultralytics, onnxruntime; print('ultralytics', ultralytics.__version__, 'ort', onnxruntime.__version__)"
+
+COPY build_models/hand_student_v1/student_final_emb.onnx /app/models/hand_student_v1/student_final_emb.onnx
+RUN python -c "import onnxruntime as ort; s = ort.InferenceSession('/app/models/hand_student_v1/student_final_emb.onnx', providers=['CPUExecutionProvider']); print('student outputs', [o.name for o in s.get_outputs()])"

@@ -271,6 +271,21 @@ class StudentHandVote:
                   t_sec: float) -> np.ndarray | None:
         """Causal crop: smoothed centre (last 3 frames) and median span (current episode) from RTMW keypoints
         expressed in native-frame pixels."""
+        geom = self.hand_tile_geometry(kp133_frame, sc133, arm, t_sec)
+        if geom is None:
+            return None
+        return build_student_hand_crop(frame_bgr, geom[0], geom[1])
+
+    def observe_frame(self, t_sec: float, arm: str, tile_ok: bool) -> None:
+        """Replays hand_tile's episode and counter bookkeeping without pixels (feature-cache scoring)."""
+        self._maybe_reset(t_sec, arm)
+        self.stats["frames"] += 1
+        if tile_ok:
+            self.stats["crops"] += 1
+
+    def hand_tile_geometry(self, kp133_frame: np.ndarray, sc133: np.ndarray, arm: str,
+                           t_sec: float) -> tuple[tuple[float, float], float] | None:
+        """Causal tile centre and raw side in native pixels (the state update behind hand_tile)."""
         self._maybe_reset(t_sec, arm)
         self.stats["frames"] += 1
         center, span = hand_center_and_span(kp133_frame, sc133, arm)
@@ -288,7 +303,7 @@ class StudentHandVote:
         cx = float(np.mean([c[0] for c in self._centers]))
         cy = float(np.mean([c[1] for c in self._centers]))
         self.stats["crops"] += 1
-        return build_student_hand_crop(frame_bgr, (cx, cy), side)
+        return (cx, cy), side
 
     def update(self, pv: np.ndarray, ps: np.ndarray, mp_kind: str | None) -> StudentDecision:
         """Adds one frame of student probabilities and returns the (possibly overridden) MediaPipe kind."""

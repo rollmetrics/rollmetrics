@@ -492,8 +492,17 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
 
 
 if __name__ == "__main__":  # pragma: no cover
-    if os.environ.get("ROLLMETRICS_JOB_MODE", "").strip() == "harvest_hands":
+    _mode = os.environ.get("ROLLMETRICS_JOB_MODE", "").strip()
+    if _mode == "harvest_hands":
         from rollmetrics.video.hand_crop_harvest import main as harvest_main
 
         raise SystemExit(harvest_main())
+    if _mode == "feature_extract":
+        from rollmetrics.video.feature_extractor import main as fx_main
+
+        raise SystemExit(fx_main())
+    if _mode == "feature_parity":
+        from rollmetrics.video.feature_cache_parity import main as parity_main
+
+        raise SystemExit(parity_main())
     raise SystemExit(main())
