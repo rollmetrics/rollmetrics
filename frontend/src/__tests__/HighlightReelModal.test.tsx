@@ -213,6 +213,67 @@ describe("HighlightReelModal", () => {
     );
   });
 
+  it("sends force_remake=true when clicking Remake on a ready reel", async () => {
+    const savedVertical = {
+      job_id: "cached_v1",
+      match_id: "mc9_semifinal",
+      status: "completed" as const,
+      progress: 100,
+      stage: "Ready",
+      cached: true,
+      filename: "reel_mc9_semifinal_v1.mp4",
+      url: "/api/media/reels/reel_mc9_semifinal_v1.mp4",
+      download_url: "/api/media/reels/reel_mc9_semifinal_v1.mp4?download=1",
+      aspect_ratio: "9:16" as const,
+      clip_count: 1,
+      duration_sec: 12.0,
+    };
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 12.0,
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 22,
+          duration_sec: 12,
+          actor: "A",
+          actor_name: "Alex",
+          call: "GUARD PASS (+3)",
+          detail: "Knee cut",
+          score_label: "3 - 0",
+          priority: 75,
+          selected: true,
+        },
+      ],
+      saved_reels: [savedVertical],
+    });
+    const createSpy = vi.spyOn(api, "createHighlightReel").mockResolvedValue({
+      ...savedVertical,
+      cached: false,
+      created_at: 1700000100,
+      soundtrack_source: "lyria-3.5",
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-preview-box")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("reel-generate-btn"));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          match_id: "mc9_semifinal",
+          force_remake: true,
+        }),
+      );
+    });
+  });
+
   it("displays an error banner if reel generation fails", async () => {
     vi.spyOn(api, "planHighlightReel").mockResolvedValue({
       match_id: "mc9_semifinal",

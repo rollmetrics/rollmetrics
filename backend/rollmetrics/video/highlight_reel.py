@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -1268,6 +1269,10 @@ def render_highlight_reel(
     show_watermark: bool = True,
     music_track: str = "none",
     athlete_gi_colors: tuple[str, str] | None = None,
+    gemini_api_key: str | None = None,
+    match_context: dict[str, Any] | None = None,
+    unique_soundtrack: bool = True,
+    custom_music_path: Path | None = None,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Renders a full-bleed Instagram Reels style highlight MP4 (H.264 yuv420p CFR 30fps +faststart)."""
@@ -1285,15 +1290,48 @@ def render_highlight_reel(
     target_w, target_h = ASPECT_DIMENSIONS[aspect_ratio]
     src_has_audio = keep_audio and _probe_has_audio(src)
     src_fps = _probe_video_fps(src)
+    music_key = (music_track or "none").strip().lower()
+    est_reel_dur = sum(
+        max(0.5, float(c.get("end_sec", 0.0)) - float(c.get("start_sec", 0.0))) for c in clips
+    )
+    soundtrack_source = "none"
+    used_music = False
 
     if progress_cb:
         progress_cb(10, "Preparing highlight clips")
 
-    with tempfile.TemporaryDirectory(prefix="rollmetrics_highlight_") as tmp_s:
+    with contextlib.ExitStack() as stack:
+        tmp_s = stack.enter_context(tempfile.TemporaryDirectory(prefix="rollmetrics_highlight_"))
         tmp_dir = Path(tmp_s)
         part_paths: list[Path] = []
         part_durs: list[float] = []
         total_duration = 0.0
+
+        resolved_custom = (
+            custom_music_path
+            if custom_music_path is not None
+            and custom_music_path.is_file()
+            and custom_music_path.stat().st_size > 1024
+            else None
+        )
+        should_generate_unique = (
+            music_key != "none" and resolved_custom is None and unique_soundtrack
+        )
+        soundtrack_future: Future[Path | None] | None = None
+        if should_generate_unique:
+            from rollmetrics.video.soundtrack import generate_unique_soundtrack
+
+            unique_mp3 = tmp_dir / "unique_soundtrack.mp3"
+            soundtrack_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lyria")
+            stack.callback(soundtrack_executor.shutdown, wait=False)
+            soundtrack_future = soundtrack_executor.submit(
+                generate_unique_soundtrack,
+                unique_mp3,
+                music_track=music_key,
+                target_duration_sec=est_reel_dur,
+                api_key=gemini_api_key,
+                match_context=match_context,
+            )
 
         src_w = meta.width or 1280
         src_h = meta.height or 720
@@ -1592,8 +1630,11 @@ def render_highlight_reel(
         if progress_cb:
             progress_cb(88, "Stitching final highlight reel")
 
-        music_path = resolve_music_track_path(music_track)
-        stitch_dest = (tmp_dir / "stitched_pre_music.mp4") if music_path is not None else out
+        bundled_fallback = resolve_music_track_path(music_key)
+        has_music_candidate = (
+            resolved_custom is not None or should_generate_unique or bundled_fallback is not None
+        )
+        stitch_dest = (tmp_dir / "stitched_pre_music.mp4") if has_music_candidate else out
 
         xfade_d = 0.22
         use_xfade = len(part_paths) >= 2 and min(part_durs) >= 1.2
@@ -1667,7 +1708,31 @@ def render_highlight_reel(
         if proc_concat.returncode != 0 or not stitch_dest.is_file():
             raise RuntimeError(f"Highlight reel concat failed: {proc_concat.stderr.strip()[-400:]}")
 
+        music_path: Path | None = None
+        if resolved_custom is not None:
+            music_path = resolved_custom
+            soundtrack_source = "custom"
+        else:
+            if soundtrack_future is not None:
+                if not soundtrack_future.done() and progress_cb:
+                    progress_cb(91, "Composing unique soundtrack")
+                try:
+                    generated_path = soundtrack_future.result(timeout=125.0)
+                except Exception:  # noqa: BLE001
+                    generated_path = None
+                if (
+                    generated_path is not None
+                    and generated_path.is_file()
+                    and generated_path.stat().st_size > 1024
+                ):
+                    music_path = generated_path
+                    soundtrack_source = "lyria-3.5"
+            if music_path is None and bundled_fallback is not None:
+                music_path = bundled_fallback
+                soundtrack_source = "bundled"
+
         if music_path is not None:
+            used_music = True
             if progress_cb:
                 progress_cb(93, "Mixing soundtrack")
             fade_out_d = min(1.8, max(0.3, total_duration * 0.25))
@@ -1721,6 +1786,10 @@ def render_highlight_reel(
             if proc_mix.returncode != 0 or not out.is_file():
                 # Graceful fallback: copy across filesystems if soundtrack mix fails
                 shutil.copy2(stitch_dest, out)
+                used_music = False
+                soundtrack_source = "none"
+        elif has_music_candidate and stitch_dest != out:
+            shutil.copy2(stitch_dest, out)
 
     if progress_cb:
         progress_cb(98, "Finalizing")
@@ -1734,7 +1803,8 @@ def render_highlight_reel(
         "clip_count": len(clips),
         "duration_sec": round(total_duration, 2),
         "size_bytes": out.stat().st_size,
-        "has_audio": keep_audio or resolve_music_track_path(music_track) is not None,
-        "music_track": (music_track or "none").strip().lower(),
+        "has_audio": keep_audio or used_music,
+        "music_track": music_key,
+        "soundtrack_source": soundtrack_source,
         "renderer_version": RENDER_PIPELINE_VERSION,
     }

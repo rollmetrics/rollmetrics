@@ -240,6 +240,7 @@ class HighlightReelRequest(BaseModel):
     show_watermark: bool = True
     music_track: Literal["boom_bap", "gritty_phonk", "kinetic_drive", "none"] = "boom_bap"
     include_all: bool = False
+    force_remake: bool = False
     clips: list[HighlightReelClipInput] | None = None
 
 
@@ -2564,6 +2565,15 @@ def _schedule_default_highlight_reel(
                 show_watermark=True,
                 music_track="boom_bap",
                 athlete_gi_colors=athlete_gi_colors,
+                gemini_api_key=app_cfg.gemini_api_key,
+                match_context={
+                    "match_id": match_id,
+                    "title": str(match_snapshot.get("title") or ""),
+                    "belt_label": str(match_snapshot.get("belt_label") or ""),
+                    "win_label": str(match_snapshot.get("win_label") or ""),
+                    "athlete_a": athlete_a_name,
+                    "athlete_b": athlete_b_name,
+                },
             )
             if app_cfg.gcs_bucket.strip():
                 _upload_reel_to_gcs(out_path, filename, app_cfg)
@@ -2581,6 +2591,7 @@ def _schedule_default_highlight_reel(
                 "clip_count": len(chosen_clips),
                 "duration_sec": meta_out.get("duration_sec", est_duration),
                 "size_bytes": meta_out.get("size_bytes", 0),
+                "soundtrack_source": meta_out.get("soundtrack_source", "bundled"),
                 "renderer_version": RENDER_PIPELINE_VERSION,
                 "created_at": time.time(),
             }
@@ -8831,9 +8842,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         is_cached = (out_path.is_file() and out_path.stat().st_size > 1024) or _gcs_reel_exists(
             filename, app_cfg
         )
-        if is_cached:
+        if is_cached and not payload.force_remake:
+            existing_rec = store.get_record("highlight_reels", cache_key)
+            existing_map = existing_rec if isinstance(existing_rec, dict) else {}
             cached_job_id = f"cached_{cache_key}"
             cached_payload = {
+                **existing_map,
                 "job_id": cached_job_id,
                 "match_id": payload.match_id,
                 "status": "completed",
@@ -8845,11 +8859,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "download_url": download_url,
                 "aspect_ratio": payload.aspect_ratio,
                 "clip_count": len(chosen_clips),
-                "duration_sec": est_duration,
+                "duration_sec": existing_map.get("duration_sec", est_duration),
                 "renderer_version": RENDER_PIPELINE_VERSION,
-                "created_at": time.time(),
+                "created_at": existing_map.get("created_at") or time.time(),
             }
-            store.put_record("highlight_reels", cache_key, cached_payload)
+            if not existing_map:
+                store.put_record("highlight_reels", cache_key, cached_payload)
             return cached_payload
 
         local_src_video = _try_resolve_local_media_video(
@@ -8930,6 +8945,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     show_watermark=payload.show_watermark,
                     music_track=payload.music_track,
                     athlete_gi_colors=athlete_gi_colors,
+                    gemini_api_key=app_cfg.gemini_api_key,
+                    match_context={
+                        "match_id": payload.match_id,
+                        "title": str(match.get("title") or ""),
+                        "belt_label": str(match.get("belt_label") or ""),
+                        "win_label": str(match.get("win_label") or ""),
+                        "athlete_a": athlete_a_name,
+                        "athlete_b": athlete_b_name,
+                    },
                     progress_cb=_update,
                 )
                 if app_cfg.gcs_bucket.strip():
@@ -8942,6 +8966,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "stage": "Ready",
                     "duration_sec": meta_out.get("duration_sec", est_duration),
                     "size_bytes": meta_out.get("size_bytes", 0),
+                    "soundtrack_source": meta_out.get("soundtrack_source", "bundled"),
                     "renderer_version": RENDER_PIPELINE_VERSION,
                     "created_at": time.time(),
                 }

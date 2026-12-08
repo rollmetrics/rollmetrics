@@ -2885,3 +2885,274 @@ def test_match_payload_and_share_link_expose_ready_highlight_reel_and_auto_prere
 
     # Calling again when already cached skips re-render cleanly
     assert main_mod._schedule_default_highlight_reel(cfg, auto_match, force=True) is False
+
+
+def test_unique_soundtrack_generation_and_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import base64
+    import types
+
+    from rollmetrics.video.soundtrack import (
+        LYRIA_MODEL_ID,
+        build_soundtrack_prompt,
+        generate_unique_soundtrack,
+    )
+
+    p1 = build_soundtrack_prompt(
+        "boom_bap",
+        target_duration_sec=45.0,
+        match_context={"belt_label": "Blue Belt · Gi", "win_label": "SUB"},
+        variation_seed="match_a",
+    )
+    p2 = build_soundtrack_prompt(
+        "boom_bap",
+        target_duration_sec=45.0,
+        match_context={"belt_label": "Purple Belt · No-Gi", "win_label": "PTS"},
+        variation_seed="match_b",
+    )
+    assert "Strictly instrumental only" in p1
+    assert "high-stakes championship" in p1
+    assert "no-gi" in p2.lower()
+    assert p1 != p2
+
+    # Skips safely by default under pytest without explicit opt-in
+    out_mp3 = tmp_path / "track.mp3"
+    assert generate_unique_soundtrack(out_mp3, music_track="boom_bap", api_key="k") is None
+    assert generate_unique_soundtrack(out_mp3, music_track="none", api_key="k", allow_in_test=True) is None
+
+    # Mocked Lyria 3.5 Interactions API happy path (v1beta)
+    captured: dict[str, Any] = {}
+    fake_payload = b"ID3" + b"\x00" * 16384
+
+    class _FakeInteractions:
+        def create(self, *, model: str, input: str) -> Any:
+            captured["model"] = model
+            captured["input"] = input
+            return types.SimpleNamespace(
+                output_audio=types.SimpleNamespace(data=base64.b64encode(fake_payload).decode("ascii"))
+            )
+
+    class _FakeClient:
+        def __init__(self, *, api_key: str, http_options: dict[str, Any]) -> None:
+            captured["api_key"] = api_key
+            captured["http_options"] = http_options
+            self.interactions = _FakeInteractions()
+
+    import google.genai as _genai_mod
+
+    monkeypatch.setattr(_genai_mod, "Client", _FakeClient)
+    generated = generate_unique_soundtrack(
+        out_mp3,
+        music_track="gritty_phonk",
+        target_duration_sec=35.0,
+        api_key="test-key",
+        variation_seed="seed_1",
+        allow_in_test=True,
+    )
+    assert generated == out_mp3
+    assert out_mp3.read_bytes() == fake_payload
+    assert captured["model"] == LYRIA_MODEL_ID
+    assert captured["http_options"]["api_version"] == "v1beta"
+
+    # Automatic 1-retry recovery when Lyria blocks initial prompt due to recitation
+    retry_calls: list[str] = []
+
+    class _RecitationThenOkInteractions:
+        def create(self, *, model: str, input: str) -> Any:
+            retry_calls.append(input)
+            if len(retry_calls) == 1:
+                raise RuntimeError("Error code: 400 - recitation copyright block")
+            return types.SimpleNamespace(
+                output_audio=types.SimpleNamespace(data=base64.b64encode(fake_payload).decode("ascii"))
+            )
+
+    class _RecitationThenOkClient:
+        def __init__(self, **_kw: Any) -> None:
+            self.interactions = _RecitationThenOkInteractions()
+
+    monkeypatch.setattr(_genai_mod, "Client", _RecitationThenOkClient)
+    retried_out = tmp_path / "retried.mp3"
+    assert (
+        generate_unique_soundtrack(
+            retried_out,
+            music_track="boom_bap",
+            api_key="test-key",
+            allow_in_test=True,
+        )
+        == retried_out
+    )
+    assert len(retry_calls) == 2
+
+    # Graceful fallback on API exception
+    class _FailInteractions:
+        def create(self, **_kw: Any) -> Any:
+            raise RuntimeError("transient outage")
+
+    class _FailClient:
+        def __init__(self, **_kw: Any) -> None:
+            self.interactions = _FailInteractions()
+
+    monkeypatch.setattr(_genai_mod, "Client", _FailClient)
+    assert (
+        generate_unique_soundtrack(
+            tmp_path / "fail.mp3",
+            music_track="boom_bap",
+            api_key="test-key",
+            allow_in_test=True,
+        )
+        is None
+    )
+
+
+def test_render_highlight_reel_uses_unique_soundtrack_and_force_remake(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import shutil
+    import time
+
+    from fastapi.testclient import TestClient
+    from rollmetrics import main as main_mod
+    from rollmetrics.video.highlight_reel import (
+        build_reel_cache_key,
+        resolve_music_track_path,
+    )
+
+    src_mp4 = _make_test_mp4(tmp_path / "src.mp4", duration=4.0, with_audio=True)
+    bundled = resolve_music_track_path("boom_bap")
+    assert bundled is not None
+
+    def _fake_generate(output_path: Path, **_kw: Any) -> Path:
+        shutil.copy2(bundled, output_path)
+        return output_path
+
+    monkeypatch.setattr("rollmetrics.video.soundtrack.generate_unique_soundtrack", _fake_generate)
+    res_unique = render_highlight_reel(
+        src_mp4,
+        clips=[{"start_sec": 0.2, "end_sec": 2.2, "actor_name": "A", "call": "PASS"}],
+        output_path=tmp_path / "unique_reel.mp4",
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=False,
+        music_track="boom_bap",
+        gemini_api_key="fake-key",
+        match_context={"match_id": "m1", "belt_label": "Blue Belt · Gi"},
+    )
+    assert res_unique["soundtrack_source"] == "lyria-3.5"
+    assert Path(res_unique["output_path"]).is_file()
+
+    # Fallback to bundled track when unique generator returns None
+    monkeypatch.setattr("rollmetrics.video.soundtrack.generate_unique_soundtrack", lambda *_a, **_kw: None)
+    res_fallback = render_highlight_reel(
+        src_mp4,
+        clips=[{"start_sec": 0.2, "end_sec": 2.2, "actor_name": "A", "call": "PASS"}],
+        output_path=tmp_path / "fallback_reel.mp4",
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=False,
+        music_track="boom_bap",
+    )
+    assert res_fallback["soundtrack_source"] == "bundled"
+
+    # API force_remake bypasses cached MP4 and triggers a fresh render with a new soundtrack
+    rt_dir = tmp_path / "rt"
+    matches_dir = rt_dir / "matches"
+    renders_dir = rt_dir / "renders"
+    matches_dir.mkdir(parents=True)
+    renders_dir.mkdir(parents=True)
+    shutil.copy2(src_mp4, matches_dir / "remake1.mp4")
+    (matches_dir / "remake1.json").write_text(
+        json.dumps(
+            {
+                "id": "remake1",
+                "title": "Remake Match",
+                "owner_email": "owner@example.com",
+                "video_path": str(matches_dir / "remake1.mp4"),
+                "duration_sec": 4.0,
+                "athlete_a": {"name": "Kory", "belt": "white", "gi": "white"},
+                "athlete_b": {"name": "Keyfer", "belt": "white", "gi": "blue"},
+                "events": [{"id": "e1", "t": 1.5, "actor": "A", "call": "TAKEDOWN (+2)"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    clips_payload = [
+        {
+            "event_id": "e1",
+            "start_sec": 0.2,
+            "end_sec": 2.2,
+            "actor": "A",
+            "actor_name": "Kory",
+            "call": "TAKEDOWN (+2)",
+            "detail": "",
+            "score_label": "2 - 0",
+            "selected": True,
+        }
+    ]
+    ck = build_reel_cache_key(
+        "remake1",
+        aspect_ratio="9:16",
+        smart_crop=False,
+        keep_audio=True,
+        show_overlays=False,
+        show_watermark=False,
+        music_track="boom_bap",
+        clips=clips_payload,
+    )
+    cached_file = renders_dir / f"reel_remake1_{ck}.mp4"
+    cached_file.write_bytes(b"C" * 2048)
+
+    render_invocations: list[dict[str, Any]] = []
+
+    def _fake_render_job(video_path: Path, output_path: Path, **kw: Any) -> dict[str, Any]:
+        render_invocations.append(kw)
+        output_path.write_bytes(b"N" * 4096)
+        return {"duration_sec": 2.0, "size_bytes": 4096, "soundtrack_source": "lyria-3.5"}
+
+    monkeypatch.setattr("rollmetrics.video.highlight_reel.render_highlight_reel", _fake_render_job)
+
+    cfg = Settings(
+        environment="local",
+        runtime_dir=rt_dir,
+        gcs_bucket="",
+        owner_email="owner@example.com",
+        gemini_api_key="test-key",
+    )
+    app = main_mod.create_app(cfg)
+    client = TestClient(app)
+
+    req_body = {
+        "match_id": "remake1",
+        "aspect_ratio": "9:16",
+        "smart_crop": False,
+        "keep_audio": True,
+        "show_overlays": False,
+        "show_watermark": False,
+        "music_track": "boom_bap",
+        "clips": clips_payload,
+    }
+    resp_cached = client.post("/api/media/highlight-reel", json=req_body)
+    assert resp_cached.status_code == 200
+    assert resp_cached.json()["cached"] is True
+    assert len(render_invocations) == 0
+
+    resp_remake = client.post(
+        "/api/media/highlight-reel", json={**req_body, "force_remake": True}
+    )
+    assert resp_remake.status_code == 200
+    remake_job = resp_remake.json()
+    assert remake_job["cached"] is False
+    for _ in range(50):
+        status_r = client.get(f"/api/media/highlight-reel/jobs/{remake_job['job_id']}").json()
+        if status_r["status"] == "completed":
+            break
+        time.sleep(0.05)
+    assert status_r["status"] == "completed"
+    assert status_r["soundtrack_source"] == "lyria-3.5"
+    assert len(render_invocations) == 1
+    assert render_invocations[0]["gemini_api_key"] == "test-key"
