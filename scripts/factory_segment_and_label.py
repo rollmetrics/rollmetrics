@@ -43,6 +43,13 @@ if str(BACKEND_DIR) not in sys.path:
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from rollmetrics.evals.scoreboard_bench.hud_masks import (
+    DEFAULT_MASK_VERSION,
+    MASK_VERSIONS,
+    leakage_crop_for,
+    uncovered_graphics,
+    validate_mask_version,
+)
 from rollmetrics.evals.scoreboard_bench.labeler import _get_macos_vision_ocr_bin
 from rollmetrics.evals.scoreboard_bench.masking import (
     _find_binary,
@@ -272,8 +279,14 @@ def _pad_box(box: NormalizedBox, pad_x: float = 0.015, pad_y: float = 0.015) -> 
     )
 
 
-def load_hud_templates(templates_path: Path) -> dict[str, dict[str, Any]]:
-    """Loads hud_templates.json flexibly into a dict keyed by hud_family name."""
+def load_hud_templates(templates_path: Path, mask_version: str = DEFAULT_MASK_VERSION) -> dict[str, dict[str, Any]]:
+    """Loads hud_templates.json flexibly into a dict keyed by hud_family name.
+
+    `mask_version` picks the blackout boxes: "v1" (default, reproducible) is the padded hud box plus
+    `mask_boxes`; "v2" uses the tight `mask_boxes_v2` (score card + clock strip) when a template
+    defines them and falls back to v1 otherwise (see rollmetrics.evals.scoreboard_bench.hud_masks).
+    """
+    mask_version = validate_mask_version(mask_version)
     raw = json.loads(templates_path.read_text(encoding="utf-8"))
     if isinstance(raw, dict) and "templates" in raw and isinstance(raw["templates"], dict):
         items = raw["templates"]
@@ -308,6 +321,16 @@ def load_hud_templates(templates_path: Path) -> dict[str, dict[str, Any]]:
         if isinstance(raw_masks, list):
             for mb in raw_masks:
                 mask_boxes.append(_coerce_box(mb, (hud_box.x0, hud_box.y0, hud_box.x1, hud_box.y1)))
+        effective_version = "v1"
+        leak_crop = hud_box
+        if mask_version != "v1" and isinstance(cfg.get(f"mask_boxes_{mask_version}"), list):
+            mask_boxes = [_coerce_box(mb, (hud_box.x0, hud_box.y0, hud_box.x1, hud_box.y1))
+                          for mb in cfg[f"mask_boxes_{mask_version}"]]
+            effective_version = mask_version
+            leak_crop = leakage_crop_for(cfg, mask_version)
+            missing = uncovered_graphics(cfg, mask_version)
+            if missing:
+                raise ValueError(f"Template '{family}' mask {mask_version} leaves HUD graphics uncovered: {missing}")
 
         raw_layout = str(cfg.get("layout") or "").strip().lower()
         if raw_layout in ("top_split_ibjjf", "top_split_cbjj", "bottom_bar_smoothcomp", "stacked", "horizontal"):
@@ -322,6 +345,8 @@ def load_hud_templates(templates_path: Path) -> dict[str, dict[str, Any]]:
             "hud_box": hud_box,
             "clock_box": clock_box,
             "mask_boxes": mask_boxes,
+            "mask_version": effective_version,
+            "leakage_crop": leak_crop,
             "layout": layout,
             "raw_config": cfg,
         }
@@ -332,13 +357,15 @@ def register_template_preset(template_name: str, template_cfg: dict[str, Any]) -
     """Registers a template's HUD crop and blackout mask boxes into OVERLAY_PRESETS."""
     hud_box: NormalizedBox = template_cfg["hud_box"]
     mask_boxes: list[NormalizedBox] = list(template_cfg["mask_boxes"])
+    version = str(template_cfg.get("mask_version") or DEFAULT_MASK_VERSION)
     preset = OverlayPreset(
         name=template_name,
-        scoreboard_crop=hud_box,
+        scoreboard_crop=template_cfg.get("leakage_crop") or hud_box,
         mask_boxes=mask_boxes,
-        description=f"Data factory HUD template '{template_name}'",
+        description=f"Data factory HUD template '{template_name}' (mask {version})",
     )
     OVERLAY_PRESETS[template_name] = preset
+    OVERLAY_PRESETS[f"{template_name}@{version}"] = preset
     return preset
 
 
@@ -1620,6 +1647,7 @@ def process_stream_window(
                     "audit_frames_verified": int(mask_audit.get("audit_frames_verified", 3)),
                     "hud_crop_box": hud_box.model_dump(exclude_none=True),
                     "mask_boxes": [b.model_dump(exclude_none=True) for b in template_cfg["mask_boxes"]],
+                    "mask_version": str(template_cfg.get("mask_version") or DEFAULT_MASK_VERSION),
                     "gcs_raw_uri": gcs_raw,
                     "gcs_masked_uri": gcs_masked,
                     "gcs_hud_card_uri": gcs_card,
@@ -1671,6 +1699,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Track 1 single-pass stream segmenter + HUD labeler.")
     parser.add_argument("--queue", type=Path, default=DEFAULT_QUEUE_PATH)
     parser.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES_PATH)
+    parser.add_argument(
+        "--mask-version",
+        choices=list(MASK_VERSIONS),
+        default=DEFAULT_MASK_VERSION,
+        help="HUD blackout mask version (v1 = padded hud box, v2 = tight score card + clock strip boxes)",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
     parser.add_argument("--splits", type=Path, default=DEFAULT_SPLITS_PATH)
     parser.add_argument("--tmp-dir", type=Path, default=DEFAULT_TMP_ROOT)
@@ -1703,7 +1737,7 @@ def main(argv: list[str] | None = None) -> int:
     yt_dlp_bin = _find_tool("yt-dlp")
     gcloud_bin = None if args.no_upload else _find_tool("gcloud")
 
-    templates = load_hud_templates(args.templates)
+    templates = load_hud_templates(args.templates, mask_version=args.mask_version)
     allowed_families = {f.strip() for f in args.families.split(",") if f.strip()} or set(templates.keys())
     heldout_vids = _load_heldout_video_ids(args.splits)
     existing_ids, family_counts, seen_video_ids = _load_existing_state(args.output)

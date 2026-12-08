@@ -18,7 +18,24 @@ from rollmetrics.evals.scoreboard_bench.schema import (
 )
 
 
-def resolve_preset(preset_name: str) -> OverlayPreset:
+def resolve_preset_name(preset_name: str, mask_version: str | None = None) -> str:
+    """Maps (family, mask_version) to a registered preset key.
+
+    `mask_version=None` keeps the bare preset name (the process default, v1 for factory templates).
+    Otherwise `<family>@<version>` is used when registered; v1 falls back to the bare name.
+    """
+    if not mask_version:
+        return preset_name
+    key = f"{preset_name}@{mask_version}"
+    if key in OVERLAY_PRESETS:
+        return key
+    if mask_version == "v1" and preset_name in OVERLAY_PRESETS:
+        return preset_name
+    raise KeyError(f"Overlay preset '{key}' is not registered (call hud_masks.register_presets first).")
+
+
+def resolve_preset(preset_name: str, mask_version: str | None = None) -> OverlayPreset:
+    preset_name = resolve_preset_name(preset_name, mask_version)
     if preset_name not in OVERLAY_PRESETS:
         raise KeyError(f"Unknown overlay preset '{preset_name}'. Available: {sorted(OVERLAY_PRESETS)}")
     return OVERLAY_PRESETS[preset_name]
@@ -50,9 +67,10 @@ def mask_frame_scoreboard(
     img: Image.Image,
     preset_name: str = "flograppling_lower_bar",
     extra_boxes: list[NormalizedBox] | None = None,
+    mask_version: str | None = None,
 ) -> Image.Image:
     """Applies solid #000000 blackout masks over all scoreboard, name, and overlay regions."""
-    preset = resolve_preset(preset_name)
+    preset = resolve_preset(preset_name, mask_version)
     masked = img.convert("RGB").copy()
     draw = ImageDraw.Draw(masked)
     w, h = masked.size
@@ -96,13 +114,41 @@ def _optional_tesseract_ocr(crop_img: Image.Image) -> str:
         return (proc.stdout or "").strip()
 
 
+def assert_regions_black(
+    masked_img: Image.Image,
+    boxes: list[NormalizedBox],
+    inset_px: int = 8,
+    max_luma: float = 20.0,
+    label: str = "HUD graphic region",
+) -> int:
+    """Raises ScoreboardLeakageError unless every box is solid black (inset clears codec ringing).
+
+    Use it with the template's original graphic boxes (score card, athlete rows, clock, division)
+    to prove a mask version still covers every score digit, name and timer. Returns boxes checked.
+    """
+    rgb = masked_img.convert("RGB")
+    w, h = rgb.size
+    for idx, box in enumerate(boxes):
+        px0, py0, px1, py1 = box.to_pixel_rect(w, h)
+        ix0, iy0 = min(px1 - 1, px0 + inset_px), min(py1 - 1, py0 + inset_px)
+        ix1, iy1 = max(ix0 + 1, px1 - inset_px), max(iy0 + 1, py1 - inset_px)
+        sub_arr = np.asarray(rgb.crop((ix0, iy0, ix1, iy1)), dtype=np.uint8)
+        b_max = float(np.max(sub_arr)) if sub_arr.size else 0.0
+        b_edges = _glyph_edge_density(sub_arr)
+        if b_max > max_luma or b_edges > 0.001:
+            raise ScoreboardLeakageError(f"{label} #{idx} not blacked out: max={b_max:.1f}, edges={b_edges:.5f}")
+    return len(boxes)
+
+
 def assert_frame_leakage_free(
     masked_img: Image.Image,
     preset_name: str = "flograppling_lower_bar",
     allow_codec_luma_floor: float = 20.0,
     frame_sec: float | None = None,
+    mask_version: str | None = None,
 ) -> dict[str, Any]:
     """Verifies a masked frame contains zero scoreboard luminance, glyph edges, or OCR characters."""
+    preset_name = resolve_preset_name(preset_name, mask_version)
     preset = resolve_preset(preset_name)
     rgb = masked_img.convert("RGB")
     w, h = rgb.size
@@ -173,12 +219,14 @@ def create_masked_video_clip(
     preset_name: str = "flograppling_lower_bar",
     target_height: int = 480,
     crop_box: NormalizedBox | None = None,
+    mask_version: str | None = None,
 ) -> dict[str, Any]:
     """Renders a scoreboard-masked MP4 clip via ffmpeg drawbox (+ optional tight mat crop) and verifies zero leakage."""
     ffmpeg = _find_binary("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("ffmpeg binary is required to render scoreboard-masked video clips.")
 
+    preset_name = resolve_preset_name(preset_name, mask_version)
     preset = resolve_preset(preset_name)
     dst_video.parent.mkdir(parents=True, exist_ok=True)
     duration = max(1.0, end_sec - start_sec)
