@@ -30,6 +30,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 from eval_event_level import match_events
 from rollmetrics.video.cv_batch_job import aggregate_shard_results, evaluate_bout_result
 from rollmetrics.video.feature_cache import BoutFeatures
+from rollmetrics.video.feature_extractor import mask_version_for_uri
 from rollmetrics.video.temporal_match_decoder import (
     DEFAULT_TEMPORAL_MODEL_REL,
     CandidateRaiseEpisode,
@@ -89,11 +90,45 @@ def load_calibration_bouts(dataset_path: Path, ids_dir: Path) -> list[dict[str, 
     return rows
 
 
+def resolve_bout_npz_path(row: dict[str, Any], cache_dir: Path) -> Path:
+    """Resolves per-row features.npz across direct mask dirs or extractor-version roots (`hudmask_v1` / `hudmask_v2`)."""
+    mid = str(row["match_id"])
+    mv = mask_version_for_uri(str(row.get("gcs_masked_uri") or ""))
+    root = cache_dir if (cache_dir / mv).is_dir() else cache_dir.parent
+    versioned = root / mv / mid / "features.npz"
+    if versioned.is_file():
+        return versioned
+    direct = cache_dir / mid / "features.npz"
+    return direct if direct.is_file() else versioned
+
+
+def load_extra_train_bouts(
+    dataset_path: Path,
+    cache_dir: Path,
+    forbidden_video_ids: set[str],
+    merge_gap_sec: float = 1.8,
+) -> list[dict[str, Any]]:
+    """Loads strictly `split == 'train'` rows that have cached `.npz` features and zero venue overlap with calibration."""
+    out: list[dict[str, Any]] = []
+    for line in dataset_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if str(row.get("split") or "") != "train":
+            raise ValueError(f"Refusing non-train row in extra train dataset: {row.get('match_id')} (split={row.get('split')})")
+        vid = str(row.get("video_id") or "")
+        if vid in forbidden_video_ids:
+            raise ValueError(f"Train-calibration venue leakage detected for video_id={vid}")
+        if resolve_bout_npz_path(row, cache_dir).is_file():
+            out.append(prepare_bout_record(row, cache_dir, merge_gap_sec=merge_gap_sec))
+    return out
+
+
 def prepare_bout_record(row: dict[str, Any], cache_dir: Path, merge_gap_sec: float = 1.8) -> dict[str, Any]:
     """Runs SoftIBJJFStateGraph + episode extraction and assigns clean episode labels for training."""
     mid = str(row["match_id"])
     t0 = time.perf_counter()
-    bf = fast_load_bout_features(cache_dir / mid / "features.npz")
+    bf = fast_load_bout_features(resolve_bout_npz_path(row, cache_dir))
     fps = float(bf.meta.get("fps", 6.0))
     sg = SoftIBJJFStateGraph.run_on_arrays(bf.arrays, bf.frame_hw, fps=fps)
     episodes, _ = extract_candidate_episodes(
@@ -572,6 +607,7 @@ def run_oof_cv(
     group_key: str,
     *,
     device: str,
+    extra_train_bouts: list[dict[str, Any]] | None = None,
     use_p6: bool = True,
     use_sg: bool = True,
     use_tcn: bool = True,
@@ -586,9 +622,10 @@ def run_oof_cv(
     groups = sorted({b[group_key] for b in bouts})
     shard_by_mid: dict[str, dict[str, Any]] = {}
     ev_agg: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    extra_tr = list(extra_train_bouts or [])
 
     for fi, g_val in enumerate(groups):
-        tr_bouts = [b for b in bouts if b[group_key] != g_val]
+        tr_bouts = [b for b in bouts if b[group_key] != g_val] + extra_tr
         te_bouts = [b for b in bouts if b[group_key] == g_val]
         clf = fit_single_model(
             tr_bouts,
@@ -707,6 +744,7 @@ def main() -> int:
     ap.add_argument("--model-out", type=Path, default=REPO / DEFAULT_TEMPORAL_MODEL_REL)
     ap.add_argument("--epochs", type=int, default=55)
     ap.add_argument("--prep-cache", type=Path, default=None, help="Optional pickle cache for prepared episodes")
+    ap.add_argument("--extra-train-dataset", type=Path, default=None, help="Optional disjoint split=train JSONL")
     args = ap.parse_args()
 
     device = select_train_device()
@@ -719,10 +757,14 @@ def main() -> int:
         if args.prep_cache is not None:
             args.prep_cache.parent.mkdir(parents=True, exist_ok=True)
             args.prep_cache.write_bytes(pickle.dumps(bouts))
+    extra_train: list[dict[str, Any]] = []
+    if args.extra_train_dataset is not None and args.extra_train_dataset.is_file():
+        cal_vids = {str(b["vid"]) for b in bouts}
+        extra_train = load_extra_train_bouts(args.extra_train_dataset, args.cache_dir, cal_vids)
     n_eps = sum(len(b["episodes"]) for b in bouts)
     print(
         f"[temporal_decoder] prepared {len(bouts)} calibration bouts ({n_eps} merged episodes) "
-        f"in {time.perf_counter() - t0:.2f}s (train_device={device})",
+        f"+ {len(extra_train)} extra train bouts in {time.perf_counter() - t0:.2f}s (train_device={device})",
         flush=True,
     )
 
@@ -754,7 +796,9 @@ def main() -> int:
         print(f"\n=== {scheme_title} ===", flush=True)
         for name, kw in ablations:
             t_ab = time.perf_counter()
-            shards, summary = run_oof_cv(bouts, group_col, device=device, epochs=args.epochs, **kw)
+            shards, summary = run_oof_cv(
+                bouts, group_col, device=device, extra_train_bouts=extra_train, epochs=args.epochs, **kw
+            )
             # Also check MAE on the 174 bouts with zero human burst label overlap
             unseen_174 = [s for s in shards if s["match_id"] not in human_mids]
             mae_174 = round(sum(float(s["pts_mae_best_side"]) for s in unseen_174) / max(1, len(unseen_174)), 4)
@@ -791,7 +835,7 @@ def main() -> int:
 
     # Fit final deployment model on all 254 calibration bouts (with OOF-averaged calibration parameters)
     final_clf = fit_single_model(
-        bouts,
+        bouts + extra_train,
         device=device,
         use_p6=True,
         use_sg=True,
