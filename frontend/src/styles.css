@@ -2561,7 +2561,7 @@ select option {
   border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
-  opacity: 0.55;
+  opacity: 0.78;
   transition: opacity 130ms ease, border-color 130ms ease, background-color 130ms ease, transform 130ms ease;
 }
 
@@ -6624,4 +6624,21 @@ button.legal-brand {
   .landing-score-clock {
     padding: 0 0.35rem;
   }
+}
+
+/* Dark-surface input placeholder and keyboard focus-visible readability */
+.input-clean::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
 }
