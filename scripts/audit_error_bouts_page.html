@@ -127,14 +127,22 @@
     /* Question Banner */
     .question-card {
       background: var(--bg-card);
-      border: 1px solid var(--border-hairline);
-      border-left: 4px solid var(--accent-blue);
+      border: 1px solid var(--border-strong);
       border-radius: 12px;
       padding: 14px 16px;
     }
-    .question-card.missed_gt { border-left-color: var(--accent-red); }
-    .question-card.phantom_cv { border-left-color: var(--accent-amber); }
-    .question-card.matched { border-left-color: #60A5FA; }
+    .question-card.missed_gt {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .question-card.phantom_cv {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.08);
+    }
+    .question-card.matched {
+      border-color: rgba(96, 165, 250, 0.55);
+      background: rgba(37, 99, 235, 0.1);
+    }
     .question-text {
       font-family: var(--font-display);
       font-size: 19px;
