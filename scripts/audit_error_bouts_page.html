@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>RollMetrics | 1080p Error Auditor</title>
+  <title>RollMetrics | 8s Mismatch Auditor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -18,11 +18,10 @@
       --text-secondary: #CBD5E1;
       --text-muted: #94A3B8;
       --accent-blue: #2563EB;
-      --accent-blue-soft: rgba(37, 99, 235, 0.2);
-      --accent-purple: #7C3AED;
       --accent-green: #10B981;
       --accent-amber: #F59E0B;
       --accent-red: #EF4444;
+      --accent-purple: #7C3AED;
       --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -45,21 +44,20 @@
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     .hidden { display: none !important; }
 
-    /* Top Navigation Bar */
+    /* Compact Header */
     .topbar {
       position: sticky;
       top: 0;
-      z-index: 30;
+      z-index: 20;
       background: rgba(11, 14, 19, 0.94);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border-hairline);
       padding: 10px 14px;
     }
     .topbar-inner {
-      max-width: 1440px;
+      max-width: 1120px;
       margin: 0 auto;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
@@ -67,142 +65,38 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       min-width: 0;
     }
-    .brand svg { width: 28px; height: 28px; flex: 0 0 auto; }
+    .brand svg { width: 26px; height: 26px; flex: 0 0 auto; }
     .brand-title {
       font-family: var(--font-display);
       font-size: 17px;
       font-weight: 700;
       letter-spacing: -0.02em;
       color: var(--text-primary);
-      white-space: nowrap;
     }
-    .brand-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-      white-space: nowrap;
-    }
-
-    .top-actions {
+    .top-right {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
     }
-    .seg-control {
-      display: inline-flex;
-      background: var(--bg-card);
-      border: 1px solid var(--border-hairline);
-      border-radius: 10px;
-      padding: 3px;
-      gap: 3px;
-    }
-    .seg-btn {
-      min-height: 38px;
+    .counter-pill {
+      min-height: 40px;
       padding: 6px 12px;
-      border: 0;
-      border-radius: 7px;
-      background: transparent;
-      color: var(--text-secondary);
-      font-family: var(--font-sans);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    .seg-btn.active {
-      background: var(--bg-elevated);
-      color: var(--text-primary);
-      box-shadow: inset 0 0 0 1px var(--border-strong);
-    }
-
-    .progress-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      min-height: 38px;
-      border-radius: 10px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-hairline);
-      font-size: 13px;
-      color: var(--text-secondary);
-    }
-    .progress-dot {
-      width: 8px;
-      height: 8px;
       border-radius: 999px;
-      background: var(--accent-green);
-    }
-
-    /* Filter Strip */
-    .filterbar {
-      max-width: 1440px;
-      margin: 0 auto;
-      padding: 10px 14px 4px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .filter-tabs {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      overflow-x: auto;
-      max-width: 100%;
-      padding-bottom: 4px;
-      scrollbar-width: none;
-    }
-    .filter-tabs::-webkit-scrollbar { display: none; }
-    .tab-chip {
-      flex: 0 0 auto;
-      min-height: 44px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border-hairline);
       background: var(--bg-card);
-      color: var(--text-secondary);
-      font-family: var(--font-sans);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
       font-size: 13px;
       font-weight: 600;
-      cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      touch-action: manipulation;
     }
-    .tab-chip .cnt {
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: var(--bg-elevated);
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-      font-size: 12px;
-    }
-    .tab-chip.active {
-      border-color: var(--accent-blue);
-      background: var(--accent-blue-soft);
-      color: var(--text-primary);
-    }
-    .tab-chip.active .cnt {
-      background: var(--accent-blue);
-      color: var(--text-primary);
-    }
-
-    .nav-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      max-width: 100%;
-    }
-    .btn {
+    .nav-btn {
       min-height: 44px;
-      padding: 8px 12px;
+      padding: 8px 14px;
       border-radius: 10px;
       border: 1px solid var(--border-strong);
       background: var(--bg-card);
@@ -211,146 +105,90 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
       touch-action: manipulation;
     }
-    .btn:hover { background: var(--bg-elevated); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary {
+    .nav-btn:hover { background: var(--bg-elevated); }
+    .nav-btn.active {
       background: var(--accent-blue);
       border-color: #3B82F6;
       color: #FFFFFF;
     }
-    .btn-primary:hover { background: #1D4ED8; }
-    .btn-toggle.on {
-      border-color: var(--accent-green);
-      background: rgba(16, 185, 129, 0.16);
-      color: #A7F3D0;
-    }
-    .bout-select {
-      min-height: 44px;
-      max-width: 260px;
-      width: 100%;
-      padding: 8px 10px;
-      border-radius: 10px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-card);
-      color: var(--text-primary);
-      font-family: var(--font-mono);
-      font-size: 12px;
-    }
 
-    /* Main Workspace Grid */
-    .stage-wrap {
-      max-width: 1440px;
+    /* Main Centered Stage */
+    .stage {
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 10px 14px 28px;
-      display: grid;
-      grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
-      gap: 14px;
-      align-items: start;
-    }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-hairline);
-      border-radius: 12px;
-      padding: 14px;
-      min-width: 0;
-    }
-    .stack {
+      padding: 14px 14px 36px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      min-width: 0;
+      gap: 14px;
     }
 
-    /* Bout Header Strip */
-    .bout-header {
+    /* Question Banner */
+    .question-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-left: 4px solid var(--accent-blue);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .question-card.missed_gt { border-left-color: var(--accent-red); }
+    .question-card.phantom_cv { border-left-color: var(--accent-amber); }
+    .question-card.matched { border-left-color: #60A5FA; }
+    .question-text {
+      font-family: var(--font-display);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      margin: 0 0 6px;
+      line-height: 1.3;
+    }
+    .question-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .review-banner {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #FDE68A;
+      font-size: 13px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-    }
-    .bout-id-block { min-width: 0; flex: 1 1 240px; }
-    .bout-rank-line {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
       gap: 8px;
-      margin-bottom: 4px;
     }
-    .match-id-text {
-      font-family: var(--font-mono);
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-primary);
-      word-break: break-all;
-    }
-    .bout-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-elevated);
-      color: var(--text-secondary);
-      white-space: nowrap;
-    }
-    .pill-rank { background: #1E293B; color: #F8FAFC; border-color: #475569; }
-    .pill-smoothcomp { background: rgba(124, 58, 237, 0.22); border-color: #8B5CF6; color: #DDD6FE; }
-    .pill-ibjjf { background: rgba(37, 99, 235, 0.22); border-color: #3B82F6; color: #BFDBFE; }
-    .pill-deficit { background: rgba(239, 68, 68, 0.18); border-color: #EF4444; color: #FECACA; }
-    .pill-excess { background: rgba(245, 158, 11, 0.2); border-color: #F59E0B; color: #FDE68A; }
-    .pill-matched { background: rgba(16, 185, 129, 0.18); border-color: #10B981; color: #A7F3D0; }
-    .pill-sg { background: rgba(124, 58, 237, 0.24); border-color: #A78BFA; color: #EDE9FE; }
 
-    .score-grid {
+    /* Media Pair: 8s Looping Video + Zoomed Hand Crop */
+    .media-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 10px;
+      grid-template-columns: minmax(0, 2.05fr) minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
     }
-    .score-box {
-      background: var(--bg-elevated);
+    .panel {
+      background: var(--bg-card);
       border: 1px solid var(--border-hairline);
-      border-radius: 10px;
-      padding: 8px 10px;
+      border-radius: 12px;
+      padding: 12px;
+      min-width: 0;
     }
-    .score-label {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-bottom: 2px;
-    }
-    .score-val {
-      font-family: var(--font-mono);
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-    .score-val.mae-hi { color: #FCA5A5; }
-    .score-val.excess-val { color: #FCD34D; }
-
-    /* Video Stage */
     .video-shell {
       position: relative;
       width: 100%;
       aspect-ratio: 16 / 9;
-      background: #05070A;
       border-radius: 10px;
-      border: 1px solid var(--border-hairline);
       overflow: hidden;
+      background: #000000;
+      border: 1px solid var(--border-hairline);
     }
     .video-shell video {
       width: 100%;
@@ -362,6 +200,7 @@
     .video-overlay {
       position: absolute;
       inset: 0;
+      background: rgba(11, 14, 19, 0.84);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -369,9 +208,8 @@
       gap: 10px;
       padding: 16px;
       text-align: center;
-      background: rgba(11, 14, 19, 0.82);
     }
-    .video-controls {
+    .video-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -379,239 +217,101 @@
       gap: 8px;
       margin-top: 10px;
     }
-    .scrub-group {
+    .btn-group {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
-    .scrub-btn {
+    .ctrl-btn {
       min-height: 44px;
-      padding: 6px 10px;
-      border-radius: 8px;
+      padding: 8px 12px;
+      border-radius: 9px;
       border: 1px solid var(--border-strong);
       background: var(--bg-elevated);
       color: var(--text-primary);
-      font-family: var(--font-mono);
-      font-size: 12px;
+      font-family: var(--font-sans);
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       touch-action: manipulation;
     }
-    .scrub-btn:hover { border-color: var(--accent-blue); }
+    .ctrl-btn:hover { border-color: #60A5FA; }
+    .ctrl-btn.on {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: #60A5FA;
+      color: #EFF6FF;
+    }
 
-    /* Event Timeline Bar */
-    .timeline-header {
+    /* Zoomed Hand Crop Panel */
+    .crop-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
+      gap: 6px;
     }
-    .section-title {
-      font-family: var(--font-display);
-      font-size: 14px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      color: var(--text-primary);
-      margin: 0;
-    }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
-    .dot-green { background: var(--accent-green); }
-    .dot-red { background: var(--accent-red); }
-    .dot-amber { background: var(--accent-amber); }
-
-    .timeline-track {
-      position: relative;
-      height: 46px;
+    .crop-hero-wrap {
+      width: 100%;
+      aspect-ratio: 1 / 1;
       border-radius: 10px;
-      background: #0E131B;
-      border: 1px solid var(--border-hairline);
-      margin-bottom: 10px;
-      cursor: pointer;
       overflow: hidden;
-    }
-    .timeline-playhead {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      background: #F8FAFC;
-      pointer-events: none;
-      z-index: 4;
-    }
-    .timeline-marker {
-      position: absolute;
-      top: 6px;
-      bottom: 6px;
-      min-width: 14px;
-      transform: translateX(-50%);
-      border-radius: 6px;
-      border: 2px solid transparent;
-      cursor: pointer;
-      z-index: 2;
+      background: #070A0F;
+      border: 1px solid var(--border-strong);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 700;
-      color: #0B0E13;
-      padding: 0 4px;
     }
-    .timeline-marker.matched { background: var(--accent-green); }
-    .timeline-marker.missed_gt { background: var(--accent-red); color: #FFFFFF; }
-    .timeline-marker.phantom_cv { background: var(--accent-amber); color: #0B0E13; }
-    .timeline-marker.selected {
-      z-index: 5;
-      border-color: #FFFFFF;
-      box-shadow: 0 0 0 2px var(--accent-blue);
-    }
-    .timeline-marker.voted::after {
-      content: "";
-      position: absolute;
-      top: -3px;
-      right: -3px;
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: #38BDF8;
-      border: 1px solid #0B0E13;
-    }
-
-    .event-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .ev-pill {
-      min-height: 44px;
-      padding: 6px 10px;
-      border-radius: 9px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-elevated);
-      color: var(--text-primary);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      touch-action: manipulation;
-    }
-    .ev-pill.missed_gt { border-color: rgba(239, 68, 68, 0.7); }
-    .ev-pill.phantom_cv { border-color: rgba(245, 158, 11, 0.75); }
-    .ev-pill.matched { border-color: rgba(16, 185, 129, 0.55); }
-    .ev-pill.selected {
-      background: var(--accent-blue-soft);
-      border-color: #60A5FA;
-      box-shadow: inset 0 0 0 1px #60A5FA;
-    }
-    .ev-check { color: #38BDF8; font-weight: 700; }
-
-    /* Diagnostic Inspector */
-    .diag-top {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .diag-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .diag-cell {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-hairline);
-      border-radius: 9px;
-      padding: 8px 10px;
-      min-width: 0;
-    }
-    .diag-k { font-size: 12px; color: var(--text-muted); }
-    .diag-v {
-      font-family: var(--font-mono);
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-top: 2px;
-      overflow-wrap: anywhere;
-    }
-
-    /* Hand Filmstrip */
-    .filmstrip {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .crop-tile {
-      background: #090C11;
-      border: 1px solid var(--border-strong);
-      border-radius: 9px;
-      overflow: hidden;
-      cursor: pointer;
-      padding: 0;
-      text-align: left;
-      color: var(--text-primary);
-      transition: border-color 0.12s ease;
-    }
-    .crop-tile:hover { border-color: #60A5FA; }
-    .crop-tile img {
+    .crop-hero-wrap img {
       width: 100%;
-      aspect-ratio: 1 / 1;
-      object-fit: cover;
+      height: 100%;
+      object-fit: contain;
       display: block;
-      background: #000;
-    }
-    .crop-meta {
-      padding: 5px 6px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      line-height: 1.25;
-      color: var(--text-secondary);
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
     }
     .crop-empty {
-      padding: 14px;
-      border-radius: 10px;
-      background: rgba(239, 68, 68, 0.1);
-      border: 1px dashed rgba(239, 68, 68, 0.55);
-      color: #FECACA;
+      padding: 16px;
+      text-align: center;
+      color: var(--text-muted);
       font-size: 13px;
+      line-height: 1.5;
     }
+    .crop-thumbs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .thumb-btn {
+      padding: 0;
+      border: 2px solid var(--border-hairline);
+      border-radius: 7px;
+      overflow: hidden;
+      background: #000000;
+      cursor: pointer;
+      aspect-ratio: 1 / 1;
+    }
+    .thumb-btn.active { border-color: #60A5FA; }
+    .thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-    /* 1-Tap Root-Cause Audit Deck */
-    .deck-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 10px;
+    /* 5 Big Plain-English 1-Tap Buttons */
+    .vote-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 14px;
     }
     .vote-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
     }
     .vote-btn {
-      min-height: 54px;
-      padding: 9px 10px;
-      border-radius: 10px;
+      min-height: 68px;
+      padding: 12px 12px;
+      border-radius: 11px;
       border: 1px solid var(--border-strong);
       background: var(--bg-elevated);
       color: var(--text-primary);
@@ -619,112 +319,164 @@
       cursor: pointer;
       display: flex;
       align-items: flex-start;
-      gap: 9px;
+      gap: 10px;
       touch-action: manipulation;
-      transition: background 0.12s ease, border-color 0.12s ease;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
     }
     .vote-btn:hover {
       background: #232D3F;
       border-color: #60A5FA;
     }
+    .vote-btn:active { transform: scale(0.99); }
     .vote-btn.saved {
+      background: rgba(16, 185, 129, 0.2);
       border-color: var(--accent-green);
-      background: rgba(16, 185, 129, 0.18);
-    }
-    .vote-btn[data-code="skip"] {
-      grid-column: span 2;
-      background: #10151E;
-      border-color: var(--border-hairline);
     }
     .keycap {
       flex: 0 0 auto;
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       border-radius: 7px;
       background: #0B0E13;
       border: 1px solid var(--border-strong);
-      color: #F8FAFC;
+      color: var(--text-primary);
       font-family: var(--font-mono);
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-top: 1px;
     }
-    .vote-copy { min-width: 0; }
     .vote-label {
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 700;
       color: var(--text-primary);
+      line-height: 1.25;
       display: block;
-    }
-    .vote-hint {
-      font-size: 12px;
-      color: var(--text-muted);
-      display: block;
-      margin-top: 1px;
     }
 
-    .deck-footer {
+    .footer-row {
       display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
     }
-    .note-input {
-      width: 100%;
+    .link-btn {
       min-height: 44px;
       padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .link-btn:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-hairline);
+      color: var(--text-primary);
+    }
+    .note-input {
+      flex: 1 1 220px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-hairline);
       background: #0B0E13;
       color: var(--text-primary);
       font-family: var(--font-sans);
       font-size: 14px;
     }
-    .deck-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .checkbox-pill {
-      min-height: 44px;
-      padding: 6px 10px;
-      border-radius: 9px;
-      border: 1px solid var(--border-hairline);
-      background: var(--bg-elevated);
-      color: var(--text-secondary);
-      font-size: 12px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      user-select: none;
-    }
-    .checkbox-pill input { width: 16px; height: 16px; accent-color: var(--accent-blue); }
-    .flash-bar {
+    .flash-line {
       min-height: 20px;
-      font-size: 12px;
+      margin-top: 8px;
+      font-size: 13px;
       color: #6EE7B7;
-      font-family: var(--font-mono);
+      text-align: center;
     }
 
+    /* Collapsible Technical Details Drawer */
+    details.tech-drawer {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    details.tech-drawer summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 36px;
+    }
+    details.tech-drawer summary::-webkit-details-marker { display: none; }
+    .tech-body {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tech-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .tech-cell {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .tech-k { font-size: 12px; color: var(--text-muted); }
+    .tech-v {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-top: 2px;
+      overflow-wrap: anywhere;
+    }
+    .mini-timeline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mini-ev {
+      min-height: 36px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .mini-ev.current { border-color: #60A5FA; color: var(--text-primary); }
+
     /* Summary View */
-    .summary-wrap {
-      max-width: 1440px;
+    .summary-stage {
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 12px 14px 32px;
+      padding: 14px 14px 36px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
     }
     .kpi-card {
@@ -733,6 +485,7 @@
       border-radius: 12px;
       padding: 14px;
     }
+    .kpi-label { font-size: 12px; color: var(--text-muted); }
     .kpi-val {
       font-family: var(--font-mono);
       font-size: 24px;
@@ -740,19 +493,8 @@
       color: var(--text-primary);
       margin-top: 4px;
     }
-    .summary-cols {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-    }
     .bar-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
-    .bar-row { display: flex; flex-direction: column; gap: 4px; }
-    .bar-meta {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 13px;
-    }
+    .bar-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 4px; }
     .bar-track {
       height: 10px;
       border-radius: 999px;
@@ -760,25 +502,11 @@
       border: 1px solid var(--border-hairline);
       overflow: hidden;
     }
-    .bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #2563EB, #38BDF8);
-    }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563EB, #38BDF8); }
     .table-scroll { width: 100%; overflow-x: auto; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      margin-top: 8px;
-    }
-    th, td {
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border-hairline);
-      text-align: left;
-      white-space: nowrap;
-    }
-    th { color: var(--text-muted); font-weight: 600; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border-hairline); text-align: left; white-space: nowrap; }
+    th { color: var(--text-muted); font-size: 12px; }
     td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     .jump-link {
       background: none;
@@ -791,23 +519,21 @@
       text-decoration: underline;
     }
 
-    @media (max-width: 1024px) {
-      .stage-wrap { grid-template-columns: 1fr; }
-      .summary-cols { grid-template-columns: 1fr; }
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 960px) {
+      .vote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tech-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 860px) {
+      .media-grid { grid-template-columns: 1fr; }
+      .crop-hero-wrap { max-height: 280px; }
     }
     @media (max-width: 560px) {
       .topbar { padding: 8px 10px; }
-      .filterbar { padding: 8px 10px 4px; }
-      .stage-wrap, .summary-wrap { padding: 8px 10px 24px; }
-      .card { padding: 11px; }
-      .score-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .filmstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .vote-grid { grid-template-columns: 1fr; }
-      .vote-btn[data-code="skip"] { grid-column: span 1; }
-      .bout-select { max-width: 100%; }
-      .brand-sub { display: none; }
+      .stage, .summary-stage { padding: 10px 10px 28px; gap: 10px; }
+      .question-text { font-size: 16px; }
+      .vote-grid { grid-template-columns: 1fr; gap: 8px; }
+      .vote-btn { min-height: 54px; padding: 10px 12px; }
+      .kpi-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -820,271 +546,175 @@
           <path fill="#F8FAFC" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/>
           <path fill="#F8FAFC" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/>
         </svg>
-        <div>
-          <div class="brand-title">RollMetrics</div>
-          <div class="brand-sub">1080p State-Graph vs OCR Mismatch Auditor</div>
-        </div>
+        <span class="brand-title">RollMetrics</span>
       </div>
-
-      <div class="top-actions">
-        <div class="seg-control" role="tablist" aria-label="Auditor view">
-          <button id="viewAuditBtn" class="seg-btn active" role="tab" aria-selected="true">Audit Stage</button>
-          <button id="viewSummaryBtn" class="seg-btn" role="tab" aria-selected="false">Live Summary</button>
-        </div>
-        <div class="progress-pill">
-          <span class="progress-dot"></span>
-          <span id="progressText" class="mono">0 / 50 bouts</span>
-        </div>
+      <div class="top-right">
+        <span id="eventCounter" class="counter-pill">Event 1 / 0</span>
+        <button id="summaryToggleBtn" class="nav-btn" type="button">Summary</button>
       </div>
     </div>
   </header>
 
-  <section id="auditSection">
-    <div class="filterbar">
-      <div class="filter-tabs" id="filterTabs" role="tablist" aria-label="Error filters">
-        <button class="tab-chip active" data-tab="all">All Top-50 <span class="cnt" id="cnt-all">50</span></button>
-        <button class="tab-chip" data-tab="deficit">Under-Count Deficit <span class="cnt" id="cnt-deficit">0</span></button>
-        <button class="tab-chip" data-tab="over_count">Over-Count / 0-pt FP <span class="cnt" id="cnt-over_count">0</span></button>
-        <button class="tab-chip" data-tab="smoothcomp">Smoothcomp <span class="cnt" id="cnt-smoothcomp">0</span></button>
-        <button class="tab-chip" data-tab="ibjjf_cbjj">IBJJF/CBJJ <span class="cnt" id="cnt-ibjjf_cbjj">0</span></button>
+  <main id="auditView" class="stage">
+    <section id="questionCard" class="question-card">
+      <h1 id="questionText" class="question-text">Loading next 8-second mismatch...</h1>
+      <div id="questionSub" class="question-sub">OCR Final: - | CV Pred: -</div>
+      <div id="reviewBanner" class="review-banner hidden">
+        <span id="reviewText"></span>
+        <button id="jumpNewestBtn" class="ctrl-btn" type="button">Next Unlabeled</button>
+      </div>
+    </section>
+
+    <section class="media-grid">
+      <div class="panel">
+        <div class="video-shell">
+          <video id="videoPlayer" autoplay muted playsinline controls preload="metadata"></video>
+          <div id="videoOverlay" class="video-overlay">
+            <div id="videoStatus" style="font-weight:600;color:#F8FAFC;">Loading 1080p clip...</div>
+            <div style="font-size:12px;color:#94A3B8;">Starts looping automatically once ready.</div>
+            <button id="retryVideoBtn" class="ctrl-btn hidden" type="button">Retry Clip</button>
+          </div>
+        </div>
+        <div class="video-bar">
+          <div class="btn-group">
+            <button id="loopToggleBtn" class="ctrl-btn on" type="button">Loop 8s: ON</button>
+            <button id="speedBtn" class="ctrl-btn" type="button">0.5x Speed</button>
+            <button id="replayBtn" class="ctrl-btn" type="button">Replay (r)</button>
+          </div>
+          <span id="clockText" class="mono" style="font-size:13px;color:#CBD5E1;">00:00 / 00:00</span>
+        </div>
       </div>
 
-      <div class="nav-controls">
-        <button id="pendingOnlyBtn" class="btn btn-toggle" type="button">Pending Only</button>
-        <select id="boutSelect" class="bout-select" aria-label="Select bout"></select>
-        <button id="prevBoutBtn" class="btn" type="button" title="Previous bout (p)">Prev</button>
-        <button id="nextBoutBtn" class="btn btn-primary" type="button" title="Next bout (n)">Next</button>
+      <div class="panel">
+        <div class="crop-title">
+          <span>Zoomed Referee Hand</span>
+          <span id="cropTimeLabel" class="mono" style="font-size:12px;color:#94A3B8;"></span>
+        </div>
+        <div id="cropHeroWrap" class="crop-hero-wrap">
+          <div class="crop-empty">Loading hand crop...</div>
+        </div>
+        <div id="cropThumbs" class="crop-thumbs"></div>
       </div>
-    </div>
+    </section>
 
-    <main class="stage-wrap">
-      <!-- Left column: Bout header, 1080p video, interactive event timeline -->
-      <div class="stack">
-        <section class="card">
-          <div class="bout-header">
-            <div class="bout-id-block">
-              <div class="bout-rank-line">
-                <span id="boutRankPill" class="pill pill-rank mono">#1</span>
-                <span id="boutFamilyPill" class="pill pill-ibjjf">IBJJF/CBJJ</span>
-                <span id="boutErrPill" class="pill pill-deficit">Deficit</span>
-                <span id="boutMatchId" class="match-id-text">Loading...</span>
-              </div>
-              <div id="boutSubMeta" class="bout-sub">Loading calibration bout...</div>
-            </div>
-          </div>
-          <div class="score-grid">
-            <div class="score-box">
-              <div class="score-label">GT OCR (A - B)</div>
-              <div id="scoreGt" class="score-val">0 - 0</div>
-            </div>
-            <div class="score-box">
-              <div class="score-label">CV Pred (R - L)</div>
-              <div id="scoreCv" class="score-val">0 - 0</div>
-            </div>
-            <div class="score-box">
-              <div class="score-label">Best-Side MAE</div>
-              <div id="scoreMae" class="score-val mae-hi">0.0</div>
-            </div>
-            <div class="score-box">
-              <div class="score-label">Deficit / Excess</div>
-              <div id="scoreDelta" class="score-val">0</div>
-            </div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="video-shell">
-            <video id="videoPlayer" playsinline controls preload="metadata"></video>
-            <div id="videoOverlay" class="video-overlay">
-              <div id="videoStatusText" style="font-weight:600;color:#F8FAFC;">Fetching 1080p masked clip on demand...</div>
-              <div style="font-size:12px;color:#94A3B8;">Timeline, state-graph beliefs, and native hand crops are already live.</div>
-              <button id="loadVideoBtn" class="btn btn-primary" type="button">Load 1080p Masked Clip</button>
-            </div>
-          </div>
-          <div class="video-controls">
-            <div class="scrub-group">
-              <button class="scrub-btn" id="scrubBack5" type="button">-5s</button>
-              <button class="scrub-btn" id="scrubBack2" type="button">-2s</button>
-              <button class="scrub-btn" id="scrubEvent" type="button">Event t (r)</button>
-              <button class="scrub-btn" id="scrubFwd2" type="button">+2s</button>
-              <button class="scrub-btn" id="speedToggle" type="button">1.0x</button>
-            </div>
-            <span id="videoClock" class="mono" style="font-size:12px;color:#CBD5E1;">00:00 / 00:00</span>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="timeline-header">
-            <h2 class="section-title">Event Timeline (OCR GT vs CV Decoder)</h2>
-            <div class="legend">
-              <span class="legend-item"><span class="dot dot-green"></span>Matched</span>
-              <span class="legend-item"><span class="dot dot-red"></span>Missed GT OCR</span>
-              <span class="legend-item"><span class="dot dot-amber"></span>Phantom CV</span>
-            </div>
-          </div>
-          <div id="timelineTrack" class="timeline-track" title="Click track or markers to scrub">
-            <div id="timelinePlayhead" class="timeline-playhead" style="left:0%;"></div>
-          </div>
-          <div id="eventPills" class="event-pills"></div>
-        </section>
+    <section class="vote-panel">
+      <div class="vote-grid" id="voteGrid">
+        <button class="vote-btn" data-code="raise_missed_by_cv" type="button">
+          <span class="keycap">1</span>
+          <span class="vote-label">CV missed a real score</span>
+        </button>
+        <button class="vote-btn" data-code="wrong_finger_count" type="button">
+          <span class="keycap">2</span>
+          <span class="vote-label">Wrong finger count</span>
+        </button>
+        <button class="vote-btn" data-code="procedural_or_other_mat_fp" type="button">
+          <span class="keycap">3</span>
+          <span class="vote-label">Not a score / wrong mat's ref</span>
+        </button>
+        <button class="vote-btn" data-code="ocr_gt_error_or_lag" type="button">
+          <span class="keycap">4</span>
+          <span class="vote-label">Scoreboard / OCR wrong or delayed</span>
+        </button>
+        <button class="vote-btn" data-code="ref_missed_or_occluded" type="button">
+          <span class="keycap">5</span>
+          <span class="vote-label">Ref off-screen / blocked</span>
+        </button>
       </div>
 
-      <!-- Right column: Diagnostic snapshot + Hand Filmstrip + 1-Tap Root-Cause Buttons -->
-      <div class="stack">
-        <section class="card">
-          <div class="diag-top">
-            <div>
-              <h2 id="activeEventTitle" class="section-title">Select a timeline event</h2>
-              <div id="activeEventSub" style="font-size:12px;color:#94A3B8;margin-top:2px;">Click any red or amber marker to inspect state-graph and crops</div>
-            </div>
-            <span id="sgStatePill" class="pill pill-sg mono">STANDING | stab 0.0s</span>
-          </div>
-
-          <div class="diag-grid" id="diagGrid">
-            <div class="diag-cell"><div class="diag-k">Ref Visible</div><div class="diag-v" id="dRefVis">-</div></div>
-            <div class="diag-cell"><div class="diag-k">r_frame / r_strict</div><div class="diag-v" id="dRFrames">-</div></div>
-            <div class="diag-cell"><div class="diag-k">Student p_points</div><div class="diag-v" id="dPPts">-</div></div>
-            <div class="diag-cell"><div class="diag-k">Fingers p2 / p3 / p4</div><div class="diag-v" id="dPV">-</div></div>
-            <div class="diag-cell"><div class="diag-k">Adv / Pen Max</div><div class="diag-v" id="dAdvPen">-</div></div>
-            <div class="diag-cell"><div class="diag-k">Lifecycle / Max Stab</div><div class="diag-v" id="dSgLife">-</div></div>
-          </div>
-
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-            <span style="font-size:12px;font-weight:600;color:#CBD5E1;">Native Hand Filmstrip (click crop to seek)</span>
-            <span id="cropCountBadge" class="mono" style="font-size:12px;color:#94A3B8;">0 crops</span>
-          </div>
-          <div id="filmstrip" class="filmstrip"></div>
-        </section>
-
-        <section class="card">
-          <div class="deck-head">
-            <h2 class="section-title">1-Tap Root Cause (Keys 1-7)</h2>
-            <span id="savedBadge" class="pill hidden">Saved</span>
-          </div>
-
-          <div class="vote-grid" id="voteGrid">
-            <button class="vote-btn" data-key="1" data-code="ref_missed_or_occluded" type="button">
-              <span class="keycap">1</span>
-              <span class="vote-copy"><span class="vote-label">Ref Missed / Occluded</span><span class="vote-hint">Ref off-screen or blocked</span></span>
-            </button>
-            <button class="vote-btn" data-key="2" data-code="raise_missed_by_cv" type="button">
-              <span class="keycap">2</span>
-              <span class="vote-copy"><span class="vote-label">Raise Missed by CV</span><span class="vote-hint">Clear ref signal missed</span></span>
-            </button>
-            <button class="vote-btn" data-key="3" data-code="wrong_finger_count" type="button">
-              <span class="keycap">3</span>
-              <span class="vote-copy"><span class="vote-label">Wrong Finger Count</span><span class="vote-hint">Right time, wrong +2/+3/+4</span></span>
-            </button>
-            <button class="vote-btn" data-key="4" data-code="procedural_or_adv_fp" type="button">
-              <span class="keycap">4</span>
-              <span class="vote-copy"><span class="vote-label">Procedural / Adv FP</span><span class="vote-hint">Non-scoring gesture alarm</span></span>
-            </button>
-            <button class="vote-btn" data-key="5" data-code="other_mat_ref_fp" type="button">
-              <span class="keycap">5</span>
-              <span class="vote-copy"><span class="vote-label">Other Mat Ref FP</span><span class="vote-hint">Wrong mat referee</span></span>
-            </button>
-            <button class="vote-btn" data-key="6" data-code="ocr_gt_error_or_lag" type="button">
-              <span class="keycap">6</span>
-              <span class="vote-copy"><span class="vote-label">OCR GT Error / Lag</span><span class="vote-hint">HUD OCR error or reset</span></span>
-            </button>
-            <button class="vote-btn" data-key="7" data-code="skip" type="button">
-              <span class="keycap">7</span>
-              <span class="vote-copy"><span class="vote-label">Skip</span><span class="vote-hint">Decide later and advance</span></span>
-            </button>
-          </div>
-
-          <div class="deck-footer">
-            <input id="noteInput" class="note-input" type="text" autocomplete="off" placeholder="Optional note (Enter to blur, Shift+1..7 tags all mismatches in bout)">
-            <div class="deck-row">
-              <label class="checkbox-pill">
-                <input id="applyAllToggle" type="checkbox">
-                <span>Apply tap to all mismatches in bout</span>
-              </label>
-              <button id="undoBtn" class="btn" type="button" title="Undo last vote (z)">Undo (z)</button>
-            </div>
-            <div id="flashBar" class="flash-bar">Keys: 1-7 vote, j/k event, n/p bout, Space play/pause, r replay event, z undo, s summary</div>
-          </div>
-        </section>
+      <div class="footer-row">
+        <button id="backBtn" class="link-btn" type="button">&larr; Back (b)</button>
+        <input id="noteInput" class="note-input" type="text" autocomplete="off" placeholder="Optional note (Enter when done)">
+        <button id="skipBtn" class="link-btn" type="button">Skip (s) &rarr;</button>
       </div>
-    </main>
-  </section>
+      <div id="flashLine" class="flash-line">Keys: 1-5 answer, b back, s skip, r replay, Space play/pause</div>
+    </section>
 
-  <!-- Live /summary View -->
-  <section id="summarySection" class="summary-wrap hidden">
+    <details class="tech-drawer" id="techDrawer">
+      <summary>
+        <span>Technical details</span>
+        <span id="techSummaryHint" class="mono" style="font-size:12px;color:#94A3B8;">State-Graph &amp; Match ID</span>
+      </summary>
+      <div class="tech-body">
+        <div class="tech-grid">
+          <div class="tech-cell"><div class="tech-k">Match ID</div><div class="tech-v" id="tMatchId">-</div></div>
+          <div class="tech-cell"><div class="tech-k">State-Graph / Stab</div><div class="tech-v" id="tStateGraph">-</div></div>
+          <div class="tech-cell"><div class="tech-k">Ref Vis / r_frame</div><div class="tech-v" id="tRefHits">-</div></div>
+          <div class="tech-cell"><div class="tech-k">Student p_pts (p2/p3/p4)</div><div class="tech-v" id="tStudent">-</div></div>
+        </div>
+        <div>
+          <div style="font-size:12px;color:#94A3B8;margin-bottom:6px;">All events in this bout (click to inspect):</div>
+          <div id="miniTimeline" class="mini-timeline"></div>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <section id="summaryView" class="summary-stage hidden">
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="score-label">Bouts Audited</div>
+        <div class="kpi-label">Events Audited</div>
+        <div id="sumEvents" class="kpi-val">0 / 0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Bouts Touched</div>
         <div id="sumBouts" class="kpi-val">0 / 50</div>
       </div>
       <div class="kpi-card">
-        <div class="score-label">Event Votes Logged</div>
-        <div id="sumVotes" class="kpi-val">0</div>
-      </div>
-      <div class="kpi-card">
-        <div class="score-label">Audited MAE Coverage</div>
-        <div id="sumMae" class="kpi-val">0.0 / 0.0</div>
-      </div>
-      <div class="kpi-card">
-        <div class="score-label">Leading Root Cause</div>
+        <div class="kpi-label">Top Root Cause</div>
         <div id="sumTopCause" class="kpi-val" style="font-size:17px;">None yet</div>
       </div>
     </div>
 
-    <div class="summary-cols">
-      <section class="card">
-        <h2 class="section-title">Root-Cause Share &amp; MAE Impact</h2>
-        <div id="causeBars" class="bar-list"></div>
-      </section>
-      <section class="card">
-        <h2 class="section-title">Breakdown by Family</h2>
-        <div class="table-scroll" id="familyTableWrap"></div>
-        <h2 class="section-title" style="margin-top:16px;">Breakdown by Error Type &amp; Event Status</h2>
-        <div class="table-scroll" id="errTypeTableWrap"></div>
-      </section>
+    <div class="panel">
+      <h2 style="font-family:var(--font-display);font-size:16px;margin:0;">Root-Cause Tally</h2>
+      <div id="causeBars" class="bar-list"></div>
     </div>
 
-    <section class="card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <h2 class="section-title">Recent Audit Votes</h2>
-        <span id="sumUpdated" class="mono" style="font-size:12px;color:#94A3B8;">Updated -</span>
+    <div class="panel">
+      <h2 style="font-family:var(--font-display);font-size:16px;margin:0;">By Family</h2>
+      <div class="table-scroll" id="familyTable"></div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <h2 style="font-family:var(--font-display);font-size:16px;margin:0;">Recent Answers</h2>
+        <span id="sumUpdated" class="mono" style="font-size:12px;color:#94A3B8;"></span>
       </div>
-      <div class="table-scroll" id="recentVotesWrap"></div>
-    </section>
+      <div class="table-scroll" id="recentTable"></div>
+    </div>
   </section>
 
   <script>
-    const state = {
-      view: window.location.pathname === '/summary' ? 'summary' : 'audit',
-      tab: 'all',
-      pendingOnly: false,
-      queue: [],
-      tabCounts: {},
-      rootCauses: [],
-      currentMatchId: null,
-      detail: null,
-      selectedEventId: null,
-      busy: false,
-      pollTimer: null,
-      videoAttachedMatchId: null,
-      pendingSeekSec: null,
+    const CAUSE_LABELS = {
+      raise_missed_by_cv: 'CV missed a real score',
+      wrong_finger_count: 'Wrong finger count',
+      procedural_or_other_mat_fp: "Not a score / wrong mat's ref",
+      ocr_gt_error_or_lag: 'Scoreboard / OCR wrong or delayed',
+      ref_missed_or_occluded: 'Ref off-screen / blocked',
+      procedural_or_adv_fp: 'Procedural / Adv FP (legacy)',
+      other_mat_ref_fp: 'Other mat ref FP (legacy)',
+      skip: 'Skipped',
     };
 
-    const CAUSE_LABELS = {
-      ref_missed_or_occluded: 'Ref Missed / Occluded',
-      raise_missed_by_cv: 'Raise Missed by CV',
-      wrong_finger_count: 'Wrong Finger Count',
-      procedural_or_adv_fp: 'Procedural / Adv FP',
-      other_mat_ref_fp: 'Other Mat Ref FP',
-      ocr_gt_error_or_lag: 'OCR GT Error / Lag',
-      skip: 'Skip',
+    const state = {
+      view: window.location.pathname === '/summary' ? 'summary' : 'audit',
+      items: [],
+      auditedEvents: 0,
+      curIdx: 0,
+      detail: null,
+      loop8s: true,
+      slowMo: false,
+      busy: false,
+      pollTimer: null,
+      attachedMatchId: null,
+      loopStart: 0,
+      loopEnd: 8,
     };
 
     function fmtSec(sec) {
       if (sec == null || !isFinite(sec)) return '00:00';
       const s = Math.max(0, Math.round(sec));
-      const m = Math.floor(s / 60);
-      const r = s % 60;
-      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     }
 
     function esc(str) {
@@ -1096,7 +726,7 @@
     }
 
     function flash(msg, isErr = false) {
-      const el = document.getElementById('flashBar');
+      const el = document.getElementById('flashLine');
       el.textContent = msg;
       el.style.color = isErr ? '#FCA5A5' : '#6EE7B7';
     }
@@ -1104,489 +734,363 @@
     function setView(viewName, pushUrl = true) {
       state.view = viewName;
       const isSum = viewName === 'summary';
-      document.getElementById('auditSection').classList.toggle('hidden', isSum);
-      document.getElementById('summarySection').classList.toggle('hidden', !isSum);
-      document.getElementById('viewAuditBtn').classList.toggle('active', !isSum);
-      document.getElementById('viewSummaryBtn').classList.toggle('active', isSum);
-      document.getElementById('viewAuditBtn').setAttribute('aria-selected', String(!isSum));
-      document.getElementById('viewSummaryBtn').setAttribute('aria-selected', String(isSum));
+      document.getElementById('auditView').classList.toggle('hidden', isSum);
+      document.getElementById('summaryView').classList.toggle('hidden', !isSum);
+      const btn = document.getElementById('summaryToggleBtn');
+      btn.textContent = isSum ? 'Back to Audit' : 'Summary';
+      btn.classList.toggle('active', isSum);
       if (pushUrl) {
         const target = isSum ? '/summary' : '/';
-        if (window.location.pathname !== target) {
-          window.history.pushState({}, '', target);
-        }
+        if (window.location.pathname !== target) window.history.pushState({}, '', target);
       }
       if (isSum) {
+        document.getElementById('videoPlayer').pause();
         loadSummary();
+      } else if (state.detail) {
+        const v = document.getElementById('videoPlayer');
+        if (v.src) v.play().catch(() => {});
       }
     }
 
-    async function loadQueue(keepMatchId = null) {
-      const inc = state.pendingOnly ? '0' : '1';
-      const resp = await fetch(`/api/queue?tab=${encodeURIComponent(state.tab)}&include_done=${inc}`);
-      const data = await resp.json();
-      state.queue = data.items || [];
-      state.tabCounts = data.tab_counts || {};
-      state.rootCauses = data.root_causes || [];
+    async function loadQueue(targetIdx = null) {
+      const r = await fetch('/api/event_queue');
+      const data = await r.json();
+      state.items = data.items || [];
+      state.auditedEvents = data.audited_events || 0;
 
-      document.getElementById('progressText').textContent = `${data.audited_bouts} / ${data.total_top_k} bouts`;
-      for (const key of ['all', 'deficit', 'over_count', 'smoothcomp', 'ibjjf_cbjj']) {
-        const el = document.getElementById(`cnt-${key}`);
-        if (el) el.textContent = String(state.tabCounts[key] ?? 0);
+      if (!state.items.length) {
+        document.getElementById('eventCounter').textContent = 'Event 0 / 0';
+        document.getElementById('questionText').textContent = 'No mismatch events found.';
+        return;
       }
-      document.querySelectorAll('#filterTabs .tab-chip').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tab === state.tab);
+
+      if (targetIdx != null && targetIdx >= 0 && targetIdx < state.items.length) {
+        state.curIdx = targetIdx;
+      } else {
+        state.curIdx = data.next_index || 0;
+      }
+      await showEventAt(state.curIdx);
+    }
+
+    function updateCounter() {
+      const total = state.items.length;
+      const doneAll = total > 0 && state.auditedEvents >= total;
+      document.getElementById('eventCounter').textContent = doneAll
+        ? `Done ${state.auditedEvents} / ${total}`
+        : `Event ${state.curIdx + 1} / ${total}`;
+    }
+
+    async function showEventAt(idx) {
+      if (idx < 0 || idx >= state.items.length) return;
+      clearPoll();
+      state.curIdx = idx;
+      updateCounter();
+
+      const item = state.items[idx];
+      const r = await fetch(
+        `/api/event_detail?match_id=${encodeURIComponent(item.match_id)}&event_id=${encodeURIComponent(item.event_id)}`
+      );
+      if (!r.ok) {
+        flash('Could not load event details.', true);
+        return;
+      }
+      const d = await r.json();
+      state.detail = d;
+      state.loopStart = d.loop_start;
+      state.loopEnd = d.loop_end;
+
+      renderQuestion(d, item);
+      renderCropPanel(d);
+      renderTechnicalDrawer(d);
+      setupVideo(d);
+      prefetchUpcoming(idx);
+    }
+
+    function renderQuestion(d, item) {
+      const card = document.getElementById('questionCard');
+      card.className = `question-card ${d.status || ''}`;
+      document.getElementById('questionText').textContent = d.question;
+
+      const famLabel = d.family === 'smoothcomp' ? 'Smoothcomp' : 'IBJJF/CBJJ';
+      document.getElementById('questionSub').textContent =
+        `OCR Final: ${d.gt_pts[0]}-${d.gt_pts[1]} | CV Pred: ${d.cv_pts[0]}-${d.cv_pts[1]} | Loop ${fmtSec(d.loop_start)} - ${fmtSec(d.loop_end)} | ${famLabel}`;
+
+      const vote = d.event && d.event.vote;
+      document.querySelectorAll('#voteGrid .vote-btn').forEach((b) => {
+        b.classList.toggle('saved', Boolean(vote && b.dataset.code === vote.root_cause));
       });
 
-      const sel = document.getElementById('boutSelect');
-      sel.innerHTML = '';
-      if (state.queue.length === 0) {
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = 'No bouts match filter';
-        sel.appendChild(opt);
-        state.currentMatchId = null;
-        return;
-      }
-
-      for (const item of state.queue) {
-        const opt = document.createElement('option');
-        opt.value = item.match_id;
-        const mark = item.complete ? '[done] ' : (item.audited ? '[part] ' : '');
-        opt.textContent = `${mark}#${item.rank} MAE ${item.mae.toFixed(1)} | ${item.match_id}`;
-        sel.appendChild(opt);
-      }
-
-      let targetId = keepMatchId && state.queue.some((q) => q.match_id === keepMatchId)
-        ? keepMatchId
-        : (state.queue.find((q) => !q.complete) || state.queue[0]).match_id;
-      sel.value = targetId;
-      await loadBout(targetId);
-    }
-
-    async function loadBout(matchId, preferredEventId = null) {
-      if (!matchId) return;
-      clearVideoPoll();
-      state.currentMatchId = matchId;
-      document.getElementById('boutSelect').value = matchId;
-
-      const resp = await fetch(`/api/bout/${encodeURIComponent(matchId)}`);
-      if (!resp.ok) {
-        flash(`Failed to load ${matchId}`, true);
-        return;
-      }
-      const detail = await resp.json();
-      state.detail = detail;
-      renderBoutHeader(detail);
-
-      const timeline = detail.timeline || [];
-      let pick = null;
-      if (preferredEventId && timeline.some((e) => e.event_id === preferredEventId)) {
-        pick = timeline.find((e) => e.event_id === preferredEventId);
+      const revBanner = document.getElementById('reviewBanner');
+      if (vote) {
+        revBanner.classList.remove('hidden');
+        document.getElementById('reviewText').textContent =
+          `Saved answer: ${CAUSE_LABELS[vote.root_cause] || vote.root_cause}. Tap 1-5 to update.`;
       } else {
-        pick =
-          timeline.find((e) => !e.vote && (e.status === 'missed_gt' || e.status === 'phantom_cv' || e.pts_mismatch)) ||
-          timeline.find((e) => e.status === 'missed_gt' || e.status === 'phantom_cv' || e.pts_mismatch) ||
-          timeline[0] ||
-          null;
+        revBanner.classList.add('hidden');
       }
-      state.selectedEventId = pick ? pick.event_id : null;
 
-      renderTimeline(detail);
-      renderSelectedEvent();
-      setupVideoForBout(detail, pick ? pick.seek_sec : 0);
-      prefetchNextBout();
+      document.getElementById('noteInput').value = (vote && vote.note) || '';
+      document.getElementById('backBtn').disabled = state.curIdx <= 0;
     }
 
-    function renderBoutHeader(d) {
-      document.getElementById('boutRankPill').textContent = `#${d.rank}`;
-      const famPill = document.getElementById('boutFamilyPill');
-      famPill.textContent = `${d.family === 'smoothcomp' ? 'Smoothcomp' : 'IBJJF/CBJJ'} | ${d.hud_template}`;
-      famPill.className = `pill ${d.family === 'smoothcomp' ? 'pill-smoothcomp' : 'pill-ibjjf'}`;
-
-      const errPill = document.getElementById('boutErrPill');
-      if (d.error_type === 'zero_gt_fp') {
-        errPill.textContent = '0-pt FP';
-        errPill.className = 'pill pill-excess';
-      } else if (d.error_type === 'excess') {
-        errPill.textContent = `Excess +${d.net_delta}`;
-        errPill.className = 'pill pill-excess';
-      } else {
-        errPill.textContent = `Deficit ${d.net_delta}`;
-        errPill.className = 'pill pill-deficit';
-      }
-
-      document.getElementById('boutMatchId').textContent = d.match_id;
-      document.getElementById('boutSubMeta').textContent =
-        `${d.event_name || 'Calibration Event'} | ${d.athlete_a} vs ${d.athlete_b} | ${d.uniform} ${d.belt} | Ref vis ${d.ref_visible_pct}% | ${fmtSec(d.duration_sec)}`;
-
-      document.getElementById('scoreGt').textContent = `${d.gt_pts[0]} - ${d.gt_pts[1]}`;
-      document.getElementById('scoreCv').textContent = `${d.cv_pts[0]} - ${d.cv_pts[1]}`;
-      document.getElementById('scoreMae').textContent = d.mae.toFixed(1);
-      const deltaEl = document.getElementById('scoreDelta');
-      deltaEl.textContent = `-${d.deficit_pts} / +${d.excess_pts}`;
-      deltaEl.className = `score-val ${d.excess_pts > d.deficit_pts ? 'excess-val' : 'mae-hi'}`;
-    }
-
-    function renderTimeline(d) {
-      const track = document.getElementById('timelineTrack');
-      const pills = document.getElementById('eventPills');
-      track.querySelectorAll('.timeline-marker').forEach((n) => n.remove());
-      pills.innerHTML = '';
-
-      const dur = Math.max(1, d.duration_sec || 1);
-      const timeline = d.timeline || [];
-
-      if (timeline.length === 0) {
-        pills.innerHTML = '<span style="font-size:12px;color:#94A3B8;">No point events in timeline. Tap 1-7 to audit bout overall.</span>';
-        return;
-      }
-
-      for (const ev of timeline) {
-        const pct = Math.max(2, Math.min(98, (ev.t_sec / dur) * 100));
-        const marker = document.createElement('button');
-        marker.type = 'button';
-        marker.className = `timeline-marker ${ev.status}${ev.event_id === state.selectedEventId ? ' selected' : ''}${ev.vote ? ' voted' : ''}`;
-        marker.style.left = `${pct}%`;
-        marker.textContent = ev.status === 'missed_gt' ? `+${ev.pts_gt}` : `+${ev.pts_cv}`;
-        marker.title = `${ev.status} @ ${fmtSec(ev.t_sec)}`;
-        marker.addEventListener('click', (e) => {
-          e.stopPropagation();
-          selectEvent(ev.event_id, true);
-        });
-        track.appendChild(marker);
-
-        const pill = document.createElement('button');
-        pill.type = 'button';
-        pill.className = `ev-pill ${ev.status}${ev.event_id === state.selectedEventId ? ' selected' : ''}`;
-        let tag = '';
-        if (ev.status === 'missed_gt') {
-          tag = `Missed GT +${ev.pts_gt} (${ev.gt_athlete || '?'}) @ ${fmtSec(ev.t_sec)}`;
-        } else if (ev.status === 'phantom_cv') {
-          tag = `Phantom CV +${ev.pts_cv} (${ev.cv_arm || '?'}) @ ${fmtSec(ev.t_sec)}`;
-        } else {
-          const mis = ev.pts_mismatch ? ' [PTS DIFF]' : '';
-          tag = `Matched GT +${ev.pts_gt} / CV +${ev.pts_cv}${mis} @ ${fmtSec(ev.t_sec)}`;
-        }
-        pill.innerHTML = `<span class="dot ${ev.status === 'missed_gt' ? 'dot-red' : ev.status === 'phantom_cv' ? 'dot-amber' : 'dot-green'}"></span><span class="mono">${esc(tag)}</span>${ev.vote ? '<span class="ev-check">&#10003;</span>' : ''}`;
-        pill.addEventListener('click', () => selectEvent(ev.event_id, true));
-        pills.appendChild(pill);
-      }
-    }
-
-    function getSelectedEvent() {
-      if (!state.detail) return null;
-      return (state.detail.timeline || []).find((e) => e.event_id === state.selectedEventId) || null;
-    }
-
-    function selectEvent(eventId, seekVideo = false) {
-      state.selectedEventId = eventId;
-      if (state.detail) {
-        renderTimeline(state.detail);
-        renderSelectedEvent();
-        const ev = getSelectedEvent();
-        if (seekVideo && ev) {
-          seekTo(ev.seek_sec);
-        }
-      }
-    }
-
-    function renderSelectedEvent() {
-      const ev = getSelectedEvent();
-      const titleEl = document.getElementById('activeEventTitle');
-      const subEl = document.getElementById('activeEventSub');
-      const sgPill = document.getElementById('sgStatePill');
-      const filmstrip = document.getElementById('filmstrip');
-      const savedBadge = document.getElementById('savedBadge');
-
-      document.querySelectorAll('#voteGrid .vote-btn').forEach((b) => b.classList.remove('saved'));
-
-      if (!ev) {
-        titleEl.textContent = 'Bout-Level Audit';
-        subEl.textContent = 'No individual point events found. Tap 1-7 to classify this bout.';
-        sgPill.textContent = 'NO EVENT';
-        document.getElementById('dRefVis').textContent = '-';
-        document.getElementById('dRFrames').textContent = '-';
-        document.getElementById('dPPts').textContent = '-';
-        document.getElementById('dPV').textContent = '-';
-        document.getElementById('dAdvPen').textContent = '-';
-        document.getElementById('dSgLife').textContent = '-';
-        document.getElementById('cropCountBadge').textContent = '0 crops';
-        filmstrip.innerHTML = '<div class="crop-empty">No raise crop thumbnails available for this bout.</div>';
-        const boutVote = state.detail && state.detail.existing_votes && state.detail.existing_votes.__bout__;
-        savedBadge.classList.toggle('hidden', !boutVote);
-        if (boutVote) {
-          savedBadge.textContent = `Saved: ${CAUSE_LABELS[boutVote.root_cause] || boutVote.root_cause}`;
-          const btn = document.querySelector(`#voteGrid .vote-btn[data-code="${boutVote.root_cause}"]`);
-          if (btn) btn.classList.add('saved');
-        }
-        return;
-      }
-
-      if (ev.status === 'missed_gt') {
-        titleEl.textContent = `Missed GT OCR +${ev.pts_gt} pts (${ev.gt_athlete || '?'}) at ${fmtSec(ev.t_sec)}`;
-        subEl.textContent = `Clock ${ev.gt_clock || '?'} | No CV event within [-16s, +3s] | Scrubbing to ${fmtSec(ev.seek_sec)}`;
-      } else if (ev.status === 'phantom_cv') {
-        titleEl.textContent = `Phantom CV +${ev.pts_cv} pts (${ev.cv_arm || '?'} arm) at ${fmtSec(ev.t_sec)}`;
-        subEl.textContent = `${ev.cv_kind || ''} | conf ${ev.cv_confidence ?? '-'} | No GT OCR jump within [-3s, +16s]`;
-      } else {
-        titleEl.textContent = `Matched GT +${ev.pts_gt} / CV +${ev.pts_cv} at ${fmtSec(ev.t_sec)}`;
-        subEl.textContent = `OCR lag ${ev.lag_sec != null ? ev.lag_sec.toFixed(1) + 's' : '-'} | ${ev.cv_arm || ''} arm | conf ${ev.cv_confidence ?? '-'}`;
-      }
-
-      const dg = ev.diag || {};
-      sgPill.textContent = `${dg.sg_state || 'UNKNOWN'} | stab ${Number(dg.stabilizing_sec || 0).toFixed(1)}s`;
-      document.getElementById('dRefVis').textContent =
-        dg.ref_visible_pct != null ? `${dg.ref_visible_pct}% (${dg.ref_visible_at_t ? 'vis @ t' : 'occl @ t'})` : '-';
-      document.getElementById('dRFrames').textContent =
-        `${dg.r_hits ?? 0} r (${dg.r_strict_hits ?? 0} strict) / ${dg.dr_hits ?? 0} dr`;
-      document.getElementById('dPPts').textContent =
-        dg.p_points_max != null ? `max ${dg.p_points_max.toFixed(2)} / avg ${(dg.p_points_mean ?? 0).toFixed(2)}` : 'none';
-      document.getElementById('dPV').textContent =
-        dg.p_2 != null ? `${dg.p_2.toFixed(2)} / ${dg.p_3.toFixed(2)} / ${dg.p_4.toFixed(2)}` : 'none';
-      document.getElementById('dAdvPen').textContent =
-        dg.p_adv_max != null ? `adv ${dg.p_adv_max.toFixed(2)} / pen ${(dg.p_pen_max ?? 0).toFixed(2)}` : 'none';
-      document.getElementById('dSgLife').textContent =
-        `${dg.sg_lifecycle || '-'} / max ${Number(dg.max_stab_sec || 0).toFixed(1)}s`;
-
+    function renderCropPanel(d) {
+      const dg = (d.event && d.event.diag) || {};
       const crops = dg.crops || [];
-      document.getElementById('cropCountBadge').textContent = `${crops.length} crops`;
-      filmstrip.innerHTML = '';
-      if (crops.length === 0) {
-        filmstrip.innerHTML = `<div class="crop-empty" style="grid-column:1/-1;">0 raise-candidate crops inside diagnostic window (${dg.window ? fmtSec(dg.window[0]) + ' to ' + fmtSec(dg.window[1]) : 'window'}). Ref visible ${dg.ref_visible_pct ?? 0}%. Scrub 1080p clip to inspect.</div>`;
-      } else {
-        for (const c of crops) {
-          const tile = document.createElement('button');
-          tile.type = 'button';
-          tile.className = 'crop-tile';
-          let topFinger = '';
-          if (c.p_2 != null && c.p_3 != null && c.p_4 != null) {
-            const arr = [['+2', c.p_2], ['+3', c.p_3], ['+4', c.p_4]];
-            arr.sort((a, b) => b[1] - a[1]);
-            topFinger = `${arr[0][0]} (${Math.round(arr[0][1] * 100)}%)`;
-          }
-          tile.innerHTML = `
-            <img loading="eager" src="${esc(c.url)}" alt="hand crop at ${c.t}s">
-            <div class="crop-meta">
-              <span>${fmtSec(c.t)} ${c.arm === 'right' ? 'R' : 'L'}${c.strict ? ' *' : ''}</span>
-              <span>p=${c.p_points != null ? c.p_points.toFixed(2) : '-'} ${esc(topFinger)}</span>
-            </div>
-          `;
-          tile.addEventListener('click', () => seekTo(Math.max(0, c.t - 0.5)));
-          filmstrip.appendChild(tile);
-        }
+      const heroWrap = document.getElementById('cropHeroWrap');
+      const thumbs = document.getElementById('cropThumbs');
+      const timeLabel = document.getElementById('cropTimeLabel');
+      thumbs.innerHTML = '';
+
+      if (!crops.length) {
+        timeLabel.textContent = '';
+        heroWrap.innerHTML = `<div class="crop-empty">No raised hand cropped in this 8s window (ref visible ${dg.ref_visible_pct ?? 0}%).<br>Watch the 8-second video loop on the left.</div>`;
+        return;
       }
 
-      if (ev.vote) {
-        savedBadge.classList.remove('hidden');
-        savedBadge.textContent = `Saved: ${CAUSE_LABELS[ev.vote.root_cause] || ev.vote.root_cause}`;
-        const btn = document.querySelector(`#voteGrid .vote-btn[data-code="${ev.vote.root_cause}"]`);
-        if (btn) btn.classList.add('saved');
-      } else {
-        savedBadge.classList.add('hidden');
+      // Pick sharpest / highest p_points crop as default hero
+      let bestIdx = 0;
+      let bestScore = -1;
+      crops.forEach((c, i) => {
+        const sc = (c.strict ? 1 : 0) + (c.p_points || 0);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestIdx = i;
+        }
+      });
+
+      function setHero(i) {
+        const c = crops[i];
+        heroWrap.innerHTML = `<img src="${esc(c.url)}" alt="Zoomed referee hand at ${c.t}s">`;
+        timeLabel.textContent = `@ ${fmtSec(c.t)} (${c.arm === 'right' ? 'R' : 'L'})`;
+        thumbs.querySelectorAll('.thumb-btn').forEach((b, bi) => b.classList.toggle('active', bi === i));
+      }
+
+      const shown = crops.slice(0, 4);
+      if (bestIdx >= shown.length) bestIdx = 0;
+      shown.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'thumb-btn';
+        b.innerHTML = `<img src="${esc(c.url)}" alt="crop ${i + 1}">`;
+        b.addEventListener('click', () => {
+          setHero(i);
+          seekVideo(Math.max(state.loopStart, c.t - 0.5));
+        });
+        thumbs.appendChild(b);
+      });
+      setHero(bestIdx);
+    }
+
+    function renderTechnicalDrawer(d) {
+      const dg = (d.event && d.event.diag) || {};
+      document.getElementById('techSummaryHint').textContent =
+        `${dg.sg_state || 'UNKNOWN'} | MAE ${d.mae.toFixed(1)} | ${d.match_id}`;
+      document.getElementById('tMatchId').textContent = `${d.match_id} (rank #${d.rank}, ${d.hud_template})`;
+      document.getElementById('tStateGraph').textContent =
+        `${dg.sg_state || '-'} | stab ${Number(dg.stabilizing_sec || 0).toFixed(1)}s | ${dg.sg_lifecycle || '-'}`;
+      document.getElementById('tRefHits').textContent =
+        `vis ${dg.ref_visible_pct ?? '-'}% | r=${dg.r_hits ?? 0} (strict ${dg.r_strict_hits ?? 0}) | dr=${dg.dr_hits ?? 0}`;
+      document.getElementById('tStudent').textContent =
+        dg.p_points_max != null
+          ? `p_pts ${dg.p_points_max.toFixed(2)} | p2/p3/p4: ${(dg.p_2 ?? 0).toFixed(2)}/${(dg.p_3 ?? 0).toFixed(2)}/${(dg.p_4 ?? 0).toFixed(2)}`
+          : 'no student hand frames';
+
+      const mini = document.getElementById('miniTimeline');
+      mini.innerHTML = '';
+      for (const ev of d.timeline || []) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `mini-ev${ev.event_id === d.event_id ? ' current' : ''}`;
+        const label = ev.status === 'missed_gt'
+          ? `Missed GT +${ev.pts_gt}`
+          : (ev.status === 'phantom_cv' ? `Phantom CV +${ev.pts_cv}` : `Matched ${ev.pts_gt}/${ev.pts_cv}`);
+        b.textContent = `${label} @ ${fmtSec(ev.t_sec)}`;
+        b.addEventListener('click', () => {
+          const foundIdx = state.items.findIndex(
+            (x) => x.match_id === d.match_id && x.event_id === ev.event_id
+          );
+          if (foundIdx >= 0) {
+            showEventAt(foundIdx);
+          } else {
+            seekVideo(Math.max(0, ev.t_sec - 4));
+          }
+        });
+        mini.appendChild(b);
       }
     }
 
-    function clearVideoPoll() {
+    function clearPoll() {
       if (state.pollTimer) {
         clearInterval(state.pollTimer);
         state.pollTimer = null;
       }
     }
 
-    function attachVideo(matchId, seekSec) {
-      const video = document.getElementById('videoPlayer');
-      const overlay = document.getElementById('videoOverlay');
-      overlay.classList.add('hidden');
-      state.pendingSeekSec = seekSec;
-      if (state.videoAttachedMatchId !== matchId) {
-        state.videoAttachedMatchId = matchId;
-        video.src = `/video/${encodeURIComponent(matchId)}`;
-        video.load();
-      } else if (seekSec != null) {
-        seekTo(seekSec);
-      }
-    }
-
-    function seekTo(sec) {
-      const video = document.getElementById('videoPlayer');
+    function seekVideo(sec) {
+      const v = document.getElementById('videoPlayer');
       const target = Math.max(0, Number(sec) || 0);
-      state.pendingSeekSec = target;
-      if (video.readyState >= 1) {
+      if (v.readyState >= 1) {
         try {
-          video.currentTime = Math.min(target, isFinite(video.duration) ? video.duration : target);
+          v.currentTime = Math.min(target, isFinite(v.duration) ? v.duration : target);
         } catch (err) {
-          // Ignore Safari seek race before metadata ready
+          // Ignore Safari seek race
         }
       }
     }
 
-    async function setupVideoForBout(detail, seekSec) {
-      const overlay = document.getElementById('videoOverlay');
-      const statusText = document.getElementById('videoStatusText');
-      const loadBtn = document.getElementById('loadVideoBtn');
-      const video = document.getElementById('videoPlayer');
+    function startLoopPlayback() {
+      const v = document.getElementById('videoPlayer');
+      v.playbackRate = state.slowMo ? 0.5 : 1.0;
+      seekVideo(state.loopStart);
+      if (state.view === 'audit') {
+        v.play().catch(() => {});
+      }
+    }
 
-      if (detail.video_cached) {
-        attachVideo(detail.match_id, seekSec);
+    function attachVideo(matchId) {
+      const v = document.getElementById('videoPlayer');
+      const overlay = document.getElementById('videoOverlay');
+      overlay.classList.add('hidden');
+      if (state.attachedMatchId !== matchId) {
+        state.attachedMatchId = matchId;
+        v.src = `/video/${encodeURIComponent(matchId)}`;
+        v.load();
+      } else {
+        startLoopPlayback();
+      }
+    }
+
+    async function setupVideo(d) {
+      const v = document.getElementById('videoPlayer');
+      const overlay = document.getElementById('videoOverlay');
+      const statusEl = document.getElementById('videoStatus');
+      const retryBtn = document.getElementById('retryVideoBtn');
+      retryBtn.classList.add('hidden');
+
+      if (d.video_cached) {
+        attachVideo(d.match_id);
         return;
       }
 
-      // Pause old clip while new clip downloads on-demand from GCS
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      state.videoAttachedMatchId = null;
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      state.attachedMatchId = null;
       overlay.classList.remove('hidden');
-      statusText.textContent = `Pulling 1080p masked clip for ${detail.match_id} from GCS...`;
-      loadBtn.disabled = true;
+      statusEl.textContent = 'Pulling 1080p clip from GCS (2-5s)...';
 
       try {
-        await fetch(`/api/prefetch/${encodeURIComponent(detail.match_id)}`, { method: 'POST' });
+        await fetch(`/api/prefetch/${encodeURIComponent(d.match_id)}`, { method: 'POST' });
       } catch (err) {
-        statusText.textContent = 'Could not trigger clip prefetch. Tap Load to retry.';
-        loadBtn.disabled = false;
+        statusEl.textContent = 'Could not start clip download.';
+        retryBtn.classList.remove('hidden');
         return;
       }
 
-      const pollMatchId = detail.match_id;
+      const targetMatch = d.match_id;
       state.pollTimer = setInterval(async () => {
-        if (state.currentMatchId !== pollMatchId) {
-          clearVideoPoll();
+        if (!state.detail || state.detail.match_id !== targetMatch) {
+          clearPoll();
           return;
         }
         try {
-          const r = await fetch(`/api/video_status/${encodeURIComponent(pollMatchId)}`);
+          const r = await fetch(`/api/video_status/${encodeURIComponent(targetMatch)}`);
           const st = await r.json();
           if (st.state === 'ready' || st.cached) {
-            clearVideoPoll();
-            attachVideo(pollMatchId, seekSec);
+            clearPoll();
+            attachVideo(targetMatch);
           } else if (st.state === 'error') {
-            clearVideoPoll();
-            statusText.textContent = `GCS fetch error: ${st.error || 'unknown error'}`;
-            loadBtn.disabled = false;
+            clearPoll();
+            statusEl.textContent = `Clip download failed: ${st.error || 'error'}`;
+            retryBtn.classList.remove('hidden');
           }
         } catch (err) {
-          clearVideoPoll();
-          loadBtn.disabled = false;
+          clearPoll();
+          retryBtn.classList.remove('hidden');
         }
-      }, 900);
+      }, 800);
     }
 
-    function prefetchNextBout() {
-      const idx = state.queue.findIndex((q) => q.match_id === state.currentMatchId);
-      if (idx >= 0 && idx + 1 < state.queue.length) {
-        const nxt = state.queue[idx + 1];
-        if (!nxt.video_cached) {
-          fetch(`/api/prefetch/${encodeURIComponent(nxt.match_id)}`, { method: 'POST' }).catch(() => {});
+    function prefetchUpcoming(idx) {
+      const seen = new Set();
+      if (state.items[idx]) seen.add(state.items[idx].match_id);
+      for (let k = idx + 1; k < Math.min(state.items.length, idx + 4); k++) {
+        const m = state.items[k];
+        if (!m.video_cached && !seen.has(m.match_id)) {
+          seen.add(m.match_id);
+          fetch(`/api/prefetch/${encodeURIComponent(m.match_id)}`, { method: 'POST' }).catch(() => {});
+          break;
         }
       }
     }
 
-    async function submitVote(rootCause, forceAll = false) {
+    async function vote(rootCause) {
       if (state.busy || !state.detail) return;
       state.busy = true;
-      const ev = getSelectedEvent();
-      const applyAll = forceAll || document.getElementById('applyAllToggle').checked;
+      const d = state.detail;
+      const ev = d.event || {};
       const note = document.getElementById('noteInput').value.trim();
-
-      const payload = {
-        match_id: state.detail.match_id,
-        event_id: ev ? ev.event_id : '__bout__',
-        event_status: ev ? ev.status : 'bout',
-        t_sec: ev ? ev.t_sec : 0,
-        pts_gt: ev ? ev.pts_gt : state.detail.gt_total,
-        pts_cv: ev ? ev.pts_cv : state.detail.cv_total,
-        root_cause: rootCause,
-        note,
-        apply_all_mismatches: applyAll,
-      };
 
       try {
         const r = await fetch('/api/vote', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            match_id: d.match_id,
+            event_id: d.event_id,
+            event_status: d.status,
+            t_sec: d.t_sec,
+            pts_gt: ev.pts_gt || 0,
+            pts_cv: ev.pts_cv || 0,
+            root_cause: rootCause,
+            note,
+          }),
         });
         const res = await r.json();
         if (!r.ok || !res.ok) {
-          flash(res.error || 'Vote failed', true);
+          flash(res.error || 'Save failed', true);
           return;
         }
 
-        document.getElementById('noteInput').value = '';
-        document.getElementById('applyAllToggle').checked = false;
-        const nSaved = (res.saved || []).length;
-        flash(`Saved ${CAUSE_LABELS[rootCause] || rootCause}${nSaved > 1 ? ` (${nSaved} mismatches)` : ''}`);
-        if (res.summary) {
-          document.getElementById('progressText').textContent = `${res.summary.audited_bouts} / ${res.summary.total_top_k} bouts`;
+        const wasVoted = state.items[state.curIdx] && state.items[state.curIdx].voted;
+        if (state.items[state.curIdx]) {
+          state.items[state.curIdx].voted = true;
+          state.items[state.curIdx].vote = (res.saved && res.saved[0]) || { root_cause: rootCause };
         }
+        if (!wasVoted) state.auditedEvents += 1;
+        flash(`Saved: ${CAUSE_LABELS[rootCause] || rootCause}`);
 
-        // Update local detail votes
-        const votesMap = res.existing_votes || {};
-        state.detail.existing_votes = votesMap;
-        for (const item of state.detail.timeline || []) {
-          item.vote = votesMap[item.event_id] || null;
+        // Auto-advance to next unlabeled event (or next event if reviewing)
+        let nextIdx = -1;
+        for (let i = state.curIdx + 1; i < state.items.length; i++) {
+          if (!state.items[i].voted) {
+            nextIdx = i;
+            break;
+          }
         }
-
-        // Advance to next unaudited mismatch in this bout, else next bout
-        const nextMismatch = (state.detail.timeline || []).find(
-          (e) => !e.vote && (e.status === 'missed_gt' || e.status === 'phantom_cv' || e.pts_mismatch)
-        );
-        if (nextMismatch) {
-          selectEvent(nextMismatch.event_id, true);
+        if (nextIdx < 0) {
+          nextIdx = state.items.findIndex((it) => !it.voted);
+        }
+        if (nextIdx >= 0) {
+          await showEventAt(nextIdx);
+        } else if (state.curIdx + 1 < state.items.length) {
+          await showEventAt(state.curIdx + 1);
         } else {
-          await advanceBout(1);
+          updateCounter();
+          flash('All events in Top-50 audited! Open Summary to view full breakdown.');
         }
       } finally {
         state.busy = false;
       }
-    }
-
-    async function undoLastVote() {
-      if (state.busy || !state.detail) return;
-      state.busy = true;
-      try {
-        const r = await fetch('/api/vote', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'undo', match_id: state.detail.match_id }),
-        });
-        const res = await r.json();
-        if (res.undone) {
-          flash(`Undid ${CAUSE_LABELS[res.undone.undone_root_cause] || res.undone.undone_root_cause} on ${res.undone.match_id}`);
-          await loadQueue(res.undone.match_id);
-        } else {
-          flash('Nothing to undo');
-        }
-      } finally {
-        state.busy = false;
-      }
-    }
-
-    async function advanceBout(delta) {
-      if (!state.queue.length) return;
-      const curIdx = state.queue.findIndex((q) => q.match_id === state.currentMatchId);
-      const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + state.queue.length) % state.queue.length;
-      const targetId = state.queue[nextIdx].match_id;
-      await loadQueue(targetId);
-    }
-
-    function stepEvent(delta) {
-      if (!state.detail || !(state.detail.timeline || []).length) return;
-      const tl = state.detail.timeline;
-      const idx = tl.findIndex((e) => e.event_id === state.selectedEventId);
-      const nxt = idx < 0 ? 0 : (idx + delta + tl.length) % tl.length;
-      selectEvent(tl[nxt].event_id, true);
     }
 
     async function loadSummary() {
       const r = await fetch('/api/summary');
       const s = await r.json();
-      document.getElementById('progressText').textContent = `${s.audited_bouts} / ${s.total_top_k} bouts`;
+      const q = await fetch('/api/event_queue').then((x) => x.json());
+      state.auditedEvents = q.audited_events || 0;
+      document.getElementById('sumEvents').textContent = `${q.audited_events} / ${q.total_events}`;
       document.getElementById('sumBouts').textContent = `${s.audited_bouts} / ${s.total_top_k}`;
-      document.getElementById('sumVotes').textContent = String(s.total_votes);
-      document.getElementById('sumMae').textContent = `${s.audited_mae_sum.toFixed(1)} / ${s.total_top_mae_sum.toFixed(1)}`;
       document.getElementById('sumUpdated').textContent = `Updated ${s.updated_utc}`;
 
       const entries = (s.root_causes || []).map((rc) => ({
@@ -1594,167 +1098,127 @@
         label: rc.label,
         count: (s.counts_by_cause || {})[rc.code] || 0,
         bouts: (s.bouts_by_cause || {})[rc.code] || 0,
-        mae: (s.mae_impact_by_cause || {})[rc.code] || 0,
       }));
-      entries.sort((a, b) => b.count - a.count || b.mae - a.mae);
-      const topNonSkip = entries.find((e) => e.code !== 'skip' && e.count > 0);
-      document.getElementById('sumTopCause').textContent = topNonSkip
-        ? `${topNonSkip.label} (${topNonSkip.count})`
-        : 'None yet';
+      entries.sort((a, b) => b.count - a.count);
+      const top = entries.find((e) => e.code !== 'skip' && e.count > 0);
+      document.getElementById('sumTopCause').textContent = top ? `${top.label} (${top.count})` : 'None yet';
 
       const totalVotes = Math.max(1, s.total_votes || 0);
-      const barsEl = document.getElementById('causeBars');
-      barsEl.innerHTML = entries.map((e) => {
+      document.getElementById('causeBars').innerHTML = entries.map((e) => {
         const pct = s.total_votes ? Math.round((100 * e.count) / totalVotes) : 0;
         return `
-          <div class="bar-row">
+          <div>
             <div class="bar-meta">
               <span style="font-weight:600;">${esc(e.label)}</span>
-              <span class="mono" style="color:#CBD5E1;">${e.count} (${pct}%) | ${e.bouts} bouts | MAE ${e.mae.toFixed(1)}</span>
+              <span class="mono" style="color:#CBD5E1;">${e.count} (${pct}%) | ${e.bouts} bouts</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
           </div>
         `;
       }).join('');
 
-      renderMatrix('familyTableWrap', s.by_family || {}, s.root_causes || []);
-      renderMatrix('errTypeTableWrap', { ...(s.by_error_type || {}), ...(s.by_event_status || {}) }, s.root_causes || []);
-
-      const recentWrap = document.getElementById('recentVotesWrap');
-      const recent = s.recent || [];
-      if (!recent.length) {
-        recentWrap.innerHTML = '<div style="color:#94A3B8;padding:8px 0;">No audit votes logged yet. Click Audit Stage and press 1-7 to start.</div>';
-      } else {
-        recentWrap.innerHTML = `
+      const fam = s.by_family || {};
+      const famKeys = Object.keys(fam);
+      const cols = (s.root_causes || []).filter((c) => c.code !== 'skip');
+      document.getElementById('familyTable').innerHTML = !famKeys.length
+        ? '<div style="color:#94A3B8;padding:8px 0;">No answers saved yet.</div>'
+        : `
           <table>
-            <thead><tr><th>Match</th><th>Event</th><th>Root Cause</th><th>Family</th><th class="num">MAE</th><th>Note</th></tr></thead>
+            <thead><tr><th>Family</th>${cols.map((c) => `<th class="num">${esc(c.key)}</th>`).join('')}<th class="num">Total</th></tr></thead>
             <tbody>
-              ${recent.map((v) => `
+              ${famKeys.map((fk) => {
+                const counts = fam[fk] || {};
+                const tot = Object.values(counts).reduce((a, b) => a + b, 0);
+                return `<tr><td style="font-weight:600;">${esc(fk)}</td>${cols.map((c) => `<td class="num">${counts[c.code] || 0}</td>`).join('')}<td class="num">${tot}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+
+      const rec = s.recent || [];
+      const recEl = document.getElementById('recentTable');
+      recEl.innerHTML = !rec.length
+        ? '<div style="color:#94A3B8;padding:8px 0;">No answers saved yet.</div>'
+        : `
+          <table>
+            <thead><tr><th>Event</th><th>Answer</th><th>Family</th><th>Note</th></tr></thead>
+            <tbody>
+              ${rec.map((v) => `
                 <tr>
-                  <td><button class="jump-link" data-jump="${esc(v.match_id)}" data-ev="${esc(v.event_id)}">#${v.rank || ''} ${esc(v.match_id)}</button></td>
-                  <td class="mono">${esc(v.event_status)} @ ${fmtSec(v.t_sec)}</td>
+                  <td><button class="jump-link" data-mid="${esc(v.match_id)}" data-eid="${esc(v.event_id)}">#${v.rank || ''} @ ${fmtSec(v.t_sec)}</button></td>
                   <td>${esc(CAUSE_LABELS[v.root_cause] || v.root_cause)}</td>
                   <td>${esc(v.family)}</td>
-                  <td class="num">${Number(v.mae || 0).toFixed(1)}</td>
                   <td style="color:#CBD5E1;">${esc(v.note || '')}</td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         `;
-        recentWrap.querySelectorAll('[data-jump]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            setView('audit');
-            await loadQueue(btn.dataset.jump);
-            if (btn.dataset.ev) selectEvent(btn.dataset.ev, true);
-          });
+      recEl.querySelectorAll('[data-mid]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          setView('audit');
+          const idx = state.items.findIndex((it) => it.match_id === b.dataset.mid && it.event_id === b.dataset.eid);
+          if (idx >= 0) await showEventAt(idx);
         });
-      }
+      });
     }
 
-    function renderMatrix(elId, dictData, rootCauses) {
-      const wrap = document.getElementById(elId);
-      const rows = Object.keys(dictData);
-      if (!rows.length) {
-        wrap.innerHTML = '<div style="color:#94A3B8;padding:6px 0;">No votes recorded yet.</div>';
-        return;
+    // Video 8-second loop enforcement
+    const videoEl = document.getElementById('videoPlayer');
+    videoEl.addEventListener('loadedmetadata', () => {
+      startLoopPlayback();
+    });
+    videoEl.addEventListener('timeupdate', () => {
+      const cur = videoEl.currentTime || 0;
+      if (state.loop8s) {
+        if (cur >= state.loopEnd || cur < state.loopStart - 0.35) {
+          videoEl.currentTime = state.loopStart;
+        }
+        document.getElementById('clockText').textContent = `${fmtSec(cur)} / ${fmtSec(state.loopEnd)} (8s loop)`;
+      } else {
+        const dur = (state.detail && state.detail.duration_sec) || videoEl.duration || 0;
+        document.getElementById('clockText').textContent = `${fmtSec(cur)} / ${fmtSec(dur)}`;
       }
-      const cols = rootCauses.filter((c) => c.code !== 'skip');
-      wrap.innerHTML = `
-        <table>
-          <thead>
-            <tr>
-              <th>Bucket</th>
-              ${cols.map((c) => `<th class="num">${esc(c.key)}:${esc(c.label.split(' ')[0])}</th>`).join('')}
-              <th class="num">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((rk) => {
-              const counts = dictData[rk] || {};
-              const tot = Object.values(counts).reduce((a, b) => a + b, 0);
-              return `
-                <tr>
-                  <td style="font-weight:600;">${esc(rk)}</td>
-                  ${cols.map((c) => `<td class="num">${counts[c.code] || 0}</td>`).join('')}
-                  <td class="num" style="font-weight:700;">${tot}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
-    }
+    });
 
-    // Wire events
-    document.getElementById('viewAuditBtn').addEventListener('click', () => setView('audit'));
-    document.getElementById('viewSummaryBtn').addEventListener('click', () => setView('summary'));
+    // Controls wiring
+    document.getElementById('summaryToggleBtn').addEventListener('click', () => {
+      setView(state.view === 'summary' ? 'audit' : 'summary');
+    });
     window.addEventListener('popstate', () => {
       setView(window.location.pathname === '/summary' ? 'summary' : 'audit', false);
     });
 
-    document.querySelectorAll('#filterTabs .tab-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.tab = btn.dataset.tab;
-        loadQueue();
-      });
+    document.getElementById('loopToggleBtn').addEventListener('click', (e) => {
+      state.loop8s = !state.loop8s;
+      e.currentTarget.textContent = state.loop8s ? 'Loop 8s: ON' : 'Play Full';
+      e.currentTarget.classList.toggle('on', state.loop8s);
+      if (state.loop8s) seekVideo(state.loopStart);
     });
-
-    document.getElementById('pendingOnlyBtn').addEventListener('click', (e) => {
-      state.pendingOnly = !state.pendingOnly;
-      e.currentTarget.classList.toggle('on', state.pendingOnly);
-      loadQueue();
+    document.getElementById('speedBtn').addEventListener('click', (e) => {
+      state.slowMo = !state.slowMo;
+      videoEl.playbackRate = state.slowMo ? 0.5 : 1.0;
+      e.currentTarget.classList.toggle('on', state.slowMo);
+      e.currentTarget.textContent = state.slowMo ? '0.5x Speed: ON' : '0.5x Speed';
     });
-
-    document.getElementById('boutSelect').addEventListener('change', (e) => {
-      if (e.target.value) loadBout(e.target.value);
+    document.getElementById('replayBtn').addEventListener('click', () => {
+      seekVideo(state.loopStart);
+      videoEl.play().catch(() => {});
     });
-    document.getElementById('prevBoutBtn').addEventListener('click', () => advanceBout(-1));
-    document.getElementById('nextBoutBtn').addEventListener('click', () => advanceBout(1));
-    document.getElementById('undoBtn').addEventListener('click', undoLastVote);
-    document.getElementById('loadVideoBtn').addEventListener('click', () => {
-      if (state.detail) {
-        const ev = getSelectedEvent();
-        setupVideoForBout(state.detail, ev ? ev.seek_sec : 0);
-      }
+    document.getElementById('retryVideoBtn').addEventListener('click', () => {
+      if (state.detail) setupVideo(state.detail);
     });
 
     document.querySelectorAll('#voteGrid .vote-btn').forEach((btn) => {
-      btn.addEventListener('click', (e) => submitVote(btn.dataset.code, e.shiftKey));
+      btn.addEventListener('click', () => vote(btn.dataset.code));
     });
-
-    const videoEl = document.getElementById('videoPlayer');
-    videoEl.addEventListener('loadedmetadata', () => {
-      if (state.pendingSeekSec != null) {
-        seekTo(state.pendingSeekSec);
-      }
+    document.getElementById('backBtn').addEventListener('click', () => {
+      if (state.curIdx > 0) showEventAt(state.curIdx - 1);
     });
-    videoEl.addEventListener('timeupdate', () => {
-      const dur = (state.detail && state.detail.duration_sec) || videoEl.duration || 1;
-      const cur = videoEl.currentTime || 0;
-      const pct = Math.max(0, Math.min(100, (cur / dur) * 100));
-      document.getElementById('timelinePlayhead').style.left = `${pct}%`;
-      document.getElementById('videoClock').textContent = `${fmtSec(cur)} / ${fmtSec(dur)}`;
-    });
-
-    document.getElementById('timelineTrack').addEventListener('click', (e) => {
-      if (!state.detail) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      seekTo(frac * (state.detail.duration_sec || 1));
-    });
-
-    document.getElementById('scrubBack5').addEventListener('click', () => seekTo((videoEl.currentTime || 0) - 5));
-    document.getElementById('scrubBack2').addEventListener('click', () => seekTo((videoEl.currentTime || 0) - 2));
-    document.getElementById('scrubFwd2').addEventListener('click', () => seekTo((videoEl.currentTime || 0) + 2));
-    document.getElementById('scrubEvent').addEventListener('click', () => {
-      const ev = getSelectedEvent();
-      if (ev) seekTo(ev.seek_sec);
-    });
-    document.getElementById('speedToggle').addEventListener('click', (e) => {
-      const nextRate = videoEl.playbackRate >= 0.99 ? 0.5 : 1.0;
-      videoEl.playbackRate = nextRate;
-      e.currentTarget.textContent = `${nextRate.toFixed(1)}x`;
+    document.getElementById('skipBtn').addEventListener('click', () => vote('skip'));
+    document.getElementById('jumpNewestBtn').addEventListener('click', () => {
+      const idx = state.items.findIndex((it) => !it.voted);
+      showEventAt(idx >= 0 ? idx : state.items.length - 1);
     });
 
     document.getElementById('noteInput').addEventListener('keydown', (e) => {
@@ -1766,67 +1230,37 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
-        return;
-      }
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (state.view !== 'audit') return;
 
-      const numMap = {
-        '1': 'ref_missed_or_occluded',
-        '2': 'raise_missed_by_cv',
-        '3': 'wrong_finger_count',
-        '4': 'procedural_or_adv_fp',
-        '5': 'other_mat_ref_fp',
-        '6': 'ocr_gt_error_or_lag',
-        '7': 'skip',
-        '!': 'ref_missed_or_occluded',
-        '@': 'raise_missed_by_cv',
-        '#': 'wrong_finger_count',
-        '$': 'procedural_or_adv_fp',
-        '%': 'other_mat_ref_fp',
-        '^': 'ocr_gt_error_or_lag',
-        '&': 'skip',
+      const map = {
+        '1': 'raise_missed_by_cv',
+        '2': 'wrong_finger_count',
+        '3': 'procedural_or_other_mat_fp',
+        '4': 'ocr_gt_error_or_lag',
+        '5': 'ref_missed_or_occluded',
       };
-      if (state.view === 'audit' && numMap[e.key]) {
+      if (map[e.key]) {
         e.preventDefault();
-        submitVote(numMap[e.key], e.shiftKey);
-        return;
-      }
-      if (e.key === 's') {
+        vote(map[e.key]);
+      } else if (e.key === 's') {
         e.preventDefault();
-        setView(state.view === 'summary' ? 'audit' : 'summary');
-      } else if (state.view === 'audit') {
-        if (e.key === 'n' || e.key === 'ArrowRight') {
-          e.preventDefault();
-          advanceBout(1);
-        } else if (e.key === 'p' || e.key === 'ArrowLeft') {
-          e.preventDefault();
-          advanceBout(-1);
-        } else if (e.key === 'j' || e.key === ']') {
-          e.preventDefault();
-          stepEvent(1);
-        } else if (e.key === 'k' || e.key === '[') {
-          e.preventDefault();
-          stepEvent(-1);
-        } else if (e.key === 'z' || e.key === 'Backspace') {
-          e.preventDefault();
-          undoLastVote();
-        } else if (e.key === 'r') {
-          e.preventDefault();
-          const ev = getSelectedEvent();
-          if (ev) {
-            seekTo(ev.seek_sec);
-            videoEl.play().catch(() => {});
-          }
-        } else if (e.key === ' ') {
-          e.preventDefault();
-          if (videoEl.paused) videoEl.play().catch(() => {});
-          else videoEl.pause();
-        }
+        vote('skip');
+      } else if (e.key === 'b' || e.key === 'Backspace') {
+        e.preventDefault();
+        if (state.curIdx > 0) showEventAt(state.curIdx - 1);
+      } else if (e.key === 'r') {
+        e.preventDefault();
+        seekVideo(state.loopStart);
+        videoEl.play().catch(() => {});
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (videoEl.paused) videoEl.play().catch(() => {});
+        else videoEl.pause();
       }
     });
 
-    // Boot
     setView(state.view, false);
     loadQueue();
   </script>

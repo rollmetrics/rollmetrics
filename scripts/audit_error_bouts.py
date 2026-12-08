@@ -63,48 +63,43 @@ POINT_KIND_TO_PTS: dict[str, int] = {
 ROOT_CAUSES: tuple[dict[str, str], ...] = (
     {
         "key": "1",
-        "code": "ref_missed_or_occluded",
-        "label": "Ref Missed / Occluded",
-        "hint": "Ref off-screen or blocked",
+        "code": "raise_missed_by_cv",
+        "label": "CV missed a real score",
+        "hint": "Ref clearly signaled points",
     },
     {
         "key": "2",
-        "code": "raise_missed_by_cv",
-        "label": "Raise Missed by CV",
-        "hint": "Clear ref signal missed by CV",
-    },
-    {
-        "key": "3",
         "code": "wrong_finger_count",
-        "label": "Wrong Finger Count",
+        "label": "Wrong finger count",
         "hint": "Right time, wrong +2/+3/+4",
     },
     {
+        "key": "3",
+        "code": "procedural_or_other_mat_fp",
+        "label": "Not a score / wrong mat's ref",
+        "hint": "Advantage, penalty, wave, or other mat",
+    },
+    {
         "key": "4",
-        "code": "procedural_or_adv_fp",
-        "label": "Procedural / Adv FP",
-        "hint": "False alarm on non-scoring gesture",
+        "code": "ocr_gt_error_or_lag",
+        "label": "Scoreboard / OCR wrong or delayed",
+        "hint": "HUD error, reset, or extreme lag",
     },
     {
         "key": "5",
-        "code": "other_mat_ref_fp",
-        "label": "Other Mat Ref FP",
-        "hint": "Wrong mat referee detected",
+        "code": "ref_missed_or_occluded",
+        "label": "Ref off-screen / blocked",
+        "hint": "Camera missed or blocked the ref",
     },
     {
-        "key": "6",
-        "code": "ocr_gt_error_or_lag",
-        "label": "OCR GT Error / Lag",
-        "hint": "HUD OCR error, reset, or extreme lag",
-    },
-    {
-        "key": "7",
+        "key": "s",
         "code": "skip",
         "label": "Skip",
         "hint": "Review later",
     },
 )
-VALID_ROOT_CAUSES: frozenset[str] = frozenset(item["code"] for item in ROOT_CAUSES)
+LEGACY_ROOT_CAUSES: frozenset[str] = frozenset({"procedural_or_adv_fp", "other_mat_ref_fp"})
+VALID_ROOT_CAUSES: frozenset[str] = frozenset(item["code"] for item in ROOT_CAUSES) | LEGACY_ROOT_CAUSES
 
 SAFE_MATCH_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -386,6 +381,34 @@ def match_gt_and_cv_events(
 
     timeline.sort(key=lambda item: (item["t_sec"], item["event_id"]))
     return timeline
+
+
+def loop_window_for_event(t_sec: float, duration_sec: float) -> tuple[float, float]:
+    """Compute crisp 8-second loop bounds [max(0, t - 6), min(dur, t + 2)]."""
+    t = max(0.0, float(t_sec))
+    dur = max(0.0, float(duration_sec))
+    start = max(0.0, t - 6.0)
+    end = t + 2.0
+    if dur > 0.0:
+        end = min(dur, max(end, start + 4.0))
+        if end <= start:
+            start = max(0.0, dur - 8.0)
+            end = dur
+    return round(start, 2), round(end, 2)
+
+
+def build_event_question(ev: dict[str, Any]) -> str:
+    """Return one plain-English question for a single mismatch event."""
+    status = str(ev.get("status") or "")
+    pts_gt = int(ev.get("pts_gt") or 0)
+    pts_cv = int(ev.get("pts_cv") or 0)
+    if status == "missed_gt":
+        return f"OCR scoreboard jumped +{pts_gt} pts here, and CV missed it. What do you see in this 8-second loop?"
+    if status == "phantom_cv":
+        return f"CV called +{pts_cv} pts here, and the scoreboard did not change. What do you see in this 8-second loop?"
+    if status == "matched" and ev.get("pts_mismatch"):
+        return f"OCR says +{pts_gt} pts here, CV called +{pts_cv} pts. Which is right in this 8-second loop?"
+    return "OCR final score and CV prediction disagree here. What do you see in this 8-second loop?"
 
 
 def resolve_feature_npz(feature_cache_root: Path, match_id: str) -> tuple[Path | None, str]:
@@ -929,6 +952,147 @@ class ErrorAuditStore:
             "items": items,
         }
 
+    def get_event_queue(self) -> dict[str, Any]:
+        """Flat 1-event-at-a-time queue ordered by biggest bout error first, then time."""
+        latest = self.latest_votes_map()
+        events: list[dict[str, Any]] = []
+        audited_events = 0
+
+        for b in self.bouts:
+            mid = b["match_id"]
+            dur = float(b["duration_sec"] or 0.0)
+            mismatches = [
+                e
+                for e in b["raw_timeline"]
+                if e["status"] in ("missed_gt", "phantom_cv")
+                or (e["status"] == "matched" and e["pts_mismatch"])
+            ]
+            if not mismatches:
+                mismatches = [
+                    {
+                        "event_id": "__bout__",
+                        "status": "bout",
+                        "t_sec": round(min(dur * 0.5, max(0.0, dur - 2.0)), 2) if dur > 0 else 0.0,
+                        "pts_gt": b["gt_total"],
+                        "pts_cv": b["cv_total"],
+                        "pts_mismatch": True,
+                        "gt_athlete": None,
+                        "cv_arm": None,
+                    }
+                ]
+
+            for ev in mismatches:
+                eid = str(ev["event_id"])
+                vote = latest.get((mid, eid))
+                if vote is not None:
+                    audited_events += 1
+                loop_start, loop_end = loop_window_for_event(float(ev["t_sec"]), dur)
+                events.append(
+                    {
+                        "match_id": mid,
+                        "rank": b["rank"],
+                        "event_id": eid,
+                        "status": ev["status"],
+                        "t_sec": ev["t_sec"],
+                        "loop_start": loop_start,
+                        "loop_end": loop_end,
+                        "pts_gt": ev["pts_gt"],
+                        "pts_cv": ev["pts_cv"],
+                        "pts_mismatch": bool(ev.get("pts_mismatch", False)),
+                        "question": build_event_question(ev),
+                        "gt_pts": b["gt_pts"],
+                        "cv_pts": b["cv_pts"],
+                        "mae": b["mae"],
+                        "family": b["family"],
+                        "hud_template": b["hud_template"],
+                        "duration_sec": b["duration_sec"],
+                        "event_name": b["event_name"],
+                        "voted": vote is not None,
+                        "vote": vote,
+                        "video_cached": self.clip_path(mid).is_file(),
+                    }
+                )
+
+        total_events = len(events)
+        for idx, item in enumerate(events, start=1):
+            item["queue_index"] = idx
+            item["total_events"] = total_events
+
+        next_idx = next((i for i, item in enumerate(events) if not item["voted"]), 0)
+        return {
+            "total_events": total_events,
+            "audited_events": audited_events,
+            "remaining_events": max(0, total_events - audited_events),
+            "next_index": next_idx,
+            "root_causes": list(ROOT_CAUSES),
+            "items": events,
+        }
+
+    def get_event_detail(self, match_id: str, event_id: str) -> dict[str, Any] | None:
+        """Single-event diagnostic payload with 8s loop bounds, question, crops, and technical details."""
+        bout_detail = self.get_bout_detail(match_id)
+        if bout_detail is None:
+            return None
+        ev = next((e for e in bout_detail["timeline"] if e["event_id"] == event_id), None)
+        if ev is None:
+            dur = float(bout_detail["duration_sec"] or 0.0)
+            ev = {
+                "event_id": event_id,
+                "status": "bout",
+                "t_sec": round(dur * 0.5, 2) if dur > 0 else 0.0,
+                "pts_gt": bout_detail["gt_total"],
+                "pts_cv": bout_detail["cv_total"],
+                "pts_mismatch": True,
+                "vote": bout_detail["existing_votes"].get(event_id),
+                "diag": {
+                    "has_features": False,
+                    "ref_visible_pct": bout_detail["ref_visible_pct"],
+                    "r_hits": 0,
+                    "r_strict_hits": 0,
+                    "dr_hits": 0,
+                    "p_points_max": None,
+                    "p_points_mean": None,
+                    "p_adv_max": None,
+                    "p_pen_max": None,
+                    "p_2": None,
+                    "p_3": None,
+                    "p_4": None,
+                    "sg_state": "UNKNOWN",
+                    "sg_lifecycle": "UNKNOWN",
+                    "stabilizing_sec": 0.0,
+                    "max_stab_sec": 0.0,
+                    "stalling_sec": 0.0,
+                    "crops": [],
+                },
+            }
+        loop_start, loop_end = loop_window_for_event(float(ev["t_sec"]), float(bout_detail["duration_sec"] or 0.0))
+        return {
+            "match_id": match_id,
+            "rank": bout_detail["rank"],
+            "event_id": ev["event_id"],
+            "status": ev["status"],
+            "t_sec": ev["t_sec"],
+            "loop_start": loop_start,
+            "loop_end": loop_end,
+            "question": build_event_question(ev),
+            "event": ev,
+            "gt_pts": bout_detail["gt_pts"],
+            "cv_pts": bout_detail["cv_pts"],
+            "mae": bout_detail["mae"],
+            "family": bout_detail["family"],
+            "hud_template": bout_detail["hud_template"],
+            "mask_version": bout_detail["mask_version"],
+            "event_name": bout_detail["event_name"],
+            "athlete_a": bout_detail["athlete_a"],
+            "athlete_b": bout_detail["athlete_b"],
+            "duration_sec": bout_detail["duration_sec"],
+            "ref_visible_pct": bout_detail["ref_visible_pct"],
+            "timeline": bout_detail["timeline"],
+            "video_cached": bout_detail["video_cached"],
+            "video_status": bout_detail["video_status"],
+            "video_url": bout_detail["video_url"],
+        }
+
     def get_bout_detail(self, match_id: str) -> dict[str, Any] | None:
         bout = self.by_id.get(match_id)
         if bout is None:
@@ -1403,6 +1567,18 @@ def make_handler(store: ErrorAuditStore, page_path: Path = DEFAULT_PAGE_HTML) ->
                 tab = (qs.get("tab") or ["all"])[0]
                 include_done = (qs.get("include_done") or ["1"])[0] not in ("0", "false", "no")
                 self._send_json(200, store.get_queue(tab=tab, include_done=include_done))
+                return
+            if u.path == "/api/event_queue":
+                self._send_json(200, store.get_event_queue())
+                return
+            if u.path == "/api/event_detail":
+                match_id = (qs.get("match_id") or [""])[0].strip()
+                event_id = (qs.get("event_id") or [""])[0].strip()
+                detail = store.get_event_detail(match_id, event_id)
+                if detail is None:
+                    self._send_json(404, {"error": "unknown match_id or event_id"})
+                else:
+                    self._send_json(200, detail)
                 return
             if u.path == "/api/summary":
                 self._send_json(200, store.get_summary())

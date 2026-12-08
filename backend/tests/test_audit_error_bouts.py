@@ -374,6 +374,48 @@ def test_real_v23_calibration_manifest_smoke(tmp_path: Path) -> None:
     assert all(ev["diag"]["has_features"] for ev in top_detail["timeline"])
 
 
+def test_event_queue_loop_window_and_plain_english_questions(tmp_path: Path) -> None:
+    store = _build_fixture_store(tmp_path)
+    eq = store.get_event_queue()
+    assert eq["total_events"] == 2
+    assert eq["audited_events"] == 0
+    assert eq["next_index"] == 0
+
+    first = eq["items"][0]
+    assert first["match_id"] == "fac_smoothcomp_test_001"
+    assert first["status"] == "missed_gt"
+    assert first["loop_start"] == 11.0
+    assert first["loop_end"] == 19.0
+    assert "OCR scoreboard jumped +4 pts here, and CV missed it." in first["question"]
+
+    second = eq["items"][1]
+    assert second["match_id"] == "fac_ibjjf_hud_test_002"
+    assert second["status"] == "phantom_cv"
+    assert second["loop_start"] == 4.0
+    assert second["loop_end"] == 12.0
+    assert "CV called +2 pts here, and the scoreboard did not change." in second["question"]
+
+    q_mismatch = audit_mod.build_event_question(
+        {"status": "matched", "pts_gt": 4, "pts_cv": 2, "pts_mismatch": True}
+    )
+    assert "OCR says +4 pts here, CV called +2 pts." in q_mismatch
+
+    detail = store.get_event_detail(first["match_id"], first["event_id"])
+    assert detail is not None
+    assert detail["loop_start"] == 11.0 and detail["loop_end"] == 19.0
+
+    # Verify new combined button code saves cleanly
+    res = store.record_vote(
+        {
+            "match_id": second["match_id"],
+            "event_id": second["event_id"],
+            "root_cause": "procedural_or_other_mat_fp",
+        }
+    )
+    assert res["ok"] is True
+    assert res["summary"]["counts_by_cause"]["procedural_or_other_mat_fp"] == 1
+
+
 def test_zero_em_dashes_in_auditor_files() -> None:
     for path in (SCRIPT_PATH, PAGE_PATH):
         text = path.read_text(encoding="utf-8")
