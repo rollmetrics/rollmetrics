@@ -375,6 +375,15 @@ def probe_video_dimensions(video_path: Path) -> tuple[int, int, float]:
     return w, h, fps
 
 
+def compute_stream_slice(duration_sec: float, slice_duration_sec: int) -> tuple[int, int, str]:
+    """Returns `(start_sec, end_sec, yt_dlp_section_spec)` for bounded stream harvesting."""
+    if slice_duration_sec <= 0 or duration_sec <= slice_duration_sec + 900:
+        return 0, int(max(0.0, duration_sec)), ""
+    start_sec = min(3600, max(600, int(duration_sec * 0.25)))
+    end_sec = min(int(duration_sec), start_sec + int(slice_duration_sec))
+    return start_sec, end_sec, f"*{start_sec}-{end_sec}"
+
+
 def download_stream_1080p_safe(
     yt_dlp_bin: str,
     video_id: str,
@@ -383,6 +392,8 @@ def download_stream_1080p_safe(
     master_cookies_path: Path,
     *,
     concurrent_fragments: int = 4,
+    section_spec: str = "",
+    slice_offset_sec: int = 0,
 ) -> dict[str, Any]:
     """Downloads a native >=1080p MP4 using an isolated cookie copy with bot-gate circuit breaking."""
     dst_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -401,12 +412,16 @@ def download_stream_1080p_safe(
             "30",
             "--retries",
             "2",
+        ]
+        if section_spec:
+            cmd.extend(["--download-sections", section_spec])
+        cmd.extend([
             "--cookies",
             str(tmp_cookie),
             "-o",
             str(dst_mp4),
             url,
-        ]
+        ])
         t0 = time.perf_counter()
         proc = subprocess.run(
             cmd,
@@ -450,6 +465,7 @@ def download_stream_1080p_safe(
         "native_fps": round(native_fps, 3),
         "bytes": dst_mp4.stat().st_size,
         "download_sec": wall,
+        "slice_offset_sec": int(slice_offset_sec),
     }
 
 
@@ -493,29 +509,38 @@ def extract_hud_crops_parallel(
         sub_dir = crops_dir / f"c{c_idx:02d}"
         sub_dir.mkdir(parents=True, exist_ok=True)
         pattern = sub_dir / "hud_%06d.jpg"
-        subprocess.run(
-            [
-                ffmpeg_bin,
-                "-y",
-                "-loglevel",
-                "error",
-                "-ss",
-                f"{c_start:.3f}",
-                "-t",
-                f"{c_dur:.3f}",
-                "-i",
-                str(video_path),
-                "-vf",
-                vf,
-                "-q:v",
-                "3",
-                str(pattern),
-            ],
-            env=_env(),
-            check=True,
-            capture_output=True,
-            timeout=900,
-        )
+        base_tail = [
+            "-ss",
+            f"{c_start:.3f}",
+            "-t",
+            f"{c_dur:.3f}",
+            "-i",
+            str(video_path),
+            "-vf",
+            vf,
+            "-q:v",
+            "3",
+            str(pattern),
+        ]
+        hw_prefixes: list[list[str]] = [["-hwaccel", "videotoolbox"], []] if sys.platform == "darwin" else [[]]
+        last_exc: Exception | None = None
+        for hw in hw_prefixes:
+            try:
+                subprocess.run(
+                    [ffmpeg_bin, "-y", "-loglevel", "error", *hw, *base_tail],
+                    env=_env(),
+                    check=True,
+                    capture_output=True,
+                    timeout=1800,
+                )
+                last_exc = None
+                break
+            except subprocess.CalledProcessError as exc:
+                last_exc = exc
+                for p in sub_dir.glob("hud_*.jpg"):
+                    p.unlink(missing_ok=True)
+        if last_exc is not None:
+            raise last_exc
         files = sorted(sub_dir.glob("hud_*.jpg"))
         out: list[tuple[float, Path]] = []
         for f_i, p in enumerate(files):
@@ -1368,10 +1393,11 @@ def process_downloaded_stream(
 
     accepted_jobs: list[tuple[int, BoutSegment, TimelineExtraction, dict[str, Any]]] = []
     skip_reasons: dict[str, int] = defaultdict(int)
+    slice_offset = int(dl_info.get("slice_offset_sec") or 0)
     for seg_idx, seg in enumerate(segments):
         if len(accepted_jobs) >= max_bouts_this_stream:
             break
-        match_id = f"trn_{_slugify(fam, 16)}_{vid}_{round(seg.start_sec):05d}"
+        match_id = f"trn_{_slugify(fam, 16)}_{vid}_{round(slice_offset + seg.start_sec):05d}"
         if state.has_match(match_id):
             skip_reasons["already_recorded"] += 1
             continue
@@ -1607,6 +1633,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-bouts-per-family", type=int, default=175)
     ap.add_argument("--max-total-bouts", type=int, default=700)
     ap.add_argument("--min-stream-duration-sec", type=float, default=10800.0)
+    ap.add_argument(
+        "--slice-duration-sec",
+        type=int,
+        default=0,
+        help="Optional bounded slice duration in seconds via yt-dlp --download-sections (e.g. 4800 for 80 min)",
+    )
     ap.add_argument("--fps", type=float, default=0.5)
     ap.add_argument("--refine-fps", type=float, default=8.0)
     ap.add_argument("--max-clip-fps", type=float, default=30.0)
@@ -1755,7 +1787,12 @@ def main(argv: list[str] | None = None) -> int:
                     work_dir = tmp_root / vid
                     work_dir.mkdir(parents=True, exist_ok=True)
                     stream_mp4 = work_dir / f"stream_{vid}.mp4"
-                    print(f"[DL_START] {vid} ({fam}) | {cand.get('title')}", flush=True)
+                    slice_start, slice_end, section_spec = compute_stream_slice(
+                        float(cand.get("duration_sec") or 0.0),
+                        args.slice_duration_sec,
+                    )
+                    slice_note = f" [slice {slice_start}s..{slice_end}s]" if section_spec else ""
+                    print(f"[DL_START] {vid} ({fam}){slice_note} | {cand.get('title')}", flush=True)
                     try:
                         dl_info = download_stream_1080p_safe(
                             yt_dlp_bin=yt_dlp_bin,
@@ -1764,6 +1801,8 @@ def main(argv: list[str] | None = None) -> int:
                             dst_mp4=stream_mp4,
                             master_cookies_path=args.master_cookies,
                             concurrent_fragments=args.concurrent_fragments,
+                            section_spec=section_spec,
+                            slice_offset_sec=slice_start,
                         )
                     except BotGateStopError as exc:
                         with state_pick_lock:
@@ -1895,6 +1934,11 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 fin_t.start()
                 pending_finalizers.append(fin_t)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[PROC_ERR] {vid} ({fam}): {type(exc).__name__}: {str(exc)[:240]}", flush=True)
+                state.record_stream(
+                    {"video_id": vid, "hud_family": fam, "status": "process_error", "error": str(exc)[:240]}
+                )
             finally:
                 stream_mp4.unlink(missing_ok=True)
                 shutil.rmtree(work_dir, ignore_errors=True)
