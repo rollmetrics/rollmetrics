@@ -553,6 +553,7 @@ export interface HighlightReelJobResponse {
   clip_count: number;
   duration_sec: number;
   size_bytes?: number;
+  soundtrack_source?: string;
   created_at?: number;
   error?: string;
 }

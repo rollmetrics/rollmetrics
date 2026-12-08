@@ -37,6 +37,14 @@ function fmtSec(sec: number): string {
   return `${mins}:${rem.toString().padStart(2, "0")}`;
 }
 
+function withReelVersion(url: string, createdAt?: number): string {
+  if (!url || !createdAt || !Number.isFinite(createdAt) || createdAt <= 0 || url.includes("v=")) {
+    return url;
+  }
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}v=${Math.round(createdAt)}`;
+}
+
 export function HighlightReelModal({
   match,
   onClose,
@@ -218,7 +226,7 @@ export function HighlightReelModal({
     }, 800);
   };
 
-  const handleGenerate = async (videoPathOverride?: string) => {
+  const handleGenerate = async (videoPathOverride?: string, forceRemake = false) => {
     if (selectedClips.length === 0) {
       setRenderError("Select at least one clip to generate a highlight reel.");
       return;
@@ -241,6 +249,7 @@ export function HighlightReelModal({
         show_watermark: showWatermark,
         music_track: musicTrack,
         include_all: includeAll,
+        ...(forceRemake ? { force_remake: true } : {}),
         clips: clips.map((c) => ({
           event_id: c.event_id,
           start_sec: c.start_sec,
@@ -731,12 +740,13 @@ export function HighlightReelModal({
         {isReady && job && (
           <div className="highlight-preview-box" data-testid="reel-preview-box">
             <video
+              key={`${job.filename}-${job.created_at ?? ""}`}
               controls
               playsInline
               preload="metadata"
               className={`highlight-preview-video ${job.aspect_ratio === "9:16" ? "vertical" : "landscape"}`}
               data-testid="reel-preview-video"
-              src={withAuthUrl(job.url)}
+              src={withAuthUrl(withReelVersion(job.url, job.created_at))}
             />
             <div className="highlight-preview-actions">
               <a
@@ -757,7 +767,7 @@ export function HighlightReelModal({
                 className="inline-reel-edit-btn"
                 data-testid="reel-generate-btn"
                 disabled={attaching || isRendering || loadingPlan || selectedClips.length === 0}
-                onClick={() => void handleGenerate()}
+                onClick={() => void handleGenerate(undefined, true)}
               >
                 Remake
               </button>

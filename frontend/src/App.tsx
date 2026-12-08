@@ -4555,13 +4555,23 @@ export function App() {
                   >
                     <video
                       ref={inlineReelVideoRef}
-                      key={activeHighlightReel.url}
+                      key={`${activeHighlightReel.url}-${activeHighlightReel.created_at ?? ""}`}
                       controls
                       playsInline
                       preload="metadata"
                       className={`inline-reel-video ${activeHighlightReel.aspect_ratio === "9:16" ? "vertical" : "landscape"}`}
                       data-testid="inline-reel-video"
-                      src={shareToken ? activeHighlightReel.url : withAuthUrl(activeHighlightReel.url)}
+                      src={(() => {
+                        const base = activeHighlightReel.url;
+                        const ver =
+                          activeHighlightReel.created_at &&
+                          Number.isFinite(activeHighlightReel.created_at) &&
+                          activeHighlightReel.created_at > 0 &&
+                          !base.includes("v=")
+                            ? `${base}${base.includes("?") ? "&" : "?"}v=${Math.round(activeHighlightReel.created_at)}`
+                            : base;
+                        return shareToken ? ver : withAuthUrl(ver);
+                      })()}
                       onPlay={() => videoRef.current?.pause()}
                     />
                     <div className="inline-reel-actions">
