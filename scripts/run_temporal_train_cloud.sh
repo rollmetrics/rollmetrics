@@ -158,8 +158,12 @@ TAR_PATHS=(
   scripts/eval_event_level.py
 )
 OPTIONAL_FILES=(
+  knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl
   knowledge_base/evals/scoreboard_v2/snapshots/v2.3/dataset_hd_cal.jsonl
   knowledge_base/evals/scoreboard_v2/snapshots/v2.2/dataset_hd_cal.jsonl
+  knowledge_base/evals/scoreboard_v2/train_v1/dataset_train_v1.jsonl
+  knowledge_base/evals/scoreboard_v2/train_v1/event_labels_train_v1.jsonl
+  knowledge_base/evals/scoreboard_v2/train_v1/dataset_train_gcs_hd_v1.jsonl
   knowledge_base/evals/scoreboard_v2/train_v1/dataset_train_gcs_v1.jsonl
   knowledge_base/evals/scoreboard_v2/train_v1/dataset_matside_1075.jsonl
   knowledge_base/evals/scoreboard_v2/event_labels_v1.jsonl
