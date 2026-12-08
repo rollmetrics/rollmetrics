@@ -3,35 +3,38 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>RollMetrics | Video-to-BJJ Scoring Approaches</title>
+<title>RollMetrics: Video-to-BJJ Score Approaches</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg-tatami: #0B0E13;
-    --bg-card: #131821;
-    --bg-elevated: #19202C;
-    --border-hairline: #222B3A;
-    --text-primary: #F8FAFC;
-    --text-secondary: #CBD5E1;
-    --text-muted: #94A3B8;
-    --belt-blue: #2563EB;
-    --belt-purple: #7C3AED;
-    --belt-brown: #854D0E;
-    --belt-red: #DC2626;
-    --sig-green: #10B981;
-    --sig-amber: #F59E0B;
-    --sig-crimson: #EF4444;
+    --paper: #FFFFF8;
+    --desk: #E5E8EC;
+    --ink: #111111;
+    --muted: #4A4A44;
+    --rule: #D6D3C7;
+    --rule-faint: #E9E6DC;
+    --vermilion: #9E2A2B;
+    --pine: #1B5E4B;
+    --slate: #2B4C7E;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
+  ::selection {
+    background: #EFE8D2;
+    color: var(--ink);
+  }
+
   html, body {
-    background: #05070A;
-    color: var(--text-primary);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--desk);
+    color: var(--ink);
+    font-family: 'EB Garamond', 'ETBook', Georgia, serif;
+    font-size: 16px;
+    line-height: 1.48;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   .deck {
@@ -39,325 +42,279 @@
     flex-direction: column;
     align-items: center;
     gap: 28px;
-    padding: 28px 16px 80px;
+    padding: 28px 16px 72px;
   }
 
   .slide {
     width: 1280px;
     height: 720px;
-    background: var(--bg-tatami);
-    border: 1px solid var(--border-hairline);
-    border-radius: 10px;
-    padding: 44px 56px 38px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 44px 64px 36px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     position: relative;
     overflow: hidden;
+    box-shadow: 0 2px 14px rgba(17, 17, 17, 0.08);
     page-break-after: always;
     break-after: page;
   }
 
-  /* Subtle top belt-spectrum hairline */
-  .slide::before {
-    content: "";
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 3px;
-    background: linear-gradient(90deg, #F8FAFC 0 20%, #2563EB 20% 40%, #7C3AED 40% 60%, #854D0E 60% 80%, #DC2626 80% 100%);
-    opacity: 0.9;
+  .tufte-grid {
+    display: grid;
+    grid-template-columns: 790px 1fr;
+    gap: 44px;
+    align-items: start;
+    flex: 1;
+    margin-top: 16px;
   }
 
-  .slide-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 18px;
+  .tufte-grid-wide {
+    display: grid;
+    grid-template-columns: 760px 1fr;
+    gap: 48px;
+    align-items: start;
+    flex: 1;
+    margin-top: 14px;
   }
-
-  .eyebrow {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-  }
-
-  .brand-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--text-primary);
-    opacity: 0.9;
-  }
-
-  .brand-pill svg { width: 18px; height: 18px; }
 
   h1 {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 52px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 46px;
+    font-weight: 500;
     line-height: 1.08;
-    color: var(--text-primary);
+    letter-spacing: -0.015em;
+    color: var(--ink);
   }
 
   h2 {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 30px;
+    font-weight: 500;
     line-height: 1.15;
-    color: var(--text-primary);
-    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    padding-bottom: 10px;
+    border-bottom: 0.75px solid var(--rule);
   }
 
   h3 {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 19px;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    color: var(--text-primary);
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 4px;
   }
 
-  .subtitle {
-    font-size: 17px;
-    color: var(--text-secondary);
-    line-height: 1.45;
-    max-width: 960px;
+  .lead {
+    font-size: 19px;
+    font-style: italic;
+    color: var(--muted);
+    line-height: 1.42;
+    max-width: 72ch;
+    margin-top: 10px;
+  }
+
+  .sidenote {
+    font-size: 15px;
+    line-height: 1.46;
+    color: var(--muted);
+    padding-top: 2px;
+  }
+
+  .sidenote p {
+    margin-bottom: 13px;
+  }
+
+  .sidenote strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .sidenote-title {
+    font-style: italic;
+    font-weight: 600;
+    color: var(--ink);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 15.5px;
   }
 
   .mono {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'Source Code Pro', monospace;
     font-variant-numeric: tabular-nums;
-  }
-
-  .slide-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 18px;
-  }
-
-  .slide-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 12px;
-    border-top: 1px solid var(--border-hairline);
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
-  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
-
-  .card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-hairline);
-    border-radius: 10px;
-    padding: 20px 22px;
-  }
-
-  .card-sm {
-    background: var(--bg-card);
-    border: 1px solid var(--border-hairline);
-    border-radius: 10px;
-    padding: 15px 17px;
-  }
-
-  .kpi-row {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
-    margin-top: 28px;
-  }
-
-  .kpi {
-    background: var(--bg-card);
-    border: 1px solid var(--border-hairline);
-    border-radius: 10px;
-    padding: 18px 20px;
-  }
-
-  .kpi-num {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 30px;
-    font-weight: 700;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .kpi-lbl {
     font-size: 13px;
-    color: var(--text-secondary);
-    margin-top: 4px;
   }
 
-  .tag {
-    display: inline-block;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 5px;
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-  }
-  .tag-green { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.12); color: #34D399; }
-  .tag-blue  { border-color: rgba(37,99,235,0.5); background: rgba(37,99,235,0.16); color: #60A5FA; }
-  .tag-purple{ border-color: rgba(124,58,237,0.5); background: rgba(124,58,237,0.16); color: #C084FC; }
-  .tag-amber { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); color: #FBBF24; }
-  .tag-red   { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); color: #F87171; }
+  .vermilion { color: var(--vermilion); }
+  .pine { color: var(--pine); }
+  .slate { color: var(--slate); }
 
-  table {
+  table.booktabs {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 15px;
+    margin-top: 6px;
   }
-  th {
+  table.booktabs thead th {
     text-align: left;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border-hairline);
-  }
-  td {
-    padding: 11px 12px;
-    border-bottom: 1px solid rgba(34,43,58,0.65);
-    vertical-align: top;
-    line-height: 1.35;
-  }
-  tr:last-child td { border-bottom: none; }
-  .num { text-align: right; font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
-
-  .sw-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 10px;
+    font-weight: 600;
+    font-style: italic;
     font-size: 14px;
-    line-height: 1.4;
-    color: #E2E8F0;
+    color: var(--muted);
+    padding: 7px 10px 8px;
+    border-top: 1.4px solid var(--ink);
+    border-bottom: 0.8px solid var(--ink);
   }
-  .sw-list li {
-    padding-left: 20px;
-    position: relative;
+  table.booktabs tbody td {
+    padding: 8.5px 10px;
+    border-bottom: 0.6px solid var(--rule-faint);
+    vertical-align: top;
+    line-height: 1.36;
   }
-  .sw-list.pro li::before {
-    content: "+";
-    position: absolute; left: 0; top: 0;
-    color: var(--sig-green);
-    font-family: 'JetBrains Mono', monospace;
-    font-weight: 700;
+  table.booktabs tbody tr:last-child td {
+    border-bottom: 1.4px solid var(--ink);
   }
-  .sw-list.con li::before {
-    content: "-";
-    position: absolute; left: 2px; top: 0;
-    color: var(--sig-amber);
-    font-family: 'JetBrains Mono', monospace;
-    font-weight: 700;
-  }
-
-  .sec-label {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    margin-top: 14px;
-  }
-  .sec-pro { color: #34D399; }
-  .sec-con { color: #FBBF24; }
-
-  .crop-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-hairline);
-    border-radius: 10px;
-    padding: 12px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .crop-card img {
-    width: 100%;
-    height: 92px;
-    object-fit: cover;
-    border-radius: 6px;
-    border: 1px solid var(--border-hairline);
-    background: #000;
-  }
-  .crop-meta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  table.booktabs .num {
+    text-align: right;
+    font-family: 'Source Code Pro', monospace;
+    font-variant-numeric: tabular-nums;
     font-size: 13px;
+    white-space: nowrap;
   }
-  .crop-scores {
+
+  .multiples {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
+    column-gap: 44px;
+    row-gap: 24px;
+    flex: 1;
+    margin-top: 18px;
+    align-content: start;
   }
-  .score-box {
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    border-radius: 6px;
-    padding: 7px 9px;
-    line-height: 1.35;
-  }
-  .score-box.win { border-color: rgba(16,185,129,0.5); }
-  .score-box.miss { border-color: rgba(239,68,68,0.45); }
 
-  .tier-arrow {
-    display: grid;
-    grid-template-columns: 1fr 28px 1fr 28px 1fr;
-    align-items: stretch;
-    gap: 10px;
+  .multiple {
+    border-top: 0.75px solid var(--rule);
+    padding-top: 10px;
   }
-  .arrow-cell {
+
+  .multiple-head {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 22px;
-    color: var(--text-muted);
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 7px;
   }
 
-  /* Interactive nav hint (hidden in print) */
+  .multiple-head .title {
+    font-size: 16.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .multiple-head .gt {
+    font-family: 'Source Code Pro', monospace;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .multiple img {
+    width: 100%;
+    height: 94px;
+    object-fit: cover;
+    display: block;
+    border: 0.5px solid var(--rule);
+    margin-bottom: 8px;
+  }
+
+  .prob-row {
+    display: grid;
+    grid-template-columns: 108px 1fr 188px;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    margin-bottom: 5px;
+  }
+
+  .bar-track {
+    height: 6px;
+    background: var(--rule-faint);
+    position: relative;
+  }
+
+  .bar-fill {
+    height: 6px;
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  .stage-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 36px;
+    padding-top: 12px;
+    padding-bottom: 8px;
+    border-top: 1.2px solid var(--ink);
+    margin-top: 8px;
+  }
+
+  .stage-item p {
+    font-size: 14.5px;
+    color: var(--muted);
+    margin-top: 4px;
+    line-height: 1.38;
+  }
+
+  .folio {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-top: 10px;
+    border-top: 0.6px solid var(--rule);
+    font-size: 12.5px;
+    font-style: italic;
+    color: var(--muted);
+  }
+
+  .folio .pg {
+    font-family: 'Source Code Pro', monospace;
+    font-style: normal;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-style: normal;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .brand-mark svg {
+    width: 14px;
+    height: 14px;
+  }
+
   .nav-hint {
     position: fixed;
     bottom: 14px;
     right: 18px;
-    background: rgba(19, 24, 33, 0.92);
-    border: 1px solid var(--border-hairline);
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-family: 'JetBrains Mono', monospace;
+    background: var(--paper);
+    border: 0.75px solid var(--rule);
+    padding: 6px 12px;
+    font-family: 'Source Code Pro', monospace;
     font-size: 12px;
-    color: var(--text-secondary);
-    z-index: 99;
+    color: var(--muted);
   }
 
   @media print {
     @page { size: 1280px 720px; margin: 0; }
-    html, body { background: var(--bg-tatami); }
+    html, body { background: var(--paper); }
     .deck { padding: 0; gap: 0; display: block; }
-    .slide { border: none; border-radius: 0; margin: 0; }
+    .slide { box-shadow: none; margin: 0; }
     .nav-hint { display: none; }
   }
 </style>
@@ -365,537 +322,656 @@
 <body>
 <div class="deck">
 
-<!-- ======================== SLIDE 1: TITLE ======================== -->
+<!-- ======================== SLIDE 1: MONOGRAPH TITLE & THESIS FIGURE ======================== -->
 <section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Issue #5 Technical Summary &middot; Calibration Split</span>
-    <span class="brand-pill">
-      <svg viewBox="0 0 128 128" fill="none"><path fill="#F8FAFC" fill-rule="evenodd" d="M 64.0 4.0 L 124.0 64.0 L 64.0 124.0 L 4.0 64.0 Z M 64.0 23.4 L 23.4 64.0 L 64.0 104.6 L 104.6 64.0 Z"/><path fill="#F8FAFC" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/><path fill="#F8FAFC" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/></svg>
-      RollMetrics
-    </span>
+  <div>
+    <h1>Video to Brazilian Jiu-Jitsu Score</h1>
+    <p class="lead">
+      Five empirical approaches to blind-video IBJJF scoring, validated against audited broadcast HUD OCR across 254 calibration matches with 100% solid scoreboard blackout.
+    </p>
   </div>
 
-  <div class="slide-body">
+  <div class="tufte-grid-wide" style="align-items: center; margin-top: 6px;">
     <div>
-      <span class="tag tag-green" style="margin-bottom: 18px;">Blind-Video IBJJF Scoring Benchmark</span>
-      <h1>Video-to-BJJ Score:<br />Five Approaches Compared</h1>
-      <p class="subtitle" style="margin-top: 18px;">
-        How RollMetrics converts raw competition footage into verified IBJJF scores across five model families,
-        from <span class="mono" style="color:#F8FAFC;">$0.00</span> real-time CV to <span class="mono" style="color:#F8FAFC;">$0.35</span> multi-pass agentic reasoning.
+      <svg viewBox="0 0 760 260" width="100%" height="auto" role="img" aria-label="Pareto frontier of Points MAE versus API cost per match">
+<line x1="64" y1="159.5" x2="592" y2="159.5" stroke="#E9E6DC" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="54" y1="46.1" x2="54" y2="160.6" stroke="#111111" stroke-width="1"/>
+<line x1="64.0" y1="208" x2="559.2" y2="208" stroke="#111111" stroke-width="1"/>
+<path d="M 64.0 130.0 L 415.3 146.4 L 510.1 151.5 L 559.2 160.6" fill="none" stroke="#9E2A2B" stroke-width="1.25" stroke-dasharray="3,3" opacity="0.78"/>
+<line x1="50" y1="160.6" x2="54" y2="160.6" stroke="#111111" stroke-width="1"/>
+<text x="46" y="164.6" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.66</text>
+<line x1="50" y1="130.0" x2="54" y2="130.0" stroke="#111111" stroke-width="1"/>
+<text x="46" y="134.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.20</text>
+<line x1="50" y1="84.7" x2="54" y2="84.7" stroke="#111111" stroke-width="1"/>
+<text x="46" y="88.7" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">2.00</text>
+<line x1="50" y1="46.1" x2="54" y2="46.1" stroke="#111111" stroke-width="1"/>
+<text x="46" y="50.1" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">2.68</text>
+<line x1="64.0" y1="208" x2="64.0" y2="213" stroke="#111111" stroke-width="1"/>
+<text x="64.0" y="229" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0</text>
+<line x1="232.6" y1="208" x2="232.6" y2="213" stroke="#111111" stroke-width="1"/>
+<text x="232.6" y="229" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.01</text>
+<line x1="415.3" y1="208" x2="415.3" y2="213" stroke="#111111" stroke-width="1"/>
+<text x="415.3" y="229" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.07</text>
+<line x1="510.1" y1="208" x2="510.1" y2="213" stroke="#111111" stroke-width="1"/>
+<text x="510.1" y="229" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.21</text>
+<line x1="559.2" y1="208" x2="559.2" y2="213" stroke="#111111" stroke-width="1"/>
+<text x="559.2" y="229" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.35</text>
+<text x="54" y="18" text-anchor="start" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="#4A4A44">Points MAE (lower is better)</text>
+<text x="328.0" y="250" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="#4A4A44">Mean API cost per match (USD, log scale)</text>
+<circle cx="64.0" cy="46.1" r="3.4" fill="#4A4A44" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="74.0" y="50.1" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Local Gemma <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">2.68</tspan></text>
+<circle cx="64.0" cy="130.0" r="3.4" fill="#2B4C7E" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="74.0" y="126.0" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Pure-CV (all 254) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.20</tspan></text>
+<circle cx="64.0" cy="159.5" r="4.2" fill="#1B5E4B" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="74.0" y="164.5" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="600" fill="#1B5E4B">Pure-CV (clean 194) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.68</tspan></text>
+<circle cx="232.6" cy="123.2" r="3.4" fill="#4A4A44" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="242.6" y="127.2" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Hydrogen <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.32</tspan></text>
+<circle cx="415.3" cy="146.4" r="3.4" fill="#111111" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="415.3" y="164.4" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Neon (single-pass) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.91</tspan></text>
+<circle cx="510.1" cy="151.5" r="3.4" fill="#111111" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="510.1" y="140.5" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Global-VAR <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.82</tspan></text>
+<circle cx="559.2" cy="160.6" r="4.2" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="1.2"/>
+<text x="569.2" y="164.6" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="600" fill="#9E2A2B">Agentic Consensus <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.66</tspan></text>
+</svg>
+    </div>
+    <div class="sidenote">
+      <span class="sidenote-title">The central trade-off</span>
+      <p>
+        Local computer vision (<span class="mono">Pure-CV</span>) already reaches <strong class="pine">0.68 MAE</strong> at <strong class="pine">$0.00</strong> on typical matches, yet under-counts high-scoring chains by <strong>4.4 points</strong>.
+      </p>
+      <p>
+        Multi-pass reasoning (<span class="mono">Agentic Consensus</span>) reaches <strong class="vermilion">0.66 MAE</strong> even with the referee blacked out, at <strong>$0.35</strong> per match.
+      </p>
+      <p>
+        Between them, single-prefill System-1 models (<span class="mono">gemini-decision-1</span> / Jev) fail as wide-video scorers yet excel as <span class="mono">$0.00016</span> offline auto-labelers.
       </p>
     </div>
-
-    <div class="kpi-row">
-      <div class="kpi">
-        <div class="kpi-num">254</div>
-        <div class="kpi-lbl">Calibration bouts validated against audited HUD OCR</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-num" style="color:#34D399;">0.0%</div>
-        <div class="kpi-lbl">HUD pixel leakage (solid #000 blackout before inference)</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-num">0.66</div>
-        <div class="kpi-lbl">Best Points MAE (Agentic Consensus, ref blacked out)</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-num" style="color:#60A5FA;">$0.00</div>
-        <div class="kpi-lbl">Match-time API cost for Pure-CV (0.68 MAE on 194 clean bouts)</div>
-      </div>
-    </div>
   </div>
 
-  <div class="slide-footer">
-    <span>RollMetrics &middot; Scoreboard-v2 Calibration Benchmark (Zero heldout access)</span>
-    <span>01 / 07</span>
+  <div class="folio">
+    <span class="brand-mark">
+      <svg viewBox="0 0 128 128" fill="none"><path fill="#111111" fill-rule="evenodd" d="M 64.0 4.0 L 124.0 64.0 L 64.0 124.0 L 4.0 64.0 Z M 64.0 23.4 L 23.4 64.0 L 64.0 104.6 L 104.6 64.0 Z"/><path fill="#111111" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/><path fill="#111111" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/></svg>
+      RollMetrics
+    </span>
+    <span>Calibration split only &middot; Issue #5 &middot; December 2026</span>
+    <span class="pg">1 / 7</span>
   </div>
 </section>
 
 <!-- ======================== SLIDE 2: WHAT EACH APPROACH WATCHES ======================== -->
 <section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Task Framing &amp; Visual Inputs</span>
-    <span class="brand-pill">RollMetrics</span>
-  </div>
+  <h2>What Each Approach Watches (and How It Is Validated)</h2>
 
-  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
+  <div class="tufte-grid">
     <div>
-      <h2>Validation Target &amp; What Each Approach Actually Watches</h2>
-      <p class="subtitle">
-        Every approach is graded against HUD OCR ground truth (cross-checked with federation brackets and visual audits) while the scoreboard is blacked out. They differ sharply in whether they rely on the referee, the two athletes, or both.
-      </p>
-    </div>
-
-    <div class="grid-5" style="margin-top: 6px; flex: 1;">
-      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-blue">1. Pure-CV</span>
-          <h3 style="margin-top:10px; font-size:17px;">Streaming Cascade + Temporal DP</h3>
-          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
-            <strong style="color:#F8FAFC;">Ref-primary, athlete-assisted.</strong> Tracks referee arms and finger crops (<span class="mono">RTMW-133</span> + <span class="mono">student_v2</span>), gated by athlete pose (<span class="mono">RTMPose-17</span>).
-          </p>
-        </div>
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
-          <div>Ref: Primary</div>
-          <div style="color:var(--text-secondary);">Athletes: Pose FSM</div>
-        </div>
-      </div>
-
-      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-amber">2. System-1</span>
-          <h3 style="margin-top:10px; font-size:17px;">gemini-decision-1 / Jev</h3>
-          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
-            <strong style="color:#F8FAFC;">Ref hand crops</strong> (Exp 1 &amp; 2A) or <strong style="color:#F8FAFC;">20s masked mat clips</strong> (Exp 2B). Single prefill pass, calibrated probabilities, zero output text.
-          </p>
-        </div>
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
-          <div>Ref: Hand crops</div>
-          <div style="color:var(--text-secondary);">Mat: 20s windows</div>
-        </div>
-      </div>
-
-      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag">3. Single-Pass</span>
-          <h3 style="margin-top:10px; font-size:17px;">Whole-Video VLM</h3>
-          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
-            Watches the <strong style="color:#F8FAFC;">entire masked match</strong> in one generative call (Gemma, Hydrogen, or Neon), emits IBJJF events into our deterministic rules engine.
-          </p>
-        </div>
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
-          <div>Ref: Visible or masked</div>
-          <div style="color:var(--text-secondary);">Athletes: Full video</div>
-        </div>
-      </div>
-
-      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-purple">4. Global-VAR</span>
-          <h3 style="margin-top:10px; font-size:17px;">Two-Pass Zoomed VAR</h3>
-          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
-            Grounds athlete visual IDs first, proposes events globally, then zooms into <strong style="color:#F8FAFC;">14 to 26s active-mat clips</strong> with Neon to verify 3.0s holds.
-          </p>
-        </div>
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
-          <div>Ref: Helpful</div>
-          <div style="color:var(--text-secondary);">Athletes: Zoomed VAR</div>
-        </div>
-      </div>
-
-      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-green">5. Consensus</span>
-          <h3 style="margin-top:10px; font-size:17px;">Agentic k=3 + Carbon</h3>
-          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
-            Runs 3 independent Neon passes. Unanimous 3/3 events lock; 1/3 or 2/3 disputes escalate to <strong style="color:#F8FAFC;">4 fps high-res Carbon</strong> biomechanical review.
-          </p>
-        </div>
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
-          <div>Ref: Optional!</div>
-          <div style="color:#34D399;">0.66 MAE ref-masked</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="slide-footer">
-    <span>All evaluations enforce 100% zero-pixel scoreboard blackout &middot; Ground truth: HUD OCR + visual audit</span>
-    <span>02 / 07</span>
-  </div>
-</section>
-
-<!-- ======================== SLIDE 3: SIDE-BY-SIDE BENCHMARK ======================== -->
-<section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Calibration Benchmark Numbers</span>
-    <span class="brand-pill">RollMetrics</span>
-  </div>
-
-  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
-    <div>
-      <h2>Accuracy vs. Cost Across All Five Approaches</h2>
-      <p class="subtitle">Lower Points MAE is better. Notice the sharp trade-off between real-time <span class="mono">$0.00</span> CV and System-2 cloud reasoning.</p>
-    </div>
-
-    <div class="card" style="padding: 12px 18px;">
-      <table>
+      <table class="booktabs">
         <thead>
           <tr>
             <th>Approach</th>
-            <th>Runtime / Role</th>
-            <th class="num">Cost / Bout</th>
-            <th class="num">Points MAE (Calibration)</th>
-            <th class="num">Headline Metric</th>
+            <th>Referee signal</th>
+            <th>Athlete grappling</th>
+            <th>Inference style</th>
+            <th class="num">Cost / bout</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>1. Pure-CV Streaming + Temporal DP</strong></td>
-            <td>Local GPU/CPU &middot; Live <span class="mono">/ws/live</span></td>
-            <td class="num" style="color:#34D399; font-weight:700;">$0.000</td>
-            <td class="num"><strong>1.20</strong> (all 254) / <strong>0.68</strong> (clean 194)</td>
-            <td class="num">87.5% finger acc &middot; 47% exact</td>
+            <td><strong>1. Pure-CV Streaming</strong></td>
+            <td>Primary (<span class="mono">RTMW-133</span> + <span class="mono">student_v2</span>)</td>
+            <td>Pose FSM (<span class="mono">RTMPose-17</span>)</td>
+            <td>Local ONNX + Bayes-L1 DP</td>
+            <td class="num pine">$0.000</td>
           </tr>
           <tr>
-            <td><strong>2. System-1 Decisions</strong> (<span class="mono">gemini-decision-1</span>)</td>
-            <td>575 ms hand bursts / 1.4s 20s clip</td>
-            <td class="num" style="color:#60A5FA;">$0.0001–0.004</td>
-            <td class="num">1.88 (2A blend) / r=0.30 (2B video)</td>
-            <td class="num" style="color:#FBBF24;"><strong>0.967</strong> hybrid AUROC &middot; 91.9% adv</td>
+            <td><strong>2. System-1 Decisions</strong></td>
+            <td>Hand-crop bursts (Exp 1 &amp; 2A)</td>
+            <td>20s mat clips (Exp 2B)</td>
+            <td>Single prefill, 0 output tokens</td>
+            <td class="num">$0.0001–0.004</td>
           </tr>
           <tr>
-            <td><strong>3. Single-Pass Whole-Video VLM</strong></td>
-            <td>Local Gemma / Cloud Hydrogen / Neon</td>
+            <td><strong>3. Whole-Video VLM</strong></td>
+            <td>Visible or masked</td>
+            <td>Full masked video</td>
+            <td>Single generative pass + FSM</td>
             <td class="num">$0.00–$0.073</td>
-            <td class="num">2.68 (Gemma) &middot; 1.32 (H) &middot; <strong>0.91</strong> (Neon)</td>
-            <td class="num">81.8% winner acc (Neon)</td>
           </tr>
           <tr>
             <td><strong>4. Two-Pass Global-VAR</strong></td>
-            <td>Global proposals + zoomed Neon VAR</td>
+            <td>Used when visible</td>
+            <td>14–26s zoomed clips</td>
+            <td>Proposal + zoomed Neon VAR</td>
             <td class="num">$0.205</td>
-            <td class="num"><strong>0.82</strong> (ref-vis) / 1.27 (ref-masked)</td>
-            <td class="num">87.5% winner acc (cal-40)</td>
           </tr>
           <tr>
-            <td><strong>5. Agentic Consensus + Carbon</strong></td>
-            <td>k=3 Neon + 4 fps Carbon tie-breaker</td>
-            <td class="num" style="color:#F87171;">$0.350</td>
-            <td class="num" style="color:#34D399; font-weight:700;">0.66 (ref-masked) / 0.72 (ref-vis)</td>
-            <td class="num" style="color:#34D399;">90.0% winner &middot; 62.5% exact</td>
+            <td><strong>5. Agentic Consensus</strong></td>
+            <td><strong>Optional</strong> (0.66 ref-masked)</td>
+            <td>Full + 4 fps Carbon</td>
+            <td>k=3 Neon + Carbon tie-breaker</td>
+            <td class="num vermilion">$0.350</td>
           </tr>
         </tbody>
       </table>
+
+      <p style="margin-top: 20px; font-size: 16px; color: var(--ink); max-width: 72ch;">
+        <strong>Validation protocol.</strong> Ground-truth timelines are extracted via broadcast HUD OCR, cross-checked against federation brackets, and visually audited for corrupted clips (<span class="mono">audit_60_report.md</span>). Before any model sees a frame, solid <span class="mono">#000</span> blackout masks cover every score digit, athlete name, and clock (verified 0.0% pixel leakage).
+      </p>
     </div>
 
-    <div class="grid-3">
-      <div class="card-sm">
-        <div class="eyebrow" style="color:#60A5FA;">Pure-CV Bottleneck</div>
-        <div style="font-size:14px; margin-top:6px; line-height:1.4;">
-          <strong>33.9% of all calibration MAE</strong> comes from 37 high-scoring Bucket C bouts, where CV under-counts by <span class="mono" style="color:#F87171;">-4.4 to -4.7 pts</span>.
-        </div>
-      </div>
-      <div class="card-sm">
-        <div class="eyebrow" style="color:#FBBF24;">System-1 Discovery</div>
-        <div style="font-size:14px; margin-top:6px; line-height:1.4;">
-          Blending <span class="mono">gemini-decision-1</span> with <span class="mono">student_v2</span> cuts burst ranking error (<span class="mono">1-AUROC</span>) by <strong>28%</strong> at <span class="mono">$0.00005</span>/burst.
-        </div>
-      </div>
-      <div class="card-sm">
-        <div class="eyebrow" style="color:#34D399;">Ref-Masked Ceiling</div>
-        <div style="font-size:14px; margin-top:6px; line-height:1.4;">
-          Agentic Consensus beats its own ref-visible score when ref is masked (<span class="mono">0.66</span> vs <span class="mono">0.72</span>) by reading biomechanics directly.
-        </div>
-      </div>
+    <div class="sidenote">
+      <span class="sidenote-title">Ref-only vs. biomechanics</span>
+      <p>
+        Only <strong>Exp 1 &amp; 2A</strong> of System-1 look exclusively at referee hands.
+      </p>
+      <p>
+        <strong>Pure-CV</strong> is referee-primary yet already couples opponent-masked athlete skeletons to block duplicate pins and illegal standing awards.
+      </p>
+      <p>
+        <strong>VLM tiers (#3–#5)</strong> watch both athletes and referee; in the <em>Ref-Masked</em> ablation, the referee is blacked out completely to simulate gym sparring with no official.
+      </p>
     </div>
   </div>
 
-  <div class="slide-footer">
-    <span>Sources: hand_student_v2_report.json, audit_60_report.json, calibration_51_summary.md, decision1_calibration_report.json</span>
-    <span>03 / 07</span>
+  <div class="folio">
+    <span>RollMetrics &middot; Zero-leakage HUD blackout gate across all 5 model families</span>
+    <span class="pg">2 / 7</span>
   </div>
 </section>
 
-<!-- ======================== SLIDE 4: STRENGTHS & WEAKNESSES (TIERS 1 & 2) ======================== -->
+<!-- ======================== SLIDE 3: PARETO FRONTIER ======================== -->
 <section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Strengths &amp; Weaknesses &middot; Fast Low-Cost Tiers</span>
-    <span class="brand-pill">RollMetrics</span>
-  </div>
+  <h2>Calibration Accuracy Versus API Cost (with 95% Confidence Intervals)</h2>
 
-  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
-    <h2>Tiers 1 &amp; 2: Pure-CV Streaming vs. System-1 Decisions</h2>
-
-    <div class="grid-2" style="flex: 1;">
-      <div class="card" style="display:flex; flex-direction:column;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>1. Pure-CV Streaming + Temporal DP</h3>
-          <span class="tag tag-green">$0.00 / bout</span>
-        </div>
-        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
-          YOLO26s-seg + BoT-SORT + RTMW-133 + RTMPose-17 + <span class="mono">hand_student_v2</span> ONNX + Exact Bayes-L1 DP.
-        </p>
-
-        <div class="sec-label sec-pro">Strengths</div>
-        <ul class="sw-list pro">
-          <li>Zero match-time API cost; scales to thousands of bouts and live <span class="mono">/ws/live</span> mat feeds.</li>
-          <li>Strong on typical bouts: <strong>0.68 MAE</strong> on 194 clean calibration bouts and <strong>87.5%</strong> 2/3/4 finger-count accuracy.</li>
-          <li>Generalizes zero-shot across unseen federations (<strong>1.24 LOFO MAE</strong>, 84.5% matched value accuracy).</li>
-          <li>Cached <span class="mono">features.npz</span> allows CPU rescoring in seconds without re-decoding video.</li>
-        </ul>
-
-        <div class="sec-label sec-con">Weaknesses</div>
-        <ul class="sw-list con">
-          <li>Under-counts high-scoring Bucket C matches by <strong>-4.4 to -4.7 pts</strong> (missed occluded raises and tight chains inside the refractory window).</li>
-          <li>Depends heavily on the center referee staying in-frame and unobstructed during awards.</li>
-          <li>Weaker on open-palm advantages (81.1% recall) and occasional unusable crop false positives.</li>
-        </ul>
-      </div>
-
-      <div class="card" style="display:flex; flex-direction:column;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>2. System-1 Decisions (Decision-1 / Jev)</h3>
-          <span class="tag tag-blue">$0.0001–$0.004</span>
-        </div>
-        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
-          Non-autoregressive single prefill pass returning calibrated probabilities over <span class="mono">choice</span> / <span class="mono">noul</span> questions.
-        </p>
-
-        <div class="sec-label sec-pro">Strengths</div>
-        <ul class="sw-list pro">
-          <li>Blazing fast and cheap: <strong>575 ms</strong> median on hand bursts (<strong>$0.00016</strong>/burst, 0 output tokens).</li>
-          <li>Zero-shot beats trained <span class="mono">student_v2</span> on <strong>advantage recall (91.9% vs 81.1%)</strong> and cleanly vetoes occluded/empty crops.</li>
-          <li>Orthogonal signal lifts hybrid hand-burst AUROC from <strong>0.9539 to 0.9668</strong> (-28% ranking error).</li>
-          <li>Ideal offline auto-labeler for harvested unlabeled venue crops (<span class="mono">hand_crop_harvest.py</span>).</li>
-        </ul>
-
-        <div class="sec-label sec-con">Weaknesses</div>
-        <ul class="sw-list con">
-          <li>Loses to domain-trained <span class="mono">student_v2</span> on blurry arena finger counting (<strong>74.1% vs 87.5%</strong>).</li>
-          <li>Wide 20s video leaves ~0.25 residual probability on quiet grappling, summing to <strong>17.5 fake points on 0-0 bouts</strong>.</li>
-          <li>Did not reduce Bucket C bout MAE via post-hoc blending; 0.4% false-positive safety filter blocks on close-up skin crops.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-
-  <div class="slide-footer">
-    <span>Key lesson: System-1 models excel at fast semantic triage &amp; distillation, while specialized CV still owns fine finger counting</span>
-    <span>04 / 07</span>
-  </div>
-</section>
-
-<!-- ======================== SLIDE 5: REAL VISUAL PROOF ======================== -->
-<section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Real Calibration Hand-Crop Evidence (Exp 1 &middot; 254 Bursts)</span>
-    <span class="brand-pill">RollMetrics</span>
-  </div>
-
-  <div class="slide-body" style="justify-content: flex-start; gap: 14px;">
-    <h2>Visual Proof: Where Decision-1 Helps vs. Where Local CV Wins</h2>
-
-    <div class="grid-2" style="gap: 14px; flex: 1;">
-      <div class="crop-card">
-        <div class="crop-meta">
-          <strong>A. Clean 2-Point Signal (Both Agree)</strong>
-          <span class="tag tag-green">GT: two (2 pts)</span>
-        </div>
-        <img src="../assets/decision_eval/ex1_both_right.jpg" alt="Clean 2-point hand burst" />
-        <div class="crop-scores">
-          <div class="score-box win">student_v2: <strong>points 94%</strong><br />value: <strong>two 93%</strong></div>
-          <div class="score-box win">decision-1: <strong>points 95%</strong><br />value: <strong>two 84%</strong></div>
-        </div>
-      </div>
-
-      <div class="crop-card">
-        <div class="crop-meta">
-          <strong>B. Decision-1 Catches Missed Advantage</strong>
-          <span class="tag tag-amber">GT: advantage</span>
-        </div>
-        <img src="../assets/decision_eval/ex2_d1_catches_adv.jpg" alt="Advantage hand burst" />
-        <div class="crop-scores">
-          <div class="score-box miss">student_v2: <strong>other 84%</strong><br />adv only 13% (missed)</div>
-          <div class="score-box win">decision-1: <strong>adv 85%</strong><br />points 3% (correct)</div>
-        </div>
-      </div>
-
-      <div class="crop-card">
-        <div class="crop-meta">
-          <strong>C. Decision-1 Vetoes False Positive</strong>
-          <span class="tag tag-red">GT: hand_not_visible</span>
-        </div>
-        <img src="../assets/decision_eval/ex3_d1_stops_fp.jpg" alt="Unusable hand burst" />
-        <div class="crop-scores">
-          <div class="score-box miss">student_v2: <strong>points 45%</strong><br />value: two 91% (FP)</div>
-          <div class="score-box win">decision-1: <strong>unusable 62%</strong><br />points 2% (clean veto)</div>
-        </div>
-      </div>
-
-      <div class="crop-card">
-        <div class="crop-meta">
-          <strong>D. Local student_v2 Wins Fine Finger Count</strong>
-          <span class="tag tag-blue">GT: three (3 pts)</span>
-        </div>
-        <img src="../assets/decision_eval/ex4_v2_beats_d1_fingers.jpg" alt="Three fingers hand burst" />
-        <div class="crop-scores">
-          <div class="score-box win">student_v2: <strong>points 76%</strong><br />value: <strong>three 99%</strong></div>
-          <div class="score-box miss">decision-1: <strong>points 69%</strong><br />two 42% / three 34%</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="slide-footer">
-    <span>Real crops from knowledge_base/evals/scoreboard_v2/hand_burst_labels_v1.jsonl &middot; Zero synthetic frames</span>
-    <span>05 / 07</span>
-  </div>
-</section>
-
-<!-- ======================== SLIDE 6: STRENGTHS & WEAKNESSES (TIERS 3-5) ======================== -->
-<section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Strengths &amp; Weaknesses &middot; Generative VLM Reasoning Tiers</span>
-    <span class="brand-pill">RollMetrics</span>
-  </div>
-
-  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
-    <h2>Tiers 3, 4 &amp; 5: Cloud Video-Reasoning Approaches</h2>
-
-    <div class="grid-3" style="flex: 1;">
-      <div class="card" style="display:flex; flex-direction:column;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>3. Single-Pass VLM</h3>
-          <span class="tag">$0.01–$0.07</span>
-        </div>
-        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
-          One full-video upload (Gemma local, Hydrogen, or Neon) into deterministic IBJJF FSM.
-        </p>
-
-        <div class="sec-label sec-pro">Strengths</div>
-        <ul class="sw-list pro">
-          <li>Simple single API call; Neon reaches <strong>0.91 MAE</strong> at just <strong>$0.073</strong>/bout.</li>
-          <li>Emits coaching explanations and technique labels alongside the score.</li>
-          <li>Reads both referee and grappling positions holistically.</li>
-        </ul>
-
-        <div class="sec-label sec-con">Weaknesses</div>
-        <ul class="sw-list con">
-          <li>Single pass struggles with exact 3.0s stabilization borders and identical-gi swaps.</li>
-          <li>Local Gemma ($0) falls far behind Pure-CV (<strong>2.68 MAE</strong>, 27% winner acc).</li>
-        </ul>
-      </div>
-
-      <div class="card" style="display:flex; flex-direction:column;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>4. Two-Pass Global-VAR</h3>
-          <span class="tag tag-purple">$0.205 / bout</span>
-        </div>
-        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
-          Identity grounding + Hydrogen/Neon proposals + zoomed 14 to 26s Neon VAR clips.
-        </p>
-
-        <div class="sec-label sec-pro">Strengths</div>
-        <ul class="sw-list pro">
-          <li>Strong ref-visible accuracy: <strong>0.82 MAE</strong> and <strong>87.5% winner accuracy</strong> on cal-40.</li>
-          <li>Produces zoomed active-mat video evidence for every contested scoring exchange.</li>
-          <li>Explicit IBJJF cumulative chain rules (pass+mount=7, sweep+mount=6).</li>
-        </ul>
-
-        <div class="sec-label sec-con">Weaknesses</div>
-        <ul class="sw-list con">
-          <li>Noticeable drop when referee is masked (<strong>0.82 -> 1.27 MAE</strong>).</li>
-          <li>Multi-clip ffmpeg slicing and serial VAR calls add latency and $0.20/bout cost.</li>
-        </ul>
-      </div>
-
-      <div class="card" style="display:flex; flex-direction:column;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>5. Agentic Consensus</h3>
-          <span class="tag tag-green">$0.35 / bout</span>
-        </div>
-        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
-          k=3 agentic Neon passes + 4 fps high-res Carbon biomechanical tie-breaker on splits.
-        </p>
-
-        <div class="sec-label sec-pro">Strengths</div>
-        <ul class="sw-list pro">
-          <li>Best accuracy in RollMetrics: <strong>0.66 MAE</strong> (ref-masked), <strong>90.0% winner</strong>, <strong>62.5% exact</strong>.</li>
-          <li>Works purely from athlete grappling biomechanics when the referee is invisible.</li>
-          <li>Gold-standard audit oracle for verifying hard matches and creating training labels.</li>
-        </ul>
-
-        <div class="sec-label sec-con">Weaknesses</div>
-        <ul class="sw-list con">
-          <li>Highest API spend (<strong>$0.35/bout</strong>) and 30 to 60s+ wall-clock runtime.</li>
-          <li>Unsuitable for live real-time mat streaming or massive unpaid batch archives.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-
-  <div class="slide-footer">
-    <span>Cal-40 / Cal-51 benchmark metrics from benchmarks/scoreboard_v2/calibration_51_summary.md</span>
-    <span>06 / 07</span>
-  </div>
-</section>
-
-<!-- ======================== SLIDE 7: UNIFIED ARCHITECTURE ======================== -->
-<section class="slide">
-  <div class="slide-header">
-    <span class="eyebrow">Recommended RollMetrics Stack</span>
-    <span class="brand-pill">RollMetrics</span>
-  </div>
-
-  <div class="slide-body" style="justify-content: flex-start; gap: 20px;">
+  <div class="tufte-grid">
     <div>
-      <h2>How All Five Approaches Fit Into One Production System</h2>
-      <p class="subtitle">Each model family owns the exact job where its accuracy-per-dollar curve dominates.</p>
+      <svg viewBox="0 0 790 462" width="100%" height="auto" role="img" aria-label="Calibration Points MAE with 95 percent confidence intervals versus API cost">
+<line x1="64" y1="311.0" x2="572" y2="311.0" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="64" y1="218.0" x2="572" y2="218.0" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="52" y1="45.0" x2="52" y2="395.6" stroke="#111111" stroke-width="1"/>
+<line x1="64.0" y1="416" x2="551.1" y2="416" stroke="#111111" stroke-width="1"/>
+<path d="M 64.0 292.4 L 403.8 319.4 L 499.3 327.7 L 551.1 342.6" fill="none" stroke="#9E2A2B" stroke-width="1.3" stroke-dasharray="3,3" opacity="0.8"/>
+<text x="44" y="408.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.0</text>
+<line x1="48" y1="342.6" x2="52" y2="342.6" stroke="#111111" stroke-width="1"/>
+<text x="44" y="346.6" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.66</text>
+<line x1="48" y1="311.0" x2="52" y2="311.0" stroke="#111111" stroke-width="1"/>
+<text x="44" y="315.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.0</text>
+<line x1="48" y1="218.0" x2="52" y2="218.0" stroke="#111111" stroke-width="1"/>
+<text x="44" y="222.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">2.0</text>
+<line x1="48" y1="125.0" x2="52" y2="125.0" stroke="#111111" stroke-width="1"/>
+<text x="44" y="129.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">3.0</text>
+<line x1="48" y1="45.0" x2="52" y2="45.0" stroke="#111111" stroke-width="1"/>
+<text x="44" y="49.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">3.86</text>
+<line x1="64.0" y1="416" x2="64.0" y2="421" stroke="#111111" stroke-width="1"/>
+<text x="64.0" y="438" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0</text>
+<line x1="219.9" y1="416" x2="219.9" y2="421" stroke="#111111" stroke-width="1"/>
+<text x="219.9" y="438" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.01</text>
+<line x1="403.8" y1="416" x2="403.8" y2="421" stroke="#111111" stroke-width="1"/>
+<text x="403.8" y="438" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.07</text>
+<line x1="499.3" y1="416" x2="499.3" y2="421" stroke="#111111" stroke-width="1"/>
+<text x="499.3" y="438" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.21</text>
+<line x1="551.1" y1="416" x2="551.1" y2="421" stroke="#111111" stroke-width="1"/>
+<text x="551.1" y="438" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.36</text>
+<text x="52" y="20" text-anchor="start" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="#4A4A44">Points MAE (lower is better; whiskers show 95% bootstrap CI)</text>
+<text x="318.0" y="457" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="#4A4A44">Mean API cost per match (USD, log scale)</text>
+<line x1="64.0" y1="45.0" x2="64.0" y2="259.9" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<line x1="60.5" y1="45.0" x2="67.5" y2="45.0" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<line x1="60.5" y1="259.9" x2="67.5" y2="259.9" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<circle cx="64.0" cy="154.8" r="4.3" fill="#4A4A44" stroke="#4A4A44" stroke-width="1.8"/>
+<text x="75.0" y="158.8" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Local Gemma (n=11) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">2.68</tspan></text>
+<circle cx="64.0" cy="292.4" r="4.3" fill="#2B4C7E" stroke="#2B4C7E" stroke-width="1.8"/>
+<text x="75.0" y="289.4" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="600" fill="#2B4C7E">Pure-CV, all 254 (LOVO) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.20</tspan></text>
+<circle cx="64.0" cy="340.8" r="4.3" fill="#FFFFF8" stroke="#1B5E4B" stroke-width="1.8"/>
+<text x="75.0" y="345.8" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="600" fill="#1B5E4B">Pure-CV, clean 194 <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.68</tspan></text>
+<line x1="219.9" y1="211.5" x2="219.9" y2="344.5" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<line x1="216.4" y1="211.5" x2="223.4" y2="211.5" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<line x1="216.4" y1="344.5" x2="223.4" y2="344.5" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<circle cx="219.9" cy="281.2" r="4.3" fill="#4A4A44" stroke="#4A4A44" stroke-width="1.8"/>
+<text x="230.9" y="263.2" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Hydrogen whole-video <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.32</tspan></text>
+<line x1="403.8" y1="209.6" x2="403.8" y2="395.6" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<line x1="400.3" y1="209.6" x2="407.3" y2="209.6" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<line x1="400.3" y1="395.6" x2="407.3" y2="395.6" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<circle cx="403.8" cy="319.4" r="4.3" fill="#111111" stroke="#111111" stroke-width="1.8"/>
+<text x="393.8" y="309.4" text-anchor="end" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Neon whole-video <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.91</tspan></text>
+<line x1="499.3" y1="246.8" x2="499.3" y2="323.1" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<line x1="495.8" y1="246.8" x2="502.8" y2="246.8" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<line x1="495.8" y1="323.1" x2="502.8" y2="323.1" stroke="#4A4A44" stroke-width="1" opacity="0.55"/>
+<circle cx="499.3" cy="285.9" r="4.3" fill="#FFFFF8" stroke="#4A4A44" stroke-width="1.8"/>
+<text x="509.3" y="281.9" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Global-VAR (ref-masked) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1.27</tspan></text>
+<line x1="499.3" y1="294.3" x2="499.3" y2="356.6" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<line x1="495.8" y1="294.3" x2="502.8" y2="294.3" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<line x1="495.8" y1="356.6" x2="502.8" y2="356.6" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<circle cx="499.3" cy="327.7" r="4.3" fill="#111111" stroke="#111111" stroke-width="1.8"/>
+<text x="489.3" y="343.7" text-anchor="end" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Global-VAR (ref-visible) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.82</tspan></text>
+<line x1="548.5" y1="306.4" x2="548.5" y2="365.9" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<line x1="545.0" y1="306.4" x2="552.0" y2="306.4" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<line x1="545.0" y1="365.9" x2="552.0" y2="365.9" stroke="#111111" stroke-width="1" opacity="0.55"/>
+<circle cx="548.5" cy="337.0" r="4.3" fill="#111111" stroke="#111111" stroke-width="1.8"/>
+<text x="559.5" y="329.0" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="400" fill="#111111">Agentic Consensus (ref-vis) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.72</tspan></text>
+<line x1="551.1" y1="309.1" x2="551.1" y2="371.4" stroke="#9E2A2B" stroke-width="1" opacity="0.55"/>
+<line x1="547.6" y1="309.1" x2="554.6" y2="309.1" stroke="#9E2A2B" stroke-width="1" opacity="0.55"/>
+<line x1="547.6" y1="371.4" x2="554.6" y2="371.4" stroke="#9E2A2B" stroke-width="1" opacity="0.55"/>
+<circle cx="551.1" cy="342.6" r="4.3" fill="#FFFFF8" stroke="#9E2A2B" stroke-width="1.8"/>
+<text x="562.1" y="354.6" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4.5" stroke-linejoin="round" font-family="EB Garamond, Georgia, serif" font-size="14" font-weight="600" fill="#9E2A2B">Agentic Consensus (ref-masked) <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.66</tspan></text>
+<circle cx="477" cy="42" r="3.8" fill="#111111" stroke="#111111" stroke-width="1.5"/>
+<text x="487" y="46" font-family="EB Garamond, Georgia, serif" font-size="13.5" fill="#4A4A44">Ref-visible / full calibration</text>
+<circle cx="477" cy="62" r="3.8" fill="#FFFFF8" stroke="#9E2A2B" stroke-width="1.6"/>
+<text x="487" y="66" font-family="EB Garamond, Georgia, serif" font-size="13.5" fill="#4A4A44">Ref-masked or clean-194 subset</text>
+</svg>
     </div>
 
-    <div class="tier-arrow" style="flex: 1;">
-      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-blue">Default &amp; Live Tier</span>
-          <h3 style="margin-top:12px;">Pure-CV Streaming</h3>
-          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px; line-height:1.5;">
-            Runs on every live mat stream (<span class="mono">/ws/live</span>) and uploaded match at <strong>$0.00</strong> API cost. Handles typical bouts at <strong>0.68 MAE</strong>.
-          </p>
-        </div>
-        <div class="mono" style="font-size:12px; color:#60A5FA; padding-top:12px; border-top:1px solid var(--border-hairline);">
-          Owns: 100% of live &amp; standard scoring
-        </div>
-      </div>
-
-      <div class="arrow-cell">&rarr;</div>
-
-      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-amber">Offline Training Flywheel</span>
-          <h3 style="margin-top:12px;">System-1 Auto-Labeler</h3>
-          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px; line-height:1.5;">
-            Runs <span class="mono">gemini-decision-1</span> / Jev offline at <strong>$0.00016/burst</strong> over unlabeled venue crops to label advantages &amp; unusable negatives, distilling gains into <span class="mono">student_v2</span>.
-          </p>
-        </div>
-        <div class="mono" style="font-size:12px; color:#FBBF24; padding-top:12px; border-top:1px solid var(--border-hairline);">
-          Owns: Cheap soft labels &amp; FP veto distillation
-        </div>
-      </div>
-
-      <div class="arrow-cell">&rarr;</div>
-
-      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
-        <div>
-          <span class="tag tag-green">High-Stakes Escalation</span>
-          <h3 style="margin-top:12px;">Neon / Agentic Consensus</h3>
-          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px; line-height:1.5;">
-            Triggered only for referee-occluded angles, coaching breakdowns, or high-action Bucket C bouts where System-2 3.0s biomechanical reasoning hits <strong>0.66 MAE</strong>.
-          </p>
-        </div>
-        <div class="mono" style="font-size:12px; color:#34D399; padding-top:12px; border-top:1px solid var(--border-hairline);">
-          Owns: Occluded ref, Bucket C, coaching review
-        </div>
-      </div>
-    </div>
-
-    <div class="card-sm" style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-elevated);">
-      <div style="font-size:14px;">
-        <strong>Immediate Next Lever for Issue #5:</strong> Fix Bucket C (<span class="mono">-4.4 pts</span>) via upstream raise/position recall in <span class="mono">feature_extractor</span> + Pillar 4, and distill <span class="mono">gemini-decision-1</span> soft labels on <span class="mono">venue_scan_v1</span> into <span class="mono">hand_student_v2</span>.
-      </div>
-      <span class="tag tag-green">0 heldout touched</span>
+    <div class="sidenote">
+      <span class="sidenote-title">Reading the frontier</span>
+      <p>
+        <strong>Pure-CV ($0.00)</strong> achieves <strong class="slate">1.20 LOVO MAE</strong> across all 254 calibration bouts and <strong class="pine">0.68 MAE</strong> on the 194 clean non-outlier bouts.
+      </p>
+      <p>
+        <strong>Why all-254 sits at 1.20:</strong> 37 high-scoring <em>Bucket C</em> bouts account for <strong>33.9% of total error</strong>, where Pure-CV under-counts by <span class="mono vermilion">-4.43 pts</span> on missed chains and occluded raises.
+      </p>
+      <p>
+        <strong>Ref-masked surprise:</strong> Agentic Consensus scores <strong class="vermilion">0.66 MAE</strong> with the referee hidden (90.0% winner acc, 62.5% exact), slightly beating its own ref-visible run (0.72) by trusting 3.0s grappling control directly.
+      </p>
+      <p>
+        <strong>Local Gemma ($0.00)</strong> trails Pure-CV sharply at 2.68 MAE (27.3% winner accuracy).
+      </p>
     </div>
   </div>
 
-  <div class="slide-footer">
-    <span>RollMetrics &middot; docs/presentations/scoring_approaches_deck.html</span>
-    <span>07 / 07</span>
+  <div class="folio">
+    <span>Sources: hand_student_v2_report.json (n=254), calibration_51_summary.md (n=11–51), audit_60_report.json</span>
+    <span class="pg">3 / 7</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 4: TUFTE SLOPEGRAPH (EXP 1) ======================== -->
+<section class="slide">
+  <h2>System-1 Decisions on 254 Human-Labeled Referee Hand Bursts</h2>
+
+  <div class="tufte-grid-wide">
+    <div>
+      <svg viewBox="0 0 760 424" width="100%" height="auto" role="img" aria-label="Slopegraph comparing hand_student_v2, gemini-decision-1, and hybrid blend on 254 bursts">
+<text x="192" y="24" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-size="16.5" font-weight="600" fill="#111111">hand_student_v2</text>
+<text x="192" y="42" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">$0.00 ONNX (OOF)</text>
+<text x="422" y="24" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-size="16.5" font-weight="600" fill="#111111">gemini-decision-1</text>
+<text x="422" y="42" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">zero-shot ($0.00016)</text>
+<text x="622" y="24" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-size="16.5" font-weight="600" fill="#111111">Hybrid Blend</text>
+<text x="622" y="42" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0.65 v2 + 0.35 d1</text>
+<line x1="192" y1="60" x2="192" y2="390" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="422" y1="60" x2="422" y2="390" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="622" y1="60" x2="622" y2="390" stroke="#E9E6DC" stroke-width="1"/>
+<polyline points="192,85.3 422,117.8 622,78.1" fill="none" stroke="#1B5E4B" stroke-width="2.0"/>
+<circle cx="192" cy="85.3" r="3.6" fill="#1B5E4B" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="422" cy="117.8" r="3.6" fill="#1B5E4B" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="622" cy="78.1" r="3.6" fill="#1B5E4B" stroke="#FFFFF8" stroke-width="1"/>
+<text x="180" y="89.3" text-anchor="end" font-family="EB Garamond, Georgia, serif" font-size="14.5" fill="#1B5E4B">Points AUROC <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">95.4%</tspan></text>
+<text x="422" y="134.8" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="5" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12" font-weight="600" fill="#1B5E4B">89.5%</text>
+<text x="634" y="82.1" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12.5" font-weight="600" fill="#1B5E4B">96.7%</text>
+<polyline points="192,164.0 422,104.5 622,134.2" fill="none" stroke="#9E2A2B" stroke-width="2.0"/>
+<circle cx="192" cy="164.0" r="3.6" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="422" cy="104.5" r="3.6" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="622" cy="134.2" r="3.6" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="1"/>
+<text x="180" y="168.0" text-anchor="end" font-family="EB Garamond, Georgia, serif" font-size="14.5" fill="#9E2A2B">Advantage recall <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">81.1%</tspan></text>
+<text x="422" y="94.5" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="5" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12" font-weight="600" fill="#9E2A2B">91.9%</text>
+<text x="634" y="143.2" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12.5" font-weight="600" fill="#9E2A2B">86.5%</text>
+<polyline points="192,128.8 422,202.5 622,128.8" fill="none" stroke="#2B4C7E" stroke-width="1.35"/>
+<circle cx="192" cy="128.8" r="3.6" fill="#2B4C7E" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="422" cy="202.5" r="3.6" fill="#2B4C7E" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="622" cy="128.8" r="3.6" fill="#2B4C7E" stroke="#FFFFF8" stroke-width="1"/>
+<text x="180" y="132.8" text-anchor="end" font-family="EB Garamond, Georgia, serif" font-size="14.5" fill="#111111">2/3/4 finger acc <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">87.5%</tspan></text>
+<text x="422" y="219.5" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="5" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12" font-weight="600" fill="#2B4C7E">74.1%</text>
+<text x="634" y="122.8" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12.5" font-weight="600" fill="#2B4C7E">87.5%</text>
+<polyline points="192,189.8 422,261.3 622,183.2" fill="none" stroke="#111111" stroke-width="1.35"/>
+<circle cx="192" cy="189.8" r="3.6" fill="#111111" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="422" cy="261.3" r="3.6" fill="#111111" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="622" cy="183.2" r="3.6" fill="#111111" stroke="#FFFFF8" stroke-width="1"/>
+<text x="180" y="193.8" text-anchor="end" font-family="EB Garamond, Georgia, serif" font-size="14.5" fill="#111111">5-way signal acc <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">76.4%</tspan></text>
+<text x="422" y="278.3" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="5" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12" font-weight="600" fill="#111111">63.4%</text>
+<text x="634" y="187.2" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12.5" font-weight="600" fill="#111111">77.6%</text>
+<polyline points="192,359.8 422,380.1 622,339.9" fill="none" stroke="#4A4A44" stroke-width="1.35"/>
+<circle cx="192" cy="359.8" r="3.6" fill="#4A4A44" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="422" cy="380.1" r="3.6" fill="#4A4A44" stroke="#FFFFF8" stroke-width="1"/>
+<circle cx="622" cy="339.9" r="3.6" fill="#4A4A44" stroke="#FFFFF8" stroke-width="1"/>
+<text x="180" y="363.8" text-anchor="end" font-family="EB Garamond, Georgia, serif" font-size="14.5" fill="#111111">Unusable recall <tspan font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">45.5%</tspan></text>
+<text x="422" y="397.1" text-anchor="middle" paint-order="stroke" stroke="#FFFFF8" stroke-width="5" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12" font-weight="600" fill="#4A4A44">41.8%</text>
+<text x="634" y="343.9" text-anchor="start" paint-order="stroke" stroke="#FFFFF8" stroke-width="4" stroke-linejoin="round" font-family="Source Code Pro, monospace" font-size="12.5" font-weight="600" fill="#4A4A44">49.1%</text>
+</svg>
+    </div>
+
+    <div class="sidenote">
+      <span class="sidenote-title">Fast, orthogonal second opinion</span>
+      <p>
+        Each burst sends up to 8 native hand crops in one high-resolution prefill call to <span class="mono">gemini-decision-1</span>: <strong>576 ms</strong> median latency, <strong>$0.00016</strong> per burst, zero generated text.
+      </p>
+      <p>
+        <strong class="vermilion">Advantage recall jumps +10.8 pts:</strong> zero-shot Decision-1 catches <strong>91.9%</strong> of open-palm advantages versus <span class="mono">student_v2</span>&rsquo;s <strong>81.1%</strong>.
+      </p>
+      <p>
+        <strong class="pine">28% less ranking error:</strong> blending <span class="mono">0.65 v2 + 0.35 d1</span> raises Points-vs-NonPoints AUROC from <strong>0.954 to 0.967</strong>. Escalating only the 29.1% most uncertain bursts (<span class="mono">&tau;=0.65</span>) captures the F1 gain at <strong>$0.00005</strong>/burst.
+      </p>
+      <p>
+        <strong>Prompting rule:</strong> forced multi-way <span class="mono">choice</span> (0.895 AUROC) beat binary <span class="mono">noul</span> (0.801) by nearly 10 points.
+      </p>
+    </div>
+  </div>
+
+  <div class="folio">
+    <span>Benchmark: knowledge_base/evals/scoreboard_v2/hand_burst_labels_v1.jsonl &middot; 1/254 safety-filter false positive (0.4%)</span>
+    <span class="pg">4 / 7</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 5: SMALL MULTIPLES (REAL HAND CROPS) ======================== -->
+<section class="slide">
+  <h2>Four Real Calibration Bursts: Where Decision-1 Helps and Where Local CV Wins</h2>
+
+  <div class="multiples">
+    <div class="multiple">
+      <div class="multiple-head">
+        <span class="title">A. Clean two-point raise (both agree)</span>
+        <span class="gt">Human: two (2 pts)</span>
+      </div>
+      <img src="../assets/decision_eval/ex1_both_right.jpg" alt="Clean two-point referee hand sequence" />
+      <div class="prob-row">
+        <span class="mono">student_v2</span>
+        <div class="bar-track"><div class="bar-fill" style="width:94%; background:var(--pine);"></div></div>
+        <span class="mono">pts 94% &middot; two 93%</span>
+      </div>
+      <div class="prob-row">
+        <span class="mono">decision-1</span>
+        <div class="bar-track"><div class="bar-fill" style="width:95%; background:var(--pine);"></div></div>
+        <span class="mono">pts 95% &middot; two 84%</span>
+      </div>
+    </div>
+
+    <div class="multiple">
+      <div class="multiple-head">
+        <span class="title">B. Decision-1 catches missed advantage</span>
+        <span class="gt">Human: advantage</span>
+      </div>
+      <img src="../assets/decision_eval/ex2_d1_catches_adv.jpg" alt="Open-palm advantage referee hand sequence" />
+      <div class="prob-row">
+        <span class="mono">student_v2</span>
+        <div class="bar-track"><div class="bar-fill" style="width:13%; background:var(--muted);"></div></div>
+        <span class="mono vermilion">adv 13% &middot; other 84%</span>
+      </div>
+      <div class="prob-row">
+        <span class="mono">decision-1</span>
+        <div class="bar-track"><div class="bar-fill" style="width:85%; background:var(--pine);"></div></div>
+        <span class="mono pine">adv 85% &middot; pts 3%</span>
+      </div>
+    </div>
+
+    <div class="multiple">
+      <div class="multiple-head">
+        <span class="title">C. Decision-1 vetoes empty crop false positive</span>
+        <span class="gt">Human: hand_not_visible</span>
+      </div>
+      <img src="../assets/decision_eval/ex3_d1_stops_fp.jpg" alt="Empty torso crop with no referee hand visible" />
+      <div class="prob-row">
+        <span class="mono">student_v2</span>
+        <div class="bar-track"><div class="bar-fill" style="width:45%; background:var(--vermilion);"></div></div>
+        <span class="mono vermilion">pts 45% &middot; two 91% (FP)</span>
+      </div>
+      <div class="prob-row">
+        <span class="mono">decision-1</span>
+        <div class="bar-track"><div class="bar-fill" style="width:62%; background:var(--pine);"></div></div>
+        <span class="mono pine">unusable 62% &middot; pts 2%</span>
+      </div>
+    </div>
+
+    <div class="multiple">
+      <div class="multiple-head">
+        <span class="title">D. Local student_v2 wins blurry finger count</span>
+        <span class="gt">Human: three (3 pts)</span>
+      </div>
+      <img src="../assets/decision_eval/ex4_v2_beats_d1_fingers.jpg" alt="Blurry three-finger referee hand sequence" />
+      <div class="prob-row">
+        <span class="mono">student_v2</span>
+        <div class="bar-track"><div class="bar-fill" style="width:99%; background:var(--pine);"></div></div>
+        <span class="mono pine">pts 76% &middot; three 99%</span>
+      </div>
+      <div class="prob-row">
+        <span class="mono">decision-1</span>
+        <div class="bar-track"><div class="bar-fill" style="width:34%; background:var(--vermilion);"></div></div>
+        <span class="mono vermilion">two 42% / three 34%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="folio">
+    <span>Unaltered 6-frame native crop strips from docs/assets/decision_eval/ &middot; Bar length shows probability on the target class</span>
+    <span class="pg">5 / 7</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 6: 20-BOUT ZERO-ZERO CONTROL DOT PLOT ======================== -->
+<section class="slide">
+  <h2>Why System-1 Fails on Wide 20-Second Video: The 0-0 Control Test</h2>
+
+  <div class="tufte-grid">
+    <div>
+      <svg viewBox="0 0 790 470" width="100%" height="auto" role="img" aria-label="Paired dot plot of 20 calibration bouts comparing ground truth, Pure-CV, and Decision-1 expected sum">
+<circle cx="166" cy="16" r="4.2" fill="#111111"/>
+<text x="176" y="20" font-family="EB Garamond, Georgia, serif" font-size="14" fill="#111111">Ground truth (HUD OCR)</text>
+<circle cx="351" cy="16" r="4.0" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.8"/>
+<text x="361" y="20" font-family="EB Garamond, Georgia, serif" font-size="14" fill="#2B4C7E">Pure-CV ($0)</text>
+<circle cx="471" cy="16" r="4.2" fill="#9E2A2B"/>
+<text x="481" y="20" font-family="EB Garamond, Georgia, serif" font-size="14" fill="#9E2A2B">Decision-1 expected sum (20s clips)</text>
+<line x1="166.0" y1="38" x2="166.0" y2="426" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="166.0" y1="430" x2="166.0" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="166.0" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">0</text>
+<line x1="262.7" y1="430" x2="262.7" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="262.7" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">5</text>
+<line x1="359.3" y1="38" x2="359.3" y2="426" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="359.3" y1="430" x2="359.3" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="359.3" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">10</text>
+<line x1="456.0" y1="430" x2="456.0" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="456.0" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">15</text>
+<line x1="552.7" y1="38" x2="552.7" y2="426" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="552.7" y1="430" x2="552.7" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="552.7" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">20</text>
+<line x1="649.3" y1="430" x2="649.3" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="649.3" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">25</text>
+<line x1="746.0" y1="38" x2="746.0" y2="426" stroke="#E9E6DC" stroke-width="1"/>
+<line x1="746.0" y1="430" x2="746.0" y2="434" stroke="#111111" stroke-width="1"/>
+<text x="746.0" y="449" text-anchor="middle" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">30</text>
+<line x1="166.0" y1="430" x2="746.0" y2="430" stroke="#111111" stroke-width="1"/>
+<text x="746" y="466" text-anchor="end" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="13.5" fill="#4A4A44">Total match points (both athletes)</text>
+<line x1="204.7" y1="48.0" x2="591.3" y2="48.0" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="52.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">SEQ03_19216</text>
+<circle cx="546.7" cy="48.0" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="204.7" cy="48.0" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="591.3" cy="48.0" r="3.8" fill="#111111"/>
+<line x1="378.7" y1="66.1" x2="591.3" y2="66.1" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="70.1" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">chfbG_02854</text>
+<circle cx="731.5" cy="66.1" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="378.7" cy="66.1" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="591.3" cy="66.1" r="3.8" fill="#111111"/>
+<line x1="204.7" y1="84.3" x2="514.0" y2="84.3" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="88.3" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1TXZK_06454</text>
+<circle cx="603.9" cy="84.3" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="204.7" cy="84.3" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="514.0" cy="84.3" r="3.8" fill="#111111"/>
+<line x1="282.0" y1="102.4" x2="494.7" y2="102.4" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="106.4" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">chfbG_06468</text>
+<circle cx="588.0" cy="102.4" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="282.0" cy="102.4" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="494.7" cy="102.4" r="3.8" fill="#111111"/>
+<line x1="494.7" y1="120.5" x2="514.0" y2="120.5" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="124.5" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1TXZK_05088</text>
+<circle cx="549.6" cy="120.5" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="514.0" cy="120.5" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="494.7" cy="120.5" r="3.8" fill="#111111"/>
+<line x1="301.3" y1="138.7" x2="494.7" y2="138.7" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="142.7" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1TXZK_06754</text>
+<circle cx="533.9" cy="138.7" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="301.3" cy="138.7" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="494.7" cy="138.7" r="3.8" fill="#111111"/>
+<line x1="436.7" y1="156.8" x2="436.7" y2="156.8" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="160.8" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">XYDpt_00788</text>
+<circle cx="551.3" cy="156.8" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="436.7" cy="156.8" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="436.7" cy="156.8" r="3.8" fill="#111111"/>
+<line x1="282.0" y1="174.9" x2="417.3" y2="174.9" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="178.9" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">XYDpt_05300</text>
+<circle cx="320.3" cy="174.9" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="282.0" cy="174.9" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="417.3" cy="174.9" r="3.8" fill="#111111"/>
+<line x1="243.3" y1="193.0" x2="359.3" y2="193.0" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="197.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">XYDpt_20772</text>
+<circle cx="283.5" cy="193.0" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="243.3" cy="193.0" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="359.3" cy="193.0" r="3.8" fill="#111111"/>
+<line x1="340.0" y1="211.2" x2="340.0" y2="211.2" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="215.2" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">1TXZK_04706</text>
+<circle cx="450.6" cy="211.2" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="340.0" cy="211.2" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="340.0" cy="211.2" r="3.8" fill="#111111"/>
+<line x1="10" y1="229.3" x2="746" y2="229.3" stroke="#D6D3C7" stroke-width="0.75" stroke-dasharray="2,2"/>
+<line x1="262.7" y1="238.3" x2="320.7" y2="238.3" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="242.3" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">KferX_02002</text>
+<circle cx="546.3" cy="238.3" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="262.7" cy="238.3" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="320.7" cy="238.3" r="3.8" fill="#111111"/>
+<line x1="262.7" y1="256.4" x2="262.7" y2="256.4" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="260.4" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">KferX_00000</text>
+<circle cx="479.4" cy="256.4" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="262.7" cy="256.4" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="262.7" cy="256.4" r="3.8" fill="#111111"/>
+<line x1="243.3" y1="274.6" x2="262.7" y2="274.6" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="278.6" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">KferX_04530</text>
+<circle cx="728.6" cy="274.6" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="243.3" cy="274.6" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="262.7" cy="274.6" r="3.8" fill="#111111"/>
+<line x1="204.7" y1="292.7" x2="204.7" y2="292.7" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="296.7" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">KferX_02900</text>
+<circle cx="477.7" cy="292.7" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="204.7" cy="292.7" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="204.7" cy="292.7" r="3.8" fill="#111111"/>
+<line x1="166.0" y1="310.8" x2="204.7" y2="310.8" stroke="#D6D3C7" stroke-width="1.2"/>
+<text x="156" y="314.8" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#4A4A44">KferX_03288</text>
+<circle cx="384.3" cy="310.8" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="166.0" cy="310.8" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="204.7" cy="310.8" r="3.8" fill="#111111"/>
+<line x1="10" y1="329.0" x2="746" y2="329.0" stroke="#9E2A2B" stroke-width="0.75" stroke-dasharray="2,2" opacity="0.5"/>
+<line x1="166.0" y1="338.0" x2="492.9" y2="338.0" stroke="#9E2A2B" stroke-width="1.3" opacity="0.55"/>
+<text x="156" y="342.0" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#9E2A2B">KferX_00854 (0-0)</text>
+<circle cx="492.9" cy="338.0" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="166.0" cy="338.0" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="166.0" cy="338.0" r="3.8" fill="#111111"/>
+<line x1="166.0" y1="356.1" x2="550.9" y2="356.1" stroke="#9E2A2B" stroke-width="1.3" opacity="0.55"/>
+<text x="156" y="360.1" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#9E2A2B">KferX_01432 (0-0)</text>
+<circle cx="550.9" cy="356.1" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="166.0" cy="356.1" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="166.0" cy="356.1" r="3.8" fill="#111111"/>
+<line x1="166.0" y1="374.2" x2="384.7" y2="374.2" stroke="#9E2A2B" stroke-width="1.3" opacity="0.55"/>
+<text x="156" y="378.2" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#9E2A2B">KferX_03774 (0-0)</text>
+<circle cx="384.7" cy="374.2" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="166.0" cy="374.2" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="166.0" cy="374.2" r="3.8" fill="#111111"/>
+<line x1="166.0" y1="392.4" x2="503.0" y2="392.4" stroke="#9E2A2B" stroke-width="1.3" opacity="0.55"/>
+<text x="156" y="396.4" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#9E2A2B">KferX_07998 (0-0)</text>
+<circle cx="503.0" cy="392.4" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="166.0" cy="392.4" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="166.0" cy="392.4" r="3.8" fill="#111111"/>
+<line x1="166.0" y1="410.5" x2="585.0" y2="410.5" stroke="#9E2A2B" stroke-width="1.3" opacity="0.55"/>
+<text x="156" y="414.5" text-anchor="end" font-family="Source Code Pro, monospace" font-size="12" fill="#9E2A2B">KferX_09764 (0-0)</text>
+<circle cx="585.0" cy="410.5" r="3.8" fill="#9E2A2B" stroke="#FFFFF8" stroke-width="0.8"/>
+<circle cx="166.0" cy="410.5" r="3.6" fill="#FFFFF8" stroke="#2B4C7E" stroke-width="1.6"/>
+<circle cx="166.0" cy="410.5" r="3.8" fill="#111111"/>
+<text x="602.9" y="378.2" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="#9E2A2B">mean 17.5 pts on 0-0 bouts</text>
+</svg>
+    </div>
+
+    <div class="sidenote">
+      <span class="sidenote-title">Calibration breaks under summation</span>
+      <p>
+        We sliced 20 masked matches (10 high-scoring Bucket C, 5 low-scoring Clean, and 5 <strong>0-0 controls</strong>) into 368 twenty-second clips (1.4s median, <strong>$0.0037</strong> per full match).
+      </p>
+      <p>
+        <strong class="vermilion">The 0-0 control failure:</strong> quiet grappling still receives ~0.25 residual non-zero probability per clip. Summed across 20 windows, Decision-1 predicts a mean of <strong class="vermilion">17.5 points on 0-0 matches</strong>, virtually identical to Bucket C (18.1).
+      </p>
+      <p>
+        <strong>Hard argmax</strong> suppresses 0-0 noise (mean 0.4 pts) yet misses almost all Bucket C scoring (mean 2.9 vs 15.9 true).
+      </p>
+      <p>
+        <strong>End-to-end bout MAE (Exp 2A):</strong> post-hoc hand-crop blending improved Clean bouts slightly (0.435 &rarr; 0.413) while worsening Bucket C (2.65 &rarr; 2.80).
+      </p>
+    </div>
+  </div>
+
+  <div class="folio">
+    <span>Experiment 2B (368 masked 640p 2 fps clips, r = 0.30 vs Pure-CV r = 0.62; window ranking AUROC = 0.758)</span>
+    <span class="pg">6 / 7</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 7: COMPARATIVE SYNTHESIS & UNIFIED STACK ======================== -->
+<section class="slide">
+  <h2>Comparative Strengths, Weaknesses, and Unified Production Stack</h2>
+
+  <div style="flex: 1; display: flex; flex-direction: column; justify-content: space-between; margin-top: 8px;">
+    <table class="booktabs" style="font-size: 14.5px;">
+      <thead>
+        <tr>
+          <th style="width: 22%;">Approach</th>
+          <th style="width: 39%;">Core strength</th>
+          <th style="width: 39%;">Primary weakness</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. Pure-CV Streaming</strong><br /><span class="mono pine">$0.00 &middot; live</span></td>
+          <td>Zero API cost; <strong>0.68 MAE</strong> on clean bouts; <strong>87.5%</strong> finger count; zero-shot federation transfer (1.24 LOFO).</td>
+          <td>Under-counts high-scoring Bucket C chains by <strong>-4.4 pts</strong>; weaker on advantages (81.1%) and occluded refs.</td>
+        </tr>
+        <tr>
+          <td><strong>2. System-1 Decisions</strong><br /><span class="mono">$0.00016 / burst</span></td>
+          <td><strong>575 ms</strong> calibrated probabilities; <strong>91.9%</strong> advantage recall; cuts hybrid hand AUROC error by 28%.</td>
+          <td>Trails <span class="mono">student_v2</span> on blurry finger counts (74.1%); 17.5 fake expected pts on 0-0 wide video; 0.4% safety blocks.</td>
+        </tr>
+        <tr>
+          <td><strong>3. Whole-Video VLM</strong><br /><span class="mono">$0.01–$0.073</span></td>
+          <td>Single cloud call (Neon <strong>0.91 MAE</strong>); generates timestamped coaching breakdowns alongside the score.</td>
+          <td>Single pass misses tight 3.0s hold borders; local Gemma ($0) trails Pure-CV heavily (2.68 MAE).</td>
+        </tr>
+        <tr>
+          <td><strong>4. Two-Pass Global-VAR</strong><br /><span class="mono">$0.205 / bout</span></td>
+          <td><strong>0.82 MAE</strong> and <strong>87.5%</strong> winner accuracy with zoomed 14–26s verification clips per exchange.</td>
+          <td>Degrades when the referee is hidden (0.82 &rarr; 1.27 MAE); slower multi-clip orchestration.</td>
+        </tr>
+        <tr>
+          <td><strong>5. Agentic Consensus</strong><br /><span class="mono vermilion">$0.35 / bout</span></td>
+          <td>Highest accuracy ceiling (<strong>0.66 MAE ref-masked</strong>, 90% winner, 62.5% exact) purely from grappling biomechanics.</td>
+          <td>Highest API cost ($0.35) and 30–60s+ latency; unsuitable for live streaming or large unpaid archives.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="stage-row">
+      <div class="stage-item">
+        <h3>I. Default &amp; Live (<span class="mono pine">$0.00</span>)</h3>
+        <p>Run <strong>Pure-CV Streaming</strong> on every <span class="mono">/ws/live</span> feed and uploaded match. Fix Bucket C upstream via <span class="mono">feature_extractor</span> + Pillar 4 recall.</p>
+      </div>
+      <div class="stage-item">
+        <h3>II. Offline Teacher (<span class="mono">$0.00016</span>/burst)</h3>
+        <p>Run <strong>gemini-decision-1 / Jev</strong> offline over <span class="mono">venue_scan_v1</span> crops to label advantages and unusable negatives, distilling gains into <span class="mono">student_v2</span>.</p>
+      </div>
+      <div class="stage-item">
+        <h3>III. Escalation (<span class="mono vermilion">$0.07–$0.35</span>)</h3>
+        <p>Route referee-occluded matches, coaching film study, and high-action Bucket C audits to <strong>Neon / Agentic Consensus</strong> for System-2 3.0s verification.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="folio">
+    <span>RollMetrics &middot; Compiled report: benchmarks/scoreboard_v2/decision1_calibration_report.json</span>
+    <span class="pg">7 / 7</span>
   </div>
 </section>
 
 </div>
 
-<div class="nav-hint">Arrow keys / PageUp-Down to jump slides &middot; Cmd+P to print PDF</div>
+<div class="nav-hint">Arrow keys to step slides &middot; Cmd+P for PDF</div>
 
 <script>
   const slides = Array.from(document.querySelectorAll('.slide'));
