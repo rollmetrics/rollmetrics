@@ -7596,7 +7596,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "title": title,
             "description": description,
             "canonical_url": f"{base_url}/share/{token}{tab_suffix}",
-            "og_image_url": f"{base_url}/api/share/{token}/og-card.jpg?v={reel_ver}{img_tab}",
+            "og_image_url": f"{base_url}/api/share/{token}/og-card.jpg?v=2-{reel_ver}{img_tab}",
             "oembed_url": f"{base_url}/api/share/{token}/oembed.json{tab_suffix}",
         }
 
@@ -7690,7 +7690,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else "noreel"
         )
         variant = "reel" if is_reel_focus else "match"
-        card_path = poster_dir / f"og_share_{match_id}_{variant}_{reel_tag}.jpg"
+        card_path = poster_dir / f"og_share_v2_{match_id}_{variant}_{reel_tag}.jpg"
 
         if not card_path.is_file() or card_path.stat().st_size < 2000:
             from rollmetrics.video.og_card import (

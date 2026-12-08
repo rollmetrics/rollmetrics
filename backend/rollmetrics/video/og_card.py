@@ -1,4 +1,4 @@
-"""Dynamic 1200x630 OpenGraph / oEmbed card renderer for shared matches and highlight reels."""
+"""Dynamic 1200x630 OpenGraph / oEmbed card renderer optimized for mobile text embeds."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from rollmetrics.video.media_studio import _load_font
 
@@ -16,9 +16,6 @@ CARD_H = 630
 
 BG_TATAMI = (11, 14, 19)
 TEXT_PRIMARY = (248, 250, 252)
-TEXT_SECONDARY = (203, 213, 225)
-TEXT_MUTED = (148, 163, 184)
-ACCENT_EMERALD = (16, 185, 129)
 ACCENT_EMERALD_SOFT = (167, 243, 208)
 
 
@@ -79,99 +76,106 @@ def _cover_crop(img: Image.Image, target_w: int, target_h: int) -> Image.Image:
     new_h = max(target_h, round(src_h * scale))
     resized = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
     left = max(0, (new_w - target_w) // 2)
-    top = max(0, (new_h - target_h) // 2)
+    # Mat grappling action sits slightly below midline in 9:16 reels; bias vertical crop
+    # slightly downward so both athletes sit cleanly above the bottom headline.
+    v_bias = 0.57 if src_h > src_w else 0.50
+    top = max(0, min(new_h - target_h, round((new_h - target_h) * v_bias)))
     return resized.crop((left, top, left + target_w, top + target_h))
 
 
-def _rounded_mask(width: int, height: int, radius: int) -> Image.Image:
-    mask = Image.new("L", (width, height), 0)
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=radius, fill=255)
-    return mask
+def _compact_headline(match: dict[str, Any]) -> str:
+    ath_a = str((match.get("athlete_a") or {}).get("name") or "").strip()
+    ath_b = str((match.get("athlete_b") or {}).get("name") or "").strip()
+    if ath_a and ath_b:
+        full = f"{ath_a} vs. {ath_b}"
+        if len(full) <= 19:
+            return full
+        first_a = ath_a.split()[0]
+        first_b = ath_b.split()[0]
+        if first_a.lower() != first_b.lower():
+            return f"{first_a} vs. {first_b}"
+        return full
+    return str(match.get("title") or match.get("pill") or "Match Breakdown").strip()
 
 
-def _wrap_text(
+def _fit_headline(
     draw: ImageDraw.ImageDraw,
     text: str,
-    font: Any,
     max_width: int,
-    max_lines: int = 2,
-) -> list[str]:
+) -> tuple[Any, list[str], int]:
+    """Choose the largest bold font size that fits cleanly in 1 line (or 2 lines for long titles)."""
+    for size in (96, 88, 80, 72, 64):
+        font = _load_font(size, bold=True)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        if bbox[2] - bbox[0] <= max_width:
+            return font, [text], size
+
+    # Fallback: clean 2-line wrap at 64px
+    font = _load_font(64, bold=True)
     words = text.split()
-    if not words:
-        return []
     lines: list[str] = []
-    current = ""
-    for word in words:
-        candidate = f"{current} {word}".strip() if current else word
-        bbox = draw.textbbox((0, 0), candidate, font=font)
-        if bbox[2] - bbox[0] <= max_width or not current:
-            current = candidate
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip() if cur else w
+        if draw.textbbox((0, 0), cand, font=font)[2] <= max_width or not cur:
+            cur = cand
         else:
-            lines.append(current)
-            current = word
-            if len(lines) >= max_lines - 1:
+            lines.append(cur)
+            cur = w
+            if len(lines) == 1:
                 break
-    if current:
-        consumed = sum(len(line.split()) for line in lines)
-        rest = " ".join(words[consumed:]) if consumed < len(words) else current
-        while len(rest) > 4:
-            bbox = draw.textbbox((0, 0), rest, font=font)
-            if bbox[2] - bbox[0] <= max_width:
-                break
-            rest = rest[:-2].rstrip() + "..."
+    consumed = sum(len(ln.split()) for ln in lines)
+    rest = " ".join(words[consumed:]) if consumed < len(words) else cur
+    while len(rest) > 4 and draw.textbbox((0, 0), rest, font=font)[2] > max_width:
+        rest = rest[:-2].rstrip() + "..."
+    if rest:
         lines.append(rest)
-    return lines[:max_lines]
+    return font, lines[:2], 64
 
 
-def _draw_kamon_mark(draw: ImageDraw.ImageDraw, x: int, y: int, size: int = 26) -> None:
+def _draw_kamon_mark(canvas: Image.Image, x: int, y: int, size: int = 44) -> None:
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
     half = size // 2
     cx = x + half
     cy = y + half
     outer = [(cx, y), (x + size, cy), (cx, y + size), (x, cy)]
-    inner_r = max(4, int(size * 0.26))
+    inner_r = max(6, round(size * 0.25))
     inner = [(cx, cy - inner_r), (cx + inner_r, cy), (cx, cy + inner_r), (cx - inner_r, cy)]
-    draw.polygon(outer, outline=TEXT_PRIMARY, width=2)
-    draw.polygon(inner, fill=TEXT_PRIMARY)
+    odraw.polygon(outer, fill=(11, 14, 19, 130), outline=(248, 250, 252, 235), width=3)
+    odraw.polygon(inner, fill=(248, 250, 252, 245))
+    composited = Image.alpha_composite(canvas.convert("RGBA"), overlay)
+    canvas.paste(composited.convert("RGB"))
 
 
-def _draw_play_badge(canvas: Image.Image, cx: int, cy: int, radius: int = 34) -> None:
+def _draw_play_badge(canvas: Image.Image, cx: int, cy: int, radius: int = 56) -> None:
+    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(shadow)
+    sdraw.ellipse(
+        (cx - radius - 4, cy - radius + 4, cx + radius + 4, cy + radius + 12),
+        fill=(0, 0, 0, 145),
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=14))
+    base = Image.alpha_composite(canvas.convert("RGBA"), shadow)
+
     overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
     odraw.ellipse(
         (cx - radius, cy - radius, cx + radius, cy + radius),
-        fill=(11, 14, 19, 168),
-        outline=(248, 250, 252, 215),
-        width=2,
+        fill=(11, 14, 19, 165),
+        outline=(248, 250, 252, 235),
+        width=4,
     )
-    tri_r = max(10, int(radius * 0.38))
-    offset_x = max(2, int(radius * 0.08))
+    tri_r = max(14, round(radius * 0.38))
+    offset_x = max(4, round(radius * 0.1))
     triangle = [
         (cx - tri_r // 2 + offset_x, cy - tri_r),
         (cx + tri_r + offset_x, cy),
         (cx - tri_r // 2 + offset_x, cy + tri_r),
     ]
-    odraw.polygon(triangle, fill=(248, 250, 252, 245))
-    composited = Image.alpha_composite(canvas.convert("RGBA"), overlay)
+    odraw.polygon(triangle, fill=(248, 250, 252, 250))
+    composited = Image.alpha_composite(base, overlay)
     canvas.paste(composited.convert("RGB"))
-
-
-def _build_subtitle(match: dict[str, Any]) -> str:
-    parts: list[str] = []
-    belt_label = str(match.get("belt_label") or "").strip()
-    if belt_label:
-        parts.append(belt_label)
-    events = match.get("events") if isinstance(match.get("events"), list) else []
-    if events:
-        last_ev = events[-1] if isinstance(events[-1], dict) else {}
-        pts_a = int(last_ev.get("pts_a") or 0)
-        pts_b = int(last_ev.get("pts_b") or 0)
-        if pts_a > 0 or pts_b > 0:
-            parts.append(f"{pts_a} - {pts_b}")
-    win_label = str(match.get("win_label") or "").strip().upper()
-    if "SUB" in win_label:
-        parts.append("Submission")
-    return " · ".join(parts[:3])
 
 
 def render_share_og_card(
@@ -182,156 +186,98 @@ def render_share_og_card(
     reel_frame_path: Path | None = None,
     is_reel_focus: bool = True,
 ) -> Path:
-    """Compose a 1200x630 match & highlight reel preview card JPEG."""
+    """Compose a bold, full-bleed 1200x630 thumbnail legible at mobile text-embed scale."""
     canvas = Image.new("RGB", (CARD_W, CARD_H), BG_TATAMI)
 
-    bg_source: Image.Image | None = None
-    for candidate in (action_frame_path, reel_frame_path):
+    # Prefer the tracked highlight reel frame (center-cropped to crisp full-bleed 1200x630),
+    # falling back cleanly to the match action frame.
+    hero_img: Image.Image | None = None
+    for candidate in (reel_frame_path, action_frame_path):
         if candidate and candidate.is_file():
             with contextlib.suppress(OSError, ValueError):
-                bg_source = Image.open(candidate).convert("RGB")
+                hero_img = Image.open(candidate).convert("RGB")
                 break
 
-    if bg_source is not None:
-        backdrop = _cover_crop(bg_source, CARD_W, CARD_H).filter(ImageFilter.GaussianBlur(radius=16))
-        backdrop_rgba = backdrop.convert("RGBA")
-        # Smooth left-to-right dark gradient scrim so typography has high contrast
+    if hero_img is not None:
+        full_bleed = _cover_crop(hero_img, CARD_W, CARD_H)
+        full_bleed = ImageEnhance.Contrast(full_bleed).enhance(1.06)
+        full_bleed = ImageEnhance.Color(full_bleed).enhance(1.05)
+
+        # Clean top & bottom cinema gradient scrims so photo breathes in center and text pops
         scrim = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
         sdraw = ImageDraw.Draw(scrim)
-        for x in range(CARD_W):
-            t = x / max(1, CARD_W - 1)
-            alpha = int(238 - 115 * min(1.0, max(0.0, (t - 0.18) / 0.82)))
-            sdraw.line([(x, 0), (x, CARD_H)], fill=(11, 14, 19, max(122, min(240, alpha))))
-        canvas = Image.alpha_composite(backdrop_rgba, scrim).convert("RGB")
+        top_end = int(CARD_H * 0.28)
+        for y in range(top_end):
+            t = 1.0 - (y / max(1, top_end))
+            alpha = int(145 * (t**1.6))
+            sdraw.line([(0, y), (CARD_W, y)], fill=(11, 14, 19, alpha))
 
-    # Right-side framed media preview (vertical 9:16 reel frame preferred when available)
-    reel_img: Image.Image | None = None
-    if reel_frame_path and reel_frame_path.is_file():
-        with contextlib.suppress(OSError, ValueError):
-            reel_img = Image.open(reel_frame_path).convert("RGB")
+        bot_start = int(CARD_H * 0.42)
+        for y in range(bot_start, CARD_H):
+            t = (y - bot_start) / max(1, CARD_H - bot_start)
+            alpha = int(236 * (t**1.45))
+            sdraw.line([(0, y), (CARD_W, y)], fill=(11, 14, 19, alpha))
 
-    action_img: Image.Image | None = None
-    if action_frame_path and action_frame_path.is_file():
-        with contextlib.suppress(OSError, ValueError):
-            action_img = Image.open(action_frame_path).convert("RGB")
+        canvas = Image.alpha_composite(full_bleed.convert("RGBA"), scrim).convert("RGB")
 
-    left_max_w = 660
-    if reel_img is not None:
-        frame_w, frame_h = 304, 540
-        fx = CARD_W - frame_w - 78
-        fy = (CARD_H - frame_h) // 2
-        radius = 22
-        cropped = _cover_crop(reel_img, frame_w, frame_h)
-        shadow = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
-        sh_draw = ImageDraw.Draw(shadow)
-        sh_draw.rounded_rectangle(
-            (fx - 4, fy + 8, fx + frame_w + 4, fy + frame_h + 14),
-            radius=radius + 4,
-            fill=(0, 0, 0, 165),
-        )
-        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=18))
-        canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow).convert("RGB")
-        canvas.paste(cropped, (fx, fy), _rounded_mask(frame_w, frame_h, radius))
+    # Top-left bold pill badge (sized generously for 240px mobile SMS embeds)
+    margin_x = 56
+    badge_text = "HIGHLIGHT REEL" if (is_reel_focus or reel_frame_path is not None) else "MATCH BREAKDOWN"
+    badge_font = _load_font(26, bold=True)
+    tmp_draw = ImageDraw.Draw(canvas)
+    bb = tmp_draw.textbbox((0, 0), badge_text, font=badge_font)
+    text_w = bb[2] - bb[0]
+    text_h = bb[3] - bb[1]
+    pad_x, pad_y = 26, 14
+    bw = text_w + pad_x * 2
+    bh = text_h + pad_y * 2
+    pill_y = 44
 
-        rim = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
-        rdraw = ImageDraw.Draw(rim)
-        rdraw.rounded_rectangle(
-            (fx, fy, fx + frame_w, fy + frame_h),
-            radius=radius,
-            outline=(248, 250, 252, 58),
-            width=2,
-        )
-        canvas = Image.alpha_composite(canvas.convert("RGBA"), rim).convert("RGB")
-        _draw_play_badge(canvas, fx + frame_w // 2, fy + frame_h // 2, radius=34)
-        left_max_w = fx - 108
-    elif action_img is not None:
-        frame_w, frame_h = 540, 304
-        fx = CARD_W - frame_w - 64
-        fy = (CARD_H - frame_h) // 2
-        radius = 18
-        cropped = _cover_crop(action_img, frame_w, frame_h)
-        shadow = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
-        sh_draw = ImageDraw.Draw(shadow)
-        sh_draw.rounded_rectangle(
-            (fx - 4, fy + 8, fx + frame_w + 4, fy + frame_h + 14),
-            radius=radius + 4,
-            fill=(0, 0, 0, 165),
-        )
-        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=16))
-        canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow).convert("RGB")
-        canvas.paste(cropped, (fx, fy), _rounded_mask(frame_w, frame_h, radius))
-
-        rim = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
-        rdraw = ImageDraw.Draw(rim)
-        rdraw.rounded_rectangle(
-            (fx, fy, fx + frame_w, fy + frame_h),
-            radius=radius,
-            outline=(248, 250, 252, 54),
-            width=2,
-        )
-        canvas = Image.alpha_composite(canvas.convert("RGBA"), rim).convert("RGB")
-        _draw_play_badge(canvas, fx + frame_w // 2, fy + frame_h // 2, radius=32)
-        left_max_w = fx - 92
-
-    # Left typography column
-    draw = ImageDraw.Draw(canvas)
-    margin_x = 68
-
-    # Eyebrow badge
-    badge_text = "HIGHLIGHT REEL" if (is_reel_focus or reel_img is not None) else "MATCH BREAKDOWN"
-    badge_font = _load_font(17, bold=True)
-    bb = draw.textbbox((0, 0), badge_text, font=badge_font)
-    bw = (bb[2] - bb[0]) + 34
-    bh = 36
     pill_overlay = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
     pdraw = ImageDraw.Draw(pill_overlay)
     pdraw.rounded_rectangle(
-        (margin_x, 126, margin_x + bw, 126 + bh),
+        (margin_x, pill_y, margin_x + bw, pill_y + bh),
         radius=999,
-        fill=(16, 185, 129, 40),
-        outline=(52, 211, 153, 125),
-        width=1,
+        fill=(11, 14, 19, 175),
+        outline=(52, 211, 153, 190),
+        width=2,
     )
     canvas = Image.alpha_composite(canvas.convert("RGBA"), pill_overlay).convert("RGB")
     draw = ImageDraw.Draw(canvas)
-    draw.text((margin_x + 17, 134), badge_text, fill=ACCENT_EMERALD_SOFT, font=badge_font)
-
-    # Match title
-    ath_a = str((match.get("athlete_a") or {}).get("name") or "").strip()
-    ath_b = str((match.get("athlete_b") or {}).get("name") or "").strip()
-    if ath_a and ath_b:
-        headline = f"{ath_a} vs. {ath_b}"
-    else:
-        headline = str(match.get("title") or match.get("pill") or "Match Breakdown").strip()
-
-    title_size = 56 if len(headline) <= 24 else 46
-    title_font = _load_font(title_size, bold=True)
-    title_lines = _wrap_text(draw, headline, title_font, max_width=left_max_w, max_lines=2)
-    cur_y = 192
-    line_step = int(title_size * 1.18)
-    for line in title_lines:
-        draw.text((margin_x, cur_y), line, fill=TEXT_PRIMARY, font=title_font)
-        cur_y += line_step
-
-    # Subtitle (belt / score / submission, never robotic clip counts)
-    subtitle = _build_subtitle(match)
-    if subtitle:
-        sub_font = _load_font(25, bold=False)
-        draw.text((margin_x, cur_y + 18), subtitle, fill=TEXT_SECONDARY, font=sub_font)
-
-    # Bottom-left brand anchor
-    brand_y = CARD_H - 90
-    _draw_kamon_mark(draw, margin_x, brand_y + 2, size=26)
-    brand_font = _load_font(23, bold=True)
-    domain_font = _load_font(19, bold=False)
-    draw.text((margin_x + 38, brand_y + 2), "RollMetrics", fill=TEXT_PRIMARY, font=brand_font)
-    brand_w = draw.textbbox((0, 0), "RollMetrics", font=brand_font)[2]
     draw.text(
-        (margin_x + 38 + brand_w + 16, brand_y + 5),
-        "rollmetrics.ca",
-        fill=TEXT_MUTED,
-        font=domain_font,
+        (margin_x + pad_x - bb[0], pill_y + pad_y - bb[1]),
+        badge_text,
+        fill=ACCENT_EMERALD_SOFT,
+        font=badge_font,
     )
+
+    # Top-right clean geometric Kamon mark (minimal brand signature)
+    _draw_kamon_mark(canvas, CARD_W - margin_x - 46, 46, size=46)
+
+    # Centered big translucent play badge right over the action
+    _draw_play_badge(canvas, CARD_W // 2, int(CARD_H * 0.45), radius=56)
+
+    # Bottom-left huge bold headline (legible instantly on iPhone SMS / iMessage previews)
+    draw = ImageDraw.Draw(canvas)
+    headline = _compact_headline(match)
+    title_font, title_lines, title_size = _fit_headline(draw, headline, max_width=CARD_W - margin_x * 2)
+    line_step = round(title_size * 1.12)
+    total_text_h = line_step * len(title_lines)
+    start_y = CARD_H - 48 - total_text_h
+
+    # Subtle drop shadow behind headline for maximum crispness
+    shadow_layer = Image.new("RGBA", (CARD_W, CARD_H), (0, 0, 0, 0))
+    sh_draw = ImageDraw.Draw(shadow_layer)
+    for idx, line in enumerate(title_lines):
+        ly = start_y + idx * line_step
+        sh_draw.text((margin_x, ly + 4), line, fill=(0, 0, 0, 170), font=title_font)
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=6))
+    canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow_layer).convert("RGB")
+
+    draw = ImageDraw.Draw(canvas)
+    for idx, line in enumerate(title_lines):
+        ly = start_y + idx * line_step
+        draw.text((margin_x, ly), line, fill=TEXT_PRIMARY, font=title_font)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_out = output_path.with_suffix(".tmp.jpg")
