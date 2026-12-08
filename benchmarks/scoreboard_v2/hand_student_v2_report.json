@@ -1,0 +1,708 @@
+{
+  "model": "hand_student_v2",
+  "selected_winner": "v2_vits14",
+  "backbone": "dinov2_vits14",
+  "unfreeze_blocks": 6,
+  "k_frames_train": 5,
+  "gcs_model_uri": "gs://rollmetrics-ibjjf-vault/models/hand_student_v2/",
+  "gcs_fx2_overlay_uri": "gs://rollmetrics-ibjjf-vault/feature_cache/fx2_student_v2_overlay/",
+  "local_model_dir": "data/runtime/models/hand_student_v2/",
+  "local_fx2_cache_dir": "data/runtime/feature_cache/fx2-student-v2-6fps/",
+  "onnx_parity": {
+    "frame_onnx": "student_v2.onnx",
+    "emb_onnx": "student_v2_emb.onnx",
+    "burst_onnx": "student_v2_burst.onnx",
+    "parity_err_frame": 3.337860107421875e-06,
+    "parity_err_emb": 9.208917617797852e-06,
+    "parity_err_burst": 7.152557373046875e-07,
+    "parity_max_err": 9.208917617797852e-06,
+    "parity_ok": true
+  },
+  "venue_5fold_cv_254_human": {
+    "rows_human": 254,
+    "rows_teacher": 1544,
+    "human_venues": 135,
+    "folds": 5,
+    "selection_scores": {
+      "v2_vits14": 0.8392,
+      "v2_vitb14": 0.8307
+    },
+    "v1_baseline": {
+      "name": "v1_baseline_vits14",
+      "wall_sec": 585.6,
+      "std_metrics": {
+        "value_acc": 0.7768,
+        "value_n": 112,
+        "value_acc_top25": 0.9643,
+        "value_acc_top50": 0.9107,
+        "signal_acc": 0.7165,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.8607,
+        "points_vs_nonpoints_precision": 0.8077,
+        "points_vs_nonpoints_recall": 0.9211,
+        "points_vs_nonpoints_auroc": 0.9298,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9211
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.8378
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.6
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.4651
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.4182
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.8871
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.4643
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.8636
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.8903,
+          "value_threshold_coverage": "33/112",
+          "value_acc_at_threshold": 0.9697,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.55,
+          "nonpoints_calls_at_threshold": 79,
+          "nonpoints_false_suppress_rate": 0.0253
+        }
+      },
+      "fx2_metrics": {
+        "value_acc": 0.7027,
+        "value_n": 74,
+        "value_acc_top25": 0.8889,
+        "value_acc_top50": 0.8649,
+        "signal_acc": 0.7063,
+        "signal_n": 126,
+        "points_vs_nonpoints_f1": 0.8322,
+        "points_vs_nonpoints_precision": 0.8493,
+        "points_vs_nonpoints_recall": 0.8158,
+        "points_vs_nonpoints_auroc": 0.8734,
+        "per_signal": {
+          "points": {
+            "n": 76,
+            "recall": 0.8158
+          },
+          "advantage": {
+            "n": 14,
+            "recall": 0.7857
+          },
+          "penalty": {
+            "n": 3,
+            "recall": 0.3333
+          },
+          "other": {
+            "n": 14,
+            "recall": 0.4286
+          },
+          "unusable": {
+            "n": 19,
+            "recall": 0.4737
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 38,
+            "recall": 0.8158
+          },
+          "three": {
+            "n": 18,
+            "recall": 0.3889
+          },
+          "four": {
+            "n": 18,
+            "recall": 0.7778
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 1.0,
+          "value_threshold_coverage": "0/74",
+          "value_acc_at_threshold": null,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.75,
+          "nonpoints_calls_at_threshold": 18,
+          "nonpoints_false_suppress_rate": 0.0
+        }
+      }
+    },
+    "v2_vits14": {
+      "name": "v2_vits14",
+      "backbone": "dinov2_vits14",
+      "unfreeze_blocks": 6,
+      "k_frames": 5,
+      "epochs": 12,
+      "wall_sec": 2100.4,
+      "std_metrics": {
+        "value_acc": 0.875,
+        "value_n": 112,
+        "value_acc_top25": 0.9286,
+        "value_acc_top50": 0.9643,
+        "signal_acc": 0.7638,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.9091,
+        "points_vs_nonpoints_precision": 0.8594,
+        "points_vs_nonpoints_recall": 0.9649,
+        "points_vs_nonpoints_auroc": 0.9539,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9649
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.8108
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.6
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.6047
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.4545
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.9839
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.6786
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.8182
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.854,
+          "value_threshold_coverage": "87/112",
+          "value_acc_at_threshold": 0.954,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.85,
+          "nonpoints_calls_at_threshold": 38,
+          "nonpoints_false_suppress_rate": 0.0263
+        }
+      },
+      "std_frame_only_metrics": {
+        "value_acc": 0.8571,
+        "value_n": 112,
+        "value_acc_top25": 1.0,
+        "value_acc_top50": 0.9821,
+        "signal_acc": 0.7677,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.8917,
+        "points_vs_nonpoints_precision": 0.8492,
+        "points_vs_nonpoints_recall": 0.9386,
+        "points_vs_nonpoints_auroc": 0.9595,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9386
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.8378
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.6
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.6279
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.4909
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.9516
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.6786
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.8182
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.6296,
+          "value_threshold_coverage": "85/112",
+          "value_acc_at_threshold": 0.9529,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.55,
+          "nonpoints_calls_at_threshold": 71,
+          "nonpoints_false_suppress_rate": 0.0282
+        }
+      },
+      "fx2_metrics": {
+        "value_acc": 0.8649,
+        "value_n": 74,
+        "value_acc_top25": 0.9444,
+        "value_acc_top50": 0.973,
+        "signal_acc": 0.8095,
+        "signal_n": 126,
+        "points_vs_nonpoints_f1": 0.915,
+        "points_vs_nonpoints_precision": 0.9091,
+        "points_vs_nonpoints_recall": 0.9211,
+        "points_vs_nonpoints_auroc": 0.9242,
+        "per_signal": {
+          "points": {
+            "n": 76,
+            "recall": 0.9211
+          },
+          "advantage": {
+            "n": 14,
+            "recall": 0.7857
+          },
+          "penalty": {
+            "n": 3,
+            "recall": 0.3333
+          },
+          "other": {
+            "n": 14,
+            "recall": 0.7143
+          },
+          "unusable": {
+            "n": 19,
+            "recall": 0.5263
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 38,
+            "recall": 1.0
+          },
+          "three": {
+            "n": 18,
+            "recall": 0.7222
+          },
+          "four": {
+            "n": 18,
+            "recall": 0.7222
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.7795,
+          "value_threshold_coverage": "55/74",
+          "value_acc_at_threshold": 0.9636,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.7,
+          "nonpoints_calls_at_threshold": 21,
+          "nonpoints_false_suppress_rate": 0.0
+        }
+      },
+      "all_metrics": {
+        "value_acc": 0.9018,
+        "value_n": 112,
+        "value_acc_top25": 0.9286,
+        "value_acc_top50": 0.9643,
+        "signal_acc": 0.7638,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.9091,
+        "points_vs_nonpoints_precision": 0.8594,
+        "points_vs_nonpoints_recall": 0.9649,
+        "points_vs_nonpoints_auroc": 0.9551,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9649
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.7838
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.6
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.6512
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.4364
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.9839
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.75
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.8636
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.8686,
+          "value_threshold_coverage": "82/112",
+          "value_acc_at_threshold": 0.9512,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.55,
+          "nonpoints_calls_at_threshold": 100,
+          "nonpoints_false_suppress_rate": 0.03
+        }
+      }
+    },
+    "v2_vitb14": {
+      "name": "v2_vitb14",
+      "backbone": "dinov2_vitb14",
+      "unfreeze_blocks": 6,
+      "k_frames": 5,
+      "epochs": 10,
+      "wall_sec": 2253.6,
+      "std_metrics": {
+        "value_acc": 0.875,
+        "value_n": 112,
+        "value_acc_top25": 0.8929,
+        "value_acc_top50": 0.9464,
+        "signal_acc": 0.748,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.8983,
+        "points_vs_nonpoints_precision": 0.8689,
+        "points_vs_nonpoints_recall": 0.9298,
+        "points_vs_nonpoints_auroc": 0.9596,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9298
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.7027
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.4
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.6512
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.5091
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.9516
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.7857
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.7727
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.799,
+          "value_threshold_coverage": "101/112",
+          "value_acc_at_threshold": 0.9505,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.75,
+          "nonpoints_calls_at_threshold": 75,
+          "nonpoints_false_suppress_rate": 0.0267
+        }
+      },
+      "std_frame_only_metrics": {
+        "value_acc": 0.8661,
+        "value_n": 112,
+        "value_acc_top25": 0.9643,
+        "value_acc_top50": 0.9643,
+        "signal_acc": 0.7598,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.9106,
+        "points_vs_nonpoints_precision": 0.8843,
+        "points_vs_nonpoints_recall": 0.9386,
+        "points_vs_nonpoints_auroc": 0.9625,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9386
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.8108
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.8
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.5814
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.4909
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.9516
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.75
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.7727
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.644,
+          "value_threshold_coverage": "83/112",
+          "value_acc_at_threshold": 0.9518,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.5,
+          "nonpoints_calls_at_threshold": 100,
+          "nonpoints_false_suppress_rate": 0.03
+        }
+      },
+      "fx2_metrics": {
+        "value_acc": 0.8514,
+        "value_n": 74,
+        "value_acc_top25": 0.8889,
+        "value_acc_top50": 0.9189,
+        "signal_acc": 0.8016,
+        "signal_n": 126,
+        "points_vs_nonpoints_f1": 0.9007,
+        "points_vs_nonpoints_precision": 0.9067,
+        "points_vs_nonpoints_recall": 0.8947,
+        "points_vs_nonpoints_auroc": 0.8903,
+        "per_signal": {
+          "points": {
+            "n": 76,
+            "recall": 0.8947
+          },
+          "advantage": {
+            "n": 14,
+            "recall": 0.6429
+          },
+          "penalty": {
+            "n": 3,
+            "recall": 0.6667
+          },
+          "other": {
+            "n": 14,
+            "recall": 0.8571
+          },
+          "unusable": {
+            "n": 19,
+            "recall": 0.5263
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 38,
+            "recall": 0.9737
+          },
+          "three": {
+            "n": 18,
+            "recall": 0.7222
+          },
+          "four": {
+            "n": 18,
+            "recall": 0.7222
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.9727,
+          "value_threshold_coverage": "10/74",
+          "value_acc_at_threshold": 1.0,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.9,
+          "nonpoints_calls_at_threshold": 12,
+          "nonpoints_false_suppress_rate": 0.0
+        }
+      },
+      "all_metrics": {
+        "value_acc": 0.8661,
+        "value_n": 112,
+        "value_acc_top25": 0.8929,
+        "value_acc_top50": 0.9464,
+        "signal_acc": 0.7559,
+        "signal_n": 254,
+        "points_vs_nonpoints_f1": 0.916,
+        "points_vs_nonpoints_precision": 0.879,
+        "points_vs_nonpoints_recall": 0.9561,
+        "points_vs_nonpoints_auroc": 0.9558,
+        "per_signal": {
+          "points": {
+            "n": 114,
+            "recall": 0.9561
+          },
+          "advantage": {
+            "n": 37,
+            "recall": 0.6757
+          },
+          "penalty": {
+            "n": 5,
+            "recall": 0.4
+          },
+          "other": {
+            "n": 43,
+            "recall": 0.6279
+          },
+          "unusable": {
+            "n": 55,
+            "recall": 0.5273
+          }
+        },
+        "per_value": {
+          "two": {
+            "n": 62,
+            "recall": 0.9516
+          },
+          "three": {
+            "n": 28,
+            "recall": 0.7857
+          },
+          "four": {
+            "n": 22,
+            "recall": 0.7273
+          }
+        },
+        "calibrated_gates": {
+          "value_threshold": 0.8733,
+          "value_threshold_coverage": "89/112",
+          "value_acc_at_threshold": 0.9551,
+          "value_target_acc": 0.95,
+          "nonpoints_threshold": 0.5,
+          "nonpoints_calls_at_threshold": 112,
+          "nonpoints_false_suppress_rate": 0.0268
+        }
+      }
+    }
+  },
+  "end_to_end_v23_cal254_A7a_sup_emb8_no_burst": {
+    "v1_baseline": {
+      "lovo_12fold": {
+        "points_mae": 1.2244,
+        "exact_pts_count": "117/254",
+        "exact_pts_pct": 46.1,
+        "mae_174_no_human_burst": 0.9765,
+        "recall": 0.563,
+        "precision": 0.501,
+        "f1": 0.53,
+        "value_acc": 0.825,
+        "side_consistency": 0.986,
+        "cv_events": 443,
+        "by_family_mae": {
+          "cbjj_hud": 1.112,
+          "ibjjf_hud": 1.269,
+          "smoothcomp_pbjjf": 1.434,
+          "smoothcomp_sauevents": 1.127
+        }
+      },
+      "lofo_4fold": {
+        "points_mae": 1.25,
+        "exact_pts_count": "111/254",
+        "exact_pts_pct": 43.7,
+        "mae_174_no_human_burst": 1.0147,
+        "recall": 0.553,
+        "precision": 0.492,
+        "f1": 0.521,
+        "value_acc": 0.808,
+        "side_consistency": 0.986,
+        "cv_events": 443,
+        "by_family_mae": {
+          "cbjj_hud": 1.142,
+          "ibjjf_hud": 1.269,
+          "smoothcomp_pbjjf": 1.425,
+          "smoothcomp_sauevents": 1.202
+        }
+      }
+    },
+    "v2_multiframe": {
+      "lovo_12fold": {
+        "points_mae": 1.2028,
+        "exact_pts_count": "120/254",
+        "exact_pts_pct": 47.2,
+        "mae_174_no_human_burst": 0.9382,
+        "recall": 0.563,
+        "precision": 0.512,
+        "f1": 0.536,
+        "value_acc": 0.836,
+        "side_consistency": 0.986,
+        "cv_events": 434,
+        "by_family_mae": {
+          "cbjj_hud": 1.037,
+          "ibjjf_hud": 1.231,
+          "smoothcomp_pbjjf": 1.5,
+          "smoothcomp_sauevents": 1.105
+        }
+      },
+      "lofo_4fold": {
+        "points_mae": 1.2402,
+        "exact_pts_count": "116/254",
+        "exact_pts_pct": 45.7,
+        "mae_174_no_human_burst": 1.0059,
+        "recall": 0.558,
+        "precision": 0.509,
+        "f1": 0.533,
+        "value_acc": 0.845,
+        "side_consistency": 0.986,
+        "cv_events": 432,
+        "by_family_mae": {
+          "cbjj_hud": 1.067,
+          "ibjjf_hud": 1.306,
+          "smoothcomp_pbjjf": 1.509,
+          "smoothcomp_sauevents": 1.134
+        }
+      }
+    },
+    "delta_v2_minus_v1": {
+      "lovo_mae": -0.0216,
+      "lovo_174_no_human_mae": -0.0383,
+      "lovo_exact_bouts": 3,
+      "lofo_mae": -0.0098,
+      "lofo_174_no_human_mae": -0.0088,
+      "lofo_exact_bouts": 5,
+      "lofo_value_acc": 0.037
+    }
+  }
+}
