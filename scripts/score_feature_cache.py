@@ -47,6 +47,28 @@ def sync_from_gcs(gcs_root: str, ev: str, mask_versions: set[str], local_root: P
                        check=False, capture_output=True)
 
 
+def write_manifests(gcs_root: str, ev: str, mask_versions: set[str], local_root: Path) -> dict[str, int]:
+    """manifest.jsonl per (extractor_version, mask_version): one line per cached bout from its meta.json."""
+    counts: dict[str, int] = {}
+    for mv in sorted(mask_versions):
+        d = local_root / ev / mv
+        lines = []
+        for m in sorted(d.glob("*/meta.json")):
+            meta = json.loads(m.read_text())
+            lines.append(json.dumps({k: meta.get(k) for k in (
+                "match_id", "mask_version", "extractor_version", "fps", "native_fps", "frame_hw", "n_frames",
+                "n_raise_frames", "n_dense_raise_frames", "features_bytes", "features_sha256", "video_uri", "created_utc")}
+                | {"wall_sec": (meta.get("timing") or {}).get("wall_sec")}, sort_keys=True))
+        if not lines:
+            continue
+        (d / "manifest.jsonl").write_text("\n".join(lines) + "\n")
+        counts[mv] = len(lines)
+        if gcs_root:
+            subprocess.run(["gcloud", "storage", "cp", str(d / "manifest.jsonl"), f"{gcs_root.rstrip('/')}/{ev}/{mv}/manifest.jsonl"],
+                           check=False, capture_output=True)
+    return counts
+
+
 def _score_one(job: tuple[dict[str, Any], str, dict[str, Any]]) -> dict[str, Any] | None:
     row, path, skw = job
     if not Path(path).is_file():
@@ -86,15 +108,21 @@ def main() -> int:
     ap.add_argument("--shadow", action="store_true", help="also score the student-off baseline in the same pass")
     ap.add_argument("--no-mediapipe", action="store_true")
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--ids-from", type=Path, default=REPO / "benchmarks/scoreboard_v2/cloud_runs/streaming_cal254_gpu_v3/shards",
+                    help="restrict to the match_ids that have a shard here (default: the 254 live-video bouts); '' for all")
     args = ap.parse_args()
 
     rows = load_split_bouts(args.dataset, splits_path=args.splits, split_name=args.split)
+    if args.ids_from and Path(args.ids_from).is_dir():
+        keep = {p.stem for p in Path(args.ids_from).glob("*.json")}
+        rows = [r for r in rows if r["match_id"] in keep]
     for r in rows:
         r["_mv"] = mask_version_for_uri(str(r.get("gcs_masked_uri") or "")) if args.mask_version == "auto" else args.mask_version
     t0 = time.perf_counter()
     if args.gcs:
         sync_from_gcs(args.gcs, args.extractor_version, {r["_mv"] for r in rows}, args.local_root)
     t_sync = time.perf_counter() - t0
+    manifests = write_manifests(args.gcs, args.extractor_version, {r["_mv"] for r in rows}, args.local_root)
 
     meta_path = REPO / "data/runtime/models/hand_student_v1/student_final.json"
     settings = CachedScorerSettings.from_student_meta(meta_path, student=args.student, shadow_baseline=args.shadow,
@@ -128,7 +156,7 @@ def main() -> int:
     t_score = time.perf_counter() - t1
     agg = aggregate_shard_results(recs)
     agg["cache"] = {"extractor_version": args.extractor_version, "settings": {**skw, "abstain_signals": sorted(skw["abstain_signals"])},
-                    "bouts_scored": len(recs), "bouts_missing": missing, "sync_sec": round(t_sync, 1),
+                    "bouts_scored": len(recs), "bouts_missing": missing, "manifest_bouts": manifests, "sync_sec": round(t_sync, 1),
                     "score_wall_sec": round(t_score, 1), "workers": args.workers}
     (out_dir / "summary.json").write_text(json.dumps(agg, indent=2) + "\n")
     o = agg["overall"]

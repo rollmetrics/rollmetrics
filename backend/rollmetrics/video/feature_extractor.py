@@ -120,6 +120,8 @@ def _ort_providers(device: str) -> list[Any]:
 
     if device.startswith("cuda") and "CUDAExecutionProvider" in ort.get_available_providers():
         dev_id = int(device.split(":")[-1]) if ":" in device else 0
+        if os.environ.get("ROLLMETRICS_FX_LIVE_NUMERICS", "").strip() == "1":  # parity probe: rtmlib's default session
+            return [("CUDAExecutionProvider", {"device_id": dev_id})]
         return [("CUDAExecutionProvider", {"device_id": dev_id, "cudnn_conv_algo_search": "HEURISTIC"}), "CPUExecutionProvider"]
     return ["CPUExecutionProvider"]
 
@@ -146,6 +148,7 @@ class BatchedTopDownPose:
         self.mean = np.array(mean)
         self.std = np.array(std)
         self.pad_buckets = pad_buckets and device.startswith("cuda")
+        self.single = os.environ.get("ROLLMETRICS_FX_LIVE_NUMERICS", "").strip() == "1"  # one crop per call, like rtmlib
         self.provider = self.session.get_providers()[0]
 
     def preprocess(self, img: np.ndarray, bbox: list[float]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -163,9 +166,13 @@ class BatchedTopDownPose:
             return []
         x = np.stack([p[0] for p in prepared])
         n = len(prepared)
-        if self.pad_buckets and _bucket(n) > n:
-            x = np.concatenate([x, np.zeros((_bucket(n) - n, *x.shape[1:]), np.float32)])
-        sx, sy = self.session.run(self.output_names, {self.input_name: x})
+        if self.single:
+            outs = [self.session.run(self.output_names, {self.input_name: x[i:i + 1]}) for i in range(n)]
+            sx, sy = np.concatenate([o[0] for o in outs]), np.concatenate([o[1] for o in outs])
+        else:
+            if self.pad_buckets and _bucket(n) > n:
+                x = np.concatenate([x, np.zeros((_bucket(n) - n, *x.shape[1:]), np.float32)])
+            sx, sy = self.session.run(self.output_names, {self.input_name: x})
         out: list[tuple[np.ndarray, np.ndarray]] = []
         for i, (_, center, scale) in enumerate(prepared):
             locs, scores = get_simcc_maximum(sx[i:i + 1], sy[i:i + 1])
@@ -793,9 +800,23 @@ def _worker_main(wid: int, cfg: dict[str, Any], in_q: Any, out_q: Any) -> None: 
         mid, local_mp4 = job["match_id"], Path(job["local_mp4"])
         t0 = time.time()
         try:
-            bf, timing = extract_bout_features(local_mp4, models, match_id=mid, mask_version=job["mask_version"],
-                                               target_fps=cfg["fps"], batch_frames=cfg["batch_frames"],
-                                               end_sec=cfg.get("end_sec"), dense_stride=cfg.get("dense_stride", 0))
+            for attempt in range(3):  # transient CUDA OOM when several workers peak together: back off and retry
+                try:
+                    bf, timing = extract_bout_features(local_mp4, models, match_id=mid, mask_version=job["mask_version"],
+                                                       target_fps=cfg["fps"], batch_frames=cfg["batch_frames"],
+                                                       end_sec=cfg.get("end_sec"), dense_stride=cfg.get("dense_stride", 0))
+                    break
+                except Exception as exc:
+                    if attempt == 2 or "memory" not in str(exc).lower():
+                        raise
+                    print(f"[fx] w{wid} {mid}: GPU memory error, retry {attempt + 1}", flush=True)
+                    try:
+                        import torch
+
+                        torch.cuda.empty_cache()
+                    except ImportError:
+                        pass
+                    time.sleep(20 + 20 * wid)
             bf.meta["extractor_version"] = cfg["extractor_version"]
             bf.meta["video_uri"] = job.get("video_uri")
             meta = write_bout(job["prefix"], mid, bf, tmp_dir)
