@@ -57,6 +57,7 @@ DEFAULT_DATASET = _V23_DATASET if _V23_DATASET.is_file() else _V22_DATASET
 
 ALLOWED_SPLITS: frozenset[str] = frozenset({"calibration", "train", "train_unlabeled"})
 FORBIDDEN_SPLITS: frozenset[str] = frozenset({"heldout", "test", "eval_heldout"})
+DEFAULT_MIN_HEIGHT: int = 720
 
 JPEG_BLOB_KEYS: frozenset[str] = frozenset({
     "r_crop_jpeg",
@@ -165,16 +166,33 @@ def resolve_gcs_uris(row: dict[str, Any], gcs_cache_prefix: str) -> list[tuple[s
     return [(mv, f"{root}/{mv}/{mid}/features.npz", f"{root}/{mv}/{mid}/meta.json") for mv in candidates]
 
 
+def row_video_height(row: dict[str, Any]) -> int | None:
+    """Returns integer video height (`hd_height` or `height`) if recorded on a manifest row."""
+    for key in ("hd_height", "height", "video_height"):
+        val = row.get(key)
+        if val is None or val == "":
+            continue
+        try:
+            h = int(val)
+        except (TypeError, ValueError):
+            continue
+        if h > 0:
+            return h
+    return None
+
+
 def collect_manifest_bouts(
     dataset_paths: Sequence[Path],
     *,
     ids_dir: Path | None = None,
     primary_dataset: Path | None = None,
+    min_height: int = DEFAULT_MIN_HEIGHT,
 ) -> list[ManifestBout]:
     """Collects deduplicated, non-heldout bout descriptors across one or more JSONL manifests.
 
     Every row in every manifest is validated against the zero-heldout gate BEFORE `ids_dir`
-    filtering so accidental heldout leakage is always caught loudly.
+    filtering so accidental heldout leakage is always caught loudly. Rows whose recorded video
+    height is strictly below `min_height` (default 720p, dropping legacy 480p clips) are skipped.
     """
     keep_primary: set[str] | None = None
     if ids_dir is not None and ids_dir.is_dir():
@@ -184,6 +202,7 @@ def collect_manifest_bouts(
 
     primary_resolved = primary_dataset.resolve() if primary_dataset is not None else None
     by_mid: dict[str, ManifestBout] = {}
+    dropped_low_res = 0
 
     for ds_path in dataset_paths:
         validate_non_heldout_path(ds_path)
@@ -199,6 +218,11 @@ def collect_manifest_bouts(
             mid = str(row.get("match_id") or "").strip()
             if not mid:
                 raise ValueError(f"Missing match_id at {ds_path}:{line_no}")
+            if min_height > 0:
+                h = row_video_height(row)
+                if h is not None and h < min_height:
+                    dropped_low_res += 1
+                    continue
             if is_primary and keep_primary is not None and mid not in keep_primary:
                 continue
             if mid in by_mid:
@@ -215,6 +239,11 @@ def collect_manifest_bouts(
                 source=str(ds_path),
             )
 
+    if dropped_low_res:
+        print(
+            f"[cloud_temporal_train] dropped {dropped_low_res} low-res (<{min_height}p) rows",
+            flush=True,
+        )
     return [by_mid[k] for k in sorted(by_mid.keys())]
 
 
@@ -759,6 +788,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Also strip det_poly_xy/ath_poly_xy polygon blobs when --strip-jpegs is enabled (default: enabled)",
     )
     ap.add_argument("--download-workers", type=int, default=16)
+    ap.add_argument(
+        "--min-height",
+        type=int,
+        default=DEFAULT_MIN_HEIGHT,
+        help="Minimum video height in pixels (default: 720; drops legacy 480p clips)",
+    )
     ap.add_argument("--use-gcloud-cli", action="store_true", help="Force gcloud storage CLI instead of GCS HTTP API")
     ap.add_argument("--skip-download", action="store_true", help="Skip GCS download (use pre-staged --cache-dir)")
     ap.add_argument("--skip-upload", action="store_true", help="Skip uploading outputs back to GCS")
@@ -794,7 +829,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     gcs_output_uri = (args.gcs_output_uri or f"{DEFAULT_GCS_OUTPUT_ROOT}/{run_tag}").rstrip("/")
 
     manifests, primary_ds, ids_dir = discover_manifests_from_args(forwarded, args.extra_manifests, repo_root=REPO)
-    bouts = collect_manifest_bouts(manifests, ids_dir=ids_dir, primary_dataset=primary_ds)
+    bouts = collect_manifest_bouts(
+        manifests,
+        ids_dir=ids_dir,
+        primary_dataset=primary_ds,
+        min_height=args.min_height,
+    )
 
     split_counts: dict[str, int] = {}
     mv_counts: dict[str, int] = {}

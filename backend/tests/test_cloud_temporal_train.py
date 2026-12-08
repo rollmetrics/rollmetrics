@@ -489,3 +489,20 @@ def test_collect_upload_artifacts_and_dry_run_cli(tmp_path: Path) -> None:
         "10",
     ])
     assert rc == 0
+
+
+def test_collect_manifest_bouts_drops_low_res_480p_by_default(tmp_path: Path) -> None:
+    ds = _write_jsonl(
+        tmp_path / "mixed_res.jsonl",
+        [
+            {"match_id": "m_480", "split": "train", "height": 480, "gcs_masked_uri": "gs://b/m480/masked.mp4"},
+            {"match_id": "m_720", "split": "train", "height": 720, "gcs_masked_uri": "gs://b/m720/masked.mp4"},
+            {"match_id": "m_1080", "split": "calibration", "hd_height": 1080, "gcs_masked_uri": "gs://b/m1080/masked_v2.mp4"},
+        ],
+    )
+    bouts = ctw.collect_manifest_bouts([ds])
+    assert [b.match_id for b in bouts] == ["m_1080", "m_720"]
+
+    all_bouts = ctw.collect_manifest_bouts([ds], min_height=0)
+    assert [b.match_id for b in all_bouts] == ["m_1080", "m_480", "m_720"]
+
