@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RollMetrics | Video-to-BJJ Scoring Approaches</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg-tatami: #0B0E13;
+    --bg-card: #131821;
+    --bg-elevated: #19202C;
+    --border-hairline: #222B3A;
+    --text-primary: #F8FAFC;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+    --belt-blue: #2563EB;
+    --belt-purple: #7C3AED;
+    --belt-brown: #854D0E;
+    --belt-red: #DC2626;
+    --sig-green: #10B981;
+    --sig-amber: #F59E0B;
+    --sig-crimson: #EF4444;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: #05070A;
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .deck {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding: 28px 16px 80px;
+  }
+
+  .slide {
+    width: 1280px;
+    height: 720px;
+    background: var(--bg-tatami);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 44px 56px 38px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  /* Subtle top belt-spectrum hairline */
+  .slide::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #F8FAFC 0 20%, #2563EB 20% 40%, #7C3AED 40% 60%, #854D0E 60% 80%, #DC2626 80% 100%);
+    opacity: 0.9;
+  }
+
+  .slide-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  .brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    opacity: 0.9;
+  }
+
+  .brand-pill svg { width: 18px; height: 18px; }
+
+  h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 52px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
+    color: var(--text-primary);
+  }
+
+  h2 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+
+  h3 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text-primary);
+  }
+
+  .subtitle {
+    font-size: 17px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    max-width: 960px;
+  }
+
+  .mono {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .slide-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+  }
+
+  .slide-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-hairline);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+
+  .card-sm {
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 15px 17px;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-top: 28px;
+  }
+
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+
+  .kpi-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kpi-lbl {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  .tag {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+  .tag-green { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.12); color: #34D399; }
+  .tag-blue  { border-color: rgba(37,99,235,0.5); background: rgba(37,99,235,0.16); color: #60A5FA; }
+  .tag-purple{ border-color: rgba(124,58,237,0.5); background: rgba(124,58,237,0.16); color: #C084FC; }
+  .tag-amber { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); color: #FBBF24; }
+  .tag-red   { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); color: #F87171; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  th {
+    text-align: left;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid rgba(34,43,58,0.65);
+    vertical-align: top;
+    line-height: 1.35;
+  }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+  .sw-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #E2E8F0;
+  }
+  .sw-list li {
+    padding-left: 20px;
+    position: relative;
+  }
+  .sw-list.pro li::before {
+    content: "+";
+    position: absolute; left: 0; top: 0;
+    color: var(--sig-green);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+  }
+  .sw-list.con li::before {
+    content: "-";
+    position: absolute; left: 2px; top: 0;
+    color: var(--sig-amber);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+  }
+
+  .sec-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-top: 14px;
+  }
+  .sec-pro { color: #34D399; }
+  .sec-con { color: #FBBF24; }
+
+  .crop-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .crop-card img {
+    width: 100%;
+    height: 92px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border-hairline);
+    background: #000;
+  }
+  .crop-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+  }
+  .crop-scores {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+  }
+  .score-box {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    padding: 7px 9px;
+    line-height: 1.35;
+  }
+  .score-box.win { border-color: rgba(16,185,129,0.5); }
+  .score-box.miss { border-color: rgba(239,68,68,0.45); }
+
+  .tier-arrow {
+    display: grid;
+    grid-template-columns: 1fr 28px 1fr 28px 1fr;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .arrow-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    color: var(--text-muted);
+  }
+
+  /* Interactive nav hint (hidden in print) */
+  .nav-hint {
+    position: fixed;
+    bottom: 14px;
+    right: 18px;
+    background: rgba(19, 24, 33, 0.92);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-secondary);
+    z-index: 99;
+  }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { background: var(--bg-tatami); }
+    .deck { padding: 0; gap: 0; display: block; }
+    .slide { border: none; border-radius: 0; margin: 0; }
+    .nav-hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- ======================== SLIDE 1: TITLE ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Issue #5 Technical Summary &middot; Calibration Split</span>
+    <span class="brand-pill">
+      <svg viewBox="0 0 128 128" fill="none"><path fill="#F8FAFC" fill-rule="evenodd" d="M 64.0 4.0 L 124.0 64.0 L 64.0 124.0 L 4.0 64.0 Z M 64.0 23.4 L 23.4 64.0 L 64.0 104.6 L 104.6 64.0 Z"/><path fill="#F8FAFC" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/><path fill="#F8FAFC" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/></svg>
+      RollMetrics
+    </span>
+  </div>
+
+  <div class="slide-body">
+    <div>
+      <span class="tag tag-green" style="margin-bottom: 18px;">Blind-Video IBJJF Scoring Benchmark</span>
+      <h1>Video-to-BJJ Score:<br />Five Approaches Compared</h1>
+      <p class="subtitle" style="margin-top: 18px;">
+        How RollMetrics converts raw competition footage into verified IBJJF scores across five model families,
+        from <span class="mono" style="color:#F8FAFC;">$0.00</span> real-time CV to <span class="mono" style="color:#F8FAFC;">$0.35</span> multi-pass agentic reasoning.
+      </p>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-num">254</div>
+        <div class="kpi-lbl">Calibration bouts validated against audited HUD OCR</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num" style="color:#34D399;">0.0%</div>
+        <div class="kpi-lbl">HUD pixel leakage (solid #000 blackout before inference)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">0.66</div>
+        <div class="kpi-lbl">Best Points MAE (Agentic Consensus, ref blacked out)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num" style="color:#60A5FA;">$0.00</div>
+        <div class="kpi-lbl">Match-time API cost for Pure-CV (0.68 MAE on 194 clean bouts)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>RollMetrics &middot; Scoreboard-v2 Calibration Benchmark (Zero heldout access)</span>
+    <span>01 / 07</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 2: WHAT EACH APPROACH WATCHES ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Task Framing &amp; Visual Inputs</span>
+    <span class="brand-pill">RollMetrics</span>
+  </div>
+
+  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
+    <div>
+      <h2>Validation Target &amp; What Each Approach Actually Watches</h2>
+      <p class="subtitle">
+        Every approach is graded against HUD OCR ground truth (cross-checked with federation brackets and visual audits) while the scoreboard is blacked out. They differ sharply in whether they rely on the referee, the two athletes, or both.
+      </p>
+    </div>
+
+    <div class="grid-5" style="margin-top: 6px; flex: 1;">
+      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span class="tag tag-blue">1. Pure-CV</span>
+          <h3 style="margin-top:10px; font-size:17px;">Streaming Cascade + Temporal DP</h3>
+          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
+            <strong style="color:#F8FAFC;">Ref-primary, athlete-assisted.</strong> Tracks referee arms and finger crops (<span class="mono">RTMW-133</span> + <span class="mono">student_v2</span>), gated by athlete pose (<span class="mono">RTMPose-17</span>).
+          </p>
+        </div>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
+          <div>Ref: Primary</div>
+          <div style="color:var(--text-secondary);">Athletes: Pose FSM</div>
+        </div>
+      </div>
+
+      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span class="tag tag-amber">2. System-1</span>
+          <h3 style="margin-top:10px; font-size:17px;">gemini-decision-1 / Jev</h3>
+          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
+            <strong style="color:#F8FAFC;">Ref hand crops</strong> (Exp 1 &amp; 2A) or <strong style="color:#F8FAFC;">20s masked mat clips</strong> (Exp 2B). Single prefill pass, calibrated probabilities, zero output text.
+          </p>
+        </div>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
+          <div>Ref: Hand crops</div>
+          <div style="color:var(--text-secondary);">Mat: 20s windows</div>
+        </div>
+      </div>
+
+      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span class="tag">3. Single-Pass</span>
+          <h3 style="margin-top:10px; font-size:17px;">Whole-Video VLM</h3>
+          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
+            Watches the <strong style="color:#F8FAFC;">entire masked match</strong> in one generative call (Gemma, Hydrogen, or Neon), emits IBJJF events into our deterministic rules engine.
+          </p>
+        </div>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
+          <div>Ref: Visible or masked</div>
+          <div style="color:var(--text-secondary);">Athletes: Full video</div>
+        </div>
+      </div>
+
+      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span class="tag tag-purple">4. Global-VAR</span>
+          <h3 style="margin-top:10px; font-size:17px;">Two-Pass Zoomed VAR</h3>
+          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
+            Grounds athlete visual IDs first, proposes events globally, then zooms into <strong style="color:#F8FAFC;">14 to 26s active-mat clips</strong> with Neon to verify 3.0s holds.
+          </p>
+        </div>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
+          <div>Ref: Helpful</div>
+          <div style="color:var(--text-secondary);">Athletes: Zoomed VAR</div>
+        </div>
+      </div>
+
+      <div class="card-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span class="tag tag-green">5. Consensus</span>
+          <h3 style="margin-top:10px; font-size:17px;">Agentic k=3 + Carbon</h3>
+          <p style="font-size:13px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
+            Runs 3 independent Neon passes. Unanimous 3/3 events lock; 1/3 or 2/3 disputes escalate to <strong style="color:#F8FAFC;">4 fps high-res Carbon</strong> biomechanical review.
+          </p>
+        </div>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-hairline); font-size:12px;" class="mono">
+          <div>Ref: Optional!</div>
+          <div style="color:#34D399;">0.66 MAE ref-masked</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>All evaluations enforce 100% zero-pixel scoreboard blackout &middot; Ground truth: HUD OCR + visual audit</span>
+    <span>02 / 07</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 3: SIDE-BY-SIDE BENCHMARK ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Calibration Benchmark Numbers</span>
+    <span class="brand-pill">RollMetrics</span>
+  </div>
+
+  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
+    <div>
+      <h2>Accuracy vs. Cost Across All Five Approaches</h2>
+      <p class="subtitle">Lower Points MAE is better. Notice the sharp trade-off between real-time <span class="mono">$0.00</span> CV and System-2 cloud reasoning.</p>
+    </div>
+
+    <div class="card" style="padding: 12px 18px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Approach</th>
+            <th>Runtime / Role</th>
+            <th class="num">Cost / Bout</th>
+            <th class="num">Points MAE (Calibration)</th>
+            <th class="num">Headline Metric</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Pure-CV Streaming + Temporal DP</strong></td>
+            <td>Local GPU/CPU &middot; Live <span class="mono">/ws/live</span></td>
+            <td class="num" style="color:#34D399; font-weight:700;">$0.000</td>
+            <td class="num"><strong>1.20</strong> (all 254) / <strong>0.68</strong> (clean 194)</td>
+            <td class="num">87.5% finger acc &middot; 47% exact</td>
+          </tr>
+          <tr>
+            <td><strong>2. System-1 Decisions</strong> (<span class="mono">gemini-decision-1</span>)</td>
+            <td>575 ms hand bursts / 1.4s 20s clip</td>
+            <td class="num" style="color:#60A5FA;">$0.0001–0.004</td>
+            <td class="num">1.88 (2A blend) / r=0.30 (2B video)</td>
+            <td class="num" style="color:#FBBF24;"><strong>0.967</strong> hybrid AUROC &middot; 91.9% adv</td>
+          </tr>
+          <tr>
+            <td><strong>3. Single-Pass Whole-Video VLM</strong></td>
+            <td>Local Gemma / Cloud Hydrogen / Neon</td>
+            <td class="num">$0.00–$0.073</td>
+            <td class="num">2.68 (Gemma) &middot; 1.32 (H) &middot; <strong>0.91</strong> (Neon)</td>
+            <td class="num">81.8% winner acc (Neon)</td>
+          </tr>
+          <tr>
+            <td><strong>4. Two-Pass Global-VAR</strong></td>
+            <td>Global proposals + zoomed Neon VAR</td>
+            <td class="num">$0.205</td>
+            <td class="num"><strong>0.82</strong> (ref-vis) / 1.27 (ref-masked)</td>
+            <td class="num">87.5% winner acc (cal-40)</td>
+          </tr>
+          <tr>
+            <td><strong>5. Agentic Consensus + Carbon</strong></td>
+            <td>k=3 Neon + 4 fps Carbon tie-breaker</td>
+            <td class="num" style="color:#F87171;">$0.350</td>
+            <td class="num" style="color:#34D399; font-weight:700;">0.66 (ref-masked) / 0.72 (ref-vis)</td>
+            <td class="num" style="color:#34D399;">90.0% winner &middot; 62.5% exact</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid-3">
+      <div class="card-sm">
+        <div class="eyebrow" style="color:#60A5FA;">Pure-CV Bottleneck</div>
+        <div style="font-size:14px; margin-top:6px; line-height:1.4;">
+          <strong>33.9% of all calibration MAE</strong> comes from 37 high-scoring Bucket C bouts, where CV under-counts by <span class="mono" style="color:#F87171;">-4.4 to -4.7 pts</span>.
+        </div>
+      </div>
+      <div class="card-sm">
+        <div class="eyebrow" style="color:#FBBF24;">System-1 Discovery</div>
+        <div style="font-size:14px; margin-top:6px; line-height:1.4;">
+          Blending <span class="mono">gemini-decision-1</span> with <span class="mono">student_v2</span> cuts burst ranking error (<span class="mono">1-AUROC</span>) by <strong>28%</strong> at <span class="mono">$0.00005</span>/burst.
+        </div>
+      </div>
+      <div class="card-sm">
+        <div class="eyebrow" style="color:#34D399;">Ref-Masked Ceiling</div>
+        <div style="font-size:14px; margin-top:6px; line-height:1.4;">
+          Agentic Consensus beats its own ref-visible score when ref is masked (<span class="mono">0.66</span> vs <span class="mono">0.72</span>) by reading biomechanics directly.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>Sources: hand_student_v2_report.json, audit_60_report.json, calibration_51_summary.md, decision1_calibration_report.json</span>
+    <span>03 / 07</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 4: STRENGTHS & WEAKNESSES (TIERS 1 & 2) ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Strengths &amp; Weaknesses &middot; Fast Low-Cost Tiers</span>
+    <span class="brand-pill">RollMetrics</span>
+  </div>
+
+  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
+    <h2>Tiers 1 &amp; 2: Pure-CV Streaming vs. System-1 Decisions</h2>
+
+    <div class="grid-2" style="flex: 1;">
+      <div class="card" style="display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>1. Pure-CV Streaming + Temporal DP</h3>
+          <span class="tag tag-green">$0.00 / bout</span>
+        </div>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
+          YOLO26s-seg + BoT-SORT + RTMW-133 + RTMPose-17 + <span class="mono">hand_student_v2</span> ONNX + Exact Bayes-L1 DP.
+        </p>
+
+        <div class="sec-label sec-pro">Strengths</div>
+        <ul class="sw-list pro">
+          <li>Zero match-time API cost; scales to thousands of bouts and live <span class="mono">/ws/live</span> mat feeds.</li>
+          <li>Strong on typical bouts: <strong>0.68 MAE</strong> on 194 clean calibration bouts and <strong>87.5%</strong> 2/3/4 finger-count accuracy.</li>
+          <li>Generalizes zero-shot across unseen federations (<strong>1.24 LOFO MAE</strong>, 84.5% matched value accuracy).</li>
+          <li>Cached <span class="mono">features.npz</span> allows CPU rescoring in seconds without re-decoding video.</li>
+        </ul>
+
+        <div class="sec-label sec-con">Weaknesses</div>
+        <ul class="sw-list con">
+          <li>Under-counts high-scoring Bucket C matches by <strong>-4.4 to -4.7 pts</strong> (missed occluded raises and tight chains inside the refractory window).</li>
+          <li>Depends heavily on the center referee staying in-frame and unobstructed during awards.</li>
+          <li>Weaker on open-palm advantages (81.1% recall) and occasional unusable crop false positives.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>2. System-1 Decisions (Decision-1 / Jev)</h3>
+          <span class="tag tag-blue">$0.0001–$0.004</span>
+        </div>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
+          Non-autoregressive single prefill pass returning calibrated probabilities over <span class="mono">choice</span> / <span class="mono">noul</span> questions.
+        </p>
+
+        <div class="sec-label sec-pro">Strengths</div>
+        <ul class="sw-list pro">
+          <li>Blazing fast and cheap: <strong>575 ms</strong> median on hand bursts (<strong>$0.00016</strong>/burst, 0 output tokens).</li>
+          <li>Zero-shot beats trained <span class="mono">student_v2</span> on <strong>advantage recall (91.9% vs 81.1%)</strong> and cleanly vetoes occluded/empty crops.</li>
+          <li>Orthogonal signal lifts hybrid hand-burst AUROC from <strong>0.9539 to 0.9668</strong> (-28% ranking error).</li>
+          <li>Ideal offline auto-labeler for harvested unlabeled venue crops (<span class="mono">hand_crop_harvest.py</span>).</li>
+        </ul>
+
+        <div class="sec-label sec-con">Weaknesses</div>
+        <ul class="sw-list con">
+          <li>Loses to domain-trained <span class="mono">student_v2</span> on blurry arena finger counting (<strong>74.1% vs 87.5%</strong>).</li>
+          <li>Wide 20s video leaves ~0.25 residual probability on quiet grappling, summing to <strong>17.5 fake points on 0-0 bouts</strong>.</li>
+          <li>Did not reduce Bucket C bout MAE via post-hoc blending; 0.4% false-positive safety filter blocks on close-up skin crops.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>Key lesson: System-1 models excel at fast semantic triage &amp; distillation, while specialized CV still owns fine finger counting</span>
+    <span>04 / 07</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 5: REAL VISUAL PROOF ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Real Calibration Hand-Crop Evidence (Exp 1 &middot; 254 Bursts)</span>
+    <span class="brand-pill">RollMetrics</span>
+  </div>
+
+  <div class="slide-body" style="justify-content: flex-start; gap: 14px;">
+    <h2>Visual Proof: Where Decision-1 Helps vs. Where Local CV Wins</h2>
+
+    <div class="grid-2" style="gap: 14px; flex: 1;">
+      <div class="crop-card">
+        <div class="crop-meta">
+          <strong>A. Clean 2-Point Signal (Both Agree)</strong>
+          <span class="tag tag-green">GT: two (2 pts)</span>
+        </div>
+        <img src="../assets/decision_eval/ex1_both_right.jpg" alt="Clean 2-point hand burst" />
+        <div class="crop-scores">
+          <div class="score-box win">student_v2: <strong>points 94%</strong><br />value: <strong>two 93%</strong></div>
+          <div class="score-box win">decision-1: <strong>points 95%</strong><br />value: <strong>two 84%</strong></div>
+        </div>
+      </div>
+
+      <div class="crop-card">
+        <div class="crop-meta">
+          <strong>B. Decision-1 Catches Missed Advantage</strong>
+          <span class="tag tag-amber">GT: advantage</span>
+        </div>
+        <img src="../assets/decision_eval/ex2_d1_catches_adv.jpg" alt="Advantage hand burst" />
+        <div class="crop-scores">
+          <div class="score-box miss">student_v2: <strong>other 84%</strong><br />adv only 13% (missed)</div>
+          <div class="score-box win">decision-1: <strong>adv 85%</strong><br />points 3% (correct)</div>
+        </div>
+      </div>
+
+      <div class="crop-card">
+        <div class="crop-meta">
+          <strong>C. Decision-1 Vetoes False Positive</strong>
+          <span class="tag tag-red">GT: hand_not_visible</span>
+        </div>
+        <img src="../assets/decision_eval/ex3_d1_stops_fp.jpg" alt="Unusable hand burst" />
+        <div class="crop-scores">
+          <div class="score-box miss">student_v2: <strong>points 45%</strong><br />value: two 91% (FP)</div>
+          <div class="score-box win">decision-1: <strong>unusable 62%</strong><br />points 2% (clean veto)</div>
+        </div>
+      </div>
+
+      <div class="crop-card">
+        <div class="crop-meta">
+          <strong>D. Local student_v2 Wins Fine Finger Count</strong>
+          <span class="tag tag-blue">GT: three (3 pts)</span>
+        </div>
+        <img src="../assets/decision_eval/ex4_v2_beats_d1_fingers.jpg" alt="Three fingers hand burst" />
+        <div class="crop-scores">
+          <div class="score-box win">student_v2: <strong>points 76%</strong><br />value: <strong>three 99%</strong></div>
+          <div class="score-box miss">decision-1: <strong>points 69%</strong><br />two 42% / three 34%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>Real crops from knowledge_base/evals/scoreboard_v2/hand_burst_labels_v1.jsonl &middot; Zero synthetic frames</span>
+    <span>05 / 07</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 6: STRENGTHS & WEAKNESSES (TIERS 3-5) ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Strengths &amp; Weaknesses &middot; Generative VLM Reasoning Tiers</span>
+    <span class="brand-pill">RollMetrics</span>
+  </div>
+
+  <div class="slide-body" style="justify-content: flex-start; gap: 16px;">
+    <h2>Tiers 3, 4 &amp; 5: Cloud Video-Reasoning Approaches</h2>
+
+    <div class="grid-3" style="flex: 1;">
+      <div class="card" style="display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>3. Single-Pass VLM</h3>
+          <span class="tag">$0.01–$0.07</span>
+        </div>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
+          One full-video upload (Gemma local, Hydrogen, or Neon) into deterministic IBJJF FSM.
+        </p>
+
+        <div class="sec-label sec-pro">Strengths</div>
+        <ul class="sw-list pro">
+          <li>Simple single API call; Neon reaches <strong>0.91 MAE</strong> at just <strong>$0.073</strong>/bout.</li>
+          <li>Emits coaching explanations and technique labels alongside the score.</li>
+          <li>Reads both referee and grappling positions holistically.</li>
+        </ul>
+
+        <div class="sec-label sec-con">Weaknesses</div>
+        <ul class="sw-list con">
+          <li>Single pass struggles with exact 3.0s stabilization borders and identical-gi swaps.</li>
+          <li>Local Gemma ($0) falls far behind Pure-CV (<strong>2.68 MAE</strong>, 27% winner acc).</li>
+        </ul>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>4. Two-Pass Global-VAR</h3>
+          <span class="tag tag-purple">$0.205 / bout</span>
+        </div>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
+          Identity grounding + Hydrogen/Neon proposals + zoomed 14 to 26s Neon VAR clips.
+        </p>
+
+        <div class="sec-label sec-pro">Strengths</div>
+        <ul class="sw-list pro">
+          <li>Strong ref-visible accuracy: <strong>0.82 MAE</strong> and <strong>87.5% winner accuracy</strong> on cal-40.</li>
+          <li>Produces zoomed active-mat video evidence for every contested scoring exchange.</li>
+          <li>Explicit IBJJF cumulative chain rules (pass+mount=7, sweep+mount=6).</li>
+        </ul>
+
+        <div class="sec-label sec-con">Weaknesses</div>
+        <ul class="sw-list con">
+          <li>Noticeable drop when referee is masked (<strong>0.82 -> 1.27 MAE</strong>).</li>
+          <li>Multi-clip ffmpeg slicing and serial VAR calls add latency and $0.20/bout cost.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>5. Agentic Consensus</h3>
+          <span class="tag tag-green">$0.35 / bout</span>
+        </div>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:6px;">
+          k=3 agentic Neon passes + 4 fps high-res Carbon biomechanical tie-breaker on splits.
+        </p>
+
+        <div class="sec-label sec-pro">Strengths</div>
+        <ul class="sw-list pro">
+          <li>Best accuracy in RollMetrics: <strong>0.66 MAE</strong> (ref-masked), <strong>90.0% winner</strong>, <strong>62.5% exact</strong>.</li>
+          <li>Works purely from athlete grappling biomechanics when the referee is invisible.</li>
+          <li>Gold-standard audit oracle for verifying hard matches and creating training labels.</li>
+        </ul>
+
+        <div class="sec-label sec-con">Weaknesses</div>
+        <ul class="sw-list con">
+          <li>Highest API spend (<strong>$0.35/bout</strong>) and 30 to 60s+ wall-clock runtime.</li>
+          <li>Unsuitable for live real-time mat streaming or massive unpaid batch archives.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>Cal-40 / Cal-51 benchmark metrics from benchmarks/scoreboard_v2/calibration_51_summary.md</span>
+    <span>06 / 07</span>
+  </div>
+</section>
+
+<!-- ======================== SLIDE 7: UNIFIED ARCHITECTURE ======================== -->
+<section class="slide">
+  <div class="slide-header">
+    <span class="eyebrow">Recommended RollMetrics Stack</span>
+    <span class="brand-pill">RollMetrics</span>
+  </div>
+
+  <div class="slide-body" style="justify-content: flex-start; gap: 20px;">
+    <div>
+      <h2>How All Five Approaches Fit Into One Production System</h2>
+      <p class="subtitle">Each model family owns the exact job where its accuracy-per-dollar curve dominates.</p>
+    </div>
+
+    <div class="tier-arrow" style="flex: 1;">
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; border-top: 3px solid #2563EB;">
+        <div>
+          <span class="tag tag-blue">Default &amp; Live Tier</span>
+          <h3 style="margin-top:12px;">Pure-CV Streaming</h3>
+          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px; line-height:1.5;">
+            Runs on every live mat stream (<span class="mono">/ws/live</span>) and uploaded match at <strong>$0.00</strong> API cost. Handles typical bouts at <strong>0.68 MAE</strong>.
+          </p>
+        </div>
+        <div class="mono" style="font-size:12px; color:#60A5FA; padding-top:12px; border-top:1px solid var(--border-hairline);">
+          Owns: 100% of live &amp; standard scoring
+        </div>
+      </div>
+
+      <div class="arrow-cell">&rarr;</div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; border-top: 3px solid #F59E0B;">
+        <div>
+          <span class="tag tag-amber">Offline Training Flywheel</span>
+          <h3 style="margin-top:12px;">System-1 Auto-Labeler</h3>
+          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px; line-height:1.5;">
+            Runs <span class="mono">gemini-decision-1</span> / Jev offline at <strong>$0.00016/burst</strong> over unlabeled venue crops to label advantages &amp; unusable negatives, distilling gains into <span class="mono">student_v2</span>.
+          </p>
+        </div>
+        <div class="mono" style="font-size:12px; color:#FBBF24; padding-top:12px; border-top:1px solid var(--border-hairline);">
+          Owns: Cheap soft labels &amp; FP veto distillation
+        </div>
+      </div>
+
+      <div class="arrow-cell">&rarr;</div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; border-top: 3px solid #10B981;">
+        <div>
+          <span class="tag tag-green">High-Stakes Escalation</span>
+          <h3 style="margin-top:12px;">Neon / Agentic Consensus</h3>
+          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px; line-height:1.5;">
+            Triggered only for referee-occluded angles, coaching breakdowns, or high-action Bucket C bouts where System-2 3.0s biomechanical reasoning hits <strong>0.66 MAE</strong>.
+          </p>
+        </div>
+        <div class="mono" style="font-size:12px; color:#34D399; padding-top:12px; border-top:1px solid var(--border-hairline);">
+          Owns: Occluded ref, Bucket C, coaching review
+        </div>
+      </div>
+    </div>
+
+    <div class="card-sm" style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-elevated);">
+      <div style="font-size:14px;">
+        <strong>Immediate Next Lever for Issue #5:</strong> Fix Bucket C (<span class="mono">-4.4 pts</span>) via upstream raise/position recall in <span class="mono">feature_extractor</span> + Pillar 4, and distill <span class="mono">gemini-decision-1</span> soft labels on <span class="mono">venue_scan_v1</span> into <span class="mono">hand_student_v2</span>.
+      </div>
+      <span class="tag tag-green">0 heldout touched</span>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>RollMetrics &middot; docs/presentations/scoring_approaches_deck.html</span>
+    <span>07 / 07</span>
+  </div>
+</section>
+
+</div>
+
+<div class="nav-hint">Arrow keys / PageUp-Down to jump slides &middot; Cmd+P to print PDF</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let cur = 0;
+  function go(idx) {
+    cur = Math.max(0, Math.min(slides.length - 1, idx));
+    slides[cur].scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
+      e.preventDefault(); go(cur + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault(); go(cur - 1);
+    }
+  });
+</script>
+</body>
+</html>

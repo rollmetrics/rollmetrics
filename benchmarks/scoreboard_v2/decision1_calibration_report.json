@@ -1,0 +1,853 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-12-08",
+  "split": "calibration_only",
+  "heldout_accessed": false,
+  "hud_masking": "100% zero-pixel solid #000 HUD blackout",
+  "model": "gemini-decision-1",
+  "pricing_usd_per_1m_input_tokens": 0.1,
+  "pricing_usd_per_1m_output_tokens": 0.0,
+  "total_experiment_spend_usd": 0.15789,
+  "exp1_hand_bursts_254": {
+    "n_bursts": 254,
+    "blocked_count": 1,
+    "signal_classes": [
+      "points",
+      "advantage",
+      "penalty",
+      "other",
+      "unusable"
+    ],
+    "latency_ms": {
+      "median": 575.5,
+      "p95": 2383.4,
+      "mean": 865.3
+    },
+    "tokens": {
+      "mean": 1562.1,
+      "total": 396764,
+      "cost_usd_total": 0.03968,
+      "cost_usd_per_burst": 0.000156
+    },
+    "student_v2_oof": {
+      "n": 254,
+      "signal_acc": 0.7638,
+      "value_acc": 0.875,
+      "value_n": 112,
+      "pts_f1_at_05": 0.8927,
+      "pts_prec_at_05": 0.8739,
+      "pts_rec_at_05": 0.9123,
+      "pts_best_f1": 0.9091,
+      "pts_best_thr": 0.34,
+      "pts_auroc": 0.9539,
+      "pts_brier": 0.0709,
+      "per_signal_recall": {
+        "points": 0.965,
+        "advantage": 0.811,
+        "penalty": 0.6,
+        "other": 0.605,
+        "unusable": 0.455
+      }
+    },
+    "decision1_zero_shot_choice": {
+      "n": 254,
+      "signal_acc": 0.6339,
+      "value_acc": 0.7411,
+      "value_n": 112,
+      "pts_f1_at_05": 0.7739,
+      "pts_prec_at_05": 0.9059,
+      "pts_rec_at_05": 0.6754,
+      "pts_best_f1": 0.8285,
+      "pts_best_thr": 0.26,
+      "pts_auroc": 0.8951,
+      "pts_brier": 0.1295,
+      "per_signal_recall": {
+        "points": 0.833,
+        "advantage": 0.919,
+        "penalty": 0.2,
+        "other": 0.186,
+        "unusable": 0.418
+      }
+    },
+    "decision1_zero_shot_noul": {
+      "n": 254,
+      "signal_acc": 0.6339,
+      "value_acc": 0.7411,
+      "value_n": 112,
+      "pts_f1_at_05": 0.5509,
+      "pts_prec_at_05": 0.8679,
+      "pts_rec_at_05": 0.4035,
+      "pts_best_f1": 0.7378,
+      "pts_best_thr": 0.34,
+      "pts_auroc": 0.8005,
+      "pts_brier": 0.1913,
+      "per_signal_recall": {
+        "points": 0.833,
+        "advantage": 0.919,
+        "penalty": 0.2,
+        "other": 0.186,
+        "unusable": 0.418
+      }
+    },
+    "hybrids": {
+      "blend_all_w0.35": {
+        "n": 254,
+        "signal_acc": 0.7756,
+        "value_acc": 0.875,
+        "value_n": 112,
+        "pts_f1_at_05": 0.9004,
+        "pts_prec_at_05": 0.8889,
+        "pts_rec_at_05": 0.9123,
+        "pts_best_f1": 0.9083,
+        "pts_best_thr": 0.32,
+        "pts_auroc": 0.9668,
+        "pts_brier": 0.0739,
+        "per_signal_recall": {
+          "points": 0.956,
+          "advantage": 0.865,
+          "penalty": 0.6,
+          "other": 0.605,
+          "unusable": 0.491
+        }
+      },
+      "blend_all_w0.50": {
+        "n": 254,
+        "signal_acc": 0.7756,
+        "value_acc": 0.875,
+        "value_n": 112,
+        "pts_f1_at_05": 0.886,
+        "pts_prec_at_05": 0.886,
+        "pts_rec_at_05": 0.886,
+        "pts_best_f1": 0.9052,
+        "pts_best_thr": 0.41,
+        "pts_auroc": 0.9643,
+        "pts_brier": 0.0805,
+        "per_signal_recall": {
+          "points": 0.956,
+          "advantage": 0.892,
+          "penalty": 0.6,
+          "other": 0.581,
+          "unusable": 0.491
+        }
+      },
+      "blend_all_w0.65": {
+        "n": 254,
+        "signal_acc": 0.748,
+        "value_acc": 0.8482,
+        "value_n": 112,
+        "pts_f1_at_05": 0.8558,
+        "pts_prec_at_05": 0.9109,
+        "pts_rec_at_05": 0.807,
+        "pts_best_f1": 0.9004,
+        "pts_best_thr": 0.38,
+        "pts_auroc": 0.959,
+        "pts_brier": 0.0903,
+        "per_signal_recall": {
+          "points": 0.939,
+          "advantage": 0.892,
+          "penalty": 0.6,
+          "other": 0.488,
+          "unusable": 0.473
+        }
+      },
+      "escalate_tau0.65": {
+        "n": 254,
+        "signal_acc": 0.7717,
+        "value_acc": 0.875,
+        "value_n": 112,
+        "pts_f1_at_05": 0.9004,
+        "pts_prec_at_05": 0.8889,
+        "pts_rec_at_05": 0.9123,
+        "pts_best_f1": 0.9083,
+        "pts_best_thr": 0.32,
+        "pts_auroc": 0.957,
+        "pts_brier": 0.0709,
+        "per_signal_recall": {
+          "points": 0.956,
+          "advantage": 0.865,
+          "penalty": 0.6,
+          "other": 0.581,
+          "unusable": 0.491
+        },
+        "escalated_pct": 29.1,
+        "escalated_n": 74
+      },
+      "escalate_tau0.75": {
+        "n": 254,
+        "signal_acc": 0.7717,
+        "value_acc": 0.875,
+        "value_n": 112,
+        "pts_f1_at_05": 0.9004,
+        "pts_prec_at_05": 0.8889,
+        "pts_rec_at_05": 0.9123,
+        "pts_best_f1": 0.9083,
+        "pts_best_thr": 0.32,
+        "pts_auroc": 0.9556,
+        "pts_brier": 0.0718,
+        "per_signal_recall": {
+          "points": 0.956,
+          "advantage": 0.865,
+          "penalty": 0.6,
+          "other": 0.581,
+          "unusable": 0.491
+        },
+        "escalated_pct": 39.8,
+        "escalated_n": 101
+      },
+      "escalate_tau0.85": {
+        "n": 254,
+        "signal_acc": 0.7717,
+        "value_acc": 0.875,
+        "value_n": 112,
+        "pts_f1_at_05": 0.9004,
+        "pts_prec_at_05": 0.8889,
+        "pts_rec_at_05": 0.9123,
+        "pts_best_f1": 0.9083,
+        "pts_best_thr": 0.32,
+        "pts_auroc": 0.957,
+        "pts_brier": 0.0753,
+        "per_signal_recall": {
+          "points": 0.956,
+          "advantage": 0.865,
+          "penalty": 0.6,
+          "other": 0.581,
+          "unusable": 0.491
+        },
+        "escalated_pct": 59.4,
+        "escalated_n": 151
+      }
+    }
+  },
+  "exp1_qualitative_examples": [
+    {
+      "asset": "docs/assets/decision_eval/ex1_both_right.jpg",
+      "burst_id": "flograppling-D8FeAWzXUxU@0@right@122.00",
+      "human_label": "two",
+      "student_v2": {
+        "signal": "points",
+        "p_points": 0.94,
+        "value": "two",
+        "p_two": 0.93
+      },
+      "decision1": {
+        "signal": "points",
+        "p_points": 0.95,
+        "value": "two",
+        "p_two": 0.84
+      },
+      "note": "Clean 2-point raise where both models agree with high confidence."
+    },
+    {
+      "asset": "docs/assets/decision_eval/ex2_d1_catches_adv.jpg",
+      "burst_id": "ibjjf-8hs6Znnu7PY@0@right@25.75",
+      "human_label": "advantage",
+      "student_v2": {
+        "signal": "other",
+        "p_other": 0.84,
+        "p_adv": 0.13
+      },
+      "decision1": {
+        "signal": "advantage",
+        "p_adv": 0.85,
+        "p_points": 0.03
+      },
+      "note": "Decision-1 catches open-palm advantage missed by student_v2 (+10.8% advantage recall overall)."
+    },
+    {
+      "asset": "docs/assets/decision_eval/ex3_d1_stops_fp.jpg",
+      "burst_id": "fac_cbjj_hud_XYDpt34co0U_13494@1@right@100.00",
+      "human_label": "hand_not_visible",
+      "student_v2": {
+        "signal": "points",
+        "p_points": 0.45,
+        "value": "two",
+        "p_two": 0.91
+      },
+      "decision1": {
+        "signal": "unusable",
+        "p_unusable": 0.62,
+        "p_points": 0.02
+      },
+      "note": "Decision-1 cleanly vetoes an unusable crop where student_v2 hallucinated a 2-point raise."
+    },
+    {
+      "asset": "docs/assets/decision_eval/ex4_v2_beats_d1_fingers.jpg",
+      "burst_id": "fac_ibjjf_hud__M8m2YiHlGw_00524@3@left@47.00",
+      "human_label": "three",
+      "student_v2": {
+        "signal": "points",
+        "p_points": 0.76,
+        "value": "three",
+        "p_three": 0.99
+      },
+      "decision1": {
+        "signal": "points",
+        "p_points": 0.69,
+        "value": "two",
+        "p_two": 0.42,
+        "p_three": 0.34
+      },
+      "note": "Domain-trained student_v2 beats zero-shot Decision-1 on blurry arena finger counting (87.5% vs 74.1%)."
+    }
+  ],
+  "exp2a_hand_crop_escalation_60_bouts": {
+    "n_bouts": 60,
+    "n_bucket_c": 37,
+    "n_clean": 23,
+    "escalated_episodes_total": 311,
+    "escalated_episodes_per_bout": 5.18,
+    "mean_latency_ms": 1037.4,
+    "median_latency_ms": 973.3,
+    "total_tokens": 446247,
+    "cost_usd_total": 0.04462,
+    "cost_usd_per_bout": 0.00074,
+    "baseline": {
+      "all_mae": 1.8,
+      "bucket_c_mae": 2.6486,
+      "bucket_c_mean_diff": -4.43,
+      "clean_mae": 0.4348
+    },
+    "variants": {
+      "uncertain_only_w0.40_choice": {
+        "all_mae": 1.8833,
+        "bucket_c_mae": 2.7973,
+        "bucket_c_mean_diff": -4.78,
+        "clean_mae": 0.413,
+        "improved": 3,
+        "worsened": 12,
+        "unchanged": 45
+      },
+      "uncertain_only_w0.60_choice": {
+        "all_mae": 1.9417,
+        "bucket_c_mae": 2.8919,
+        "bucket_c_mean_diff": -5.08,
+        "clean_mae": 0.413,
+        "improved": 4,
+        "worsened": 15,
+        "unchanged": 41
+      },
+      "val_only_w0.50": {
+        "all_mae": 1.8417,
+        "bucket_c_mae": 2.7162,
+        "bucket_c_mean_diff": -4.57,
+        "clean_mae": 0.4348,
+        "improved": 2,
+        "worsened": 6,
+        "unchanged": 52
+      },
+      "boost_recall_w0.50_choice": {
+        "all_mae": 1.85,
+        "bucket_c_mae": 2.7162,
+        "bucket_c_mean_diff": -4.19,
+        "clean_mae": 0.4565,
+        "improved": 7,
+        "worsened": 14,
+        "unchanged": 39
+      },
+      "boost_recall_w0.70_choice": {
+        "all_mae": 2.05,
+        "bucket_c_mae": 2.9189,
+        "bucket_c_mean_diff": -3.89,
+        "clean_mae": 0.6522,
+        "improved": 8,
+        "worsened": 23,
+        "unchanged": 29
+      },
+      "boost_recall_w0.70_noul": {
+        "all_mae": 2.15,
+        "bucket_c_mae": 3.0,
+        "bucket_c_mean_diff": -4.65,
+        "clean_mae": 0.7826,
+        "improved": 9,
+        "worsened": 28,
+        "unchanged": 23
+      }
+    },
+    "asymmetric_rescue_sweep": [
+      {
+        "q_d1_min": 0.5,
+        "rescued_episodes": 27,
+        "all_mae": 1.8667,
+        "bucket_c_mae": 2.6486,
+        "clean_mae": 0.6087
+      },
+      {
+        "q_d1_min": 0.65,
+        "rescued_episodes": 10,
+        "all_mae": 1.85,
+        "bucket_c_mae": 2.6757,
+        "clean_mae": 0.5217
+      },
+      {
+        "q_d1_min": 0.75,
+        "rescued_episodes": 7,
+        "all_mae": 1.8,
+        "bucket_c_mae": 2.6486,
+        "clean_mae": 0.4348
+      },
+      {
+        "q_d1_min": 0.85,
+        "rescued_episodes": 2,
+        "all_mae": 1.825,
+        "bucket_c_mae": 2.6892,
+        "clean_mae": 0.4348
+      }
+    ]
+  },
+  "exp2b_masked_video_windows_20_bouts": {
+    "n_bouts": 20,
+    "n_windows": 368,
+    "mean_latency_ms": 1484.7,
+    "median_latency_ms": 1440.5,
+    "total_tokens": 735896,
+    "cost_usd_total": 0.07359,
+    "cost_usd_per_bout": 0.00368,
+    "window_detection_auroc": {
+      "scored_noul": 0.7269,
+      "ref_noul": 0.7559,
+      "p_nonzero_pts": 0.7583,
+      "pos_windows": 67,
+      "neg_windows": 301
+    },
+    "bout_total_pts_correlation": {
+      "cv_vs_gt_r": 0.6227,
+      "decision1_sum_exp_vs_gt_r": 0.3
+    },
+    "group_means": {
+      "bucket_c_10": {
+        "mean_gt_tot": 15.9,
+        "mean_cv_tot": 7.9,
+        "mean_d1_sum_exp": 18.1,
+        "mean_d1_sum_top": 2.9
+      },
+      "clean_10": {
+        "mean_gt_tot": 2.2,
+        "mean_cv_tot": 1.6,
+        "mean_d1_sum_exp": 17.96,
+        "mean_d1_sum_top": 0.4
+      },
+      "zero_zero_5": {
+        "mean_gt_tot": 0.0,
+        "mean_cv_tot": 0.0,
+        "mean_d1_sum_exp": 17.45,
+        "mean_d1_sum_top": 0.4
+      }
+    },
+    "per_bout": [
+      {
+        "mid": "fac_smoothcomp_pbjjf_SEQ03RpW5_I_19216",
+        "group": "bucket_c",
+        "gt_tot": 22,
+        "cv_tot": 2,
+        "n_win": 15,
+        "sum_exp_pts": 19.69,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.3,
+        "max_scored_noul": 0.403,
+        "n_scored_ge_04": 1,
+        "n_ref_ge_04": 0,
+        "tokens": 29886
+      },
+      {
+        "mid": "fac_ibjjf_hud_1TXZKaNWtHE_06454",
+        "group": "bucket_c",
+        "gt_tot": 18,
+        "cv_tot": 2,
+        "n_win": 14,
+        "sum_exp_pts": 22.65,
+        "sum_top_pts": 2,
+        "mean_scored_noul": 0.354,
+        "max_scored_noul": 0.455,
+        "n_scored_ge_04": 3,
+        "n_ref_ge_04": 2,
+        "tokens": 27416
+      },
+      {
+        "mid": "fac_cbjj_hud_XYDpt34co0U_00788",
+        "group": "bucket_c",
+        "gt_tot": 14,
+        "cv_tot": 14,
+        "n_win": 13,
+        "sum_exp_pts": 19.93,
+        "sum_top_pts": 9,
+        "mean_scored_noul": 0.343,
+        "max_scored_noul": 0.469,
+        "n_scored_ge_04": 4,
+        "n_ref_ge_04": 2,
+        "tokens": 26406
+      },
+      {
+        "mid": "fac_cbjj_hud_XYDpt34co0U_05300",
+        "group": "bucket_c",
+        "gt_tot": 13,
+        "cv_tot": 6,
+        "n_win": 10,
+        "sum_exp_pts": 7.98,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.296,
+        "max_scored_noul": 0.357,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 19872
+      },
+      {
+        "mid": "fac_cbjj_hud_XYDpt34co0U_20772",
+        "group": "bucket_c",
+        "gt_tot": 10,
+        "cv_tot": 4,
+        "n_win": 7,
+        "sum_exp_pts": 6.08,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.302,
+        "max_scored_noul": 0.421,
+        "n_scored_ge_04": 2,
+        "n_ref_ge_04": 0,
+        "tokens": 13046
+      },
+      {
+        "mid": "fac_cbjj_hud_chfbGb6-kEg_02854",
+        "group": "bucket_c",
+        "gt_tot": 22,
+        "cv_tot": 11,
+        "n_win": 25,
+        "sum_exp_pts": 29.25,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.275,
+        "max_scored_noul": 0.401,
+        "n_scored_ge_04": 1,
+        "n_ref_ge_04": 0,
+        "tokens": 49768
+      },
+      {
+        "mid": "fac_cbjj_hud_chfbGb6-kEg_06468",
+        "group": "bucket_c",
+        "gt_tot": 17,
+        "cv_tot": 6,
+        "n_win": 21,
+        "sum_exp_pts": 21.83,
+        "sum_top_pts": 5,
+        "mean_scored_noul": 0.293,
+        "max_scored_noul": 0.529,
+        "n_scored_ge_04": 1,
+        "n_ref_ge_04": 2,
+        "tokens": 42662
+      },
+      {
+        "mid": "fac_ibjjf_hud_1TXZKaNWtHE_04706",
+        "group": "bucket_c",
+        "gt_tot": 9,
+        "cv_tot": 9,
+        "n_win": 12,
+        "sum_exp_pts": 14.72,
+        "sum_top_pts": 4,
+        "mean_scored_noul": 0.319,
+        "max_scored_noul": 0.45,
+        "n_scored_ge_04": 3,
+        "n_ref_ge_04": 3,
+        "tokens": 23936
+      },
+      {
+        "mid": "fac_ibjjf_hud_1TXZKaNWtHE_05088",
+        "group": "bucket_c",
+        "gt_tot": 17,
+        "cv_tot": 18,
+        "n_win": 11,
+        "sum_exp_pts": 19.84,
+        "sum_top_pts": 9,
+        "mean_scored_noul": 0.343,
+        "max_scored_noul": 0.463,
+        "n_scored_ge_04": 3,
+        "n_ref_ge_04": 3,
+        "tokens": 21904
+      },
+      {
+        "mid": "fac_ibjjf_hud_1TXZKaNWtHE_06754",
+        "group": "bucket_c",
+        "gt_tot": 17,
+        "cv_tot": 7,
+        "n_win": 20,
+        "sum_exp_pts": 19.03,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.277,
+        "max_scored_noul": 0.387,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 39900
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_00854",
+        "group": "clean",
+        "gt_tot": 0,
+        "cv_tot": 0,
+        "n_win": 28,
+        "sum_exp_pts": 16.91,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.256,
+        "max_scored_noul": 0.393,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 56156
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_01432",
+        "group": "clean",
+        "gt_tot": 0,
+        "cv_tot": 0,
+        "n_win": 17,
+        "sum_exp_pts": 19.91,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.317,
+        "max_scored_noul": 0.411,
+        "n_scored_ge_04": 1,
+        "n_ref_ge_04": 1,
+        "tokens": 34096
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_03774",
+        "group": "clean",
+        "gt_tot": 0,
+        "cv_tot": 0,
+        "n_win": 26,
+        "sum_exp_pts": 11.31,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.223,
+        "max_scored_noul": 0.316,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 52530
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_07998",
+        "group": "clean",
+        "gt_tot": 0,
+        "cv_tot": 0,
+        "n_win": 17,
+        "sum_exp_pts": 17.43,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.304,
+        "max_scored_noul": 0.384,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 34534
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_09764",
+        "group": "clean",
+        "gt_tot": 0,
+        "cv_tot": 0,
+        "n_win": 20,
+        "sum_exp_pts": 21.67,
+        "sum_top_pts": 2,
+        "mean_scored_noul": 0.295,
+        "max_scored_noul": 0.39,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 39754
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_00000",
+        "group": "clean",
+        "gt_tot": 5,
+        "cv_tot": 5,
+        "n_win": 19,
+        "sum_exp_pts": 16.21,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.288,
+        "max_scored_noul": 0.379,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 37430
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_02002",
+        "group": "clean",
+        "gt_tot": 8,
+        "cv_tot": 5,
+        "n_win": 20,
+        "sum_exp_pts": 19.67,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.282,
+        "max_scored_noul": 0.413,
+        "n_scored_ge_04": 1,
+        "n_ref_ge_04": 0,
+        "tokens": 40338
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_02900",
+        "group": "clean",
+        "gt_tot": 2,
+        "cv_tot": 2,
+        "n_win": 18,
+        "sum_exp_pts": 16.12,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.298,
+        "max_scored_noul": 0.396,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 36420
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_03288",
+        "group": "clean",
+        "gt_tot": 2,
+        "cv_tot": 0,
+        "n_win": 23,
+        "sum_exp_pts": 11.29,
+        "sum_top_pts": 0,
+        "mean_scored_noul": 0.225,
+        "max_scored_noul": 0.299,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 45996
+      },
+      {
+        "mid": "fac_cbjj_hud_KferX2roQCo_04530",
+        "group": "clean",
+        "gt_tot": 5,
+        "cv_tot": 4,
+        "n_win": 32,
+        "sum_exp_pts": 29.1,
+        "sum_top_pts": 2,
+        "mean_scored_noul": 0.282,
+        "max_scored_noul": 0.396,
+        "n_scored_ge_04": 0,
+        "n_ref_ge_04": 0,
+        "tokens": 63846
+      }
+    ],
+    "router_recall_curve": [
+      {
+        "top_pct": 20,
+        "threshold": 0.46,
+        "kept_windows": 74,
+        "recall": 0.478,
+        "precision": 0.432
+      },
+      {
+        "top_pct": 30,
+        "threshold": 0.42,
+        "kept_windows": 111,
+        "recall": 0.657,
+        "precision": 0.396
+      },
+      {
+        "top_pct": 40,
+        "threshold": 0.36,
+        "kept_windows": 147,
+        "recall": 0.701,
+        "precision": 0.32
+      },
+      {
+        "top_pct": 50,
+        "threshold": 0.31,
+        "kept_windows": 184,
+        "recall": 0.791,
+        "precision": 0.288
+      }
+    ]
+  },
+  "all_scoring_approaches_landscape": [
+    {
+      "id": "pure_cv_streaming",
+      "name": "Pure-CV Streaming + Temporal Decoder",
+      "signals_used": "Referee-primary (RTMW-133 + hand_student_v2 ONNX) + athlete pose (RTMPose-17 -> SoftIBJJFStateGraph)",
+      "cost_per_bout_usd": 0.0,
+      "calibration_mae": {
+        "all_254_lovo": 1.2028,
+        "clean_194": 0.6778,
+        "zero_human_174": 0.9382,
+        "bucket_c_37": 2.6486
+      },
+      "strengths": [
+        "$0 match-time API cost",
+        "Live /ws/live capable",
+        "87.5% finger-count accuracy",
+        "Zero-shot federation generalization (1.24 LOFO MAE)"
+      ],
+      "weaknesses": [
+        "Under-counts high-scoring Bucket C chains (-4.4 to -4.7 pts)",
+        "Needs visible referee raises for highest recall"
+      ]
+    },
+    {
+      "id": "system1_decision",
+      "name": "System-1 Calibrated Decisions (gemini-decision-1 / Jev)",
+      "signals_used": "Hand-crop bursts (Exp 1/2A) or 20s masked video windows (Exp 2B)",
+      "cost_per_bout_usd": 0.00074,
+      "calibration_mae": {
+        "hand_burst_hybrid_auroc": 0.9668,
+        "hand_burst_adv_recall": 0.919,
+        "video_window_auroc": 0.7583,
+        "video_corr_r": 0.3
+      },
+      "strengths": [
+        "575 ms latency, 0 output tokens, fractions of a penny",
+        "+10.8% advantage recall over student_v2",
+        "-28% ranking error when blended with student_v2",
+        "Strong offline auto-labeler / distillation teacher"
+      ],
+      "weaknesses": [
+        "Lower finger-counting accuracy than domain-trained student_v2 (74.1% vs 87.5%)",
+        "Residual ~0.25 probability floor causes 17.5 expected pts on 0-0 wide-video controls",
+        "Does not fix Bucket C under-counting directly"
+      ]
+    },
+    {
+      "id": "whole_video_vlm",
+      "name": "Single-Pass Whole-Video VLM (Gemma / Hydrogen / Neon)",
+      "signals_used": "Full masked mat (athletes + referee) -> structured JSON -> deterministic IBJJF FSM",
+      "cost_per_bout_usd": 0.073,
+      "calibration_mae": {
+        "gemma_local_11": 2.68,
+        "hydrogen_14": 1.32,
+        "neon_11": 0.91
+      },
+      "strengths": [
+        "Single cloud call",
+        "Produces coaching narratives alongside score",
+        "Watches both athletes and referee"
+      ],
+      "weaknesses": [
+        "Single pass misses tight 3.0s stabilization boundaries",
+        "Local Gemma ($0) trails Pure-CV heavily (2.68 MAE)"
+      ]
+    },
+    {
+      "id": "global_var",
+      "name": "Two-Pass Global-VAR / Motion-Pause",
+      "signals_used": "Stage 0 identity grounding + Hydrogen/Neon proposals + 14-26s zoomed Neon VAR clips",
+      "cost_per_bout_usd": 0.205,
+      "calibration_mae": {
+        "cal40_ref_visible": 0.82,
+        "cal40_ref_masked": 1.27
+      },
+      "strengths": [
+        "87.5% winner accuracy on cal-40",
+        "Zoomed video verification clips per scoring exchange"
+      ],
+      "weaknesses": [
+        "$0.20/bout cost",
+        "Accuracy drops when referee is masked (0.82 -> 1.27 MAE)"
+      ]
+    },
+    {
+      "id": "agentic_consensus",
+      "name": "Agentic Self-Consistency Consensus + Carbon Tie-Breaker",
+      "signals_used": "k=3 agentic Neon passes + 4 fps high-res Carbon tie-breaker on 1/3 or 2/3 splits",
+      "cost_per_bout_usd": 0.35,
+      "calibration_mae": {
+        "cal40_ref_masked": 0.66,
+        "cal39_ref_visible": 0.72
+      },
+      "strengths": [
+        "Lowest MAE overall (0.66 ref-masked, 90% winner acc)",
+        "Works purely from athlete grappling biomechanics with zero referee visible",
+        "Best gold-label audit oracle"
+      ],
+      "weaknesses": [
+        "Highest API cost ($0.35/bout) and latency (30-60s+)",
+        "Not suitable for live real-time streaming"
+      ]
+    }
+  ]
+}
