@@ -2327,6 +2327,24 @@ def test_onnx_tracker_integration_lazy_fallback_and_main_wiring(
     assert len(track_calls) == 1
     assert bg_calls == []
 
+    # 1b. Close-up wide-span ONNX crop (>9:16 aspect) composites sharp foreground over blurred ambient bleed
+    fake_tracker_mod.track_athletes_onnx = lambda *_a, **_kw: (  # type: ignore[attr-defined]
+        (460, 360, 90, 0),
+        [(0.0, 0.5, 0.5), (3.0, 0.5, 0.5)],
+    )
+    out_onnx_wide = tmp_path / "out_onnx_wide.mp4"
+    res_onnx_wide = render_highlight_reel(
+        src,
+        clips=[{"start_sec": 0.5, "end_sec": 3.5, "call": "GUARD PASS (+3)", "detail": "Half Guard"}],
+        output_path=out_onnx_wide,
+        aspect_ratio="9:16",
+        smart_crop=True,
+        keep_audio=False,
+        show_overlays=False,
+        show_watermark=False,
+    )
+    assert out_onnx_wide.is_file() and res_onnx_wide["width"] == 720 and res_onnx_wide["height"] == 1280
+
     # 2. When track_athletes_onnx returns None, lazily builds bg_model and falls back to static tracker
     fake_tracker_mod.track_athletes_onnx = lambda *_a, **_kw: None  # type: ignore[attr-defined]
     static_calls: list[int] = []
