@@ -677,3 +677,53 @@ class MatchAnalyzer:
             division=div,
             source_meta=source_meta,
         )
+
+    def analyze_video_pure_cv(
+        self,
+        source: str | Path,
+        division: MatchDivisionConfig | dict[str, Any],
+        *,
+        model_path: str | Path | None = None,
+        device: str = "auto",
+        target_fps: float = 6.0,
+        wristband_athlete_a_arm: str = "right",
+        decoder_settings: Any | None = None,
+        models: Any | None = None,
+    ) -> dict[str, Any]:
+        """Scores a raw/masked video or cached `features.npz` with $0.00 pure-CV and runs IBJJF rules."""
+        from rollmetrics.video.pure_cv_scorer import (
+            pure_cv_result_to_raw_events,
+            score_video_pure_cv,
+        )
+
+        div = MatchDivisionConfig.model_validate(division) if isinstance(division, dict) else division
+        cv_result = score_video_pure_cv(
+            source,
+            model_path=model_path,
+            settings=decoder_settings,
+            device=device,
+            target_fps=target_fps,
+            models=models,
+        )
+        raw_events = pure_cv_result_to_raw_events(
+            cv_result,
+            wristband_athlete_a_arm=wristband_athlete_a_arm,
+        )
+        source_meta: dict[str, Any] = {
+            "provider_profile": "pure_cv",
+            "scorer_mode": cv_result.scorer_mode,
+            "api_cost_usd": 0.0,
+            "wall_sec": cv_result.wall_sec,
+            "extraction_sec": cv_result.extraction_sec,
+            "decoder_sec": cv_result.decoder_sec,
+            "model_path": cv_result.model_path,
+            "model_meta": cv_result.model_meta,
+            "source": str(source),
+            "pure_cv_tally": cv_result.model_dump(mode="json"),
+            "state_transitions": list(cv_result.state_transitions),
+        }
+        return self.analyze_event_stream(
+            events=raw_events,
+            division=div,
+            source_meta=source_meta,
+        )

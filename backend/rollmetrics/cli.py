@@ -173,7 +173,17 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
     analyzer = MatchAnalyzer(settings=settings, retriever=retriever)
 
-    if target_path.exists() and target_path.suffix.lower() == ".json":
+    if getattr(args, "cv_only", False):
+        if not target_path.is_file():
+            print(f"Error: input file '{target_path}' does not exist.", file=sys.stderr)
+            return 1
+        result = analyzer.analyze_video_pure_cv(
+            target_path,
+            division=division,
+            model_path=getattr(args, "cv_model", None),
+            device=getattr(args, "device", "auto"),
+        )
+    elif target_path.exists() and target_path.suffix.lower() == ".json":
         raw = json.loads(target_path.read_text(encoding="utf-8"))
         raw_events = raw if isinstance(raw, list) else raw.get("events", [])
         events = [RawObservedEvent.model_validate(item) for item in raw_events]
@@ -194,6 +204,45 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         )
 
     _print_json(result, args.output)
+    return 0
+
+
+def _cmd_score_cv(args: argparse.Namespace) -> int:
+    """Scores a raw/masked video or cached `features.npz` end-to-end at $0.00 API cost."""
+    from rollmetrics.video.pure_cv_scorer import format_pure_cv_summary, score_video_pure_cv
+    from rollmetrics.video.temporal_match_decoder import TemporalDecoderSettings
+
+    target = Path(args.path).expanduser()
+    if not target.is_file():
+        print(f"Error: input file '{target}' does not exist.", file=sys.stderr)
+        return 1
+
+    decoder_settings: TemporalDecoderSettings | None = None
+    if args.decoder is not None or args.threshold is not None:
+        decoder_settings = TemporalDecoderSettings(
+            decoder=args.decoder or "joint_bayes",
+            event_threshold=args.threshold,
+        )
+
+    result = score_video_pure_cv(
+        target,
+        model_path=args.model,
+        settings=decoder_settings,
+        device=args.device,
+        target_fps=float(args.fps),
+        save_cache_path=args.save_cache,
+    )
+    payload = result.model_dump(mode="json")
+
+    if args.json_out:
+        out_path = Path(args.json_out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(payload, indent=2, default=str) + "\n", encoding="utf-8")
+
+    if getattr(args, "json", False):
+        print(json.dumps(payload, indent=2, default=str))
+    else:
+        print(format_pure_cv_summary(result))
     return 0
 
 
@@ -684,7 +733,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # analyze
     p_analyze = sub.add_parser("analyze", help="Analyze a local video file, event JSON, or YouTube URL.")
-    p_analyze.add_argument("video_or_url", help="Path to MP4/MOV/JSON or YouTube URL.")
+    p_analyze.add_argument("video_or_url", help="Path to MP4/MOV/JSON/NPZ or YouTube URL.")
     p_analyze.add_argument("--profile", choices=["cloud", "local"], default=None)
     p_analyze.add_argument("--ruleset", choices=["ibjjf", "adcc", "sparring"], default="ibjjf")
     p_analyze.add_argument("--uniform", choices=["gi", "nogi"], default="gi")
@@ -692,8 +741,40 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--age", choices=["juvenile", "adult", "master"], default="master")
     p_analyze.add_argument("--locked-athlete", choices=["A", "B", "none"], default="A")
     p_analyze.add_argument("--sample-fps", type=float, default=0.5)
+    p_analyze.add_argument(
+        "--cv-only",
+        action="store_true",
+        help="Run $0.00 pure-CV temporal state-graph scorer instead of LLM/VLM vision providers.",
+    )
+    p_analyze.add_argument("--cv-model", default=None, help="Optional path to temporal decoder .npz checkpoint.")
+    p_analyze.add_argument("--device", default="auto", help="Compute device for --cv-only video extraction.")
     p_analyze.add_argument("--output", default=None, help="Optional JSON output file path.")
     p_analyze.set_defaults(func=_cmd_analyze)
+
+    # score-cv
+    p_score_cv = sub.add_parser(
+        "score-cv",
+        help="Score a raw/masked match video or cached features.npz end-to-end at $0.00 API cost.",
+    )
+    p_score_cv.add_argument("path", help="Path to MP4/MOV video or cached features.npz file.")
+    p_score_cv.add_argument(
+        "--model",
+        default=None,
+        help="Optional path to temporal decoder .npz checkpoint (falls back gracefully if absent).",
+    )
+    p_score_cv.add_argument("--json-out", default=None, help="Optional path to write full JSON tally output.")
+    p_score_cv.add_argument("--device", default="auto", help="Compute device for video extraction (auto/cpu/cuda/mps).")
+    p_score_cv.add_argument("--fps", type=float, default=6.0, help="Target extraction FPS for video inputs (default 6.0).")
+    p_score_cv.add_argument(
+        "--decoder",
+        choices=["joint_bayes", "marginal_median", "hard_sum"],
+        default=None,
+        help="Optional DP decoder mode override.",
+    )
+    p_score_cv.add_argument("--threshold", type=float, default=None, help="Optional event probability threshold.")
+    p_score_cv.add_argument("--save-cache", default=None, help="Optional path to save extracted features.npz.")
+    p_score_cv.add_argument("--json", action="store_true", help="Print JSON output to stdout instead of summary table.")
+    p_score_cv.set_defaults(func=_cmd_score_cv)
 
     # index
     p_index = sub.add_parser("index", help="Build or extend versioned IBJJF + CTA knowledge indexes.")
