@@ -7572,11 +7572,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         is_reel_focus = tab.strip().lower() == "reel" or best_reel is not None
         ath_a = str((match.get("athlete_a") or {}).get("name") or "").strip()
         ath_b = str((match.get("athlete_b") or {}).get("name") or "").strip()
-        match_label = (
-            f"{ath_a} vs. {ath_b}"
-            if ath_a and ath_b
-            else str(match.get("title") or match.get("pill") or "Match Breakdown").strip()
-        )
+        generic_names = {"athlete a", "athlete b", "competitor a", "competitor b", ""}
+        if ath_a.lower() not in generic_names and ath_b.lower() not in generic_names:
+            match_label = f"{ath_a} vs. {ath_b}"
+        else:
+            match_label = (
+                str(match.get("title") or match.get("pill") or "").strip()
+                or (f"{ath_a} vs. {ath_b}" if ath_a and ath_b else "Match Breakdown")
+            )
         title = f"{match_label} | Highlight Reel" if is_reel_focus else f"{match_label} | RollMetrics"
         description = (
             f"Watch the highlight reel and full match breakdown of {match_label} on RollMetrics."
@@ -7596,7 +7599,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "title": title,
             "description": description,
             "canonical_url": f"{base_url}/share/{token}{tab_suffix}",
-            "og_image_url": f"{base_url}/api/share/{token}/og-card.jpg?v=2-{reel_ver}{img_tab}",
+            "og_image_url": f"{base_url}/api/share/{token}/og-card.jpg?v=3-{reel_ver}{img_tab}",
             "oembed_url": f"{base_url}/api/share/{token}/oembed.json{tab_suffix}",
         }
 
@@ -7690,11 +7693,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else "noreel"
         )
         variant = "reel" if is_reel_focus else "match"
-        card_path = poster_dir / f"og_share_v2_{match_id}_{variant}_{reel_tag}.jpg"
+        card_path = poster_dir / f"og_share_v3_{match_id}_{variant}_{reel_tag}.jpg"
 
         if not card_path.is_file() or card_path.stat().st_size < 2000:
+            from rollmetrics.video.highlight_reel import select_highlight_clips
             from rollmetrics.video.og_card import (
-                extract_preview_frame_to_jpeg,
+                extract_best_hero_frame,
                 render_share_og_card,
             )
 
@@ -7703,68 +7707,90 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             gcs_token = _get_gcs_bearer_token() if bucket else None
             gcs_headers = f"Authorization: Bearer {gcs_token}\r\n" if gcs_token else None
 
-            reel_frame_path: Path | None = None
-            if isinstance(best_reel, dict) and best_reel.get("filename"):
-                rname = str(best_reel["filename"])
-                r_cache = poster_dir / f"reel_frame_{match_id}_{reel_tag}.jpg"
-                if r_cache.is_file() and r_cache.stat().st_size >= 1000:
-                    reel_frame_path = r_cache
-                else:
-                    local_reel = (app_cfg.runtime_dir / "renders" / rname).resolve()
-                    r_dur = float(best_reel.get("duration_sec") or 20.0)
-                    r_seek = max(2.0, min(18.0, r_dur * 0.28))
-                    if local_reel.is_file() and local_reel.stat().st_size > 1024:
-                        reel_frame_path = extract_preview_frame_to_jpeg(
-                            str(local_reel),
-                            r_cache,
-                            seek_sec=r_seek,
-                            ffmpeg_bin=ffmpeg_bin,
-                        )
-                    elif bucket and gcs_headers:
-                        reel_frame_path = extract_preview_frame_to_jpeg(
-                            f"https://storage.googleapis.com/{bucket}/renders/{rname}",
-                            r_cache,
-                            seek_sec=r_seek,
-                            headers=gcs_headers,
-                            ffmpeg_bin=ffmpeg_bin,
-                        )
+            raw_dur = match.get("duration_sec") or match.get("video_duration_sec")
+            vid_dur = float(raw_dur) if isinstance(raw_dur, (int, float)) and raw_dur > 0 else None
+            clips = select_highlight_clips(
+                list(match.get("events") or []),
+                video_duration_sec=vid_dur,
+                athlete_a_name=str((match.get("athlete_a") or {}).get("name") or "Athlete A"),
+                athlete_b_name=str((match.get("athlete_b") or {}).get("name") or "Athlete B"),
+            )
+            chosen_clips = [c for c in clips if c.selected][:6]
+            if chosen_clips:
+                match_peaks = [
+                    (round(0.5 * (c.start_sec + c.end_sec), 1), float(c.priority))
+                    for c in chosen_clips
+                ]
+            else:
+                dur_ref = vid_dur or 120.0
+                match_peaks = [
+                    (round(dur_ref * frac, 1), 50.0)
+                    for frac in (0.18, 0.36, 0.54, 0.72, 0.86)
+                ]
 
             action_frame_path: Path | None = None
-            match_poster = poster_dir / f"{match_id}.jpg"
-            if match_poster.is_file() and match_poster.stat().st_size >= 1000:
-                action_frame_path = match_poster
-            elif reel_frame_path is None:
-                events = match.get("events") if isinstance(match.get("events"), list) else []
-                seek_match = 30.0
-                if events and isinstance(events[0], dict):
-                    mid_ev = events[min(len(events) - 1, max(0, len(events) // 2))]
-                    if isinstance(mid_ev, dict) and float(mid_ev.get("video_sec") or 0) > 1.0:
-                        seek_match = float(mid_ev["video_sec"])
-                local_vid = _try_resolve_local_media_video(
-                    match.get("video_path"), app_cfg, match_id=match_id
+            reel_frame_path: Path | None = None
+            focus_box: tuple[float, float, float, float] | None = None
+
+            # 1. Prefer native 16:9 HD peak highlight frames scored by ONNX posture + sharpness + priority
+            local_vid = _try_resolve_local_media_video(
+                match.get("video_path"), app_cfg, match_id=match_id
+            )
+            match_src: str | None = None
+            match_headers: str | None = None
+            if local_vid is not None:
+                match_src = str(local_vid)
+            elif bucket and gcs_headers:
+                gcs_obj = str(match.get("gcs_object") or f"matches/{match_id}.mp4").lstrip("/")
+                match_src = f"https://storage.googleapis.com/{bucket}/{gcs_obj}"
+                match_headers = gcs_headers
+
+            if match_src is not None:
+                picked = extract_best_hero_frame(
+                    match_src,
+                    poster_dir,
+                    prefix=f"hero_m_{match_id}",
+                    timestamps_with_priority=match_peaks,
+                    headers=match_headers,
+                    ffmpeg_bin=ffmpeg_bin,
                 )
-                if local_vid is not None:
-                    action_frame_path = extract_preview_frame_to_jpeg(
-                        str(local_vid),
-                        match_poster,
-                        seek_sec=seek_match,
-                        ffmpeg_bin=ffmpeg_bin,
-                    )
+                if picked is not None:
+                    action_frame_path, focus_box = picked
+
+            # 2. Fallback to multi-frame hero selection across the highlight reel itself
+            if action_frame_path is None and isinstance(best_reel, dict) and best_reel.get("filename"):
+                rname = str(best_reel["filename"])
+                r_dur = max(6.0, float(best_reel.get("duration_sec") or 24.0))
+                reel_peaks = [
+                    (round(r_dur * frac, 1), 60.0 + (20.0 if frac >= 0.75 else 0.0))
+                    for frac in (0.12, 0.26, 0.42, 0.58, 0.74, 0.88)
+                ]
+                local_reel = (app_cfg.runtime_dir / "renders" / rname).resolve()
+                reel_src: str | None = None
+                reel_headers: str | None = None
+                if local_reel.is_file() and local_reel.stat().st_size > 1024:
+                    reel_src = str(local_reel)
                 elif bucket and gcs_headers:
-                    gcs_obj = str(match.get("gcs_object") or f"matches/{match_id}.mp4").lstrip("/")
-                    action_frame_path = extract_preview_frame_to_jpeg(
-                        f"https://storage.googleapis.com/{bucket}/{gcs_obj}",
-                        match_poster,
-                        seek_sec=seek_match,
-                        headers=gcs_headers,
+                    reel_src = f"https://storage.googleapis.com/{bucket}/renders/{rname}"
+                    reel_headers = gcs_headers
+                if reel_src is not None:
+                    picked_reel = extract_best_hero_frame(
+                        reel_src,
+                        poster_dir,
+                        prefix=f"hero_r_{match_id}_{reel_tag}",
+                        timestamps_with_priority=reel_peaks,
+                        headers=reel_headers,
                         ffmpeg_bin=ffmpeg_bin,
                     )
+                    if picked_reel is not None:
+                        reel_frame_path, focus_box = picked_reel
 
             render_share_og_card(
                 card_path,
                 match=match,
                 action_frame_path=action_frame_path,
                 reel_frame_path=reel_frame_path,
+                focus_box=focus_box,
                 is_reel_focus=is_reel_focus,
             )
 
