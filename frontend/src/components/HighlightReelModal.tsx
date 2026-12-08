@@ -27,6 +27,7 @@ interface HighlightReelModalProps {
   onClose: () => void;
   onReelReady?: (matchId: string, reel: HighlightReelJobResponse) => void;
   googleClientId?: string;
+  defaultCustomizeOpen?: boolean;
 }
 
 function fmtSec(sec: number): string {
@@ -41,6 +42,7 @@ export function HighlightReelModal({
   onClose,
   onReelReady,
   googleClientId,
+  defaultCustomizeOpen = false,
 }: HighlightReelModalProps) {
   const [athleteFilter, setAthleteFilter] = useState<HighlightAthleteFilter>("both");
   const [aspectRatio, setAspectRatio] = useState<HighlightAspectRatio>("9:16");
@@ -485,6 +487,33 @@ export function HighlightReelModal({
 
   const isRendering = submitting || job?.status === "queued" || job?.status === "rendering";
   const isReady = job?.status === "completed" && Boolean(job.url);
+  const needsSourceAttach =
+    !loadingPlan &&
+    !planError &&
+    !attaching &&
+    !isRendering &&
+    !isReady &&
+    !renderError &&
+    (videoSource === "youtube" || videoSource === "unavailable");
+
+  const renderSoundtrackRow = () => (
+    <div className="highlight-control-group">
+      <span className="highlight-control-label">Music</span>
+      <div className="highlight-pill-row">
+        {MUSIC_TRACK_OPTIONS.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            className={`mini-btn ${musicTrack === opt.id ? "active-pill" : ""}`}
+            data-testid={`reel-music-${opt.id}`}
+            onClick={() => setMusicTrack(opt.id)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   const renderAttachActions = (opts?: { showYoutubeLink?: boolean; disabled?: boolean }) => {
     const isDisabled = Boolean(opts?.disabled || attaching || isRendering);
@@ -586,7 +615,7 @@ export function HighlightReelModal({
       >
         <div className="lightbox-header">
           <div style={{ minWidth: 0 }}>
-            <div className="lightbox-title">Match Highlight Reel</div>
+            <div className="lightbox-title">Highlight Reel</div>
             <div className="reference-modal-sub">
               {match.athlete_a.name} vs {match.athlete_b.name}
             </div>
@@ -599,230 +628,6 @@ export function HighlightReelModal({
           >
             Close
           </button>
-        </div>
-
-        <div className="highlight-reel-controls">
-          <div className="highlight-control-group">
-            <span className="highlight-control-label">Format</span>
-            <div className="highlight-pill-row">
-              <button
-                type="button"
-                className={`mini-btn ${aspectRatio === "9:16" ? "active-pill" : ""}`}
-                data-testid="reel-aspect-916"
-                onClick={() => setAspectRatio("9:16")}
-              >
-                9:16 Vertical
-              </button>
-              <button
-                type="button"
-                className={`mini-btn ${aspectRatio === "16:9" ? "active-pill" : ""}`}
-                data-testid="reel-aspect-169"
-                onClick={() => setAspectRatio("16:9")}
-              >
-                16:9 Landscape
-              </button>
-            </div>
-          </div>
-
-          <div className="highlight-control-group">
-            <span className="highlight-control-label">Focus Athlete</span>
-            <div className="highlight-pill-row">
-              <button
-                type="button"
-                className={`mini-btn ${athleteFilter === "both" ? "active-pill" : ""}`}
-                data-testid="reel-filter-both"
-                onClick={() => setAthleteFilter("both")}
-              >
-                Both
-              </button>
-              <button
-                type="button"
-                className={`mini-btn ${athleteFilter === "A" ? "active-pill" : ""}`}
-                data-testid="reel-filter-a"
-                onClick={() => setAthleteFilter("A")}
-              >
-                {match.athlete_a.name}
-              </button>
-              <button
-                type="button"
-                className={`mini-btn ${athleteFilter === "B" ? "active-pill" : ""}`}
-                data-testid="reel-filter-b"
-                onClick={() => setAthleteFilter("B")}
-              >
-                {match.athlete_b.name}
-              </button>
-            </div>
-          </div>
-
-          <div className="highlight-control-group">
-            <span className="highlight-control-label">Soundtrack</span>
-            <div className="highlight-pill-row">
-              {MUSIC_TRACK_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`mini-btn ${musicTrack === opt.id ? "active-pill" : ""}`}
-                  data-testid={`reel-music-${opt.id}`}
-                  onClick={() => setMusicTrack(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <details className="highlight-advanced-details" data-testid="reel-options-details">
-            <summary className="highlight-advanced-summary">Reel Options</summary>
-            <div className="highlight-toggles">
-              <label className="highlight-toggle-item">
-                <input
-                  type="checkbox"
-                  checked={smartCrop}
-                  data-testid="reel-toggle-crop"
-                  onChange={(e) => setSmartCrop(e.target.checked)}
-                />
-                <span>Follow action</span>
-              </label>
-              <label className="highlight-toggle-item">
-                <input
-                  type="checkbox"
-                  checked={keepAudio}
-                  data-testid="reel-toggle-audio"
-                  onChange={(e) => setKeepAudio(e.target.checked)}
-                />
-                <span>Keep mat audio</span>
-              </label>
-              <label className="highlight-toggle-item">
-                <input
-                  type="checkbox"
-                  checked={showOverlays}
-                  data-testid="reel-toggle-overlays"
-                  onChange={(e) => setShowOverlays(e.target.checked)}
-                />
-                <span>Move tags</span>
-              </label>
-              <label className="highlight-toggle-item">
-                <input
-                  type="checkbox"
-                  checked={showWatermark}
-                  data-testid="reel-toggle-watermark"
-                  onChange={(e) => setShowWatermark(e.target.checked)}
-                />
-                <span>RollMetrics watermark</span>
-              </label>
-              <label className="highlight-toggle-item">
-                <input
-                  type="checkbox"
-                  checked={includeAll}
-                  data-testid="reel-toggle-all"
-                  onChange={(e) => setIncludeAll(e.target.checked)}
-                />
-                <span>Include all moments</span>
-              </label>
-            </div>
-          </details>
-        </div>
-
-        <div className="highlight-clips-section">
-          <div className="highlight-clips-header">
-            <span>
-              Clips ({selectedClips.length}/{clips.length})
-            </span>
-            <span data-testid="reel-total-duration">Est. {totalSelectedDuration.toFixed(1)}s</span>
-          </div>
-
-          {loadingPlan ? (
-            <div className="highlight-empty-state">Selecting top match moments...</div>
-          ) : planError ? (
-            <div className="highlight-error-banner" role="alert">
-              {planError}
-            </div>
-          ) : (
-            <div className="highlight-clip-list" data-testid="reel-clip-list">
-              {clips.map((clip, idx) => (
-                <div
-                  key={`${clip.event_id}-${idx}`}
-                  className={`highlight-clip-row ${clip.selected ? "selected" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={clip.selected}
-                    aria-label={`Include ${clip.call}`}
-                    data-testid={`reel-clip-checkbox-${idx}`}
-                    onChange={() => toggleClip(idx)}
-                  />
-                  <div className="highlight-clip-main">
-                    <div className="highlight-clip-top">
-                      <strong>{clip.call}</strong>
-                      <div className="highlight-clip-top-right">
-                        <span className="highlight-clip-time" data-testid={`reel-clip-time-${idx}`}>
-                          {fmtSec(clip.start_sec)} - {fmtSec(clip.end_sec)}
-                        </span>
-                        <span className="highlight-clip-dur">{clip.duration_sec.toFixed(1)}s</span>
-                        <button
-                          type="button"
-                          className="highlight-trim-btn"
-                          data-testid={`reel-clip-trim-toggle-${idx}`}
-                          aria-expanded={expandedClipIdx === idx}
-                          onClick={() =>
-                            setExpandedClipIdx((prev) => (prev === idx ? null : idx))
-                          }
-                        >
-                          {expandedClipIdx === idx ? "Done" : "Trim"}
-                        </button>
-                      </div>
-                    </div>
-                    {expandedClipIdx === idx && (
-                      <div className="highlight-clip-trim-row">
-                        <span className="highlight-trim-group">
-                          <span className="highlight-trim-label">In</span>
-                          <button
-                            type="button"
-                            className="highlight-trim-btn"
-                            data-testid={`reel-clip-trim-start-minus-${idx}`}
-                            aria-label={`Trim clip ${idx + 1} start earlier by 1 second`}
-                            onClick={() => nudgeClipTrim(idx, "start", -1)}
-                          >
-                            -1s
-                          </button>
-                          <button
-                            type="button"
-                            className="highlight-trim-btn"
-                            data-testid={`reel-clip-trim-start-plus-${idx}`}
-                            aria-label={`Trim clip ${idx + 1} start later by 1 second`}
-                            onClick={() => nudgeClipTrim(idx, "start", 1)}
-                          >
-                            +1s
-                          </button>
-                        </span>
-                        <span className="highlight-trim-group">
-                          <span className="highlight-trim-label">Out</span>
-                          <button
-                            type="button"
-                            className="highlight-trim-btn"
-                            data-testid={`reel-clip-trim-end-minus-${idx}`}
-                            aria-label={`Trim clip ${idx + 1} end earlier by 1 second`}
-                            onClick={() => nudgeClipTrim(idx, "end", -1)}
-                          >
-                            -1s
-                          </button>
-                          <button
-                            type="button"
-                            className="highlight-trim-btn"
-                            data-testid={`reel-clip-trim-end-plus-${idx}`}
-                            aria-label={`Trim clip ${idx + 1} end later by 1 second`}
-                            onClick={() => nudgeClipTrim(idx, "end", 1)}
-                          >
-                            +1s
-                          </button>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         <input
@@ -838,6 +643,16 @@ export function HighlightReelModal({
             }
           }}
         />
+
+        {loadingPlan && (
+          <div className="highlight-empty-state">Selecting top match moments...</div>
+        )}
+
+        {!loadingPlan && planError && (
+          <div className="highlight-error-banner" role="alert">
+            {planError}
+          </div>
+        )}
 
         {attaching && (
           <div className="highlight-progress-box" data-testid="reel-attach-progress">
@@ -884,7 +699,7 @@ export function HighlightReelModal({
         {isRendering && (
           <div className="highlight-progress-box" data-testid="reel-progress-box">
             <div className="highlight-progress-meta">
-              <span>{job?.stage || "Starting render..."}</span>
+              <span>{job?.stage || "Making your highlight reel..."}</span>
               <span>{job?.progress ?? 5}%</span>
             </div>
             <div className="upload-progress-track">
@@ -896,59 +711,20 @@ export function HighlightReelModal({
           </div>
         )}
 
-        {!loadingPlan &&
-          !planError &&
-          !attaching &&
-          !isRendering &&
-          !isReady &&
-          !renderError &&
-          videoSource === "youtube" && (
-            <div className="highlight-info-banner" data-testid="reel-source-notice">
-              <div>
-                Optional: attach a local MP4 for faster rendering.
-              </div>
-              {renderAttachActions()}
+        {needsSourceAttach && videoSource === "unavailable" && (
+          <div className="highlight-error-banner" role="alert" data-testid="reel-source-notice">
+            <div>
+              Source MP4 is unavailable for this match. Attach the video file to make a highlight
+              reel.
             </div>
-          )}
-
-        {!loadingPlan &&
-          !planError &&
-          !attaching &&
-          !isRendering &&
-          !isReady &&
-          !renderError &&
-          videoSource === "unavailable" && (
-            <div className="highlight-error-banner" role="alert" data-testid="reel-source-notice">
-              <div>
-                Source MP4 is unavailable for this match. Attach the MP4 file directly to generate a
-                highlight reel.
-              </div>
-              {renderAttachActions()}
-            </div>
-          )}
+            {renderAttachActions()}
+          </div>
+        )}
 
         {renderError && (
           <div className="highlight-error-banner" role="alert" data-testid="reel-error">
             <div>{renderError}</div>
             {renderAttachActions({ showYoutubeLink: true, disabled: attaching || isRendering })}
-          </div>
-        )}
-
-        {savedReels.length > 1 && (
-          <div className="highlight-saved-bar" data-testid="reel-saved-list">
-            <span className="highlight-control-label">Saved Reels</span>
-            <div className="highlight-pill-row">
-              {savedReels.map((reel) => (
-                <button
-                  key={reel.filename}
-                  type="button"
-                  className={`mini-btn ${job?.filename === reel.filename ? "active-pill" : ""}`}
-                  onClick={() => setJob({ ...reel, cached: true })}
-                >
-                  {reel.aspect_ratio} · {reel.duration_sec.toFixed(1)}s
-                </button>
-              ))}
-            </div>
           </div>
         )}
 
@@ -963,45 +739,301 @@ export function HighlightReelModal({
               src={withAuthUrl(job.url)}
             />
             <div className="highlight-preview-actions">
-              <span className="highlight-ready-meta">
-                {job.clip_count} clips · {job.duration_sec.toFixed(1)}s
-              </span>
               <a
                 href={withAuthUrl(job.download_url)}
                 download={job.filename}
-                className="analyze-trigger-btn"
+                className="inline-reel-download-btn"
                 data-testid="reel-download-btn"
-                style={{ textDecoration: "none", padding: "0.45rem 0.9rem", fontSize: "0.82rem" }}
               >
-                Download MP4
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Download</span>
               </a>
+              <button
+                type="button"
+                className="inline-reel-edit-btn"
+                data-testid="reel-generate-btn"
+                disabled={attaching || isRendering || loadingPlan || selectedClips.length === 0}
+                onClick={() => void handleGenerate()}
+              >
+                Remake
+              </button>
             </div>
           </div>
         )}
 
-        <div className="highlight-modal-footer">
-          <button
-            type="button"
-            className="analyze-trigger-btn"
-            data-testid="reel-generate-btn"
-            disabled={
-              attaching ||
-              isRendering ||
-              loadingPlan ||
-              selectedClips.length === 0 ||
-              (videoSource === "unavailable" && !isReady)
-            }
-            onClick={() => void handleGenerate()}
+        {!loadingPlan && !planError && !isReady && (
+          <div className="highlight-quick-stage" data-testid="reel-quick-stage">
+            <div className="highlight-quick-summary">
+              {clips.length > 0
+                ? "Auto-cuts the best moments into a vertical highlight reel."
+                : "No highlight moments detected yet."}
+            </div>
+
+            <button
+              type="button"
+              className="highlight-primary-cta"
+              data-testid="reel-generate-btn"
+              disabled={
+                attaching ||
+                isRendering ||
+                loadingPlan ||
+                selectedClips.length === 0 ||
+                videoSource === "unavailable"
+              }
+              onClick={() => void handleGenerate()}
+            >
+              {attaching
+                ? "Attaching MP4..."
+                : isRendering
+                  ? "Making Reel..."
+                  : "Make Highlight Reel"}
+            </button>
+          </div>
+        )}
+
+        {needsSourceAttach && videoSource === "youtube" && (
+          <div className="highlight-info-banner" data-testid="reel-source-notice">
+            <div>Optional: attach a local MP4 for faster rendering.</div>
+            {renderAttachActions()}
+          </div>
+        )}
+
+        {!loadingPlan && !planError && (
+          <details
+            className="highlight-customize-details"
+            data-testid="reel-customize-details"
+            open={defaultCustomizeOpen || undefined}
           >
-            {attaching
-              ? "Attaching MP4..."
-              : isRendering
-                ? "Rendering Reel..."
-                : isReady
-                  ? "Re-render Reel"
-                  : "Generate Highlight Reel"}
-          </button>
-        </div>
+            <summary className="highlight-advanced-summary" data-testid="reel-customize-toggle">
+              Customize clips & options
+            </summary>
+            <div className="highlight-customize-body">
+              {renderSoundtrackRow()}
+
+              <div className="highlight-control-group">
+                <span className="highlight-control-label">Format</span>
+                <div className="highlight-pill-row">
+                  <button
+                    type="button"
+                    className={`mini-btn ${aspectRatio === "9:16" ? "active-pill" : ""}`}
+                    data-testid="reel-aspect-916"
+                    onClick={() => setAspectRatio("9:16")}
+                  >
+                    9:16 Vertical
+                  </button>
+                  <button
+                    type="button"
+                    className={`mini-btn ${aspectRatio === "16:9" ? "active-pill" : ""}`}
+                    data-testid="reel-aspect-169"
+                    onClick={() => setAspectRatio("16:9")}
+                  >
+                    16:9 Landscape
+                  </button>
+                </div>
+              </div>
+
+              <div className="highlight-control-group">
+                <span className="highlight-control-label">Focus Athlete</span>
+                <div className="highlight-pill-row">
+                  <button
+                    type="button"
+                    className={`mini-btn ${athleteFilter === "both" ? "active-pill" : ""}`}
+                    data-testid="reel-filter-both"
+                    onClick={() => setAthleteFilter("both")}
+                  >
+                    Both
+                  </button>
+                  <button
+                    type="button"
+                    className={`mini-btn ${athleteFilter === "A" ? "active-pill" : ""}`}
+                    data-testid="reel-filter-a"
+                    onClick={() => setAthleteFilter("A")}
+                  >
+                    {match.athlete_a.name}
+                  </button>
+                  <button
+                    type="button"
+                    className={`mini-btn ${athleteFilter === "B" ? "active-pill" : ""}`}
+                    data-testid="reel-filter-b"
+                    onClick={() => setAthleteFilter("B")}
+                  >
+                    {match.athlete_b.name}
+                  </button>
+                </div>
+              </div>
+
+              <div className="highlight-clips-section">
+                <div className="highlight-clips-header">
+                  <span>
+                    Clips ({selectedClips.length}/{clips.length})
+                  </span>
+                  <span data-testid="reel-total-duration">
+                    Est. {totalSelectedDuration.toFixed(1)}s
+                  </span>
+                </div>
+                <div className="highlight-clip-list" data-testid="reel-clip-list">
+                  {clips.map((clip, idx) => (
+                    <div
+                      key={`${clip.event_id}-${idx}`}
+                      className={`highlight-clip-row ${clip.selected ? "selected" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={clip.selected}
+                        aria-label={`Include ${clip.call}`}
+                        data-testid={`reel-clip-checkbox-${idx}`}
+                        onChange={() => toggleClip(idx)}
+                      />
+                      <div className="highlight-clip-main">
+                        <div className="highlight-clip-top">
+                          <strong>{clip.call}</strong>
+                          <div className="highlight-clip-top-right">
+                            <span
+                              className="highlight-clip-time"
+                              data-testid={`reel-clip-time-${idx}`}
+                            >
+                              {fmtSec(clip.start_sec)} - {fmtSec(clip.end_sec)}
+                            </span>
+                            <span className="highlight-clip-dur">
+                              {clip.duration_sec.toFixed(1)}s
+                            </span>
+                            <button
+                              type="button"
+                              className="highlight-trim-btn"
+                              data-testid={`reel-clip-trim-toggle-${idx}`}
+                              aria-expanded={expandedClipIdx === idx}
+                              onClick={() =>
+                                setExpandedClipIdx((prev) => (prev === idx ? null : idx))
+                              }
+                            >
+                              {expandedClipIdx === idx ? "Done" : "Trim"}
+                            </button>
+                          </div>
+                        </div>
+                        {expandedClipIdx === idx && (
+                          <div className="highlight-clip-trim-row">
+                            <span className="highlight-trim-group">
+                              <span className="highlight-trim-label">In</span>
+                              <button
+                                type="button"
+                                className="highlight-trim-btn"
+                                data-testid={`reel-clip-trim-start-minus-${idx}`}
+                                aria-label={`Trim clip ${idx + 1} start earlier by 1 second`}
+                                onClick={() => nudgeClipTrim(idx, "start", -1)}
+                              >
+                                -1s
+                              </button>
+                              <button
+                                type="button"
+                                className="highlight-trim-btn"
+                                data-testid={`reel-clip-trim-start-plus-${idx}`}
+                                aria-label={`Trim clip ${idx + 1} start later by 1 second`}
+                                onClick={() => nudgeClipTrim(idx, "start", 1)}
+                              >
+                                +1s
+                              </button>
+                            </span>
+                            <span className="highlight-trim-group">
+                              <span className="highlight-trim-label">Out</span>
+                              <button
+                                type="button"
+                                className="highlight-trim-btn"
+                                data-testid={`reel-clip-trim-end-minus-${idx}`}
+                                aria-label={`Trim clip ${idx + 1} end earlier by 1 second`}
+                                onClick={() => nudgeClipTrim(idx, "end", -1)}
+                              >
+                                -1s
+                              </button>
+                              <button
+                                type="button"
+                                className="highlight-trim-btn"
+                                data-testid={`reel-clip-trim-end-plus-${idx}`}
+                                aria-label={`Trim clip ${idx + 1} end later by 1 second`}
+                                onClick={() => nudgeClipTrim(idx, "end", 1)}
+                              >
+                                +1s
+                              </button>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {savedReels.length > 1 && (
+                <div className="highlight-saved-bar" data-testid="reel-saved-list">
+                  <span className="highlight-control-label">Saved Reels</span>
+                  <div className="highlight-pill-row">
+                    {savedReels.map((reel) => (
+                      <button
+                        key={reel.filename}
+                        type="button"
+                        className={`mini-btn ${job?.filename === reel.filename ? "active-pill" : ""}`}
+                        onClick={() => setJob({ ...reel, cached: true })}
+                      >
+                        {reel.aspect_ratio} · {reel.duration_sec.toFixed(1)}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="highlight-toggles" data-testid="reel-options-details">
+                <label className="highlight-toggle-item">
+                  <input
+                    type="checkbox"
+                    checked={smartCrop}
+                    data-testid="reel-toggle-crop"
+                    onChange={(e) => setSmartCrop(e.target.checked)}
+                  />
+                  <span>Follow action</span>
+                </label>
+                <label className="highlight-toggle-item">
+                  <input
+                    type="checkbox"
+                    checked={keepAudio}
+                    data-testid="reel-toggle-audio"
+                    onChange={(e) => setKeepAudio(e.target.checked)}
+                  />
+                  <span>Keep mat audio</span>
+                </label>
+                <label className="highlight-toggle-item">
+                  <input
+                    type="checkbox"
+                    checked={showOverlays}
+                    data-testid="reel-toggle-overlays"
+                    onChange={(e) => setShowOverlays(e.target.checked)}
+                  />
+                  <span>Move tags</span>
+                </label>
+                <label className="highlight-toggle-item">
+                  <input
+                    type="checkbox"
+                    checked={showWatermark}
+                    data-testid="reel-toggle-watermark"
+                    onChange={(e) => setShowWatermark(e.target.checked)}
+                  />
+                  <span>RollMetrics watermark</span>
+                </label>
+                <label className="highlight-toggle-item">
+                  <input
+                    type="checkbox"
+                    checked={includeAll}
+                    data-testid="reel-toggle-all"
+                    onChange={(e) => setIncludeAll(e.target.checked)}
+                  />
+                  <span>Include all moments</span>
+                </label>
+              </div>
+            </div>
+          </details>
+        )}
       </div>
     </div>
   );

@@ -330,6 +330,7 @@ export interface ShowcaseMatch {
   direct_video_url?: string;
   poster_url?: string;
   video_path?: string;
+  highlight_reel?: HighlightReelJobResponse | null;
   coach_summary?: CoachSummary;
   events: ShowcaseEvent[];
 }

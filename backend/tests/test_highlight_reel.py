@@ -2676,3 +2676,212 @@ def test_highlight_reel_additional_tracker_and_error_coverage(
         music_track="boom_bap",
     )
     assert out_mix_fb.is_file() and res_fb["size_bytes"] > 1000
+
+
+def test_match_payload_and_share_link_expose_ready_highlight_reel_and_auto_prerender(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import time
+
+    from fastapi.testclient import TestClient
+    from rollmetrics import main as main_mod
+    from rollmetrics.config import Settings
+    from rollmetrics.main import create_app
+    from rollmetrics.storage import RuntimeStateStore
+    from rollmetrics.video.highlight_reel import RENDER_PIPELINE_VERSION
+
+    rt = tmp_path / "runtime"
+    matches_dir = rt / "matches"
+    renders_dir = rt / "renders"
+    matches_dir.mkdir(parents=True, exist_ok=True)
+    renders_dir.mkdir(parents=True, exist_ok=True)
+
+    src_mp4 = matches_dir / "readyMatch1.mp4"
+    src_mp4.write_bytes(b"M" * 4096)
+
+    match_record = {
+        "id": "readyMatch1",
+        "title": "Kory vs Keyfer",
+        "owner_email": "coach@example.com",
+        "private_to_owner": True,
+        "video_path": str(src_mp4),
+        "video_url": "/api/matches/readyMatch1/video",
+        "video_duration_sec": 120.0,
+        "athlete_a": {"name": "Kory", "belt": "purple", "gi": "white"},
+        "athlete_b": {"name": "Keyfer", "belt": "purple", "gi": "blue"},
+        "events": [
+            {
+                "id": "ev1",
+                "video_sec": 35.0,
+                "actor": "A",
+                "call": "+2 PTS",
+                "detail": "Takedown",
+                "pts_a": 2,
+                "pts_b": 0,
+            }
+        ],
+    }
+    (matches_dir / "readyMatch1.json").write_text(json.dumps(match_record), encoding="utf-8")
+
+    reel_file = renders_dir / "reel_readyMatch1_abc123.mp4"
+    reel_file.write_bytes(b"0123456789ABCDEF" * 128)
+
+    cfg = Settings(
+        environment="test",
+        runtime_dir=rt,
+        gcs_bucket="",
+        allowlist_emails="",
+        allow_local_dev_bypass=True,
+    )
+    store = RuntimeStateStore(cfg)
+    store.put_record("matches", "readyMatch1", match_record)
+    store.put_record(
+        "highlight_reels",
+        "old_v3",
+        {
+            "job_id": "cached_old",
+            "match_id": "readyMatch1",
+            "owner_email": "secret@example.com",
+            "status": "completed",
+            "progress": 100,
+            "stage": "Ready",
+            "cached": True,
+            "filename": "reel_readyMatch1_old.mp4",
+            "url": "/api/media/reels/reel_readyMatch1_old.mp4",
+            "download_url": "/api/media/reels/reel_readyMatch1_old.mp4?download=1",
+            "aspect_ratio": "9:16",
+            "clip_count": 1,
+            "duration_sec": 10.0,
+            "renderer_version": "v3",
+            "created_at": 2000.0,
+        },
+    )
+    store.put_record(
+        "highlight_reels",
+        "abc123",
+        {
+            "job_id": "cached_abc123",
+            "match_id": "readyMatch1",
+            "owner_email": "secret@example.com",
+            "status": "completed",
+            "progress": 100,
+            "stage": "Ready",
+            "cached": True,
+            "filename": reel_file.name,
+            "url": f"/api/media/reels/{reel_file.name}",
+            "download_url": f"/api/media/reels/{reel_file.name}?download=1",
+            "aspect_ratio": "9:16",
+            "clip_count": 1,
+            "duration_sec": 12.5,
+            "renderer_version": RENDER_PIPELINE_VERSION,
+            "created_at": 1500.0,
+        },
+    )
+
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # 1. GET /api/matches attaches the latest v4 highlight reel directly onto the match payload
+    matches_resp = client.get("/api/matches")
+    assert matches_resp.status_code == 200
+    loaded = next(m for m in matches_resp.json()["matches"] if m["id"] == "readyMatch1")
+    assert loaded["highlight_reel"]["filename"] == reel_file.name
+    assert loaded["highlight_reel"]["duration_sec"] == 12.5
+    assert "owner_email" not in loaded["highlight_reel"]
+
+    # 2. Public share link exposes token-scoped reel URL and Range-streams the MP4 cleanly
+    share_created = client.post("/api/matches/readyMatch1/share")
+    assert share_created.status_code == 200
+    token = share_created.json()["token"]
+
+    shared_resp = client.get(f"/api/share/{token}")
+    assert shared_resp.status_code == 200
+    shared_reel = shared_resp.json()["match"]["highlight_reel"]
+    assert shared_reel["url"] == f"/api/share/{token}/reel"
+    assert shared_reel["download_url"] == f"/api/share/{token}/reel?download=1"
+    assert "owner_email" not in shared_reel
+
+    range_resp = client.get(f"/api/share/{token}/reel", headers={"Range": "bytes=0-15"})
+    assert range_resp.status_code == 206
+    assert range_resp.content == b"0123456789ABCDEF"
+    assert range_resp.headers["content-range"].startswith("bytes 0-15/")
+
+    dl_resp = client.get(f"/api/share/{token}/reel?download=1")
+    assert dl_resp.status_code == 200
+    assert reel_file.name in dl_resp.headers.get("content-disposition", "")
+
+    head_resp = client.head(f"/api/share/{token}/reel")
+    assert head_resp.status_code == 200
+
+    assert client.get("/api/share/does_not_exist/reel").status_code == 404
+
+    # 2b. Dynamic share oEmbed JSON, 1200x630 OG card JPEG, and HTML meta tag injection
+    from io import BytesIO
+
+    from PIL import Image
+
+    oembed_resp = client.get(f"/api/share/{token}/oembed.json?tab=reel")
+    assert oembed_resp.status_code == 200
+    oembed_data = oembed_resp.json()
+    assert "Kory vs. Keyfer" in oembed_data["title"]
+    assert "Highlight Reel" in oembed_data["title"]
+    assert f"/api/share/{token}/og-card.jpg" in oembed_data["thumbnail_url"]
+    assert oembed_data["thumbnail_width"] == 1200
+    assert oembed_data["thumbnail_height"] == 630
+
+    root_oembed = client.get(f"/oembed.json?url=https://rollmetrics.ca/share/{token}?tab=reel")
+    assert root_oembed.status_code == 200
+    assert root_oembed.json()["thumbnail_url"] == oembed_data["thumbnail_url"]
+
+    og_resp = client.get(f"/api/share/{token}/og-card.jpg?tab=reel")
+    assert og_resp.status_code == 200
+    assert og_resp.headers["content-type"].startswith("image/jpeg")
+    og_img = Image.open(BytesIO(og_resp.content))
+    assert og_img.size == (1200, 630)
+    assert client.head(f"/api/share/{token}/og-card.jpg?tab=reel").status_code == 200
+    assert client.get("/api/share/does_not_exist/og-card.jpg").status_code == 404
+
+    html_resp = client.get(f"/share/{token}?tab=reel")
+    if html_resp.status_code == 200:
+        body = html_resp.text
+        assert "Kory vs. Keyfer | Highlight Reel" in body
+        assert f"/api/share/{token}/og-card.jpg" in body
+        assert f"/api/share/{token}/oembed.json?tab=reel" in body
+
+    # 3. Background auto-pre-render renders default 9:16 reel for a newly persisted match
+    auto_mp4 = matches_dir / "autoMatch2.mp4"
+    auto_mp4.write_bytes(b"V" * 4096)
+    auto_match = {
+        **match_record,
+        "id": "autoMatch2",
+        "video_path": str(auto_mp4),
+        "video_url": "/api/matches/autoMatch2/video",
+    }
+
+    rendered_calls: list[Path] = []
+
+    def _fake_auto_render(video_path: Path, output_path: Path, **_kw: object) -> dict[str, object]:
+        assert video_path.is_file()
+        output_path.write_bytes(b"R" * 2048)
+        rendered_calls.append(output_path)
+        return {"duration_sec": 11.2, "size_bytes": 2048}
+
+    monkeypatch.setattr("rollmetrics.video.highlight_reel.render_highlight_reel", _fake_auto_render)
+    started = main_mod._schedule_default_highlight_reel(cfg, auto_match, force=True)
+    assert started is True
+
+    for _ in range(50):
+        reels_map = main_mod._resolve_latest_highlight_reels_by_match(cfg)
+        if "autoMatch2" in reels_map:
+            break
+        time.sleep(0.05)
+
+    reels_map = main_mod._resolve_latest_highlight_reels_by_match(cfg)
+    assert "autoMatch2" in reels_map
+    assert reels_map["autoMatch2"]["duration_sec"] == 11.2
+    assert len(rendered_calls) == 1
+
+    # Calling again when already cached skips re-render cleanly
+    assert main_mod._schedule_default_highlight_reel(cfg, auto_match, force=True) is False

@@ -131,6 +131,39 @@ describe("HighlightReelModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps advanced controls collapsed by default for effortless one-click creation", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 14.0,
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 24,
+          duration_sec: 14,
+          actor: "A",
+          actor_name: "Alex",
+          call: "GUARD PASS (+3)",
+          detail: "Knee cut pass",
+          score_label: "3 - 0",
+          priority: 75,
+          selected: true,
+        },
+      ],
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-quick-stage")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("reel-generate-btn")).toHaveTextContent("Make Highlight Reel");
+    const customize = screen.getByTestId("reel-customize-details") as HTMLDetailsElement;
+    expect(customize.open).toBe(false);
+  });
+
   it("loads previously saved reels immediately without regenerating", async () => {
     const savedVertical = {
       job_id: "cached_v1",

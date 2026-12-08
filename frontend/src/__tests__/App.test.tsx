@@ -1956,11 +1956,15 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     // Return to player, verify keyframes stay gated until video loadedData, and open lazy HighlightReelModal
     fireEvent.click(screen.getByTestId("admin-back-btn"));
     await waitFor(() => {
-      expect(screen.getByTestId("open-highlight-reel-btn")).toBeInTheDocument();
+      expect(screen.getByTestId("rail-tab-reel")).toBeInTheDocument();
     });
     expect(keyframeCalls).toBe(0);
     const playerVideo = document.querySelector(".video-frame video") as HTMLVideoElement;
     fireEvent.loadedData(playerVideo);
+    fireEvent.click(screen.getByTestId("rail-tab-reel"));
+    await waitFor(() => {
+      expect(screen.getByTestId("open-highlight-reel-btn")).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByTestId("open-highlight-reel-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("highlight-reel-modal")).toBeInTheDocument();
@@ -2578,6 +2582,141 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
     } finally {
       delete (window as unknown as { __RM_USE_XHR_IN_TEST__?: boolean }).__RM_USE_XHR_IN_TEST__;
       vi.stubGlobal("XMLHttpRequest", origXhr);
+    }
+  });
+
+  it("shows ready highlight reel inline on match pages and shared links, and supports one-click inline creation", async () => {
+    const origFetch = globalThis.fetch;
+    const readyReel = {
+      job_id: "cached_r1",
+      match_id: "caio_vitor_2014",
+      status: "completed" as const,
+      progress: 100,
+      stage: "Ready",
+      cached: true,
+      filename: "reel_caio_vitor_2014_abc.mp4",
+      url: "/api/media/reels/reel_caio_vitor_2014_abc.mp4",
+      download_url: "/api/media/reels/reel_caio_vitor_2014_abc.mp4?download=1",
+      aspect_ratio: "9:16" as const,
+      clip_count: 5,
+      duration_sec: 44.5,
+    };
+
+    const writeTextSpy = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextSpy },
+      configurable: true,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/bootstrap") || url.includes("/api/matches")) {
+          const resp = await origFetch(input, init);
+          if (resp.ok && !url.includes("/share")) {
+            const payload = await resp.json();
+            if (Array.isArray(payload.matches)) {
+              payload.matches = payload.matches.map((m: { id: string }) =>
+                m.id === "caio_vitor_2014"
+                  ? { ...m, highlight_reel: readyReel }
+                  : { ...m, highlight_reel: null },
+              );
+            }
+            return new Response(JSON.stringify(payload), { status: 200 });
+          }
+          return resp;
+        }
+        if (url.includes("/api/media/highlight-reel") && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({
+              ...readyReel,
+              job_id: "inline_made_1",
+              match_id: "mc9_semifinal",
+              filename: "reel_mc9_semifinal_new.mp4",
+              url: "/api/media/reels/reel_mc9_semifinal_new.mp4",
+              download_url: "/api/media/reels/reel_mc9_semifinal_new.mp4?download=1",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/share/tok_reel_share")) {
+          const base = await origFetch("/api/share/tok_share_abc", init);
+          const payload = await base.json();
+          payload.match.highlight_reel = {
+            ...readyReel,
+            url: "/api/share/tok_reel_share/reel",
+            download_url: "/api/share/tok_reel_share/reel?download=1",
+          };
+          return new Response(JSON.stringify(payload), { status: 200 });
+        }
+        return origFetch(input, init);
+      }),
+    );
+
+    try {
+      window.history.pushState({}, "", "/m/caio_vitor_2014");
+      const { unmount } = render(<App />);
+
+      // 1. Ready highlight reel banner is visible immediately on Moments without clip-count clutter
+      await waitFor(() => {
+        expect(screen.getByTestId("inline-reel-banner")).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("inline-reel-banner")).toHaveTextContent("Watch Highlight Reel");
+      expect(screen.getByTestId("inline-reel-banner")).not.toHaveTextContent("5 clips");
+
+      // 2. Clicking Watch opens the inline Reel tab with the ready video player
+      fireEvent.click(screen.getByTestId("inline-reel-watch-btn"));
+      await waitFor(() => {
+        expect(screen.getByTestId("inline-reel-video")).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("inline-reel-video")).toHaveAttribute(
+        "src",
+        "/api/media/reels/reel_caio_vitor_2014_abc.mp4",
+      );
+      expect(screen.getByTestId("inline-reel-download-btn")).toHaveAttribute(
+        "download",
+        "reel_caio_vitor_2014_abc.mp4",
+      );
+
+      // 3. Sharing while on Reel tab appends ?tab=reel so recipients land right on the reel
+      fireEvent.click(screen.getByTestId("share-match-btn"));
+      await waitFor(() => {
+        expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining("?tab=reel"));
+      });
+
+      // 4. Switch to a match without a reel yet and create one inline in a single click
+      fireEvent.change(screen.getByLabelText("Match Selector"), { target: { value: "mc9_semifinal" } });
+      await waitFor(() => {
+        expect(screen.getByTestId("inline-reel-make-btn")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId("inline-reel-make-btn"));
+      await waitFor(() => {
+        expect(screen.getByTestId("inline-reel-video")).toHaveAttribute(
+          "src",
+          "/api/media/reels/reel_mc9_semifinal_new.mp4",
+        );
+      });
+      unmount();
+
+      // 5. Public shared link with ?tab=reel lands straight on the ready inline reel without login
+      window.history.pushState({}, "", "/share/tok_reel_share?tab=reel");
+      render(<App />);
+      await waitFor(() => {
+        expect(screen.getByTestId("inline-reel-video")).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("inline-reel-video")).toHaveAttribute(
+        "src",
+        "/api/share/tok_reel_share/reel",
+      );
+      expect(screen.getByTestId("inline-reel-download-btn")).toHaveAttribute(
+        "href",
+        "/api/share/tok_reel_share/reel?download=1",
+      );
+      expect(screen.queryByTestId("open-highlight-reel-btn")).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, "", "/");
+      vi.stubGlobal("fetch", origFetch);
     }
   });
 });
