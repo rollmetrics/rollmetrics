@@ -1,0 +1,62 @@
+[
+  {
+    "file": "gallery_1.jpg",
+    "mid": "fac_cbjj_hud_chfbGb6-kEg_06468",
+    "template": "cbjj_hud",
+    "uniform": "nogi",
+    "event_name": "Bras\u00edlia IO 2026",
+    "t_sec": 257.7,
+    "pts_signal": 2,
+    "gt_score": "0-17"
+  },
+  {
+    "file": "gallery_2.jpg",
+    "mid": "fac_ibjjf_hud_1TXZKaNWtHE_05088",
+    "template": "ibjjf_hud",
+    "uniform": "gi",
+    "event_name": "Charlotte Fall IO 2026",
+    "t_sec": 150.7,
+    "pts_signal": 3,
+    "gt_score": "15-2"
+  },
+  {
+    "file": "gallery_3.jpg",
+    "mid": "fac_smoothcomp_pbjjf_SEQ03RpW5_I_19216",
+    "template": "smoothcomp_pbjjf",
+    "uniform": "nogi",
+    "event_name": "PBJJF BILBAO SPRING INTERNATIONAL OPEN",
+    "t_sec": 202.3,
+    "pts_signal": 2,
+    "gt_score": "3-19"
+  },
+  {
+    "file": "gallery_4.jpg",
+    "mid": "fac_cbjj_hud_XYDpt34co0U_20772",
+    "template": "cbjj_hud",
+    "uniform": "nogi",
+    "event_name": "Bras\u00edlia IO 2026",
+    "t_sec": 99.2,
+    "pts_signal": 4,
+    "gt_score": "10-0"
+  },
+  {
+    "file": "gallery_5.jpg",
+    "mid": "fac_ibjjf_hud_1TXZKaNWtHE_04706",
+    "template": "ibjjf_hud",
+    "uniform": "gi",
+    "event_name": "Charlotte Fall IO 2026",
+    "t_sec": 127.8,
+    "pts_signal": 3,
+    "gt_score": "9-0"
+  },
+  {
+    "file": "gallery_6.jpg",
+    "mid": "fac_cbjj_hud_KferX2roQCo_02002",
+    "template": "cbjj_hud",
+    "uniform": "nogi",
+    "event_name": "Bras\u00edlia IO 2026",
+    "t_sec": 363.2,
+    "pts_signal": 3,
+    "gt_score": "8-0"
+  }
+]
