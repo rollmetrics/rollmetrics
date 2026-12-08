@@ -238,21 +238,26 @@ def _horiz_gap(a: tuple[float, float, float, float], b: tuple[float, float, floa
 
 
 def _is_edge_occluder(box: tuple[float, float, float, float]) -> bool:
-    """Returns True for seated foreground spectator heads or lens-crossing edge occluders."""
+    """Returns True for seated corner spectator heads or lens-crossing edge occluders."""
     x0, y0, x1, y1 = box
     bw = max(0.0, x1 - x0)
     bh = max(0.0, y1 - y0)
     area = bw * bh
-    touches_edge = x0 <= 0.02 or x1 >= 0.98 or y0 <= 0.02 or y1 >= 0.95
-    if y1 >= 0.96 and area >= 0.08:
+    touches_side = x0 <= 0.025 or x1 >= 0.975
+    touches_edge = touches_side or y0 <= 0.02 or y1 >= 0.95
+    # Seated foreground spectator heads sit in the bottom-left / bottom-right corner;
+    # keep close-up athletes grappling near the bottom center of a gym mat.
+    if y1 >= 0.95 and touches_side and area >= 0.08:
         return True
-    if touches_edge and area >= 0.24:
+    if touches_side and area >= 0.24:
         return True
-    if area >= 0.44:
+    if area >= 0.54:
         return True
     if (x0 <= 0.015 or x1 >= 0.985) and area >= 0.16 and bh >= 0.45:
         return True
-    return bool(y0 <= 0.015 and y1 >= 0.95 and area >= 0.18)
+    if y0 <= 0.015 and y1 >= 0.95 and area >= 0.18:
+        return True
+    return bool(touches_edge and y0 <= 0.02 and area >= 0.24)
 
 
 def _is_background_crowd(
@@ -777,9 +782,9 @@ def _build_frame_candidates(
         ref_sim = info["ref_sim"]
         is_ref_like = info["is_ref_like"]
 
-        depth_term = 1.15 * max(0.0, min(1.0, (y1 - 0.30) / 0.48))
+        depth_term = 1.35 * max(0.0, min(1.0, (y1 - 0.30) / 0.65))
         center_term = 0.55 * math.exp(-0.5 * ((cx - 0.50) / 0.30) ** 2)
-        size_term = 0.45 * min(1.0, (area / 0.04) ** 0.5)
+        size_term = 0.85 * min(1.0, (area / 0.16) ** 0.5)
         conf_term = 0.20 * min(1.0, info["score"])
         gi_term = 0.20 * _gi_hint_compatibility(arr_rgb, [box], gi_hints)
 
@@ -842,7 +847,7 @@ def _build_frame_candidates(
             uy1 = max(bi[3], bj[3])
             uw = ux1 - ux0
             uh = uy1 - uy0
-            if uw > 0.62:
+            if uw > 0.74:
                 continue
             if (bi[1] <= 0.02 and pi["px_ar"] >= 1.95) or (bj[1] <= 0.02 and pj["px_ar"] >= 1.95):
                 continue
@@ -850,9 +855,9 @@ def _build_frame_candidates(
             ubox = (ux0, uy0, ux1, uy1)
             uarea = uw * uh
             ucx = 0.5 * (ux0 + ux1)
-            depth_term = 1.15 * max(0.0, min(1.0, (uy1 - 0.30) / 0.48))
+            depth_term = 1.35 * max(0.0, min(1.0, (uy1 - 0.30) / 0.65))
             center_term = 0.55 * math.exp(-0.5 * ((ucx - 0.50) / 0.30) ** 2)
-            size_term = 0.50 * min(1.0, (uarea / 0.05) ** 0.5)
+            size_term = 0.90 * min(1.0, (uarea / 0.18) ** 0.5)
             conf_term = 0.20 * min(1.0, 0.5 * (pi["score"] + pj["score"]))
             gi_term = 0.20 * _gi_hint_compatibility(arr_rgb, [bi, bj], gi_hints)
 
@@ -1076,6 +1081,7 @@ def _compute_smart_crop_dims(
     src_ar = float(sw) / float(sh)
     fg_ar = float(max(1, int(fg_w))) / float(max(1, int(fg_h)))
 
+    p90_w = float(np.percentile([b[2] - b[0] for b in padded_boxes], 90))
     p95_w = float(np.percentile([b[2] - b[0] for b in padded_boxes], 95))
     p95_h = float(np.percentile([b[3] - b[1] for b in padded_boxes], 95))
 
@@ -1085,6 +1091,11 @@ def _compute_smart_crop_dims(
             req_h = max(0.72, min(1.0, max(p95_h * 1.15, (p95_w * 1.15) * src_ar / fg_ar)))
             ch_norm = req_h
             cw_norm = min(1.0, ch_norm * fg_ar / src_ar)
+        elif p90_w > 0.42:
+            # Close-up wide-span grapple exceeds a strict 9:16 slice: widen crop cleanly
+            # so highlight_reel.py frames BOTH athletes head-to-toe over blurred ambient bleed.
+            ch_norm = 1.0
+            cw_norm = min(0.84, max(full_w_norm, p90_w * 1.04))
         else:
             ch_norm = 1.0
             cw_norm = full_w_norm

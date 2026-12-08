@@ -1482,9 +1482,32 @@ def render_highlight_reel(
                 audio_input_idx = 0
 
             filter_parts: list[str] = []
-            base_chain = f"{crop_filter},scale={target_w}:{target_h}:flags=lanczos,setsar=1,{sports_grade}"
+            crop_ar = float(cw) / float(max(1, ch))
+            target_ar = float(target_w) / float(max(1, target_h))
+            use_ambient_wide = aspect_ratio == "9:16" and crop_ar > (target_ar + 0.08)
+            if use_ambient_wide:
+                fg_scaled_w = target_w
+                fg_scaled_h = max(2, min(target_h, round(float(target_w) / crop_ar) & ~1))
+                bg_w = max(32, (target_w // 4) & ~1)
+                bg_h = max(32, (target_h // 4) & ~1)
+                filter_parts.append(f"[0:v]{crop_filter},split=2[vsrc_bg][vsrc_fg]")
+                filter_parts.append(
+                    f"[vsrc_bg]scale={bg_w}:{bg_h}:force_original_aspect_ratio=increase,"
+                    f"crop={bg_w}:{bg_h},gblur=sigma=10,eq=brightness=-0.26:saturation=0.60,"
+                    f"scale={target_w}:{target_h}:flags=bilinear,setsar=1[vbg]"
+                )
+                filter_parts.append(
+                    f"[vsrc_fg]scale={fg_scaled_w}:{fg_scaled_h}:flags=lanczos,setsar=1,{sports_grade}[vfg]"
+                )
+                filter_parts.append("[vbg][vfg]overlay=0:(H-h)/2:shortest=1[vcomp]")
+                base_src_lbl = "[vcomp]"
+            else:
+                base_chain = f"{crop_filter},scale={target_w}:{target_h}:flags=lanczos,setsar=1,{sports_grade}"
+                filter_parts.append(f"[0:v]{base_chain}[vcomp]")
+                base_src_lbl = "[vcomp]"
+
             if use_slow_climax:
-                filter_parts.append(f"[0:v]{base_chain},split=2[vn][vs]")
+                filter_parts.append(f"{base_src_lbl}split=2[vn][vs]")
                 filter_parts.append(f"[vn]trim=start=0:end={normal_dur:.3f},setpts=PTS-STARTPTS,fps=30[v1]")
                 filter_parts.append(
                     f"[vs]trim=start={normal_dur:.3f}:end={dur_sec:.3f},"
@@ -1492,7 +1515,7 @@ def render_highlight_reel(
                 )
                 filter_parts.append("[v1][v2]concat=n=2:v=1:a=0,fps=30[vbase]")
             else:
-                filter_parts.append(f"[0:v]{base_chain},fps=30[vbase]")
+                filter_parts.append(f"{base_src_lbl}fps=30[vbase]")
 
             if overlay_input_idx is not None:
                 if show_overlays and clip_out_dur >= 1.5:

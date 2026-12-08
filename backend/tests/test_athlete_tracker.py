@@ -267,6 +267,10 @@ def test_occluder_background_hist_and_gi_helpers() -> None:
     assert at._is_edge_occluder((0.30, 0.01, 0.55, 0.96)) is True
     # Zoomed broadcast grappling pair NOT touching edges is kept
     assert at._is_edge_occluder((0.25, 0.24, 0.85, 0.78)) is False
+    # Close-up gym mat athletes near bottom center (not corner) are kept
+    assert at._is_edge_occluder((0.22, 0.45, 0.68, 0.98)) is False
+    # Top-edge huge camera blocker is rejected
+    assert at._is_edge_occluder((0.20, 0.00, 0.80, 0.50)) is True
 
     # Background crowd filters (16:9)
     ar_16_9 = 16.0 / 9.0
@@ -542,6 +546,11 @@ def test_smart_crop_dims_full_height_vs_distant_zoom_and_aspects() -> None:
     assert cw_d % 2 == 0 and ch_d % 2 == 0
     assert ch_d >= int(720 * 0.72) - 2
     assert ch_d < 720
+
+    # Close-up wide-span grapple on 1280x720 -> 9:16 widens beyond 404x720 for ambient wide-fit
+    wide_boxes = [(0.18, 0.42, 0.74, 0.94)] * 5  # width=0.56 > 0.42
+    cw_w, ch_w = at._compute_smart_crop_dims(wide_boxes, src_w=1280, src_h=720, fg_w=720, fg_h=1280)
+    assert cw_w > 404 and cw_w <= int(1280 * 0.84) + 2 and ch_w == 720
 
     # Landscape 16:9 output crop
     cw_16, ch_16 = at._compute_smart_crop_dims(med_boxes, src_w=1280, src_h=720, fg_w=1280, fg_h=720)
