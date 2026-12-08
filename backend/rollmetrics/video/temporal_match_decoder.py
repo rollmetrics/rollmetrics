@@ -48,9 +48,10 @@ POSITION_NAMES: tuple[str, ...] = (
 )
 POS_IDX: dict[str, int] = {name: idx for idx, name in enumerate(POSITION_NAMES)}
 
-SEQ_CHANNELS = 20
+SEQ_BASE_CHANNELS = 16
+SEQ_CHANNELS = 22
 SEQ_LEN = 24  # 8 pre-context steps [-2.0s, t0) + 16 active raise steps [t0, t1]
-CORE_FEAT_DIM = 52
+CORE_FEAT_DIM = 62
 P6_FEAT_DIM = 13
 SG_FEAT_DIM = 12
 VAL_FEAT_DIM = 26
@@ -652,6 +653,10 @@ class CandidateRaiseEpisode:
     from_state: str
     inferred_events_by_pts: dict[int, tuple[str, str]]  # pts -> (event_name, to_state)
     strength: float
+    t_award: float = 0.0
+    p_pts_top3: float = 0.0
+    strict_frac: float = 1.0
+    dual_strict_frac: float = 0.0
 
 
 def extract_candidate_episodes(
@@ -660,9 +665,9 @@ def extract_candidate_episodes(
     fps: float = 6.0,
     *,
     state_graph: StateGraphTrajectory | None = None,
-    merge_gap_sec: float = 1.8,
+    merge_gap_sec: float = 1.6,
 ) -> tuple[list[CandidateRaiseEpisode], StateGraphTrajectory]:
-    """Extracts merged raise episodes with Pillar 6 multi-mat geometry and SoftIBJJFStateGraph features."""
+    """Extracts merged raise episodes with Pillar 6 multi-mat geometry, fx2 strict/dual-arm cues, and SoftIBJJFStateGraph features."""
     sg = state_graph if state_graph is not None else SoftIBJJFStateGraph.run_on_arrays(arrays, frame_hw, fps)
     r_frame = arrays["r_frame"]
     r_arm = arrays["r_arm"]
@@ -671,6 +676,44 @@ def extract_candidate_episodes(
 
     h, w = max(1, int(frame_hw[0])), max(1, int(frame_hw[1]))
     t = arrays["t"]
+    f_len = len(t)
+    has_strict = "r_strict" in arrays
+    r_strict = arrays["r_strict"].astype(bool) if has_strict else np.ones(len(r_frame), dtype=bool)
+    r_tile_ok = arrays["r_tile_ok"]
+    r_ps = arrays["r_ps"]
+    r_mp_found = arrays["r_mp_found"]
+    r_mp_lms = arrays["r_mp_lms"]
+
+    # Frame-by-arm lookup tables for simultaneous dual-arm and cross-arm IBJJF confuser observables
+    frame_has_r = np.zeros((f_len, 2), dtype=bool)
+    frame_strict = np.zeros((f_len, 2), dtype=bool)
+    frame_p_pts = np.zeros((f_len, 2), dtype=np.float32)
+    frame_p_adv = np.zeros((f_len, 2), dtype=np.float32)
+    r_p0 = np.zeros(len(r_frame), dtype=np.float32)
+    r_act = np.zeros(len(r_frame), dtype=np.float32)
+
+    for ri in range(len(r_frame)):
+        fk = int(r_frame[ri])
+        ai = int(r_arm[ri])
+        st_b = bool(r_strict[ri])
+        frame_has_r[fk, ai] = True
+        if st_b:
+            frame_strict[fk, ai] = True
+        p0_val = 0.0
+        if bool(r_tile_ok[ri]) and np.all(np.isfinite(r_ps[ri])):
+            p0_val = float(r_ps[ri, 0])
+            padv_val = float(r_ps[ri, 1])
+            frame_p_pts[fk, ai] = max(frame_p_pts[fk, ai], p0_val)
+            frame_p_adv[fk, ai] = max(frame_p_adv[fk, ai], padv_val)
+        r_p0[ri] = p0_val
+        mp_pt = 0.0
+        if bool(r_mp_found[ri]) and np.all(np.isfinite(r_mp_lms[ri])):
+            lms_obj = [_Lm(float(p[0]), float(p[1]), float(p[2])) for p in r_mp_lms[ri]]
+            mk, _ = classify_hand_ibjjf(lms_obj)
+            if mk in ("two_fingers_vertical", "three_fingers_vertical", "four_fingers_vertical"):
+                mp_pt = 1.0
+        st_f = 1.0 if st_b else 0.0
+        r_act[ri] = max(p0_val, 0.55 * mp_pt + 0.35 * st_f, 0.32 * st_f + 0.50 * p0_val)
     ab_all = arrays["ath_box"]
     ab_flat = ab_all.reshape(-1, 4)
     ab_fin_all = ab_flat[np.all(np.isfinite(ab_flat), axis=1)]
@@ -705,11 +748,8 @@ def extract_candidate_episodes(
     ref_has_kp = arrays["ref_has_kp"]
 
     # Base episodes match feature_extractor._raise_episodes (per-arm in fx2; sequential in fx1) for dr_episode alignment
-    frame_arm_seen: dict[int, set[int]] = defaultdict(set)
-    for ri in range(len(r_frame)):
-        frame_arm_seen[int(r_frame[ri])].add(int(r_arm[ri]))
-    dual_frames: set[int] = {fk for fk, arms_set in frame_arm_seen.items() if len(arms_set) >= 2}
-    per_arm_grouping = "r_strict" in arrays or bool(dual_frames)
+    dual_frames: set[int] = set(np.where(frame_has_r[:, 0] & frame_has_r[:, 1])[0].tolist())
+    per_arm_grouping = has_strict or bool(dual_frames)
 
     base_eps: list[dict[str, Any]] = []
     last_base_by_arm: dict[int, int] = {}
@@ -767,7 +807,7 @@ def extract_candidate_episodes(
     for be in base_eps:
         be["resolved_arm_int"] = _resolve_base_arm(be["fks"], be["arm_int"])
 
-    merged_eps: list[dict[str, Any]] = []
+    raw_merged: list[dict[str, Any]] = []
     if per_arm_grouping:
         last_merged_by_arm: dict[int, int] = {}
         for be in base_eps:
@@ -775,38 +815,102 @@ def extract_candidate_episodes(
             prev_mi = last_merged_by_arm.get(arm_res)
             if (
                 prev_mi is not None
-                and (be["t0"] - merged_eps[prev_mi]["t1"]) <= merge_gap_sec
-                and (merged_eps[prev_mi]["t0"] - be["t1"]) <= merge_gap_sec
+                and (be["t0"] - raw_merged[prev_mi]["t1"]) <= merge_gap_sec
+                and (raw_merged[prev_mi]["t0"] - be["t1"]) <= merge_gap_sec
             ):
-                prev = merged_eps[prev_mi]
+                prev = raw_merged[prev_mi]
                 prev["base_eis"].extend(be["base_eis"])
                 prev["r_idxs"].extend(be["r_idxs"])
                 prev["fks"].extend(be["fks"])
                 prev["t0"] = min(prev["t0"], be["t0"])
                 prev["t1"] = max(prev["t1"], be["t1"])
             else:
-                last_merged_by_arm[arm_res] = len(merged_eps)
-                merged_eps.append(dict(be))
-        for me_item in merged_eps:
-            if len(me_item["r_idxs"]) > 1:
-                ord_r = sorted(range(len(me_item["r_idxs"])), key=lambda idx_o: (me_item["fks"][idx_o], me_item["r_idxs"][idx_o]))
-                me_item["r_idxs"] = [me_item["r_idxs"][idx_o] for idx_o in ord_r]
-                me_item["fks"] = [me_item["fks"][idx_o] for idx_o in ord_r]
-        merged_eps.sort(key=lambda x: (x["t0"], x["resolved_arm_int"]))
+                last_merged_by_arm[arm_res] = len(raw_merged)
+                raw_merged.append(dict(be))
     else:
         for be in base_eps:
             if (
-                merged_eps
-                and merged_eps[-1]["resolved_arm_int"] == be["resolved_arm_int"]
-                and (be["t0"] - merged_eps[-1]["t1"]) <= merge_gap_sec
+                raw_merged
+                and raw_merged[-1]["resolved_arm_int"] == be["resolved_arm_int"]
+                and (be["t0"] - raw_merged[-1]["t1"]) <= merge_gap_sec
             ):
-                prev = merged_eps[-1]
+                prev = raw_merged[-1]
                 prev["base_eis"].extend(be["base_eis"])
                 prev["r_idxs"].extend(be["r_idxs"])
                 prev["fks"].extend(be["fks"])
                 prev["t1"] = be["t1"]
             else:
-                merged_eps.append(dict(be))
+                raw_merged.append(dict(be))
+
+    # Active-raise trimming and multi-peak valley splitting so dead bent-forearm tails never shift onset or merge combos
+    merged_eps: list[dict[str, Any]] = []
+    for me_raw in raw_merged:
+        if len(me_raw["r_idxs"]) > 1:
+            ord_r = sorted(range(len(me_raw["r_idxs"])), key=lambda idx_o: (me_raw["fks"][idx_o], me_raw["r_idxs"][idx_o]))
+            r_idxs0 = [me_raw["r_idxs"][idx_o] for idx_o in ord_r]
+            fks0 = [me_raw["fks"][idx_o] for idx_o in ord_r]
+        else:
+            r_idxs0 = list(me_raw["r_idxs"])
+            fks0 = list(me_raw["fks"])
+
+        def _trim_chunk(c_r: list[int], c_f: list[int]) -> tuple[list[int], list[int]]:
+            if len(c_r) <= 3 or (float(t[c_f[-1]]) - float(t[c_f[0]])) <= 2.2:
+                return c_r, c_f
+            p_vals = np.array([r_p0[ri] for ri in c_r], dtype=np.float32)
+            a_vals = np.array([r_act[ri] for ri in c_r], dtype=np.float32)
+            p_max = float(np.max(p_vals))
+            if p_max >= 0.35:
+                thr_p = max(0.10, 0.18 * p_max)
+                good = np.where((p_vals >= thr_p) | (a_vals >= 0.55))[0]
+                if len(good) > 0:
+                    i0 = max(0, int(good[0]) - 2)
+                    i1 = min(len(c_r) - 1, int(good[-1]) + 2)
+                    return c_r[i0 : i1 + 1], c_f[i0 : i1 + 1]
+            else:
+                good = np.where(a_vals >= 0.30)[0]
+                if len(good) > 0:
+                    i0 = max(0, int(good[0]) - 1)
+                    i1 = min(len(c_r) - 1, int(good[-1]) + 1)
+                    return c_r[i0 : i1 + 1], c_f[i0 : i1 + 1]
+            return c_r, c_f
+
+        def _split_chunk(c_r: list[int], c_f: list[int]) -> list[tuple[list[int], list[int]]]:
+            c_r, c_f = _trim_chunk(c_r, c_f)
+            n_c = len(c_r)
+            if n_c < 8 or (float(t[c_f[-1]]) - float(t[c_f[0]])) < 3.8:
+                return [(c_r, c_f)]
+            ts_c = np.array([float(t[fk]) for fk in c_f], dtype=np.float64)
+            ps_c = np.array([max(float(r_p0[ri]), 0.55 if r_act[ri] >= 0.55 else 0.0) for ri in c_r], dtype=np.float32)
+            sm_c = np.convolve(ps_c, np.array([0.25, 0.50, 0.25], dtype=np.float32), mode="same")
+            best_split = None
+            best_score = 0.0
+            for mid_i in range(3, n_c - 3):
+                if (ts_c[mid_i] - ts_c[0]) < 1.3 or (ts_c[-1] - ts_c[mid_i]) < 1.3:
+                    continue
+                l_i = int(np.argmax(sm_c[:mid_i]))
+                r_i = mid_i + int(np.argmax(sm_c[mid_i:]))
+                if (ts_c[r_i] - ts_c[l_i]) < 2.8:
+                    continue
+                l_pk, r_pk, val_m = float(sm_c[l_i]), float(sm_c[r_i]), float(sm_c[mid_i])
+                if min(l_pk, r_pk) >= 0.28 and val_m <= 0.35 * min(l_pk, r_pk) and val_m < 0.20:
+                    sc_m = min(l_pk, r_pk) - val_m
+                    if sc_m > best_score:
+                        best_score = sc_m
+                        best_split = mid_i
+            if best_split is not None:
+                return _split_chunk(c_r[:best_split], c_f[:best_split]) + _split_chunk(c_r[best_split:], c_f[best_split:])
+            return [(c_r, c_f)]
+
+        for ch_r, ch_f in _split_chunk(r_idxs0, fks0):
+            merged_eps.append({
+                "base_eis": me_raw["base_eis"],
+                "resolved_arm_int": me_raw["resolved_arm_int"],
+                "r_idxs": ch_r,
+                "fks": ch_f,
+                "t0": float(t[ch_f[0]]),
+                "t1": float(t[ch_f[-1]]),
+            })
+    merged_eps.sort(key=lambda x: (x["t0"], x["resolved_arm_int"]))
 
     dr_ep = arrays.get("dr_episode", np.zeros(0, dtype=np.int32))
     dr_t = arrays.get("dr_t", np.zeros(0, dtype=np.float64))
@@ -829,31 +933,43 @@ def extract_candidate_episodes(
         obs_ps: list[np.ndarray] = []
         obs_pv: list[np.ndarray] = []
         obs_emb: list[np.ndarray] = []
+        obs_strict: list[float] = []
         mp_lms_list: list[np.ndarray] = []
         n_mp_checks, n_mp_found = 0, 0
+
+        n_strict = sum(1 for ri in r_idxs if bool(r_strict[ri]))
+        strict_frac = n_strict / max(1, n_r)
+        strict_p_pts: list[float] = []
 
         for ri in r_idxs:
             fk = int(r_frame[ri])
             n_mp_checks += 1
-            if bool(arrays["r_mp_found"][ri]) and np.all(np.isfinite(arrays["r_mp_lms"][ri])):
+            if bool(r_mp_found[ri]) and np.all(np.isfinite(r_mp_lms[ri])):
                 n_mp_found += 1
-                mp_lms_list.append(arrays["r_mp_lms"][ri])
-            if bool(arrays["r_tile_ok"][ri]) and np.all(np.isfinite(arrays["r_ps"][ri])):
+                mp_lms_list.append(r_mp_lms[ri])
+            if bool(r_tile_ok[ri]) and np.all(np.isfinite(r_ps[ri])):
                 obs_t.append(float(t[fk]))
-                obs_ps.append(arrays["r_ps"][ri].astype(np.float32))
+                obs_ps.append(r_ps[ri].astype(np.float32))
                 obs_pv.append(arrays["r_pv"][ri].astype(np.float32))
                 obs_emb.append(arrays["r_emb"][ri].astype(np.float32))
+                obs_strict.append(1.0 if bool(r_strict[ri]) else 0.0)
+                if bool(r_strict[ri]):
+                    strict_p_pts.append(float(r_ps[ri, 0]))
 
         for di in np.where(np.isin(dr_ep, me["base_eis"]))[0]:
+            td_val = float(dr_t[di])
+            if td_val < t0_ep - 0.20 or td_val > t1_ep + 0.20:
+                continue
             if np.all(np.isfinite(dr_mp_lms[di])):
                 n_mp_checks += 1
                 n_mp_found += 1
                 mp_lms_list.append(dr_mp_lms[di])
             if bool(dr_tile_ok[di]) and np.all(np.isfinite(dr_ps[di])):
-                obs_t.append(float(dr_t[di]))
+                obs_t.append(td_val)
                 obs_ps.append(dr_ps[di].astype(np.float32))
                 obs_pv.append(dr_pv[di].astype(np.float32))
                 obs_emb.append(dr_emb[di].astype(np.float32))
+                obs_strict.append(strict_frac)
 
         if obs_t:
             order = np.argsort(obs_t)
@@ -861,16 +977,22 @@ def extract_candidate_episodes(
             ps_arr = np.stack([obs_ps[i] for i in order])
             pv_arr = np.stack([obs_pv[i] for i in order])
             emb_arr = np.stack([obs_emb[i] for i in order])
+            st_arr = np.asarray([obs_strict[i] for i in order], dtype=np.float32)
             has_tile = 1.0
         else:
             t_tiles = np.array([t0_ep], dtype=np.float32)
             ps_arr = np.array([[0.0, 0.0, 0.0, 0.0, 1.0]], dtype=np.float32)
             pv_arr = np.array([[1.0 / 3, 1.0 / 3, 1.0 / 3]], dtype=np.float32)
             emb_arr = np.zeros((1, 768), dtype=np.float32)
+            st_arr = np.array([strict_frac], dtype=np.float32)
             has_tile = 0.0
 
         n_tiles = len(ps_arr) if has_tile > 0 else 0
         p_pts_seq = ps_arr[:, 0]
+
+        w_time = 0.05 + np.square(p_pts_seq) + 0.15 * st_arr
+        t_cent = float(np.sum(t_tiles * w_time) / np.sum(w_time))
+        t_award = float(np.clip(t_cent, t0_ep, min(t1_ep, t0_ep + 2.4)))
 
         max_run, cur_run = 0, 0
         for val_p in p_pts_seq:
@@ -887,6 +1009,11 @@ def extract_candidate_episodes(
         p_pts_top5 = float(np.mean(p_pts_sorted[-min(5, len(p_pts_sorted)) :]))
         p_pts_q75 = float(np.percentile(p_pts_seq, 75))
         p_pts_med = float(np.median(p_pts_seq))
+        if strict_p_pts:
+            sp_sorted = sorted(strict_p_pts)
+            p_pts_strict_top3 = float(np.mean(sp_sorted[-min(3, len(sp_sorted)) :]))
+        else:
+            p_pts_strict_top3 = 0.0
 
         n_s = len(p_pts_seq)
         b1, b2 = max(1, n_s // 3), max(1, (2 * n_s) // 3)
@@ -903,14 +1030,16 @@ def extract_candidate_episodes(
         p_nonpts_max = float(np.max(p_nonpts_seq))
         log_odds_pts = math.log((p_pts_top5 + 0.02) / (p_nonpts_mean + 0.02))
 
-        w_val = np.square(np.clip(p_pts_seq, 0.03, 1.0))[:, None]
+        w_val = (np.square(np.clip(p_pts_seq, 0.03, 1.0)) * (1.0 + 0.35 * st_arr))[:, None]
         pv_wmean = (np.sum(pv_arr * w_val, axis=0) / np.sum(w_val)).astype(np.float32)
         top_idx = np.argsort(p_pts_seq)[-min(5, len(p_pts_seq)) :]
         pv_top5 = np.mean(pv_arr[top_idx], axis=0).astype(np.float32)
         pv_max_conf = float(np.max(pv_wmean))
         top_v = int(np.argmax(pv_wmean))
         pv_consistency = float(np.mean(np.argmax(pv_arr, axis=1) == top_v))
-        emb_wmean = (np.sum(emb_arr * w_val, axis=0) / np.sum(w_val)).astype(np.float32)
+        emb_top = emb_arr[top_idx]
+        w_top = w_val[top_idx]
+        emb_wmean = (np.sum(emb_top * w_top, axis=0) / np.sum(w_top)).astype(np.float32)
         emb_norm = float(np.linalg.norm(emb_wmean))
         if emb_norm > 1e-6:
             emb_wmean = emb_wmean / emb_norm
@@ -956,6 +1085,7 @@ def extract_candidate_episodes(
             arm_str = "right" if me["resolved_arm_int"] == 1 else "left"
 
         is_right = arm_str == "right"
+        my_ai, oth_ai = (1, 0) if is_right else (0, 1)
         sh_i, el_i, wr_i = (6, 8, 10) if is_right else (5, 7, 9)
         osh_i, owr_i = (5, 9) if is_right else (6, 10)
         hs_i, he_i = (112, 133) if is_right else (91, 112)
@@ -970,6 +1100,21 @@ def extract_candidate_episodes(
             [_angle_deg(kps[idx, sh_i], kps[idx, el_i], kps[idx, wr_i]) for idx in range(len(fks))],
             dtype=np.float32,
         )
+
+        # Simultaneous dual-arm and cross-arm IBJJF procedural confuser observables
+        dual_win_idxs = np.where((t >= t0_ep - 0.5) & (t <= t1_ep + 0.5))[0]
+        fks_arr = np.asarray(fks, dtype=np.int32)
+        dual_raise_frac = float(np.mean(frame_has_r[fks_arr, oth_ai]))
+        dual_strict_frac = float(np.mean(frame_strict[fks_arr, my_ai] & frame_strict[fks_arr, oth_ai]))
+        if len(dual_win_idxs) > 0:
+            oth_pts_vals = np.sort(frame_p_pts[dual_win_idxs, oth_ai])
+            other_p_pts_top3 = float(np.mean(oth_pts_vals[-min(3, len(oth_pts_vals)) :]))
+            other_p_adv_max = float(np.max(frame_p_adv[dual_win_idxs, oth_ai]))
+        else:
+            other_p_pts_top3, other_p_adv_max = 0.0, 0.0
+        arm_pts_dominance = p_pts_top3 - other_p_pts_top3
+        arm_height_dominance = float(np.mean(wr_above - owr_above))
+        wrists_sym_close = float(np.mean((wr_above > 0.12) & (owr_above > 0.12) & (np.abs(wr_above - owr_above) < 0.24)))
 
         wr_x_rel = (kps[:, wr_i, 0] - kps[:, sh_i, 0]) / sh_ws
         wr_x_std = float(np.std(wr_x_rel)) if len(fks) >= 2 else 0.0
@@ -1187,13 +1332,15 @@ def extract_candidate_episodes(
             if in_frame:
                 seq[5, step_i] = float(arrays["cut_score"][fk_near])
                 seq[6, step_i] = float(sg.position[fk_near, 0])  # P(STANDING)
-                # 6 SoftIBJJFStateGraph belief channels (14..19)
-                seq[14, step_i] = float(sg.lifecycle[fk_near, 1])  # P(ACTIVE)
-                seq[15, step_i] = float(sg.lifecycle[fk_near, 2] + sg.lifecycle[fk_near, 3])  # P(PAUSED|ENDED)
-                seq[16, step_i] = float(sg.position[fk_near, 3] + sg.position[fk_near, 4])  # P(GUARD|PASSING)
-                seq[17, step_i] = float(sg.position[fk_near, 5] + sg.position[fk_near, 6])  # P(SIDE|KOB)
-                seq[18, step_i] = float(sg.position[fk_near, 7] + sg.position[fk_near, 8])  # P(MOUNT|BACK)
-                seq[19, step_i] = min(float(sg.stab_sec[fk_near]), 6.0) / 3.0  # 3.0s stabilization clock
+                seq[14, step_i] = 1.0 if frame_strict[fk_near, my_ai] else 0.0
+                seq[15, step_i] = max(float(frame_p_pts[fk_near, oth_ai]), 0.5 if frame_has_r[fk_near, oth_ai] else 0.0)
+                # 6 SoftIBJJFStateGraph belief channels (16..21)
+                seq[16, step_i] = float(sg.lifecycle[fk_near, 1])  # P(ACTIVE)
+                seq[17, step_i] = float(sg.lifecycle[fk_near, 2] + sg.lifecycle[fk_near, 3])  # P(PAUSED|ENDED)
+                seq[18, step_i] = float(sg.position[fk_near, 3] + sg.position[fk_near, 4])  # P(GUARD|PASSING)
+                seq[19, step_i] = float(sg.position[fk_near, 5] + sg.position[fk_near, 6])  # P(SIDE|KOB)
+                seq[20, step_i] = float(sg.position[fk_near, 7] + sg.position[fk_near, 8])  # P(MOUNT|BACK)
+                seq[21, step_i] = min(float(sg.stab_sec[fk_near]), 6.0) / 3.0  # 3.0s stabilization clock
             if step_i >= 8 and has_tile > 0:
                 t_mask = np.abs(t_tiles - ts) <= half_bin
                 if not np.any(t_mask):
@@ -1218,6 +1365,9 @@ def extract_candidate_episodes(
             float(np.mean(wr_horiz)), wr_x_std, wr_y_std, float(np.max(owr_above)), float(np.max(owr_horiz)),
             horiz_ctx_frac, parou_ctx_frac, arm_kp_conf,
             ath_contact_frac, both_upright_frac, ground_frac, takedown_trans, same_dir_frac, sam_frac, winner_prox, cut_max,
+            strict_frac, math.log1p(n_strict), p_pts_strict_top3,
+            dual_raise_frac, dual_strict_frac, other_p_pts_top3, other_p_adv_max,
+            arm_pts_dominance, arm_height_dominance, wrists_sym_close,
         ], dtype=np.float32)
 
         p6_feats = np.array([
@@ -1247,7 +1397,12 @@ def extract_candidate_episodes(
             or bg_above_ath > 0.24 or fg_below_ath > 0.22 or alt_fg_dark_frac > 0.5
         )
 
-        strength = (float(ps_mean[0]) + 0.15 * float(mp_votes[:3].sum())) * math.log1p(n_r) * (0.3 if p6_outlier else 1.0)
+        strength = (
+            (0.55 * p_pts_top3 + 0.45 * float(ps_mean[0]) + 0.15 * float(mp_votes[:3].sum()))
+            * (0.65 + 0.35 * strict_frac)
+            * math.log1p(n_r)
+            * (0.3 if p6_outlier else 1.0)
+        )
         out.append(
             CandidateRaiseEpisode(
                 t0=t0_ep,
@@ -1271,6 +1426,10 @@ def extract_candidate_episodes(
                 from_state=from_state,
                 inferred_events_by_pts=inferred_by_pts,
                 strength=strength,
+                t_award=t_award,
+                p_pts_top3=p_pts_top3,
+                strict_frac=strict_frac,
+                dual_strict_frac=dual_strict_frac,
             )
         )
     return out, sg
@@ -1321,6 +1480,9 @@ class NumpyTemporalEpisodeClassifier:
         use_tcn = bool(self.meta.get("use_tcn", True))
         emb_dim = int(self.meta.get("emb_dim", 0))
 
+        seq_base_ch = int(self.meta.get("seq_base_channels", SEQ_BASE_CHANNELS))
+        val_res_scale = float(self.meta.get("val_residual_scale", 0.55))
+
         tab_list = []
         seq_list = []
         val_list = []
@@ -1331,7 +1493,7 @@ class NumpyTemporalEpisodeClassifier:
             if use_sg:
                 parts_ep.append(ep.sg_feats)
             tab_list.append(np.concatenate(parts_ep))
-            sq = ep.seq if use_sg else ep.seq[:14]
+            sq = ep.seq if use_sg else ep.seq[:seq_base_ch]
             seq_list.append(sq)
             vf = ep.val_feats if use_sg else ep.val_feats[:21]
             val_list.append(vf)
@@ -1372,7 +1534,7 @@ class NumpyTemporalEpisodeClassifier:
 
         v_in = np.concatenate([x_val, x_emb_proj], axis=1) if x_emb_proj is not None else x_val
         prior_logits = x_val[:, :3] * x_val[:, 6:7]
-        val_logits = prior_logits + 0.5 * (v_in @ self.weights["fc_val_w"].T + self.weights["fc_val_b"])
+        val_logits = prior_logits + val_res_scale * (v_in @ self.weights["fc_val_w"].T + self.weights["fc_val_b"])
         v_probs = _softmax(val_logits, axis=-1).astype(np.float32)
 
         alpha = float(self.meta.get("cal_alpha", 1.0))
@@ -1486,29 +1648,74 @@ def apply_soft_state_graph_potentials(
     return adjusted
 
 
+def apply_cross_arm_cooccurrence_potentials(
+    r_clusters: list[dict[str, Any]],
+    l_clusters: list[dict[str, Any]],
+    *,
+    cooccur_sec: float = 2.0,
+    suppress_strength: float = 0.72,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Discounts simultaneous dual-arm point co-occurrence within `cooccur_sec` (IBJJF single-scorer rule)."""
+    if not r_clusters or not l_clusters:
+        return r_clusters, l_clusters
+    r_out = [{**c, "p4": np.asarray(c["p4"], dtype=np.float64).copy()} for c in r_clusters]
+    l_out = [{**c, "p4": np.asarray(c["p4"], dtype=np.float64).copy()} for c in l_clusters]
+    for rc in r_out:
+        qr = 1.0 - float(rc["p4"][0])
+        if qr <= 0.05:
+            continue
+        for lc in l_out:
+            ql = 1.0 - float(lc["p4"][0])
+            if ql <= 0.05:
+                continue
+            dt = abs(float(rc["t0"]) - float(lc["t0"]))
+            if dt <= cooccur_sec:
+                prox = 1.0 - 0.5 * (dt / max(1e-4, cooccur_sec))
+                if qr >= ql:
+                    scale = max(0.10, 1.0 - suppress_strength * qr * prox)
+                    lc["p4"][1:4] *= scale
+                    lc["p4"][0] = 1.0 - float(np.sum(lc["p4"][1:4]))
+                else:
+                    scale = max(0.10, 1.0 - suppress_strength * ql * prox)
+                    rc["p4"][1:4] *= scale
+                    rc["p4"][0] = 1.0 - float(np.sum(rc["p4"][1:4]))
+    return r_out, l_out
+
+
 def cluster_arm_episodes(
     arm_eps: list[tuple[int, float, np.ndarray]],
-    refractory_sec: float = 4.5,
+    refractory_sec: float = 3.6,
+    diff_val_refractory_sec: float | None = 2.6,
 ) -> list[dict[str, Any]]:
-    """Groups same-arm episodes within `refractory_sec` (< 4.0s IBJJF stabilization gap) into exclusive clusters."""
+    """Value-aware 1D Peak-Anchored NMS clustering respecting IBJJF 3.0s positional progression combos.
+
+    Anchors clusters on detection-probability peaks rather than single-linkage chaining so intervening
+    low-probability flickers never chain separate raises together, while allowing rapid IBJJF positional
+    progressions (such as +2 Sweep/Takedown or +3 Guard Pass into +4 Mount/Back) once >= 2.6s apart.
+    """
     if not arm_eps:
         return []
-    clusters: list[list[tuple[int, float, np.ndarray]]] = []
-    for item in sorted(arm_eps, key=lambda x: x[1]):
-        if clusters and (item[1] - clusters[-1][-1][1]) < refractory_sec:
-            clusters[-1].append(item)
-        else:
-            clusters.append([item])
-
-    out: list[dict[str, Any]] = []
-    for cl in clusters:
-        if len(cl) == 1:
-            ei, t0, p4 = cl[0]
-            out.append({"best_ei": ei, "t0": t0, "p4": np.asarray(p4, dtype=np.float64)})
-        else:
-            best_ei, best_t0, best_p4 = max(cl, key=lambda c: 1.0 - float(c[2][0]))
-            out.append({"best_ei": best_ei, "t0": best_t0, "p4": np.asarray(best_p4, dtype=np.float64)})
-    return out
+    diff_sec = (
+        min(refractory_sec, float(diff_val_refractory_sec))
+        if diff_val_refractory_sec is not None
+        else refractory_sec
+    )
+    ranked = sorted(arm_eps, key=lambda x: (-(1.0 - float(x[2][0])), x[1]))
+    kept: list[dict[str, Any]] = []
+    for ei, t0, p4 in ranked:
+        p4_arr = np.asarray(p4, dtype=np.float64)
+        v_cur = int(np.argmax(p4_arr[1:4]))
+        conflict = False
+        for c in kept:
+            v_c = int(np.argmax(c["p4"][1:4]))
+            win_sec = refractory_sec if v_cur == v_c else diff_sec
+            if abs(t0 - float(c["t0"])) < win_sec:
+                conflict = True
+                break
+        if not conflict:
+            kept.append({"best_ei": ei, "t0": t0, "p4": p4_arr})
+    kept.sort(key=lambda c: float(c["t0"]))
+    return kept
 
 
 def exact_dp_arm_posterior(clusters: list[dict[str, Any]], max_pts: int = 36) -> np.ndarray:
@@ -1587,11 +1794,17 @@ class TemporalDecoderSettings:
 
     decoder: str = "joint_bayes"  # "joint_bayes" | "marginal_median" | "hard_sum"
     event_threshold: float | None = None
-    refractory_sec: float = 4.5
-    merge_gap_sec: float = 1.8
+    refractory_sec: float = 3.6
+    diff_val_refractory_sec: float = 2.6
+    merge_gap_sec: float = 1.6
     use_state_graph_potentials: bool = True
+    use_cross_arm_potentials: bool = True
     dup_pin_discount: float = 0.45
     standing_high_pts_discount: float = 0.35
+
+
+def _episode_award_time(ep: CandidateRaiseEpisode) -> float:
+    return float(ep.t_award) if ep.t_award > 0.0 else float(ep.t0)
 
 
 def build_tally_from_episode_posteriors(
@@ -1607,10 +1820,13 @@ def build_tally_from_episode_posteriors(
     cfg = settings or TemporalDecoderSettings()
     thr = float(cfg.event_threshold) if cfg.event_threshold is not None else float(default_event_threshold)
 
-    r_raw = [(i, episodes[i].t0, p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "right"]
-    l_raw = [(i, episodes[i].t0, p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "left"]
-    r_cl = cluster_arm_episodes(r_raw, refractory_sec=cfg.refractory_sec)
-    l_cl = cluster_arm_episodes(l_raw, refractory_sec=cfg.refractory_sec)
+    r_raw = [(i, _episode_award_time(episodes[i]), p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "right"]
+    l_raw = [(i, _episode_award_time(episodes[i]), p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "left"]
+    r_cl = cluster_arm_episodes(r_raw, refractory_sec=cfg.refractory_sec, diff_val_refractory_sec=cfg.diff_val_refractory_sec)
+    l_cl = cluster_arm_episodes(l_raw, refractory_sec=cfg.refractory_sec, diff_val_refractory_sec=cfg.diff_val_refractory_sec)
+
+    if cfg.use_cross_arm_potentials:
+        r_cl, l_cl = apply_cross_arm_cooccurrence_potentials(r_cl, l_cl)
 
     if cfg.use_state_graph_potentials:
         r_cl = apply_soft_state_graph_potentials(
@@ -1634,11 +1850,12 @@ def build_tally_from_episode_posteriors(
                 pts_val = int(np.argmax(cl["p4"][1:4])) + 2
                 ei = int(cl["best_ei"])
                 ep = episodes[ei]
+                t_ev = _episode_award_time(ep)
                 ev_name, to_state = ep.inferred_events_by_pts.get(pts_val, ("SWEEP", "GUARD"))
                 point_events.append(
                     CascadedRefEvent(
-                        t_start=round(ep.t0, 2),
-                        t_end=round(ep.t1, 2),
+                        t_start=round(t_ev, 2),
+                        t_end=round(max(t_ev, ep.t1), 2),
                         duration_sec=round(ep.dur, 2),
                         kind=POINT_KIND_BY_VAL[pts_val],
                         arm=arm_name,
@@ -1646,7 +1863,7 @@ def build_tally_from_episode_posteriors(
                     )
                 )
                 point_transitions.append({
-                    "t_sec": round(ep.t0, 2),
+                    "t_sec": round(t_ev, 2),
                     "from_state": ep.from_state,
                     "to_state": to_state,
                     "event": ev_name,
