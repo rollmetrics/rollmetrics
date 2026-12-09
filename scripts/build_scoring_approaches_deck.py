@@ -30,54 +30,6 @@ PINE = "#1B5E4B"
 SLATE_BLUE = "#2B4C7E"
 
 
-def svg_system_overview() -> str:
-    """Clean, airy Tufte box-and-arrow diagram of the RollMetrics scoring landscape (Slide 1)."""
-    w, h = 1152, 340
-    parts = [
-        f'<svg viewBox="0 0 {w} {h}" width="100%" height="auto" role="img" aria-label="System overview box diagram from masked video to verified IBJJF score">',
-        (
-            '<defs>'
-            f'<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">'
-            f'<path d="M 0 1 L 9 5 L 0 9 z" fill="{INK}"/></marker>'
-            f'<marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">'
-            f'<path d="M 0 1 L 9 5 L 0 9 z" fill="{MUTED}"/></marker>'
-            '</defs>'
-        ),
-    ]
-
-    def box(x: float, y: float, bw: float, bh: float, title: str, sub: str, stroke: str = INK, sw: float = 1.2, accent: str | None = None) -> str:
-        tcol = accent or INK
-        return (
-            f'<rect x="{x}" y="{y}" width="{bw}" height="{bh}" fill="{PAPER}" stroke="{stroke}" stroke-width="{sw}"/>'
-            f'<text x="{x + bw / 2:.1f}" y="{y + bh / 2 - 6:.1f}" text-anchor="middle" '
-            f'font-family="EB Garamond, Georgia, serif" font-size="18" font-weight="600" fill="{tcol}">{title}</text>'
-            f'<text x="{x + bw / 2:.1f}" y="{y + bh / 2 + 16:.1f}" text-anchor="middle" '
-            f'font-family="Source Code Pro, monospace" font-size="12" fill="{MUTED}">{sub}</text>'
-        )
-
-    parts.append(box(12, 118, 200, 92, "HUD-Masked Video", "100% #000 blackout", INK, 1.3))
-    parts.append(box(290, 22, 370, 82, "1. Pure-CV Streaming Cascade", "$0.00 / bout · 0.68 MAE clean · live", PINE, 1.5, PINE))
-    parts.append(box(290, 124, 370, 82, "2. System-1 Hand Decisions", "$0.00016 / burst · 575 ms · Jev / Decision-1", SLATE_BLUE, 1.3, SLATE_BLUE))
-    parts.append(box(290, 226, 370, 82, "3–5. Cloud VLM Reasoning", "$0.07–$0.35 / bout · 0.66 MAE ref-masked", VERMILION, 1.3, VERMILION))
-    parts.append(box(738, 118, 186, 92, "IBJJF v6.1 Rules", "3.0s hold · DP decode", INK, 1.3))
-    parts.append(box(972, 118, 168, 92, "Match Score", "vs. HUD OCR GT", INK, 1.6))
-
-    parts.append(f'<path d="M 212 164 L 252 164 L 252 63 L 288 63" fill="none" stroke="{INK}" stroke-width="1.2" marker-end="url(#arr)"/>')
-    parts.append(f'<line x1="212" y1="164" x2="288" y2="164" stroke="{INK}" stroke-width="1.2" marker-end="url(#arr)"/>')
-    parts.append(f'<path d="M 252 164 L 252 267 L 288 267" fill="none" stroke="{INK}" stroke-width="1.2" marker-end="url(#arr)"/>')
-    parts.append(f'<path d="M 660 63 L 698 63 L 698 164 L 736 164" fill="none" stroke="{INK}" stroke-width="1.2" marker-end="url(#arr)"/>')
-    parts.append(f'<line x1="660" y1="164" x2="736" y2="164" stroke="{MUTED}" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#arr-m)"/>')
-    parts.append(f'<path d="M 660 267 L 698 267 L 698 164" fill="none" stroke="{INK}" stroke-width="1.2"/>')
-    parts.append(f'<line x1="924" y1="164" x2="970" y2="164" stroke="{INK}" stroke-width="1.3" marker-end="url(#arr)"/>')
-
-    parts.append(f'<path d="M 475 124 L 475 106" fill="none" stroke="{SLATE_BLUE}" stroke-width="1.2" stroke-dasharray="3,2" marker-end="url(#arr-m)"/>')
-    parts.append(f'<text x="486" y="118" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="13.5" fill="{SLATE_BLUE}">offline distillation</text>')
-    parts.append(f'<text x="1056" y="232" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="{MUTED}">254 calibration bouts</text>')
-    parts.append(f'<text x="112" y="232" text-anchor="middle" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="14" fill="{MUTED}">0.0% HUD leakage</text>')
-    parts.append("</svg>")
-    return "\n".join(parts)
-
-
 def svg_cascade_architecture() -> str:
     """Clean Tufte box-and-arrow diagram of the 5-stage Pure-CV Streaming Cascade (Slide 4)."""
     w, h = 1152, 420
@@ -497,6 +449,26 @@ def build_html() -> str:
   .pine {{ color: var(--pine); }}
   .slate {{ color: var(--slate); }}
 
+  .slide-cover {{
+    padding: 16px 24px;
+  }}
+
+  .slide-cover img {{
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }}
+
+  .slide-cover .cover-pg {{
+    position: absolute;
+    right: 52px;
+    bottom: 26px;
+    font-family: 'Source Code Pro', monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }}
+
   /* Slide 2: 2x2 CV stages */
   .stage-grid {{
     display: grid;
@@ -753,27 +725,10 @@ def build_html() -> str:
 <body>
 <div class="deck">
 
-<!-- ======================== SLIDE 1: COVER + SYSTEM BOX DIAGRAM ======================== -->
-<section class="slide">
-  <div>
-    <h1>How RollMetrics Scores a BJJ Match</h1>
-    <p class="lead">
-      Blind-video IBJJF scoring verified against broadcast HUD OCR (100% solid scoreboard blackout).
-    </p>
-  </div>
-
-  <div style="flex: 1; display: flex; align-items: center;">
-    {svg_system_overview()}
-  </div>
-
-  <div class="folio">
-    <span class="brand-mark">
-      <svg viewBox="0 0 128 128" fill="none"><path fill="#111111" fill-rule="evenodd" d="M 64.0 4.0 L 124.0 64.0 L 64.0 124.0 L 4.0 64.0 Z M 64.0 23.4 L 23.4 64.0 L 64.0 104.6 L 104.6 64.0 Z"/><path fill="#111111" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/><path fill="#111111" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/></svg>
-      RollMetrics
-    </span>
-    <span>Issue #5 &middot; Calibration Split Only &middot; December 2026</span>
-    <span class="pg">1 / 8</span>
-  </div>
+<!-- ======================== SLIDE 1: COVER + SYSTEM ARCHITECTURE DIAGRAM ======================== -->
+<section class="slide slide-cover">
+  <img src="../assets/rollmetrics_system_diagram_nb3.jpg" alt="RollMetrics Blind-Video BJJ Scoring Architecture: Three-tier vision cascade from single-camera HUD-masked broadcast video to IBJJF v6.1 match scores" />
+  <span class="cover-pg">1 / 8</span>
 </section>
 
 <!-- ======================== SLIDE 2: REAL 4-STAGE CV WALKTHROUGH ======================== -->
