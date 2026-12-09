@@ -136,10 +136,9 @@ class ActiveMatRoleTracker:
             foots[i] = y1 / fh
 
         # 1) Update causal active-mat anchor from ground grappling boxes or interacting mat pairs.
-        # Keep the 0.08..0.92 center band for initial acquisition, then follow locked athletes out to 0.02..0.98.
-        cx_lo, cx_hi = (0.02, 0.98) if self.has_lock else (0.08, 0.92)
-        cf_pen = 0.35 if self.has_lock else 0.80
-        cf_min = 0.45 if self.has_lock else 0.25
+        # Keep the 0.08..0.92 center band for initial acquisition and distant candidates; only extend to
+        # 0.02..0.98 with softened center bias when continuous with the locked mat (|cx - mat_cx| <= 0.24)
+        # so an adjacent-mat edge pair can never hijack the center-mat anchor.
         mat_cands = [
             i for i in range(n)
             if areas[i] >= 0.0022 and (areas[i] >= 0.0038 or foots[i] >= 0.41)
@@ -147,18 +146,30 @@ class ActiveMatRoleTracker:
         best_anchor_score = 0.0
         best_anchor: tuple[float, float, float, float] | None = None
 
+        def _anchor_allowed_and_cf(cx_val: float) -> tuple[bool, float]:
+            near_lock = self.has_lock and abs(cx_val - self.mat_cx) <= 0.24
+            if 0.08 <= cx_val <= 0.92:
+                pen, lo_cf = (0.35, 0.45) if near_lock else (0.80, 0.25)
+                cf_val = float(np.clip(1.0 - pen * max(0.0, abs(cx_val - 0.50) - 0.20) / 0.30, lo_cf, 1.0))
+                return True, cf_val
+            if near_lock and 0.02 <= cx_val <= 0.98:
+                cf_val = float(np.clip(1.0 - 0.35 * max(0.0, abs(cx_val - 0.50) - 0.20) / 0.30, 0.45, 1.0))
+                return True, cf_val
+            return False, 0.0
+
         for idx_a, i in enumerate(mat_cands):
-            if asps[i] < 1.38 and areas[i] >= 0.0032 and cx_lo <= cxs[i] <= cx_hi and foots[i] >= 0.43:
-                cf = float(np.clip(1.0 - cf_pen * max(0.0, abs(float(cxs[i]) - 0.50) - 0.20) / 0.30, cf_min, 1.0))
-                cont = (
-                    math.exp(-((float(cxs[i]) - self.mat_cx) ** 2 + (float(cys[i]) - self.mat_cy) ** 2) / (2 * 0.30 ** 2))
-                    if self.has_lock
-                    else 1.0
-                )
-                sc = float(areas[i]) * 1.35 * cf * (0.35 + 0.65 * cont)
-                if sc > best_anchor_score:
-                    best_anchor_score = sc
-                    best_anchor = (float(cxs[i]), float(cys[i]), float(foots[i]), float(areas[i]) * 0.75)
+            if asps[i] < 1.38 and areas[i] >= 0.0032 and foots[i] >= 0.43:
+                ok_a, cf = _anchor_allowed_and_cf(float(cxs[i]))
+                if ok_a:
+                    cont = (
+                        math.exp(-((float(cxs[i]) - self.mat_cx) ** 2 + (float(cys[i]) - self.mat_cy) ** 2) / (2 * 0.30 ** 2))
+                        if self.has_lock
+                        else 1.0
+                    )
+                    sc = float(areas[i]) * 1.35 * cf * (0.35 + 0.65 * cont)
+                    if sc > best_anchor_score:
+                        best_anchor_score = sc
+                        best_anchor = (float(cxs[i]), float(cys[i]), float(foots[i]), float(areas[i]) * 0.75)
 
             for j in mat_cands[idx_a + 1 :]:
                 dist_ij = math.hypot(float(cxs[i] - cxs[j]), float(cys[i] - cys[j]))
@@ -182,18 +193,19 @@ class ActiveMatRoleTracker:
                     pcx = 0.5 * float(cxs[i] + cxs[j])
                     pcy = 0.5 * float(cys[i] + cys[j])
                     pfoot = max(float(foots[i]), float(foots[j]))
-                    if cx_lo <= pcx <= cx_hi and pfoot >= 0.43:
-                        cf = float(np.clip(1.0 - cf_pen * max(0.0, abs(pcx - 0.50) - 0.20) / 0.30, cf_min, 1.0))
-                        cont = (
-                            math.exp(-((pcx - self.mat_cx) ** 2 + (pcy - self.mat_cy) ** 2) / (2 * 0.30 ** 2))
-                            if self.has_lock
-                            else 1.0
-                        )
-                        gr_bonus = 1.25 if min(float(asps[i]), float(asps[j])) < 1.55 else 0.90
-                        sc = float(areas[i] + areas[j]) * cf * (0.35 + 0.65 * cont) * gr_bonus
-                        if sc > best_anchor_score:
-                            best_anchor_score = sc
-                            best_anchor = (pcx, pcy, pfoot, 0.5 * float(areas[i] + areas[j]))
+                    if pfoot >= 0.43:
+                        ok_p, cf = _anchor_allowed_and_cf(pcx)
+                        if ok_p:
+                            cont = (
+                                math.exp(-((pcx - self.mat_cx) ** 2 + (pcy - self.mat_cy) ** 2) / (2 * 0.30 ** 2))
+                                if self.has_lock
+                                else 1.0
+                            )
+                            gr_bonus = 1.25 if min(float(asps[i]), float(asps[j])) < 1.55 else 0.90
+                            sc = float(areas[i] + areas[j]) * cf * (0.35 + 0.65 * cont) * gr_bonus
+                            if sc > best_anchor_score:
+                                best_anchor_score = sc
+                                best_anchor = (pcx, pcy, pfoot, 0.5 * float(areas[i] + areas[j]))
 
         if best_anchor is not None:
             acx, acy, afoot, aarea = best_anchor
@@ -210,6 +222,7 @@ class ActiveMatRoleTracker:
         best_ref_tid: int | None = None
         best_ref_score = 0.0
         best_ref_idx: int | None = None
+        best_ref_dist = 1.0
 
         for i, tid in enumerate(ids):
             area = float(areas[i])
@@ -223,10 +236,13 @@ class ActiveMatRoleTracker:
             else:
                 fg_w = float(np.clip((area - WIDE_FOREGROUND_MIN_AREA) / max(1e-4, full_area - WIDE_FOREGROUND_MIN_AREA), 0.0, 1.0))
 
+            dist = math.hypot(cx - self.mat_cx, 0.70 * (cy - self.mat_cy))
+            is_near_mat = dist <= 0.18
             is_established_ref = (
                 tid == self.last_ref_tid
                 and self.last_ref_tid is not None
                 and self.track_seen[tid] >= 12
+                and dist <= 0.28
             )
             # Full upright credit by asp >= 1.65 so arm raises (which widen bbox width) never lose upright score
             upright = float(np.clip((asp - 0.80) / 0.85, 0.0, 1.0))
@@ -248,17 +264,17 @@ class ActiveMatRoleTracker:
                 app_score = app_mean
             persist = min(1.0, 0.72 + 0.28 * min(self.track_seen[tid], 10) / 10.0)
 
-            dist = math.hypot(cx - self.mat_cx, 0.70 * (cy - self.mat_cy))
             prox = 1.0 if dist <= 0.10 else max(0.14, math.exp(-((dist - 0.10) / 0.27) ** 2))
             depth_w = 0.42 if (self.has_lock and foot < self.mat_foot - 0.19 and area < 0.8 * self.ath_area) else 1.0
 
-            # Scale-adaptive suppression for distant adjacent-mat referees relative to established foreground ref scale
+            # Active-mat proximity gate: suppress distant small adjacent-mat refs outside dist <= 0.18,
+            # while never penalizing a true referee standing beside the active athletes.
             bg_scale_w = 1.0
-            if has_ref_scale and area < 0.45 * self.ref_area and foot <= self.ref_foot - 0.03:
+            if has_ref_scale and (not is_near_mat) and area < 0.45 * self.ref_area and foot <= self.ref_foot - 0.03:
                 bg_scale_w = max(0.28, math.sqrt(area / max(1e-5, 0.45 * self.ref_area)))
 
             if cx < 0.06 or cx > 0.94:
-                if is_established_ref and abs(cx - self.mat_cx) <= 0.35:
+                if is_established_ref and abs(cx - self.mat_cx) <= 0.24:
                     border_w = 0.85
                 else:
                     border_w = 0.45 if abs(cx - self.mat_cx) > 0.20 else 0.68
@@ -271,6 +287,7 @@ class ActiveMatRoleTracker:
                 best_ref_score = total_score
                 best_ref_tid = tid
                 best_ref_idx = i
+                best_ref_dist = dist
 
         ref_tid = best_ref_tid if best_ref_score >= 0.21 else None
         self.last_ref_tid = ref_tid
@@ -278,13 +295,15 @@ class ActiveMatRoleTracker:
             ra = float(areas[best_ref_idx])
             rf = float(foots[best_ref_idx])
             if self.ref_lock_frames == 0:
-                self.ref_area = ra
-                self.ref_foot = rf
-            elif float(asps[best_ref_idx]) >= 1.35:
+                if best_ref_dist <= 0.22:
+                    self.ref_area = ra
+                    self.ref_foot = rf
+                    self.ref_lock_frames = 1
+            elif float(asps[best_ref_idx]) >= 1.35 and best_ref_dist <= 0.22:
                 a_ema = 0.15 if (self.ref_lock_frames < 12 or ra > 1.8 * self.ref_area) else 0.04
                 self.ref_area = (1.0 - a_ema) * self.ref_area + a_ema * ra
                 self.ref_foot = (1.0 - a_ema) * self.ref_foot + a_ema * rf
-            self.ref_lock_frames += 1
+                self.ref_lock_frames += 1
 
         # 3) Select athlete_a and athlete_b from mat-proximate non-referee detections
         ath_cands = []
