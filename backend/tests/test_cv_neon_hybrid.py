@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 from typing import Any
@@ -24,29 +25,37 @@ from rollmetrics.video.cv_neon_hybrid import (
     arbitrate_v5_and_neon_events,
     assert_masked_calibration_record,
     assert_masked_uri,
+    build_chunked_var_prompt,
     build_decision1_dispute_questions,
     build_mode_b_prompt,
     build_mode_c_prompt,
+    build_overlapping_chunk_schedule,
     build_tier3_carbon_forensic_prompt,
     call_decision1_dispute_clip,
     collect_disputed_events_for_decision1,
+    compute_chunked_var_priority,
     compute_cv_uncertainty_score,
     compute_match_score_metrics,
     compute_precall_rule_priority,
     compute_tier3_escalation_priority,
     convolve_ibjjf_bernoulli_l1_median,
+    deduplicate_chunked_seam_events,
     estimate_decision1_cost_usd,
     evaluate_confidence_gated_cascade,
     evaluate_oof_router_pareto,
+    extract_identity_header_from_cache,
     extract_precall_cv_features,
     fit_predict_oof_depth2_tree,
     fit_predict_oof_logistic,
     fit_predict_oof_ridge,
+    fuse_chunked_var_with_stack,
     fuse_cv_and_neon,
     fuse_three_way_cv_neon_carbon,
     fuse_v5_and_neon_l1_marginal,
     load_cv_evidence,
+    normalize_chunk_events_to_global,
     run_neon_agentic_video_call,
+    run_single_match_chunked_var,
     run_single_match_tier3_carbon,
     sanitize_carbon_events,
     sanitize_neon_events,
@@ -975,3 +984,304 @@ def test_run_single_match_tier3_carbon_mocked_and_cached(
     assert res2["from_cache"] is True
     assert len(create_calls) == 1
     assert guard.call_count == 1
+
+
+def test_chunked_var_schedule_identity_prompt_and_seam_dedup() -> None:
+    # Short match -> single chunk
+    assert build_overlapping_chunk_schedule(55.0) == [(0.0, 55.0)]
+    # Tail within min_tail_sec -> merged cleanly into last chunk
+    assert build_overlapping_chunk_schedule(68.0) == [(0.0, 68.0)]
+    # 292s match -> overlapping 60s chunks with 50s stride (>=10s overlap) covering full [0, 292]
+    sched = build_overlapping_chunk_schedule(292.0, chunk_sec=60.0, stride_sec=50.0)
+    assert sched[0] == (0.0, 60.0)
+    assert sched[-1][1] == pytest.approx(292.0)
+    for (_, prev_end), (cur_start, _) in itertools.pairwise(sched):
+        assert prev_end - cur_start >= 10.0 - 1e-6
+
+    # Causal priority ranks high-scoring blowout well above calm bout
+    ev_calm = _sample_cv_evidence()
+    p_calm, _ = compute_chunked_var_priority(ev_calm, [], (3, 0), (3, 0))
+    ev_blow = CVMatchEvidence(
+        match_id="fac_blow_01",
+        hud_template="ibjjf_hud",
+        duration_sec=240.0,
+        uniform="gi",
+        cv_pts_a=16,
+        cv_pts_b=0,
+        cv_adv_a=0,
+        cv_adv_b=0,
+        cv_pen_a=0,
+        cv_pen_b=0,
+        posterior_mean_right=17.5,
+        posterior_mean_left=0.2,
+        p_zero_right=0.0,
+        p_zero_left=0.95,
+        ref_visible_pct=92.0,
+        n_episodes=34,
+        v4_transitions=[],
+        candidate_raises=[],
+    )
+    p_blow, r_blow = compute_chunked_var_priority(ev_blow, [], (18, 0), (20, 0))
+    assert p_blow > p_calm + 20.0
+    assert any("blowout_tier" in r for r in r_blow)
+    assert any("rapid_pace" in r for r in r_blow)
+
+    # Identity header propagation into prompt
+    hdr = extract_identity_header_from_cache(
+        {
+            "raw_parsed": {
+                "athlete_a_attire": "White gi with blue belt",
+                "athlete_b_attire": "Royal blue gi with blue belt",
+                "wristband_arm": "right",
+            }
+        }
+    )
+    prompt = build_chunked_var_prompt(ev_calm, 100.0, 160.0, 2, 5, hdr)
+    assert "White gi with blue belt" in prompt
+    assert "Royal blue gi with blue belt" in prompt
+    assert "CHUNK 3/5" in prompt
+    assert "100.0s" in prompt
+
+    # Local-timestamp safeguard: if model puts local ts=12.0 in timestamp_sec on chunk [100,160], remap -> 112.0
+    norm = normalize_chunk_events_to_global(
+        {
+            "events": [
+                {
+                    "local_timestamp_sec": 12.0,
+                    "timestamp_sec": 12.0,
+                    "athlete": "A",
+                    "ref_arm": "right",
+                    "event_type": "guard_pass",
+                    "points": 3,
+                    "referee_confirmed": True,
+                    "is_resignal_reminder": False,
+                    "confidence": 0.94,
+                    "evidence": "3 fingers",
+                }
+            ]
+        },
+        100.0,
+        160.0,
+        chunk_idx=2,
+    )
+    assert norm[0]["timestamp_sec"] == pytest.approx(112.0)
+
+    # Overlap seam deduplication across Chunk 0 [0,60] and Chunk 1 [50,110] + rapid combo preservation
+    chunk_outputs = [
+        {
+            "chunk_idx": 0,
+            "chunk_t0": 0.0,
+            "chunk_t1": 60.0,
+            "raw_parsed": {
+                "events": [
+                    {
+                        "local_timestamp_sec": 56.0,
+                        "timestamp_sec": 56.0,
+                        "athlete": "B",
+                        "ref_arm": "left",
+                        "event_type": "guard_pass",
+                        "points": 3,
+                        "referee_confirmed": True,
+                        "is_resignal_reminder": False,
+                        "confidence": 0.85,
+                        "evidence": "edge of chunk 0",
+                    }
+                ]
+            },
+        },
+        {
+            "chunk_idx": 1,
+            "chunk_t0": 50.0,
+            "chunk_t1": 110.0,
+            "raw_parsed": {
+                "events": [
+                    {
+                        "local_timestamp_sec": 7.0,
+                        "timestamp_sec": 57.0,
+                        "athlete": "B",
+                        "ref_arm": "left",
+                        "event_type": "guard_pass",
+                        "points": 3,
+                        "referee_confirmed": True,
+                        "is_resignal_reminder": False,
+                        "confidence": 0.96,
+                        "evidence": "interior of chunk 1",
+                    },
+                    {
+                        "local_timestamp_sec": 10.5,
+                        "timestamp_sec": 60.5,
+                        "athlete": "B",
+                        "ref_arm": "left",
+                        "event_type": "mount",
+                        "points": 4,
+                        "referee_confirmed": True,
+                        "is_resignal_reminder": False,
+                        "confidence": 0.95,
+                        "evidence": "rapid +3 -> +4 pass-to-mount combo",
+                    },
+                ]
+            },
+        },
+    ]
+    stitched, st = deduplicate_chunked_seam_events(chunk_outputs, 120.0)
+    assert st["seam_deduped"] == 1
+    assert len(stitched) == 2
+    assert sum_event_points(stitched) == (0, 7)
+    assert stitched[0]["evidence"] == "interior of chunk 1"
+
+    # Fusion modes enforce IBJJF legality (S != 1)
+    (pa_no, pb_no), _, _ = fuse_chunked_var_with_stack(ev_calm, (3, 0), [], stitched, mode="noop_keep_t3")
+    assert (pa_no, pb_no) == (3, 0)
+    (pa_dir, pb_dir), _, _ = fuse_chunked_var_with_stack(ev_calm, (3, 0), [], stitched, mode="chunked_direct")
+    assert (pa_dir, pb_dir) == (0, 7)
+    (pa_up, pb_up), _, st_up = fuse_chunked_var_with_stack(ev_calm, (0, 7), [], stitched, mode="chunked_blowout_upgrade")
+    assert (pa_up, pb_up) == (0, 7)
+    assert st_up["kept_t3_not_blowout_upgrade"] == 1
+    (pa_un, pb_un), _, _ = fuse_chunked_var_with_stack(
+        ev_calm,
+        (3, 0),
+        [{"timestamp_sec": 120.0, "athlete": "A", "event_type": "guard_pass", "points": 3, "confidence": 0.95, "referee_confirmed": True}],
+        stitched,
+        mode="chunked_union_with_t3",
+    )
+    assert (pa_un, pb_un) == (3, 7)
+    assert pa_un != 1 and pb_un != 1
+
+    # chunked_blowout_leader_union blocks trailing-athlete swap additions (t3_b=0 < 9)
+    (_pa_bl_blk, pb_bl_blk), _, st_blk = fuse_chunked_var_with_stack(
+        ev_calm,
+        (12, 0),
+        [{"timestamp_sec": 120.0, "athlete": "A", "event_type": "mount", "points": 4, "confidence": 0.95, "referee_confirmed": True}],
+        stitched,
+        mode="chunked_blowout_leader_union",
+    )
+    assert st_blk["chunked_union_added"] == 0
+    assert pb_bl_blk == 0
+
+    # chunked_blowout_leader_union appends high-conf (>=0.90) events for active blowout leader (t3_b=9 >= 9)
+    (pa_bl_ok, pb_bl_ok), _, st_ok = fuse_chunked_var_with_stack(
+        ev_calm,
+        (3, 9),
+        [{"timestamp_sec": 120.0, "athlete": "A", "event_type": "guard_pass", "points": 3, "confidence": 0.95, "referee_confirmed": True}],
+        stitched,
+        mode="chunked_blowout_leader_union",
+    )
+    assert st_ok["chunked_union_added"] == 2
+    assert (pa_bl_ok, pb_bl_ok) == (3, 7)
+
+
+def test_run_single_match_chunked_var_mocked_and_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import rollmetrics.video.cv_neon_hybrid as mod
+
+    deleted_files: list[str] = []
+    create_calls: list[dict[str, Any]] = []
+
+    def _fake_dl(_uri: str, dest: Path) -> Path:
+        dest.write_bytes(b"fake-masked-mp4")
+        return dest
+
+    def _fake_slice(src: Path, dest: Path, _t0: float, _t1: float, **_kwargs: Any) -> Path:
+        dest.write_bytes(src.read_bytes())
+        return dest
+
+    class _FakeFiles:
+        def __init__(self) -> None:
+            self.n = 0
+
+        def upload(self, file: str) -> dict[str, Any]:
+            assert Path(file).exists()
+            self.n += 1
+            return {"name": f"files/ch_{self.n}", "uri": f"https://example.invalid/files/ch_{self.n}", "state": "ACTIVE"}
+
+        def get(self, name: str) -> dict[str, Any]:
+            return {"name": name, "uri": f"https://example.invalid/{name}", "state": "ACTIVE"}
+
+        def delete(self, name: str) -> None:
+            deleted_files.append(name)
+
+    class _FakeInteractions:
+        def create(self, **kwargs: Any) -> dict[str, Any]:
+            create_calls.append(kwargs)
+            return {
+                "id": f"int_ch_{len(create_calls)}",
+                "status": "completed",
+                "usage": {"total_input_tokens": 1200, "total_output_tokens": 400, "total_thought_tokens": 100},
+                "outputs": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "chunk_start_sec": 0.0,
+                                "chunk_end_sec": 60.0,
+                                "events": [
+                                    {
+                                        "local_timestamp_sec": 20.0,
+                                        "timestamp_sec": 20.0,
+                                        "athlete": "A",
+                                        "ref_arm": "right",
+                                        "event_type": "takedown",
+                                        "points": 2,
+                                        "referee_confirmed": True,
+                                        "is_resignal_reminder": False,
+                                        "confidence": 0.94,
+                                        "evidence": "2 fingers right arm",
+                                    }
+                                ],
+                                "chunk_notes": "Clean takedown.",
+                            }
+                        ),
+                    }
+                ],
+            }
+
+    class _FakeClient:
+        files = _FakeFiles()
+        interactions = _FakeInteractions()
+
+    monkeypatch.setattr(mod, "download_masked_gcs_video", _fake_dl)
+    monkeypatch.setattr(mod, "extract_chunk_video_2fps", _fake_slice)
+
+    ev_short = _sample_cv_evidence()
+    ev_short = CVMatchEvidence(**{**ev_short.__dict__, "duration_sec": 105.0})  # 2 overlapping chunks
+    hdr = extract_identity_header_from_cache(None)
+
+    with pytest.raises(ValueError, match="heldout|calibration"):
+        run_single_match_chunked_var(
+            _sample_record(split="heldout"),
+            ev_short,
+            hdr,
+            cache_dir=tmp_path,
+            client=_FakeClient(),
+        )
+
+    rec = _sample_record(match_id="fac_cvar_mock_01")
+    guard = BudgetGuard(max_budget_usd=4.0)
+    res1 = run_single_match_chunked_var(
+        rec,
+        ev_short,
+        hdr,
+        cache_dir=tmp_path,
+        client=_FakeClient(),
+        chunk_concurrency=2,
+        budget_guard=guard,
+    )
+    assert res1["from_cache"] is False
+    assert res1["n_chunks"] == 2
+    assert len(create_calls) == 2
+    assert all(c["input"][0]["processing"] == "agentic" for c in create_calls)
+    assert len(deleted_files) == 2
+    assert guard.call_count == 2
+
+    res2 = run_single_match_chunked_var(
+        rec,
+        ev_short,
+        hdr,
+        cache_dir=tmp_path,
+        client=_FakeClient(),
+        budget_guard=guard,
+    )
+    assert res2["from_cache"] is True
+    assert len(create_calls) == 2
+    assert guard.call_count == 2

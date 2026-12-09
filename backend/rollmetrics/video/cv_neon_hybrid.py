@@ -29,6 +29,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -3831,3 +3832,717 @@ def evaluate_oof_router_pareto(
             }
         )
     return curve
+
+
+# =============================================================================
+# Multi-Chunk 2 fps High-Resolution VAR (`chunked_var`) for Blowout Matches
+# =============================================================================
+
+CHUNKED_VAR_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "chunk_start_sec": {"type": "number"},
+        "chunk_end_sec": {"type": "number"},
+        "events": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "local_timestamp_sec": {"type": "number"},
+                    "timestamp_sec": {"type": "number"},
+                    "athlete": {"type": "string", "enum": ["A", "B"]},
+                    "ref_arm": {"type": "string", "enum": ["right", "left", "unclear"]},
+                    "event_type": {
+                        "type": "string",
+                        "enum": [
+                            "takedown",
+                            "sweep",
+                            "knee_on_belly",
+                            "guard_pass",
+                            "mount",
+                            "back_control",
+                            "back_mount",
+                        ],
+                    },
+                    "points": {"type": "integer", "enum": [2, 3, 4]},
+                    "referee_confirmed": {"type": "boolean"},
+                    "is_resignal_reminder": {"type": "boolean"},
+                    "confidence": {"type": "number"},
+                    "evidence": {"type": "string"},
+                },
+                "required": [
+                    "local_timestamp_sec",
+                    "timestamp_sec",
+                    "athlete",
+                    "ref_arm",
+                    "event_type",
+                    "points",
+                    "referee_confirmed",
+                    "is_resignal_reminder",
+                    "confidence",
+                    "evidence",
+                ],
+            },
+        },
+        "chunk_notes": {"type": "string"},
+    },
+    "required": ["chunk_start_sec", "chunk_end_sec", "events", "chunk_notes"],
+}
+
+
+def compute_chunked_var_priority(
+    cv_ev: CVMatchEvidence,
+    neon_sanitized_events: list[dict[str, Any]],
+    d1_pts: tuple[int, int],
+    t3_pts: tuple[int, int] | None = None,
+) -> tuple[float, list[str]]:
+    """Strictly causal pre-chunked blowout priority score (zero ground-truth access).
+
+    Targets suspected high-scoring blowout bouts where whole-match low-fps compression
+    under-counts rapid scoring chains: high predicted total (`max_pred >= 10/12/14`),
+    high scoring density (`pts/min`), dense CV raise activity (`n_episodes`), strong
+    cross-model disagreement, and low referee visibility on active bouts.
+    """
+    reasons: list[str] = []
+    v5_a, v5_b = cv_ev.cv_pts_a, cv_ev.cv_pts_b
+    v5_tot = v5_a + v5_b
+    na, nb = sum_event_points(neon_sanitized_events)
+    n_tot = na + nb
+    d1_tot = int(d1_pts[0]) + int(d1_pts[1])
+    t3_tot = (int(t3_pts[0]) + int(t3_pts[1])) if t3_pts is not None else d1_tot
+
+    max_pred = max(v5_tot, n_tot, d1_tot, t3_tot)
+    dur_min = max(float(cv_ev.duration_sec) / 60.0, 1.0)
+    pts_per_min = float(max_pred) / dur_min
+    tot_dis = abs(v5_tot - n_tot)
+
+    score = 0.0
+    if max_pred >= 14:
+        score += 18.0 + 1.1 * float(max_pred - 14)
+        reasons.append(f"blowout_tier(max_pred={max_pred})")
+    elif max_pred >= 12:
+        score += 13.5 + 1.0 * float(max_pred - 12)
+        reasons.append(f"high_score(max_pred={max_pred})")
+    elif max_pred >= 10:
+        score += 8.5 + 0.8 * float(max_pred - 10)
+        reasons.append(f"elevated_score(max_pred={max_pred})")
+    elif max_pred >= 7:
+        score += 3.0 + 0.5 * float(max_pred - 7)
+        reasons.append(f"active_score(max_pred={max_pred})")
+
+    if pts_per_min >= 2.2 and max_pred >= 8:
+        score += 2.5 * min(pts_per_min - 2.0, 4.0)
+        reasons.append(f"rapid_pace({pts_per_min:.1f}ppm)")
+
+    if cv_ev.n_episodes >= 28 and max_pred >= 6:
+        score += 4.5 + 0.10 * float(min(cv_ev.n_episodes - 28, 40))
+        reasons.append(f"dense_raises(ep={cv_ev.n_episodes})")
+
+    if tot_dis >= 4 and max_pred >= 8:
+        score += 3.0 + 0.4 * float(tot_dis - 4)
+        reasons.append(f"disagreement(diff={tot_dis})")
+
+    if (v5_a > v5_b and na < nb) or (v5_a < v5_b and na > nb):
+        score += 4.5
+        reasons.append("winner_flip")
+
+    if cv_ev.ref_visible_pct < 65.0 and max_pred >= 6:
+        score += 4.0
+        reasons.append(f"low_ref_vis({cv_ev.ref_visible_pct:.0f}%)")
+
+    score += 0.15 * float(cv_ev.posterior_mean_right + cv_ev.posterior_mean_left)
+    return round(score, 4), reasons
+
+
+def build_overlapping_chunk_schedule(
+    duration_sec: float,
+    *,
+    chunk_sec: float = 60.0,
+    stride_sec: float = 50.0,
+    min_tail_sec: float = 12.0,
+) -> list[tuple[float, float]]:
+    """Builds deterministic overlapping `[t0, t1]` windows covering `[0, duration_sec]`.
+
+    Default `chunk_sec=60.0`, `stride_sec=50.0` produces 10-second overlap seams so no
+    3-second stabilization or referee arm raise is sliced cleanly in half across chunks.
+    """
+    dur = max(1.0, float(duration_sec))
+    if dur <= chunk_sec + min_tail_sec:
+        return [(0.0, round(dur, 2))]
+
+    windows: list[tuple[float, float]] = []
+    t0 = 0.0
+    while t0 < dur:
+        t1 = min(dur, t0 + chunk_sec)
+        rem = dur - t1
+        if 0.0 < rem <= min_tail_sec:
+            windows.append((round(t0, 2), round(dur, 2)))
+            break
+        windows.append((round(t0, 2), round(t1, 2)))
+        if t1 >= dur - 1e-6:
+            break
+        t0 += stride_sec
+        if dur - t0 < chunk_sec and dur - t0 > min_tail_sec:
+            # Anchor final chunk cleanly to end of bout with >=10s overlap
+            final_t0 = max(0.0, dur - chunk_sec)
+            if windows and final_t0 <= windows[-1][0] + 1.0:
+                break
+            windows.append((round(final_t0, 2), round(dur, 2)))
+            break
+    return windows
+
+
+def extract_chunk_video_2fps(
+    src_mp4: Path,
+    dest_mp4: Path,
+    t0: float,
+    t1: float,
+    *,
+    fps: int = 2,
+    max_height: int = 720,
+) -> Path:
+    """Slices `[t0, t1]` from a masked MP4 at fixed `fps` (default 2 fps), `<=720p`, audio stripped (`-an`)."""
+    dur = max(1.0, float(t1) - float(t0))
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-ss",
+        f"{max(0.0, float(t0)):.2f}",
+        "-i",
+        str(src_mp4),
+        "-t",
+        f"{dur:.2f}",
+        "-an",
+        "-vf",
+        f"fps={int(fps)},scale=-2:min({int(max_height)}\\,ih)",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "24",
+        "-movflags",
+        "+faststart",
+        str(dest_mp4),
+    ]
+    res = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if res.returncode != 0 or not dest_mp4.is_file() or dest_mp4.stat().st_size == 0:
+        raise RuntimeError(
+            f"ffmpeg chunk extraction failed [{t0:.1f},{t1:.1f}]: {res.stderr.strip()}"
+        )
+    return dest_mp4
+
+
+def extract_identity_header_from_cache(mode_b_cached: dict[str, Any] | None) -> dict[str, str]:
+    """Extracts Athlete A/B attire and referee wristband arm from cached Mode B output."""
+    parsed = (mode_b_cached or {}).get("raw_parsed") or {}
+    return {
+        "athlete_a_attire": str(parsed.get("athlete_a_attire") or "Athlete A (referee right arm / wristband side)").strip(),
+        "athlete_b_attire": str(parsed.get("athlete_b_attire") or "Athlete B (referee left arm / bare wrist side)").strip(),
+        "wristband_arm": str(parsed.get("wristband_arm") or "right").strip().lower(),
+    }
+
+
+def build_chunked_var_prompt(
+    cv_ev: CVMatchEvidence,
+    chunk_t0: float,
+    chunk_t1: float,
+    chunk_idx: int,
+    n_chunks: int,
+    identity_header: dict[str, str],
+) -> str:
+    """Builds an identity-locked 60s 2fps zoomed VAR prompt with local and global timestamps."""
+    chunk_dur = max(1.0, chunk_t1 - chunk_t0)
+    a_attire = identity_header.get("athlete_a_attire") or "Athlete A"
+    b_attire = identity_header.get("athlete_b_attire") or "Athlete B"
+    wb_arm = identity_header.get("wristband_arm") or "right"
+
+    # Inject only CV cues overlapping this chunk window (+/- 3s)
+    cv_lines: list[str] = []
+    for tr in cv_ev.v4_transitions:
+        pts = int(tr.get("pts", 0) or 0)
+        ts = float(tr.get("t_sec", 0.0) or 0.0)
+        if pts in VALID_POINT_VALUES and (chunk_t0 - 3.0) <= ts <= (chunk_t1 + 3.0):
+            loc = max(0.0, min(chunk_dur, ts - chunk_t0))
+            arm = str(tr.get("arm") or "right").lower()
+            ath = "A" if arm == "right" else "B"
+            cv_lines.append(
+                f"  * local {loc:4.1f}s -> global {ts:5.1f}s ({format_mmss(ts)}): "
+                f"v5 detected Ath {ath} ({arm} arm) +{pts} (conf={float(tr.get('confidence', 0.0)):.2f})"
+            )
+    for cl in cv_ev.candidate_raises:
+        if cl.p_points_max < 0.35:
+            continue
+        if cl.t_end >= (chunk_t0 - 3.0) and cl.t_start <= (chunk_t1 + 3.0):
+            t_mid = 0.5 * (cl.t_start + cl.t_end)
+            loc = max(0.0, min(chunk_dur, t_mid - chunk_t0))
+            ath = "A" if cl.arm == "right" else "B"
+            cv_lines.append(
+                f"  * local {loc:4.1f}s -> global {t_mid:5.1f}s ({format_mmss(t_mid)}): "
+                f"fx2 raise Ath {ath} ({cl.arm} arm, {cl.t_end - cl.t_start:.1f}s) "
+                f"[p2={cl.p_2:.2f}, p3={cl.p_3:.2f}, p4={cl.p_4:.2f}]"
+            )
+    cv_block = "\n".join(cv_lines[:18]) if cv_lines else "  * (no high-prob CV raise cues in this window; still inspect visually!)"
+
+    return (
+        f"You are an IBJJF Black-Belt Video Assistant Referee (VAR) inspecting CHUNK {chunk_idx + 1}/{n_chunks} "
+        f"of a masked {cv_ev.uniform} match (full duration {cv_ev.duration_sec:.1f}s).\n"
+        f"THIS VIDEO CLIP IS A 2-FPS ZOOMED SEGMENT COVERING GLOBAL MATCH TIME "
+        f"{chunk_t0:.1f}s ({format_mmss(chunk_t0)}) TO {chunk_t1:.1f}s ({format_mmss(chunk_t1)}) "
+        f"(clip duration {chunk_dur:.1f}s; local t=0.0s corresponds to global t={chunk_t0:.1f}s).\n\n"
+        "LOCKED ATHLETE IDENTITY (MANDATORY ACROSS ALL CHUNKS - NEVER SWAP A AND B):\n"
+        f"- Athlete A: {a_attire}\n"
+        f"- Athlete B: {b_attire}\n"
+        f"- Referee scoring arm mapping: Athlete A = referee's ANATOMICAL RIGHT ARM (wristband arm: {wb_arm}); "
+        "Athlete B = referee's ANATOMICAL LEFT ARM (bare wrist).\n\n"
+        "FORENSIC BLOWOUT-CHAIN INSTRUCTIONS:\n"
+        "1. Count EVERY distinct IBJJF scoring move (+2 takedown/sweep/knee_on_belly, +3 guard_pass, "
+        "+4 mount/back_control/back_mount) stabilized for 3.0 seconds or confirmed by the foreground referee "
+        "inside THIS segment, INCLUDING rapid multi-move combos (+2->+4, +3->+4, +4->+4 Mount-to-Back, "
+        "or direct pass-to-mount +3 then +4 = +7).\n"
+        "2. Check long referee arm raises (>3.5s) frame-by-frame: if the referee transitions from 2->3->4 "
+        "or 3->4 fingers during one continuous raise, emit EACH distinct score as its own event!\n"
+        "3. Do NOT count referee re-signaling reminders of an earlier score (set `is_resignal_reminder=true`), "
+        "horizontal open-palm advantages, closed-fist penalties, Parou/reset waves, background-mat referees, "
+        "or end-of-match winner hand-raises.\n"
+        "4. For EVERY event, return BOTH `local_timestamp_sec` (0.0 to "
+        f"{chunk_dur:.1f}) AND `timestamp_sec` = {chunk_t0:.1f} + local_timestamp_sec (global match seconds "
+        f"between {chunk_t0:.1f} and {chunk_t1:.1f}).\n\n"
+        "ADVISORY CV CUES IN THIS WINDOW:\n"
+        f"{cv_block}\n\n"
+        "Return strict JSON matching the schema. If zero scoring events occur in this segment, return `events: []`."
+    )
+
+
+def normalize_chunk_events_to_global(
+    chunk_parsed: dict[str, Any],
+    chunk_t0: float,
+    chunk_t1: float,
+    chunk_idx: int,
+) -> list[dict[str, Any]]:
+    """Maps one chunk's raw parsed events into validated global match timestamps."""
+    chunk_dur = max(1.0, chunk_t1 - chunk_t0)
+    raw_evs = chunk_parsed.get("events") if isinstance(chunk_parsed, dict) else []
+    out: list[dict[str, Any]] = []
+    for raw in raw_evs or []:
+        if not isinstance(raw, dict):
+            continue
+        if bool(raw.get("is_resignal_reminder", False)):
+            continue
+        pts = int(raw.get("points", 0) or 0)
+        if pts not in VALID_POINT_VALUES:
+            continue
+        ath = str(raw.get("athlete") or "").strip().upper()
+        if ath not in ("A", "B"):
+            continue
+        loc_raw = raw.get("local_timestamp_sec")
+        glb_raw = raw.get("timestamp_sec")
+        loc_ts = float(loc_raw) if loc_raw is not None else -1.0
+        glb_ts = float(glb_raw) if glb_raw is not None else -1.0
+
+        # Safeguard: if model emitted local seconds inside timestamp_sec on chunk >= 1, remap cleanly
+        if chunk_t0 - 2.0 <= glb_ts <= chunk_t1 + 2.0:
+            global_ts = glb_ts
+        elif 0.0 <= loc_ts <= chunk_dur + 2.0:
+            global_ts = chunk_t0 + loc_ts
+        elif 0.0 <= glb_ts <= chunk_dur + 2.0:
+            global_ts = chunk_t0 + glb_ts
+        else:
+            global_ts = max(chunk_t0, min(chunk_t1, glb_ts if glb_ts >= 0.0 else chunk_t0))
+
+        global_ts = round(max(chunk_t0, min(chunk_t1, global_ts)), 2)
+        edge_dist = min(global_ts - chunk_t0, chunk_t1 - global_ts)
+        out.append(
+            {
+                "timestamp_sec": global_ts,
+                "athlete": ath,
+                "ref_arm": str(raw.get("ref_arm") or ("right" if ath == "A" else "left")).lower(),
+                "event_type": str(raw.get("event_type") or "sweep").lower(),
+                "points": pts,
+                "referee_confirmed": bool(raw.get("referee_confirmed", True)),
+                "confidence": round(float(np.clip(float(raw.get("confidence", 0.85)), 0.0, 1.0)), 3),
+                "evidence": str(raw.get("evidence") or "")[:240],
+                "chunk_idx": int(chunk_idx),
+                "chunk_t0": round(float(chunk_t0), 2),
+                "chunk_t1": round(float(chunk_t1), 2),
+                "edge_dist_sec": round(max(0.0, float(edge_dist)), 2),
+            }
+        )
+    return out
+
+
+def deduplicate_chunked_seam_events(
+    chunk_outputs: list[dict[str, Any]],
+    duration_sec: float,
+    *,
+    seam_window_sec: float = 8.0,
+    same_chunk_dedup_sec: float = 3.5,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Stitches overlapping chunk outputs into one deduplicated global IBJJF timeline.
+
+    Deduplicates:
+    1. Cross-chunk seam duplicates on the same athlete within `seam_window_sec` (default 8.0s)
+       when they share the same point value or same event type (or both are mount/back/pass
+       observations of the same action across the 10s overlap), preferring the interior-chunk
+       observation (`edge_dist_sec`) and higher confidence.
+    2. Within-chunk identical-point echo duplicates within `same_chunk_dedup_sec` (3.5s), while
+       strictly preserving distinct rapid combo chains (e.g. +2 -> +4 or +3 -> +4).
+    """
+    all_evs: list[dict[str, Any]] = []
+    for ch in sorted(chunk_outputs, key=lambda c: int(c.get("chunk_idx", 0))):
+        all_evs.extend(
+            normalize_chunk_events_to_global(
+                ch.get("raw_parsed") or {},
+                float(ch.get("chunk_t0", 0.0)),
+                float(ch.get("chunk_t1", duration_sec)),
+                int(ch.get("chunk_idx", 0)),
+            )
+        )
+    all_evs.sort(key=lambda e: (float(e["timestamp_sec"]), int(e["chunk_idx"]), -int(e["points"])))
+
+    deduped: list[dict[str, Any]] = []
+    stats = {"raw_chunk_events": len(all_evs), "seam_deduped": 0, "intra_chunk_deduped": 0}
+
+    def _score_pref(ev: dict[str, Any]) -> tuple[float, float, float]:
+        return (
+            1.0 if bool(ev.get("referee_confirmed")) else 0.0,
+            min(float(ev.get("edge_dist_sec", 0.0)), 10.0),
+            float(ev.get("confidence", 0.0)),
+        )
+
+    for ev in all_evs:
+        ts = float(ev["timestamp_sec"])
+        if ts < 0.0 or ts > duration_sec + 3.0:
+            continue
+        matched_idx: int | None = None
+        matched_reason = ""
+        for idx in range(len(deduped) - 1, -1, -1):
+            prev = deduped[idx]
+            dt = abs(ts - float(prev["timestamp_sec"]))
+            if dt > seam_window_sec:
+                break
+            if prev["athlete"] != ev["athlete"]:
+                continue
+            diff_chunk = int(prev["chunk_idx"]) != int(ev["chunk_idx"])
+            same_pts = int(prev["points"]) == int(ev["points"])
+            same_type = str(prev["event_type"]) == str(ev["event_type"])
+            # Cross-chunk overlap seam duplicate
+            if diff_chunk and dt <= seam_window_sec and (same_pts or same_type or dt <= 4.0):
+                matched_idx = idx
+                matched_reason = "seam"
+                break
+            # Same-chunk identical-value echo duplicate (preserves distinct +2/+3/+4 combo chains)
+            if not diff_chunk and dt <= same_chunk_dedup_sec and same_pts:
+                matched_idx = idx
+                matched_reason = "intra"
+                break
+
+        if matched_idx is not None:
+            if matched_reason == "seam":
+                stats["seam_deduped"] += 1
+            else:
+                stats["intra_chunk_deduped"] += 1
+            # Keep the stronger / more interior chunk observation
+            if _score_pref(ev) > _score_pref(deduped[matched_idx]):
+                deduped[matched_idx] = ev
+        else:
+            deduped.append(ev)
+
+    deduped.sort(key=lambda e: float(e["timestamp_sec"]))
+    stats["stitched_events"] = len(deduped)
+    return deduped, stats
+
+
+def fuse_chunked_var_with_stack(
+    cv_ev: CVMatchEvidence,
+    t3_pts: tuple[int, int],
+    t3_events: list[dict[str, Any]],
+    chunked_events: list[dict[str, Any]],
+    trajectory: Any | None = None,
+    *,
+    mode: str = "chunked_layer2a_sg",
+    arb_config: EventArbitrationConfig | None = None,
+    union_window_sec: float = 8.0,
+    union_min_conf: float = 0.85,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Combines stitched 2fps chunked VAR events with the Tier-3 stack under IBJJF legality (`S != 1`).
+
+    Modes:
+    - `noop_keep_t3`: preserves the Tier-3 Carbon stack unchanged.
+    - `chunked_direct`: stitched chunked events + whole-match IBJJF state constraints.
+    - `chunked_ref_only`: stitched chunked events with `referee_confirmed == True` + state constraints.
+    - `chunked_layer2a_sg`: feeds stitched chunked events through Layer 2A (`arbitrate_v5_and_neon_events`)
+      + whole-match `SoftIBJJFStateGraph`.
+    - `chunked_blowout_upgrade`: adopts `chunked_layer2a_sg` when chunked VAR recovers strictly more
+      points than `t3` on a high-activity bout (`chunked_tot > t3_tot` and `chunked_tot >= 10`),
+      otherwise preserves `t3_pts`.
+    - `chunked_union_with_t3`: adds high-confidence referee-confirmed chunked events missed by `t3`
+      (outside `union_window_sec` of any existing `t3` event on that athlete) + `SoftIBJJFStateGraph`.
+    - `chunked_blowout_leader_union`: same as `chunked_union_with_t3`, restricted to `confidence >= 0.90`
+      events on an athlete who already has active blowout scoring (`t3_pts[athlete] >= 9`), preventing
+      inter-chunk identity-swap hallucinations on trailing athletes.
+    """
+    if mode == "noop_keep_t3":
+        return (int(t3_pts[0]), int(t3_pts[1])), list(t3_events), {"noop": 1}
+
+    cfg = arb_config or EventArbitrationConfig()
+    if mode == "chunked_direct":
+        tagged = [{**e, "arb_source": "chunked_direct"} for e in chunked_events]
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(tagged, cv_ev, trajectory)
+        return (pa, pb), clean, {"chunked_events": len(clean), **sup}
+
+    if mode == "chunked_ref_only":
+        tagged = [
+            {**e, "arb_source": "chunked_direct"}
+            for e in chunked_events
+            if bool(e.get("referee_confirmed"))
+        ]
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(tagged, cv_ev, trajectory)
+        return (pa, pb), clean, {"chunked_events": len(clean), **sup}
+
+    if mode in ("chunked_layer2a_sg", "chunked_blowout_upgrade"):
+        synth_parsed = {"wristband_arm": "right", "events": list(chunked_events)}
+        _, k0, st_a = arbitrate_v5_and_neon_events(cv_ev, synth_parsed, config=cfg)
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(k0, cv_ev, trajectory)
+        if mode == "chunked_blowout_upgrade":
+            t3_tot = int(t3_pts[0]) + int(t3_pts[1])
+            ch_tot = pa + pb
+            if not (ch_tot > t3_tot and ch_tot >= 10):
+                return (int(t3_pts[0]), int(t3_pts[1])), list(t3_events), {"kept_t3_not_blowout_upgrade": 1}
+        return (pa, pb), clean, {**st_a, **sup}
+
+    if mode in ("chunked_union_with_t3", "chunked_blowout_leader_union"):
+        merged = [{**e, "arb_source": str(e.get("arb_source") or "t3_base")} for e in t3_events]
+        added = 0
+        min_c = max(union_min_conf, 0.90) if mode == "chunked_blowout_leader_union" else union_min_conf
+        for ce in chunked_events:
+            if not bool(ce.get("referee_confirmed")) or float(ce.get("confidence", 0.0)) < min_c:
+                continue
+            ts = float(ce["timestamp_sec"])
+            ath = str(ce["athlete"])
+            if mode == "chunked_blowout_leader_union":
+                side_base = int(t3_pts[0]) if ath == "A" else int(t3_pts[1])
+                if side_base < 9:
+                    continue
+            already = any(
+                str(me.get("athlete")) == ath
+                and abs(float(me.get("timestamp_sec", 0.0)) - ts) <= union_window_sec
+                for me in t3_events
+            )
+            if not already:
+                merged.append({**ce, "arb_source": "chunked_added"})
+                added += 1
+        merged.sort(key=lambda e: float(e.get("timestamp_sec", 0.0)))
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(merged, cv_ev, trajectory)
+        return (pa, pb), clean, {"chunked_union_added": added, **sup}
+
+    raise ValueError(f"Unknown chunked VAR fusion mode: {mode}")
+
+
+def run_single_match_chunked_var(
+    record: dict[str, Any],
+    cv_ev: CVMatchEvidence,
+    identity_header: dict[str, str],
+    *,
+    cache_dir: Path,
+    client: Any,
+    model: str = "gemini-4-neon",
+    thinking_level: str = "medium",
+    service_tier: str = "standard",
+    chunk_sec: float = 60.0,
+    stride_sec: float = 50.0,
+    fps: int = 2,
+    chunk_concurrency: int = 3,
+    budget_guard: BudgetGuard | None = None,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """Runs multi-chunk 2fps overlapping VAR on one masked calibration match with atomic caching."""
+    safe_uri = assert_masked_calibration_record(record)
+    match_id = str(record["match_id"])
+    cache_path = cache_dir / f"{match_id}.json"
+
+    if cache_path.is_file() and not force_refresh:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        cached["from_cache"] = True
+        return cached
+
+    windows = build_overlapping_chunk_schedule(
+        cv_ev.duration_sec, chunk_sec=chunk_sec, stride_sec=stride_sec
+    )
+    if budget_guard is not None:
+        per_ch_res = 0.022 if (service_tier or "").strip().lower() == "flex" else 0.04
+        budget_guard.check_can_spend(reserve_usd=per_ch_res * len(windows))
+
+    t_match0 = time.perf_counter()
+    with tempfile.TemporaryDirectory(prefix=f"rm_cvar_{match_id[:12]}_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        raw_dl_path = tmp_dir / "masked_src.mp4"
+        chunk_files: list[Path] = []
+        try:
+            download_masked_gcs_video(safe_uri, raw_dl_path)
+            for idx, (t0, t1) in enumerate(windows):
+                ch_path = tmp_dir / f"chunk_{idx:02d}.mp4"
+                extract_chunk_video_2fps(raw_dl_path, ch_path, t0, t1, fps=fps, max_height=720)
+                chunk_files.append(ch_path)
+            with contextlib.suppress(OSError):
+                raw_dl_path.unlink()
+
+            def _run_one_chunk(idx: int) -> dict[str, Any]:
+                t0_sec, t1_sec = windows[idx]
+                ch_path = chunk_files[idx]
+                up_name = ""
+                try:
+                    if budget_guard is not None:
+                        budget_guard.check_can_spend(reserve_usd=0.03)
+                    t_c0 = time.perf_counter()
+                    uploaded = _upload_wait_active(client, ch_path)
+                    up_name = uploaded.get("name") if isinstance(uploaded, dict) else getattr(uploaded, "name", "")
+                    up_uri = uploaded.get("uri") if isinstance(uploaded, dict) else getattr(uploaded, "uri", "")
+
+                    prompt = build_chunked_var_prompt(
+                        cv_ev, t0_sec, t1_sec, idx, len(windows), identity_header
+                    )
+                    gen_cfg: dict[str, Any] = {"temperature": 0.1}
+                    if thinking_level:
+                        gen_cfg["thinking_level"] = thinking_level
+
+                    kwargs: dict[str, Any] = {
+                        "model": model,
+                        "input": [
+                            {
+                                "type": "video",
+                                "uri": up_uri,
+                                "mime_type": "video/mp4",
+                                "processing": "agentic",
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                        "generation_config": gen_cfg,
+                        "response_format": {
+                            "type": "text",
+                            "mime_type": "application/json",
+                            "schema": CHUNKED_VAR_RESPONSE_SCHEMA,
+                        },
+                        "background": True,
+                    }
+                    req_tier = (service_tier or "standard").strip().lower()
+                    actual_tier = req_tier if req_tier in ("flex", "priority") else "standard"
+                    if actual_tier in ("flex", "priority"):
+                        kwargs["service_tier"] = actual_tier
+
+                    def _submit_and_poll(call_kw: dict[str, Any], poll_timeout_s: float) -> Any:
+                        inter = _call_with_retries(lambda: client.interactions.create(**call_kw))
+                        st = str(_interaction_field(inter, "status") or "").strip().lower()
+                        cur_id = str(_interaction_field(inter, "id") or "").strip()
+                        dl = time.monotonic() + poll_timeout_s
+                        while st and st != "completed" and cur_id:
+                            if st in _TERMINAL_POLL_STATUSES:
+                                raise RuntimeError(f"Chunked VAR interaction {cur_id} terminated status={st}")
+                            if time.monotonic() >= dl:
+                                raise TimeoutError(f"Chunked VAR interaction {cur_id} timed out")
+                            time.sleep(2.5)
+                            inter = _call_with_retries(lambda _id=cur_id: client.interactions.get(id=_id))
+                            st = str(_interaction_field(inter, "status") or "").strip().lower()
+                        return inter
+
+                    try:
+                        poll_s = 300.0 if actual_tier == "flex" else 600.0
+                        interaction = _submit_and_poll(kwargs, poll_s)
+                    except Exception as exc:
+                        if actual_tier == "flex":
+                            logger.warning(
+                                "Chunk %d flex tier failed/timed out (%s); retrying on standard.",
+                                idx,
+                                exc,
+                            )
+                            std_kwargs = {k: v for k, v in kwargs.items() if k != "service_tier"}
+                            actual_tier = "standard"
+                            interaction = _submit_and_poll(std_kwargs, 600.0)
+                        else:
+                            raise
+
+                    lat_ms = round((time.perf_counter() - t_c0) * 1000.0, 2)
+                    raw_text = extract_interaction_text(interaction)
+                    parsed = parse_json_lenient(raw_text)
+                    in_tok, out_tok, th_tok = extract_interaction_usage(interaction)
+
+                    if budget_guard is not None:
+                        costs = budget_guard.record_usage(model, in_tok, out_tok, th_tok, service_tier=actual_tier)
+                    else:
+                        pr = get_model_pricing(model)
+                        mult = 0.5 if actual_tier in ("flex", "deferred") else 1.0
+                        costs = {
+                            "estimated_cost_usd": estimate_gemini_cost_usd(model, in_tok, out_tok, actual_tier),
+                            "pricing_table_cost_usd": round(
+                                mult
+                                * (
+                                    (in_tok / 1_000_000.0) * pr.input_usd_per_1m_tokens
+                                    + (out_tok / 1_000_000.0) * pr.output_usd_per_1m_tokens
+                                ),
+                                6,
+                            ),
+                        }
+                    return {
+                        "chunk_idx": idx,
+                        "chunk_t0": t0_sec,
+                        "chunk_t1": t1_sec,
+                        "service_tier": actual_tier,
+                        "latency_ms": lat_ms,
+                        "input_tokens": in_tok,
+                        "output_tokens": out_tok,
+                        "thought_tokens": th_tok,
+                        "estimated_cost_usd": costs["estimated_cost_usd"],
+                        "pricing_table_cost_usd": costs["pricing_table_cost_usd"],
+                        "raw_parsed": parsed,
+                    }
+                finally:
+                    if up_name:
+                        with contextlib.suppress(Exception):
+                            client.files.delete(name=up_name)
+                    with contextlib.suppress(OSError):
+                        if ch_path.exists():
+                            ch_path.unlink()
+
+            chunk_results: list[dict[str, Any]] = []
+            max_w = max(1, min(int(chunk_concurrency), len(windows)))
+            with ThreadPoolExecutor(max_workers=max_w) as pool:
+                futs = {pool.submit(_run_one_chunk, i): i for i in range(len(windows))}
+                for fut in as_completed(futs):
+                    chunk_results.append(fut.result())
+
+            chunk_results.sort(key=lambda c: int(c["chunk_idx"]))
+            stitched_events, stitch_stats = deduplicate_chunked_seam_events(
+                chunk_results, cv_ev.duration_sec
+            )
+            result = {
+                "match_id": match_id,
+                "mode": "chunked_var_2fps",
+                "gcs_masked_uri": safe_uri,
+                "model": model,
+                "thinking_level": thinking_level,
+                "fps": int(fps),
+                "chunk_sec": float(chunk_sec),
+                "stride_sec": float(stride_sec),
+                "n_chunks": len(windows),
+                "identity_header": identity_header,
+                "latency_ms": round((time.perf_counter() - t_match0) * 1000.0, 2),
+                "input_tokens": sum(int(c["input_tokens"]) for c in chunk_results),
+                "output_tokens": sum(int(c["output_tokens"]) for c in chunk_results),
+                "thought_tokens": sum(int(c["thought_tokens"]) for c in chunk_results),
+                "estimated_cost_usd": round(sum(float(c["estimated_cost_usd"]) for c in chunk_results), 6),
+                "pricing_table_cost_usd": round(sum(float(c["pricing_table_cost_usd"]) for c in chunk_results), 6),
+                "chunks": chunk_results,
+                "stitched_events": stitched_events,
+                "stitch_stats": stitch_stats,
+                "from_cache": False,
+            }
+            _atomic_write_json(cache_path, result)
+            return result
+        finally:
+            for p in [raw_dl_path, *chunk_files]:
+                with contextlib.suppress(OSError):
+                    if p.exists():
+                        p.unlink()
