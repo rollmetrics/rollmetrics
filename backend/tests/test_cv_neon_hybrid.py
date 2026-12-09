@@ -15,18 +15,24 @@ from rollmetrics.video.cv_neon_hybrid import (
     BudgetGuard,
     CandidateRaiseCluster,
     CVMatchEvidence,
+    Decision1VetoConfig,
     EventArbitrationConfig,
     aggregate_metrics,
+    apply_decision1_dispute_veto,
     apply_whole_match_ibjjf_state_constraints,
     arbitrate_v5_and_neon_events,
     assert_masked_calibration_record,
     assert_masked_uri,
+    build_decision1_dispute_questions,
     build_mode_b_prompt,
     build_mode_c_prompt,
+    call_decision1_dispute_clip,
+    collect_disputed_events_for_decision1,
     compute_cv_uncertainty_score,
     compute_match_score_metrics,
     compute_precall_rule_priority,
     convolve_ibjjf_bernoulli_l1_median,
+    estimate_decision1_cost_usd,
     evaluate_confidence_gated_cascade,
     evaluate_oof_router_pareto,
     extract_precall_cv_features,
@@ -644,3 +650,72 @@ def test_whole_match_ibjjf_state_constraints_and_l1_marginal_legality() -> None:
         {"wristband_arm": "right", "events": [{"timestamp_sec": 101.0, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.95, "evidence": "3 fingers"}]},
     )
     assert (la, lb) == (3, 0)
+
+
+def test_decision1_dispute_collection_call_and_v5_gated_veto() -> None:
+    assert estimate_decision1_cost_usd(1000) == pytest.approx(0.0001)
+    q_no_prior = build_decision1_dispute_questions(has_prior_25s=False)
+    assert "ref_confirms_points" in q_no_prior and "is_resignal_duplicate" not in q_no_prior
+    q_prior = build_decision1_dispute_questions(has_prior_25s=True)
+    assert "is_resignal_duplicate" in q_prior
+
+    ev = _sample_cv_evidence()
+    kept = [
+        {"timestamp_sec": 121.0, "athlete": "A", "event_type": "guard_pass", "points": 3, "confidence": 0.95, "arb_source": "agreed"},
+        {"timestamp_sec": 140.0, "athlete": "A", "event_type": "mount", "points": 4, "confidence": 0.90, "arb_source": "neon_only"},
+    ]
+    disps = collect_disputed_events_for_decision1(ev, kept, include_agreed_val_disagree=True)
+    assert len(disps) == 1
+    assert disps[0]["dispute_kind"] == "neon_only"
+    assert disps[0]["has_prior_25s"] is True
+
+    # Mock v1beta client.decisions.create
+    class _FakeAns:
+        def __init__(self, noul: float = 0.0, choice: str = "0", probs: dict[str, float] | None = None) -> None:
+            self.noul = noul
+            self.choice = choice
+            self.probabilities = probs or {}
+
+    class _FakeResp:
+        def __init__(self) -> None:
+            self.usage = type("_U", (), {"total_input_tokens": 1100})()
+            self.answers = {
+                "ref_confirms_points": _FakeAns(noul=0.31),
+                "clip_points_choice": _FakeAns(choice="4", probs={"0": 0.35, "2": 0.05, "3": 0.10, "4": 0.50}),
+                "is_resignal_duplicate": _FakeAns(noul=0.22),
+            }
+
+    class _FakeDecisions:
+        def create(self, **kwargs: Any) -> Any:
+            assert kwargs["model"] == "gemini-decision-1"
+            assert "is_resignal_duplicate" in kwargs["questions"]
+            return _FakeResp()
+
+    class _FakeClient:
+        decisions = _FakeDecisions()
+
+    guard = BudgetGuard(max_budget_usd=0.50)
+    verdict = call_decision1_dispute_clip(
+        _FakeClient(), b"fake-mp4-bytes", disps[0], t0=136.0, clip_dur=8.0, budget_guard=guard
+    )
+    assert verdict["input_tokens"] == 1100
+    assert verdict["cost_usd"] == pytest.approx(0.00011)
+    assert guard.call_count == 1
+
+    # Low-activity CV bout (v5_total_pts=3 <= 6) => D1 vetoes low-p_ref neon_only +4 -> (3, 0)
+    d1_map = {disps[0]["dispute_key"]: verdict}
+    d1_cfg = Decision1VetoConfig(neon_only_min_ref_p=0.40, neon_only_max_v5_tot=6)
+    (pa_lo, pb_lo), evs_lo, st_lo = apply_decision1_dispute_veto(
+        kept, disps, d1_map, config=d1_cfg, v5_total_pts=3
+    )
+    assert (pa_lo, pb_lo) == (3, 0)
+    assert len(evs_lo) == 1
+    assert st_lo["d1_vetoed_neon_only"] == 1
+
+    # High-activity CV bout (v5_total_pts=8 > 6) => protects Neon's rapid-combo addition -> (7, 0)
+    (pa_hi, pb_hi), evs_hi, st_hi = apply_decision1_dispute_veto(
+        kept, disps, d1_map, config=d1_cfg, v5_total_pts=8
+    )
+    assert (pa_hi, pb_hi) == (7, 0)
+    assert len(evs_hi) == 2
+    assert st_hi["d1_vetoed_neon_only"] == 0

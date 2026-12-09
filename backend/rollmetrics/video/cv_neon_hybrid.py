@@ -18,6 +18,7 @@ Core safety invariants:
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -2682,6 +2683,418 @@ def apply_whole_match_ibjjf_state_constraints(
     if pts_a == 1 or pts_b == 1:  # pragma: no cover - structurally unreachable from {2,3,4}
         raise AssertionError(f"Illegal IBJJF score total encountered: ({pts_a}, {pts_b})")
     return (pts_a, pts_b), clean, suppressed
+
+
+# ---------------------------------------------------------------------------
+# Targeted gemini-decision-1 (System-1 Calibrated Decisions API) Dispute Veto
+# ---------------------------------------------------------------------------
+
+DECISION1_MODEL_ID = "gemini-decision-1"
+DECISION1_USD_PER_M_INPUT = 0.10
+
+
+def estimate_decision1_cost_usd(input_tokens: int) -> float:
+    """Estimates USD cost for a single gemini-decision-1 prefill call ($0.10 / 1M input tokens)."""
+    return round((max(0, int(input_tokens)) / 1_000_000.0) * DECISION1_USD_PER_M_INPUT, 6)
+
+
+def build_decision1_dispute_questions(*, has_prior_25s: bool) -> dict[str, Any]:
+    """Builds sharp calibrated System-1 questions for an 8-second masked dispute clip."""
+    questions: dict[str, Any] = {
+        "ref_confirms_points": {
+            "type": "noul",
+            "instructions": (
+                "Does the foreground center BJJ referee clearly raise one arm vertically with "
+                "2, 3, or 4 extended fingers to award NEW IBJJF points in this 8-second clip? "
+                "Answer No for horizontal open-palm advantages, closed-fist penalties, Parou/reset "
+                "stoppages, end-of-match winner hand-raises, background-mat referees, or scoreless grappling."
+            ),
+        },
+        "clip_points_choice": {
+            "type": "choice",
+            "instructions": (
+                "How many NEW IBJJF points are clearly awarded by the foreground center referee "
+                "for the target athlete in this 8-second masked clip?"
+            ),
+            "criteria": {
+                "0": "0 points: no new referee point gesture (advantage, penalty, stoppage, winner raise, or grappling without score).",
+                "2": "2 points: referee clearly signals 2 fingers vertically (takedown, sweep, knee on belly, or 3rd opponent penalty).",
+                "3": "3 points: referee clearly signals 3 fingers vertically (guard pass).",
+                "4": "4 points: referee clearly signals 4 fingers vertically (mount or back control).",
+            },
+        },
+    }
+    if has_prior_25s:
+        questions["is_resignal_duplicate"] = {
+            "type": "noul",
+            "instructions": (
+                "Another score for the same athlete was already awarded within the past 25 seconds. "
+                "Is the referee in this clip merely re-signaling or repeating that previous call to the "
+                "scoring table without a brand-new scoring transition?"
+            ),
+        }
+    return questions
+
+
+def collect_disputed_events_for_decision1(
+    cv_ev: CVMatchEvidence,
+    kept_events: list[dict[str, Any]],
+    *,
+    include_agreed_val_disagree: bool = True,
+    match_window_sec: float = 7.0,
+) -> list[dict[str, Any]]:
+    """Collects disputed events (`neon_only`, `v5_rescue`, and 1-to-1 `agreed_val_disagree`) for one bout."""
+    v5_tr = [
+        tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+    ]
+    used_v5: set[int] = set()
+    disputes: list[dict[str, Any]] = []
+
+    for idx, ev in enumerate(kept_events):
+        src = str(ev.get("arb_source") or "")
+        ts = float(ev["timestamp_sec"])
+        ath = str(ev["athlete"])
+        arm = "right" if ath == "A" else "left"
+        ev_pts = int(ev["points"])
+
+        # 1-to-1 nearest match to v5 transition to detect genuine value disagreements
+        matched_v5_pts: int | None = None
+        if src == "agreed":
+            best_i: int | None = None
+            best_dt = 1e9
+            for i, tr in enumerate(v5_tr):
+                if i in used_v5 or str(tr.get("arm") or "").lower() != arm:
+                    continue
+                dt = abs(float(tr.get("t_sec") or 0.0) - ts)
+                if dt <= match_window_sec and dt < best_dt:
+                    best_dt = dt
+                    best_i = i
+            if best_i is not None:
+                used_v5.add(best_i)
+                matched_v5_pts = int(v5_tr[best_i]["pts"])
+
+        dispute_kind: str | None = None
+        if src in ("neon_only", "v5_rescue"):
+            dispute_kind = src
+        elif (
+            include_agreed_val_disagree
+            and src == "agreed"
+            and matched_v5_pts is not None
+            and matched_v5_pts != ev_pts
+        ):
+            dispute_kind = "agreed_val_disagree"
+
+        if dispute_kind is None:
+            continue
+
+        prior_same = [
+            kept_events[j]
+            for j in range(len(kept_events))
+            if j != idx
+            and str(kept_events[j]["athlete"]) == ath
+            and 0.0 < (ts - float(kept_events[j]["timestamp_sec"])) <= 25.0
+        ]
+        has_prior_25s = bool(prior_same)
+        prior_desc = (
+            f"Prior same-athlete score +{int(prior_same[-1]['points'])} ({prior_same[-1].get('event_type', '')}) "
+            f"at t={float(prior_same[-1]['timestamp_sec']):.1f}s."
+            if prior_same
+            else ""
+        )
+        dispute_key = f"{cv_ev.match_id}__{ath}__{round(ts * 10):05d}__{dispute_kind}"
+        disputes.append(
+            {
+                "dispute_key": dispute_key,
+                "match_id": cv_ev.match_id,
+                "event_index": idx,
+                "timestamp_sec": round(ts, 1),
+                "athlete": ath,
+                "ref_arm": arm,
+                "proposed_points": ev_pts,
+                "v5_matched_points": matched_v5_pts,
+                "event_type": str(ev.get("event_type") or ""),
+                "dispute_kind": dispute_kind,
+                "has_prior_25s": has_prior_25s,
+                "prior_desc": prior_desc,
+                "duration_sec": cv_ev.duration_sec,
+            }
+        )
+    return disputes
+
+
+def cut_masked_dispute_clip_mp4(
+    src_masked_path: Path,
+    center_sec: float,
+    bout_duration_sec: float,
+    *,
+    half_window_sec: float = 4.0,
+    width: int = 768,
+    fps: int = 3,
+) -> tuple[bytes, float, float]:
+    """Slices a compact, audio-stripped (`-an`) masked MP4 around `center_sec` and unlinks temp file."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg not found on PATH.")
+    t0 = max(0.0, float(center_sec) - float(half_window_sec))
+    t1 = min(max(t0 + 2.0, float(bout_duration_sec)), float(center_sec) + float(half_window_sec))
+    clip_dur = max(2.0, t1 - t0)
+
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+        out_p = Path(tmp.name)
+    try:
+        res = subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-loglevel",
+                "error",
+                "-ss",
+                f"{t0:.2f}",
+                "-i",
+                str(src_masked_path),
+                "-t",
+                f"{clip_dur:.2f}",
+                "-an",
+                "-vf",
+                f"fps={int(fps)},scale={int(width)}:-2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "26",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(out_p),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0 or not out_p.is_file():
+            raise RuntimeError(f"ffmpeg dispute clip cut failed: {res.stderr.strip()[-300:]}")
+        return out_p.read_bytes(), round(t0, 2), round(clip_dur, 2)
+    finally:
+        with contextlib.suppress(OSError):
+            out_p.unlink(missing_ok=True)
+
+
+def call_decision1_dispute_clip(
+    client: Any,
+    clip_mp4_bytes: bytes,
+    dispute: dict[str, Any],
+    *,
+    t0: float,
+    clip_dur: float,
+    budget_guard: BudgetGuard | None = None,
+) -> dict[str, Any]:
+    """Calls `gemini-decision-1` (`v1beta`) on a single no-audio masked dispute clip."""
+    if budget_guard is not None:
+        budget_guard.check_can_spend(reserve_usd=0.002)
+
+    b64 = base64.b64encode(clip_mp4_bytes).decode("ascii")
+    has_prior = bool(dispute.get("has_prior_25s", False))
+    questions = build_decision1_dispute_questions(has_prior_25s=has_prior)
+    arm = str(dispute.get("ref_arm") or "right")
+    ath = str(dispute.get("athlete") or "A")
+    prior_note = f" {dispute['prior_desc']}" if dispute.get("prior_desc") else ""
+    context_text = (
+        f"Masked IBJJF BJJ match clip ({t0:.1f}s to {t0 + clip_dur:.1f}s; scoreboard areas are masked black). "
+        f"Target athlete: Athlete {ath} (scored by foreground referee's anatomical {arm.upper()} arm). "
+        f"Candidate under review: +{int(dispute['proposed_points'])} ({dispute.get('event_type', '')}) "
+        f"near t={float(dispute['timestamp_sec']):.1f}s.{prior_note}\n"
+    )
+
+    t_start = time.perf_counter()
+    res = None
+    last_err = ""
+    for attempt in range(3):
+        try:
+            res = client.decisions.create(
+                model=DECISION1_MODEL_ID,
+                input=[
+                    {"type": "text", "text": context_text},
+                    {"type": "video", "data": b64, "mime_type": "video/mp4"},
+                ],
+                questions=questions,
+            )
+            break
+        except Exception as exc:
+            last_err = f"{type(exc).__name__}: {exc}"
+            low = last_err.lower()
+            if "prohibited_content" in low or "input blocked" in low:
+                return {
+                    "dispute_key": dispute["dispute_key"],
+                    "match_id": dispute["match_id"],
+                    "dispute_kind": dispute["dispute_kind"],
+                    "timestamp_sec": dispute["timestamp_sec"],
+                    "athlete": ath,
+                    "proposed_points": dispute["proposed_points"],
+                    "v5_matched_points": dispute.get("v5_matched_points"),
+                    "has_prior_25s": has_prior,
+                    "t0": t0,
+                    "clip_dur": clip_dur,
+                    "blocked": True,
+                    "error": last_err[:200],
+                    "latency_ms": round((time.perf_counter() - t_start) * 1000.0, 1),
+                    "input_tokens": 0,
+                    "cost_usd": 0.0,
+                    "p_ref_confirms_points": 0.5,
+                    "clip_points_choice": str(dispute["proposed_points"]),
+                    "clip_points_probs": {"0": 0.25, "2": 0.25, "3": 0.25, "4": 0.25},
+                    "p_is_resignal_duplicate": 0.0,
+                }
+            if attempt + 1 >= 3 or not _is_transient_error(exc):
+                raise
+            time.sleep(1.0 * (attempt + 1))
+
+    if res is None:
+        raise RuntimeError(f"gemini-decision-1 failed for {dispute['dispute_key']}: {last_err}")
+
+    latency_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
+    usage = getattr(res, "usage", None)
+    in_tok = int(getattr(usage, "total_input_tokens", 0) or 0)
+    cost_usd = estimate_decision1_cost_usd(in_tok)
+
+    if budget_guard is not None:
+        with budget_guard._lock:
+            budget_guard.spent_conservative_usd = round(budget_guard.spent_conservative_usd + cost_usd, 6)
+            budget_guard.spent_pricing_table_usd = round(budget_guard.spent_pricing_table_usd + cost_usd, 6)
+            budget_guard.total_input_tokens += in_tok
+            budget_guard.call_count += 1
+
+    ans = res.answers
+    p_ref = float(ans["ref_confirms_points"].noul)
+    cpc = ans["clip_points_choice"]
+    probs = {str(k): round(float(v), 5) for k, v in dict(cpc.probabilities).items()}
+    p_resig = float(ans["is_resignal_duplicate"].noul) if has_prior and "is_resignal_duplicate" in ans else 0.0
+
+    return {
+        "dispute_key": dispute["dispute_key"],
+        "match_id": dispute["match_id"],
+        "dispute_kind": dispute["dispute_kind"],
+        "timestamp_sec": dispute["timestamp_sec"],
+        "athlete": ath,
+        "proposed_points": int(dispute["proposed_points"]),
+        "v5_matched_points": dispute.get("v5_matched_points"),
+        "has_prior_25s": has_prior,
+        "t0": t0,
+        "clip_dur": clip_dur,
+        "blocked": False,
+        "latency_ms": latency_ms,
+        "input_tokens": in_tok,
+        "cost_usd": cost_usd,
+        "p_ref_confirms_points": round(p_ref, 5),
+        "clip_points_choice": str(cpc.choice),
+        "clip_points_probs": probs,
+        "p_is_resignal_duplicate": round(p_resig, 5),
+    }
+
+
+@dataclass(frozen=True)
+class Decision1VetoConfig:
+    """Calibrated threshold config for applying gemini-decision-1 dispute verdicts.
+
+    On high-activity CV bouts (`v5_tot > neon_only_max_v5_tot`), CV systematically
+    under-counts rapid scoring chains so Neon's `neon_only` additions are preserved.
+    On low/mid-activity CV bouts (`v5_tot <= neon_only_max_v5_tot`), `neon_only` events
+    where `gemini-decision-1` independently reports low referee-signal probability
+    (`p_ref_confirms_points < neon_only_min_ref_p` or `p0 >= neon_only_max_p0`) are vetoed.
+    """
+
+    neon_only_min_ref_p: float = 0.40
+    neon_only_max_p0: float = 1.01
+    neon_only_max_v5_tot: int = 6
+    neon_only_max_neon_conf: float = 1.0
+    v5_rescue_min_ref_p: float = 0.0
+    v5_rescue_max_p0: float = 1.01
+    resignal_veto_p: float = 1.01
+    val_override_min_p: float = 1.01  # >1.0 disables agreed value overrides by default
+
+
+def apply_decision1_dispute_veto(
+    kept_events: list[dict[str, Any]],
+    disputes: list[dict[str, Any]],
+    decision1_by_key: dict[str, dict[str, Any]],
+    config: Decision1VetoConfig | None = None,
+    *,
+    v5_total_pts: int | None = None,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Applies calibrated gemini-decision-1 verdicts to disputed events while preserving IBJJF legality."""
+    cfg = config or Decision1VetoConfig()
+    dispute_by_idx = {int(d["event_index"]): d for d in disputes}
+    final_events: list[dict[str, Any]] = []
+    stats = {
+        "d1_vetoed_neon_only": 0,
+        "d1_vetoed_v5_rescue": 0,
+        "d1_vetoed_resignal": 0,
+        "d1_val_overridden": 0,
+        "d1_confirmed": 0,
+    }
+
+    for idx, ev in enumerate(kept_events):
+        disp = dispute_by_idx.get(idx)
+        if disp is None:
+            final_events.append(dict(ev))
+            continue
+        verdict = decision1_by_key.get(str(disp["dispute_key"]))
+        if verdict is None or bool(verdict.get("blocked", False)):
+            final_events.append(dict(ev))
+            continue
+
+        dkind = str(disp["dispute_kind"])
+        p_ref = float(verdict.get("p_ref_confirms_points", 0.5))
+        probs = verdict.get("clip_points_probs") or {}
+        p0 = float(probs.get("0", 0.0))
+        p_resig = float(verdict.get("p_is_resignal_duplicate", 0.0))
+
+        if dkind == "neon_only":
+            in_v5_scope = v5_total_pts is None or int(v5_total_pts) <= int(cfg.neon_only_max_v5_tot)
+            in_conf_scope = float(ev.get("confidence", 1.0)) <= float(cfg.neon_only_max_neon_conf)
+            if in_v5_scope and disp.get("has_prior_25s") and p_resig >= cfg.resignal_veto_p:
+                stats["d1_vetoed_resignal"] += 1
+                continue
+            if (
+                in_v5_scope
+                and in_conf_scope
+                and (p_ref < cfg.neon_only_min_ref_p or p0 >= cfg.neon_only_max_p0)
+            ):
+                stats["d1_vetoed_neon_only"] += 1
+                continue
+            stats["d1_confirmed"] += 1
+            final_events.append(dict(ev))
+        elif dkind == "v5_rescue":
+            if disp.get("has_prior_25s") and p_resig >= cfg.resignal_veto_p:
+                stats["d1_vetoed_resignal"] += 1
+                continue
+            if p_ref < cfg.v5_rescue_min_ref_p or p0 >= cfg.v5_rescue_max_p0:
+                stats["d1_vetoed_v5_rescue"] += 1
+                continue
+            stats["d1_confirmed"] += 1
+            final_events.append(dict(ev))
+        elif dkind == "agreed_val_disagree":
+            ev_copy = dict(ev)
+            choice_str = str(verdict.get("clip_points_choice") or "")
+            v5_p = disp.get("v5_matched_points")
+            if choice_str in ("2", "3", "4") and v5_p is not None:
+                c_pts = int(choice_str)
+                c_prob = float(probs.get(choice_str, 0.0))
+                if c_pts == int(v5_p) and c_pts != int(ev["points"]) and c_prob >= cfg.val_override_min_p:
+                    ev_copy["points"] = c_pts
+                    ev_copy["d1_override"] = True
+                    stats["d1_val_overridden"] += 1
+                else:
+                    stats["d1_confirmed"] += 1
+            final_events.append(ev_copy)
+        else:
+            final_events.append(dict(ev))
+
+    pts_a, pts_b = sum_event_points(final_events)
+    if pts_a == 1 or pts_b == 1:  # pragma: no cover - structurally unreachable from {2,3,4}
+        raise AssertionError(f"Illegal IBJJF score total encountered: ({pts_a}, {pts_b})")
+    return (pts_a, pts_b), final_events, stats
 
 
 def convolve_ibjjf_bernoulli_l1_median(items: list[tuple[int, float]]) -> int:
