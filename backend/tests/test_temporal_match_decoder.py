@@ -993,3 +993,116 @@ def test_pillar8_multi_member_numpy_ensemble_logit_and_prob_averaging(tmp_path: 
     for pm, ppo in zip(p_med, p_post, strict=True):
         assert abs(float(np.sum(pm)) - 1.0) < 1e-5
         assert abs(float(np.sum(ppo)) - 1.0) < 1e-5
+
+
+def test_ascending_value_transition_splits_continuous_combo_and_ignores_descending_wobble() -> None:
+    """Continuous arm raise +3 -> +4 with constant p_pts=0.92 splits into 2 episodes; +4 -> +2 stays 1."""
+    builder = BoutFeatureBuilder()
+    w, h = 1280, 720
+    thumb = np.zeros((18, 32, 3), dtype=np.uint8)
+    rbox = [520.0, 160.0, 680.0, 560.0]
+    rcrop = [480, 140, 720, 540]
+    for k in range(120):
+        t_sec = round(k / 6.0, 4)
+        box_a = [460.0, 390.0, 700.0, 620.0]
+        box_b = [490.0, 420.0, 720.0, 640.0]
+        pose_a = _make_athlete_pose(580.0, 390.0, 230.0)
+        pose_b = _make_athlete_pose(605.0, 420.0, 220.0)
+        in_asc = 12 <= k <= 35   # 4.0s continuous right-arm raise: +3 (frames 12..23) -> +4 (frames 24..35)
+        in_desc = 72 <= k <= 95  # 4.0s continuous left-arm raise: +4 (frames 72..83) -> +2 (frames 84..95)
+        ref_kp, ref_sc = _make_ref_pose(right_up=in_asc, left_up=in_desc)
+        raises = []
+        if in_asc:
+            pv = np.array([0.02, 0.95, 0.03], dtype=np.float32) if k < 24 else np.array([0.02, 0.03, 0.95], dtype=np.float32)
+            raises.append({
+                "arm": "right",
+                "strict": True,
+                "zoom_ok": True,
+                "mp_lms": None,
+                "tile_ok": True,
+                "tile_center": (552.0, 175.0),
+                "tile_side": 72.0,
+                "pv": pv,
+                "ps": np.array([0.92, 0.02, 0.02, 0.02, 0.02], dtype=np.float32),
+                "emb": np.zeros(768, dtype=np.float16),
+            })
+        if in_desc:
+            pv = np.array([0.02, 0.03, 0.95], dtype=np.float32) if k < 84 else np.array([0.95, 0.03, 0.02], dtype=np.float32)
+            raises.append({
+                "arm": "left",
+                "strict": True,
+                "zoom_ok": True,
+                "mp_lms": None,
+                "tile_ok": True,
+                "tile_center": (648.0, 175.0),
+                "tile_side": 72.0,
+                "pv": pv,
+                "ps": np.array([0.92, 0.02, 0.02, 0.02, 0.02], dtype=np.float32),
+                "emb": np.zeros(768, dtype=np.float16),
+            })
+        builder.add_frame({
+            "t": t_sec,
+            "fi": k * 5,
+            "cut_score": 0.01,
+            "thumb": thumb,
+            "dets": [
+                {"xyxy": rbox, "tid": 1, "conf": 0.95, "dark": 0.48},
+                {"xyxy": box_a, "tid": 2, "conf": 0.91, "dark": 0.10},
+                {"xyxy": box_b, "tid": 3, "conf": 0.90, "dark": 0.12},
+            ],
+            "ref_tid": 1,
+            "ath": {
+                "athlete_a": {"tid": 2, "box": box_a, "src": 1, "pose": pose_a},
+                "athlete_b": {"tid": 3, "box": box_b, "src": 1, "pose": pose_b},
+            },
+            "sam_used": False,
+            "ref": {"box": rbox, "crop": rcrop, "lbox": [40.0, 20.0, 200.0, 380.0], "kp": ref_kp, "sc": ref_sc},
+            "raises": raises,
+        })
+    bf = builder.build({"match_id": "test_combo_split", "fps": 6.0, "frame_hw": [h, w]})
+    eps, _ = extract_candidate_episodes(bf.arrays, bf.frame_hw, fps=6.0)
+    r_eps = [e for e in eps if e.arm == "right"]
+    l_eps = [e for e in eps if e.arm == "left"]
+    assert len(r_eps) == 2
+    assert int(np.argmax(r_eps[0].pv_wmean)) == 1  # +3
+    assert int(np.argmax(r_eps[1].pv_wmean)) == 2  # +4
+    assert len(l_eps) == 1  # descending +4 -> +2 stays merged
+
+
+def test_cluster_arm_episodes_ascending_combo_refractory_and_mount_to_back_legality() -> None:
+    # Ascending +3 (t=10.0) -> +4 (t=11.8, dt=1.8s >= 1.4s) kept; descending +4 (t=30.0) -> +2 (t=31.8, dt=1.8s < 2.6s) suppressed
+    asc_cls = cluster_arm_episodes(
+        [
+            (0, 10.0, np.array([0.08, 0.04, 0.84, 0.04])),
+            (1, 11.8, np.array([0.06, 0.03, 0.04, 0.87])),
+        ],
+        refractory_sec=3.6,
+        diff_val_refractory_sec=2.6,
+        ascending_combo_refractory_sec=1.4,
+    )
+    assert [c["best_ei"] for c in asc_cls] == [0, 1]
+    assert legal_median(exact_dp_arm_posterior(asc_cls, max_pts=12)) == 7
+
+    desc_cls = cluster_arm_episodes(
+        [
+            (0, 30.0, np.array([0.06, 0.03, 0.04, 0.87])),
+            (1, 31.8, np.array([0.12, 0.80, 0.04, 0.04])),
+        ],
+        refractory_sec=3.6,
+        diff_val_refractory_sec=2.6,
+        ascending_combo_refractory_sec=1.4,
+    )
+    assert [c["best_ei"] for c in desc_cls] == [0]
+
+    # Legal Mount (+4) -> Back Control (+4) without guard reset is preserved by soft state-graph potentials
+    bf = _build_synthetic_bout()
+    episodes, sg = extract_candidate_episodes(bf.arrays, bf.frame_hw, fps=6.0)
+    ep0 = episodes[0]
+    ep_back = extract_candidate_episodes(bf.arrays, bf.frame_hw, fps=6.0)[0][0]
+    ep_back.t0 = ep0.t0 + 4.0
+    raw_mount_back = [
+        {"best_ei": 0, "t0": ep0.t0, "p4": np.array([0.10, 0.03, 0.04, 0.83])},
+        {"best_ei": 1, "t0": ep_back.t0, "p4": np.array([0.18, 0.03, 0.04, 0.75])},
+    ]
+    adj_mb = apply_soft_state_graph_potentials(raw_mount_back, [ep0, ep_back], sg, dup_pin_discount=0.40)
+    assert np.allclose(adj_mb[1]["p4"], raw_mount_back[1]["p4"], atol=1e-6)

@@ -1784,14 +1784,15 @@ def extract_candidate_episodes(
         def _split_chunk(c_r: list[int], c_f: list[int]) -> list[tuple[list[int], list[int]]]:
             c_r, c_f = _trim_chunk(c_r, c_f)
             n_c = len(c_r)
-            if n_c < 8 or (float(t[c_f[-1]]) - float(t[c_f[0]])) < 3.8:
+            dur_c = float(t[c_f[-1]]) - float(t[c_f[0]])
+            if n_c < 8 or dur_c < 2.4:
                 return [(c_r, c_f)]
             ts_c = np.array([float(t[fk]) for fk in c_f], dtype=np.float64)
             ps_c = np.array([max(float(r_p0[ri]), 0.55 if r_act[ri] >= 0.55 else 0.0) for ri in c_r], dtype=np.float32)
             sm_c = np.convolve(ps_c, np.array([0.25, 0.50, 0.25], dtype=np.float32), mode="same")
             best_split = None
             best_score = 0.0
-            for mid_i in range(3, n_c - 3):
+            for mid_i in (range(3, n_c - 3) if dur_c >= 3.8 else ()):
                 if (ts_c[mid_i] - ts_c[0]) < 1.3 or (ts_c[-1] - ts_c[mid_i]) < 1.3:
                     continue
                 l_i = int(np.argmax(sm_c[:mid_i]))
@@ -1806,6 +1807,48 @@ def extract_candidate_episodes(
                         best_split = mid_i
             if best_split is not None:
                 return _split_chunk(c_r[:best_split], c_f[:best_split]) + _split_chunk(c_r[best_split:], c_f[best_split:])
+            # Stage 2: IBJJF ascending finger-value transition split (2->3, 2->4, 3->4 inside continuous arm raise)
+            if "r_pv" in arrays and n_c >= 9 and dur_c >= 2.4:
+                r_pv_all = arrays["r_pv"]
+                tok_c = np.array([bool(r_tile_ok[ri]) and np.all(np.isfinite(r_pv_all[ri])) for ri in c_r], dtype=bool)
+                if int(np.sum(tok_c)) >= 8:
+                    p0_c = np.array([float(r_p0[ri]) if tok_c[j] else 0.0 for j, ri in enumerate(c_r)], dtype=np.float32)
+                    pv_c = np.stack(
+                        [
+                            r_pv_all[ri].astype(np.float32) if tok_c[j] else np.zeros(3, dtype=np.float32)
+                            for j, ri in enumerate(c_r)
+                        ],
+                        axis=0,
+                    )
+                    kern = np.array([0.25, 0.50, 0.25], dtype=np.float32)
+                    p0_s = np.convolve(p0_c, kern, mode="same")
+                    pv_s = np.stack([np.convolve(pv_c[:, j], kern, mode="same") for j in range(3)], axis=1)
+                    best_vt = None
+                    best_vt_sc = 0.0
+                    for mid_i in range(4, n_c - 4):
+                        if (ts_c[mid_i] - ts_c[0]) < 1.0 or (ts_c[-1] - ts_c[mid_i]) < 1.0:
+                            continue
+                        l_hi = tok_c[:mid_i] & (p0_s[:mid_i] >= 0.45)
+                        r_hi = tok_c[mid_i:] & (p0_s[mid_i:] >= 0.45)
+                        if int(np.sum(l_hi)) < 4 or int(np.sum(r_hi)) < 4:
+                            continue
+                        l_pv = np.mean(pv_s[:mid_i][l_hi], axis=0)
+                        r_pv_m = np.mean(pv_s[mid_i:][r_hi], axis=0)
+                        lv = int(np.argmax(l_pv))
+                        rv = int(np.argmax(r_pv_m))
+                        if lv >= rv:
+                            continue
+                        min_pur = 0.62 if rv == 2 else 0.80
+                        if float(l_pv[lv]) >= min_pur and float(r_pv_m[rv]) >= min_pur:
+                            l_pk_t = float(ts_c[int(np.argmax(p0_s[:mid_i] * pv_s[:mid_i, lv]))])
+                            r_pk_t = float(ts_c[mid_i + int(np.argmax(p0_s[mid_i:] * pv_s[mid_i:, rv]))])
+                            if (r_pk_t - l_pk_t) >= 1.35:
+                                sc_vt = min(float(l_pv[lv]), float(r_pv_m[rv])) * (1.0 - float(np.dot(l_pv, r_pv_m)))
+                                if sc_vt > best_vt_sc:
+                                    best_vt_sc = sc_vt
+                                    best_vt = mid_i
+                    if best_vt is not None:
+                        return _split_chunk(c_r[:best_vt], c_f[:best_vt]) + _split_chunk(c_r[best_vt:], c_f[best_vt:])
             return [(c_r, c_f)]
 
         for ch_r, ch_f in _split_chunk(r_idxs0, fks0):
@@ -2935,14 +2978,15 @@ def apply_soft_state_graph_potentials(
                 p4[3] *= standing_high_pts_discount  # +4
                 p4[0] = max(0.0, 1.0 - float(np.sum(p4[1:4])))
 
-            # 2) Soft duplicate dominant-pin rescore potential when zero intervening escape/reset occurred
+            # 2) Soft duplicate Guard Pass (+3 -> +3) rescore potential when zero intervening escape/reset occurred.
+            #    Mount (+4) -> Back Control (+4) without guard recovery is legal under IBJJF v6.1 Art. 4.4-4.5.
             top_val = int(np.argmax(p4[1:4])) + 2
             if (
                 state_graph is not None
                 and prev_t0 is not None
-                and prev_pin_val in (3, 4)
+                and prev_pin_val == 3
                 and prev_q >= 0.50
-                and top_val == prev_pin_val
+                and top_val == 3
                 and (ep.t0 - prev_t0) < 16.0
             ):
                 reset_ev = state_graph.reset_evidence_between(prev_t0, ep.t0)
@@ -3007,12 +3051,15 @@ def cluster_arm_episodes(
     arm_eps: list[tuple[int, float, np.ndarray]],
     refractory_sec: float = 3.6,
     diff_val_refractory_sec: float | None = 2.6,
+    ascending_combo_refractory_sec: float | None = 1.4,
 ) -> list[dict[str, Any]]:
-    """Value-aware 1D Peak-Anchored NMS clustering respecting IBJJF 3.0s positional progression combos.
+    """Value-aware 1D Peak-Anchored NMS clustering respecting IBJJF positional progression combos.
 
     Anchors clusters on detection-probability peaks rather than single-linkage chaining so intervening
-    low-probability flickers never chain separate raises together, while allowing rapid IBJJF positional
-    progressions (such as +2 Sweep/Takedown or +3 Guard Pass into +4 Mount/Back) once >= 2.6s apart.
+    low-probability flickers never chain separate raises together. Strictly ascending IBJJF progressions
+    (`+2 -> +3`, `+2 -> +4`, `+3 -> +4`) are kept once `>= ascending_combo_refractory_sec` apart,
+    descending or cross-value transitions use `diff_val_refractory_sec`, and same-value echoes use
+    `refractory_sec`.
     """
     if not arm_eps:
         return []
@@ -3020,6 +3067,11 @@ def cluster_arm_episodes(
         min(refractory_sec, float(diff_val_refractory_sec))
         if diff_val_refractory_sec is not None
         else refractory_sec
+    )
+    asc_sec = (
+        min(diff_sec, float(ascending_combo_refractory_sec))
+        if ascending_combo_refractory_sec is not None
+        else diff_sec
     )
     ranked = sorted(arm_eps, key=lambda x: (-(1.0 - float(x[2][0])), x[1]))
     kept: list[dict[str, Any]] = []
@@ -3029,8 +3081,13 @@ def cluster_arm_episodes(
         conflict = False
         for c in kept:
             v_c = int(np.argmax(c["p4"][1:4]))
-            win_sec = refractory_sec if v_cur == v_c else diff_sec
-            if abs(t0 - float(c["t0"])) < win_sec:
+            t_c = float(c["t0"])
+            if v_cur == v_c:
+                win_sec = refractory_sec
+            else:
+                is_ascending = (t0 > t_c and v_cur > v_c) or (t_c > t0 and v_c > v_cur)
+                win_sec = asc_sec if is_ascending else diff_sec
+            if abs(t0 - t_c) < win_sec:
                 conflict = True
                 break
         if not conflict:
@@ -3143,6 +3200,7 @@ class TemporalDecoderSettings:
     event_threshold: float | None = None
     refractory_sec: float = 3.6
     diff_val_refractory_sec: float = 2.6
+    ascending_combo_refractory_sec: float = 1.4
     merge_gap_sec: float = 1.6
     use_state_graph_potentials: bool = True
     use_cross_arm_potentials: bool = True
@@ -3172,8 +3230,18 @@ def build_tally_from_episode_posteriors(
 
     r_raw = [(i, _episode_award_time(episodes[i]), p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "right"]
     l_raw = [(i, _episode_award_time(episodes[i]), p4_list[i]) for i in range(len(episodes)) if episodes[i].arm == "left"]
-    r_cl = cluster_arm_episodes(r_raw, refractory_sec=cfg.refractory_sec, diff_val_refractory_sec=cfg.diff_val_refractory_sec)
-    l_cl = cluster_arm_episodes(l_raw, refractory_sec=cfg.refractory_sec, diff_val_refractory_sec=cfg.diff_val_refractory_sec)
+    r_cl = cluster_arm_episodes(
+        r_raw,
+        refractory_sec=cfg.refractory_sec,
+        diff_val_refractory_sec=cfg.diff_val_refractory_sec,
+        ascending_combo_refractory_sec=cfg.ascending_combo_refractory_sec,
+    )
+    l_cl = cluster_arm_episodes(
+        l_raw,
+        refractory_sec=cfg.refractory_sec,
+        diff_val_refractory_sec=cfg.diff_val_refractory_sec,
+        ascending_combo_refractory_sec=cfg.ascending_combo_refractory_sec,
+    )
 
     if cfg.use_pillar7_guard:
         r_cl = apply_pillar7_coverage_guard(r_cl, episodes, guard_strength=cfg.pillar7_guard_strength)
