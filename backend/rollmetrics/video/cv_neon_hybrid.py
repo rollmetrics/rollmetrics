@@ -1,0 +1,2001 @@
+"""CV (v4 + fx2) + Gemini 4 Neon Agentic Video Hybrid Scoring Engine.
+
+Combines deterministic pure-CV referee signal features (v4 temporal decoder shards +
+fx2-student-v2-6fps hand-signal probabilities) with Gemini 4 Neon agentic video
+understanding (`processing="agentic"`) via the Interactions API.
+
+Core safety invariants:
+1. Zero scoreboard leakage: every video downloaded or uploaded MUST come from a
+   verified masked URI (`"masked" in uri and "raw.mp4" not in uri and "hud_card" not in uri`)
+   with `leakage_check_passed == True`, and audio is always stripped (`-an`) before upload.
+2. Zero heldout access: strictly `split == "calibration"` records only.
+3. Hard budget circuit breaker: tracks exact `input_tokens`, `output_tokens`,
+   `thought_tokens`, and USD spend per interaction and halts before exceeding cap.
+4. Zero disk/remote bloat: temporary MP4s and Gemini Files API uploads are always
+   deleted in `finally:` blocks, while compact JSON outputs are cached atomically.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import math
+import shutil
+import statistics
+import subprocess
+import tempfile
+import threading
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+from rollmetrics.config import Settings, get_settings
+from rollmetrics.evals.pricing import get_model_pricing
+from rollmetrics.providers.base import parse_json_lenient
+from rollmetrics.providers.gemini_cloud import (
+    estimate_gemini_cost_usd,
+    extract_interaction_text,
+    extract_interaction_usage,
+)
+
+logger = logging.getLogger(__name__)
+
+VALID_POINT_VALUES: frozenset[int] = frozenset({2, 3, 4})
+BROADCAST_FAMILIES: tuple[str, ...] = (
+    "cbjj_hud",
+    "ibjjf_hud",
+    "smoothcomp_pbjjf",
+    "smoothcomp_sauevents",
+)
+_TERMINAL_POLL_STATUSES: frozenset[str] = frozenset(
+    {"failed", "cancelled", "incomplete", "budget_exceeded"}
+)
+_TRANSIENT_TOKENS: tuple[str, ...] = (
+    "429",
+    "500",
+    "502",
+    "503",
+    "504",
+    "RESOURCE_EXHAUSTED",
+    "UNAVAILABLE",
+    "DEADLINE_EXCEEDED",
+    "OVERLOADED",
+    "TIMEOUT",
+    "CONNECTION",
+    "RATE_LIMIT",
+)
+
+NEON_HYBRID_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "athlete_a_attire": {"type": "string"},
+        "athlete_b_attire": {"type": "string"},
+        "wristband_arm": {
+            "type": "string",
+            "enum": ["right", "left", "unknown"],
+        },
+        "events": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "timestamp_sec": {"type": "number"},
+                    "athlete": {"type": "string", "enum": ["A", "B"]},
+                    "ref_arm": {"type": "string", "enum": ["right", "left", "unclear"]},
+                    "event_type": {
+                        "type": "string",
+                        "enum": [
+                            "takedown",
+                            "sweep",
+                            "knee_on_belly",
+                            "guard_pass",
+                            "mount",
+                            "back_control",
+                            "penalty_points",
+                        ],
+                    },
+                    "points": {"type": "integer", "enum": [2, 3, 4]},
+                    "referee_confirmed": {"type": "boolean"},
+                    "confidence": {"type": "number"},
+                    "evidence": {"type": "string"},
+                },
+                "required": [
+                    "timestamp_sec",
+                    "athlete",
+                    "ref_arm",
+                    "event_type",
+                    "points",
+                    "referee_confirmed",
+                    "confidence",
+                    "evidence",
+                ],
+            },
+        },
+        "points_a": {"type": "integer"},
+        "points_b": {"type": "integer"},
+        "winner": {"type": "string", "enum": ["A", "B", "draw"]},
+        "method": {
+            "type": "string",
+            "enum": [
+                "points",
+                "submission",
+                "advantages",
+                "penalties",
+                "dq",
+                "decision",
+                "unknown",
+            ],
+        },
+    },
+    "required": [
+        "athlete_a_attire",
+        "athlete_b_attire",
+        "wristband_arm",
+        "events",
+        "points_a",
+        "points_b",
+        "winner",
+        "method",
+    ],
+}
+
+
+# ---------------------------------------------------------------------------
+# Safety & Zero-Leakage Guards
+# ---------------------------------------------------------------------------
+
+
+def assert_masked_uri(uri: str) -> str:
+    """Asserts that a video URI refers strictly to a masked clip and never raw/HUD media."""
+    cleaned = str(uri or "").strip()
+    low = cleaned.lower()
+    if not cleaned:
+        raise ValueError("Empty video URI rejected by zero-leakage guard.")
+    if "raw.mp4" in low or "/raw." in low or "hud_card" in low:
+        raise ValueError(f"Zero-leakage violation: raw or HUD URI forbidden ({cleaned}).")
+    if "masked" not in low:
+        raise ValueError(f"Zero-leakage violation: URI must contain 'masked' ({cleaned}).")
+    return cleaned
+
+
+def assert_masked_calibration_record(record: dict[str, Any]) -> str:
+    """Validates a v2.4 dataset row for zero heldout and zero scoreboard leakage."""
+    split = str(record.get("split") or "").strip().lower()
+    if split != "calibration":
+        raise ValueError(
+            f"Zero-heldout violation: expected split='calibration', got {split!r} "
+            f"for {record.get('match_id')}."
+        )
+    if record.get("leakage_check_passed") is not True:
+        raise ValueError(
+            f"Zero-leakage violation: leakage_check_passed is not True for {record.get('match_id')}."
+        )
+    uri = assert_masked_uri(str(record.get("gcs_masked_uri") or ""))
+    if not uri.startswith("gs://"):
+        raise ValueError(f"Expected gs:// masked URI, got {uri!r}.")
+    return uri
+
+
+def load_clean_v24_calibration_records(jsonl_path: Path) -> list[dict[str, Any]]:
+    """Loads all verified clean single-camera HD calibration rows (`gold_hd_singlecam_ocr_clean`)."""
+    records: list[dict[str, Any]] = []
+    with jsonl_path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            if row.get("gold_hd_singlecam_ocr_clean") is not True:
+                continue
+            assert_masked_calibration_record(row)
+            records.append(row)
+    return records
+
+
+def select_stratified_pilot_36(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deterministically selects 36 stratified calibration matches (9 per broadcast family).
+
+    Within each of the 4 broadcast families (`cbjj_hud`, `ibjjf_hud`, `smoothcomp_pbjjf`,
+    `smoothcomp_sauevents`), selects 3 low-score (0-2 pts), 3 mid-score (3-7 pts), and
+    3 high-score (>= 8 pts) bouts spread evenly across sorted match_ids.
+    """
+    selected: list[dict[str, Any]] = []
+    for fam in BROADCAST_FAMILIES:
+        fam_rows = sorted(
+            (r for r in records if r.get("hud_template") == fam),
+            key=lambda r: str(r["match_id"]),
+        )
+        buckets: dict[str, list[dict[str, Any]]] = {"low": [], "mid": [], "high": []}
+        for r in fam_rows:
+            tot = int(r["in_clip_verified_points_a"]) + int(r["in_clip_verified_points_b"])
+            if tot <= 2:
+                buckets["low"].append(r)
+            elif tot <= 7:
+                buckets["mid"].append(r)
+            else:
+                buckets["high"].append(r)
+        for bname in ("low", "mid", "high"):
+            pool = buckets[bname]
+            if len(pool) < 3:
+                raise ValueError(f"Family {fam} bucket {bname} has only {len(pool)} matches (<3).")
+            # Deterministic evenly spaced indices across the sorted pool
+            idxs = [
+                round(i * (len(pool) - 1) / 2.0)
+                for i in range(3)
+            ]
+            # Deduplicate safeguard
+            seen: set[int] = set()
+            for idx in idxs:
+                while idx in seen and idx + 1 < len(pool):
+                    idx += 1
+                seen.add(idx)
+                selected.append(pool[idx])
+    return selected
+
+
+# ---------------------------------------------------------------------------
+# Budget Circuit Breaker
+# ---------------------------------------------------------------------------
+
+
+class BudgetExceededError(RuntimeError):
+    """Raised when estimated cumulative API spend would exceed the configured USD cap."""
+
+
+class BudgetGuard:
+    """Thread-safe hard USD budget circuit breaker across concurrent workers."""
+
+    def __init__(self, max_budget_usd: float = 25.0) -> None:
+        self.max_budget_usd = max(0.0, float(max_budget_usd))
+        self._lock = threading.Lock()
+        self.spent_conservative_usd: float = 0.0
+        self.spent_pricing_table_usd: float = 0.0
+        self.total_input_tokens: int = 0
+        self.total_output_tokens: int = 0
+        self.total_thought_tokens: int = 0
+        self.call_count: int = 0
+
+    def check_can_spend(self, reserve_usd: float = 0.0) -> None:
+        with self._lock:
+            if self.spent_conservative_usd + max(0.0, reserve_usd) >= self.max_budget_usd:
+                raise BudgetExceededError(
+                    f"Budget circuit breaker tripped: spent=${self.spent_conservative_usd:.4f} "
+                    f"+ reserve=${reserve_usd:.4f} >= cap=${self.max_budget_usd:.2f}"
+                )
+
+    def record_usage(
+        self,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        thought_tokens: int = 0,
+        service_tier: str = "standard",
+    ) -> dict[str, float]:
+        cons_usd = estimate_gemini_cost_usd(
+            model, input_tokens, output_tokens, service_tier=service_tier
+        )
+        pr = get_model_pricing(model)
+        tier_mult = 0.5 if service_tier.strip().lower() in ("flex", "deferred") else 1.0
+        tbl_usd = round(
+            tier_mult
+            * (
+                (max(0, int(input_tokens)) / 1_000_000.0) * pr.input_usd_per_1m_tokens
+                + (max(0, int(output_tokens)) / 1_000_000.0) * pr.output_usd_per_1m_tokens
+            ),
+            6,
+        )
+        with self._lock:
+            self.spent_conservative_usd = round(self.spent_conservative_usd + cons_usd, 6)
+            self.spent_pricing_table_usd = round(self.spent_pricing_table_usd + tbl_usd, 6)
+            self.total_input_tokens += int(input_tokens)
+            self.total_output_tokens += int(output_tokens)
+            self.total_thought_tokens += int(thought_tokens)
+            self.call_count += 1
+        return {
+            "estimated_cost_usd": cons_usd,
+            "pricing_table_cost_usd": tbl_usd,
+        }
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "max_budget_usd": self.max_budget_usd,
+                "spent_conservative_usd": round(self.spent_conservative_usd, 6),
+                "spent_pricing_table_usd": round(self.spent_pricing_table_usd, 6),
+                "total_input_tokens": self.total_input_tokens,
+                "total_output_tokens": self.total_output_tokens,
+                "total_thought_tokens": self.total_thought_tokens,
+                "call_count": self.call_count,
+            }
+
+
+# ---------------------------------------------------------------------------
+# CV Evidence & Uncertainty Feature Extraction (Zero Ground-Truth Leakage)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class CandidateRaiseCluster:
+    t_start: float
+    t_end: float
+    arm: str  # "right" (Athlete A) or "left" (Athlete B)
+    athlete: str  # "A" or "B"
+    n_frames: int
+    strict_frames: int
+    p_points_mean: float
+    p_points_max: float
+    p_adv_mean: float
+    p_pen_mean: float
+    p_2: float
+    p_3: float
+    p_4: float
+    pred_pts: int
+    v4_accepted: bool = False
+    v4_pts: int = 0
+    v4_confidence: float = 0.0
+    is_uncertain: bool = False
+
+
+@dataclass
+class CVMatchEvidence:
+    match_id: str
+    hud_template: str
+    uniform: str
+    duration_sec: float
+    cv_pts_a: int
+    cv_pts_b: int
+    cv_adv_a: int
+    cv_adv_b: int
+    cv_pen_a: int
+    cv_pen_b: int
+    ref_visible_pct: float
+    n_episodes: int
+    posterior_mean_right: float
+    posterior_mean_left: float
+    p_zero_right: float
+    p_zero_left: float
+    v4_transitions: list[dict[str, Any]] = field(default_factory=list)
+    candidate_raises: list[CandidateRaiseCluster] = field(default_factory=list)
+    uncertainty_score: float = 0.0
+    uncertainty_reasons: list[str] = field(default_factory=list)
+
+
+def _locate_fx2_npz(fx_root: Path, match_id: str, mask_version: str = "v2") -> Path | None:
+    preferred = fx_root / f"hudmask_{mask_version}" / match_id / "features.npz"
+    if preferred.is_file():
+        return preferred
+    for sub in ("hudmask_v2", "hudmask_v1"):
+        cand = fx_root / sub / match_id / "features.npz"
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _cluster_fx2_raises(
+    npz_path: Path,
+    v4_transitions: list[dict[str, Any]],
+    gap_sec: float = 1.8,
+) -> list[CandidateRaiseCluster]:
+    """Groups per-frame fx2 raise detections into arm-specific candidate gesture windows."""
+    if not npz_path.is_file():
+        return []
+    with np.load(npz_path, allow_pickle=True) as z:
+        t_arr = np.asarray(z["t"], dtype=np.float64)
+        r_frame = np.asarray(z["r_frame"], dtype=np.int32)
+        r_arm = np.asarray(z["r_arm"], dtype=np.int8)
+        r_strict = np.asarray(z["r_strict"], dtype=bool)
+        r_pv = np.asarray(z["r_pv"], dtype=np.float32)
+        r_ps = np.asarray(z["r_ps"], dtype=np.float32)
+
+    if len(r_frame) == 0:
+        return []
+
+    # Group per arm (0=left->B, 1=right->A)
+    clusters: list[CandidateRaiseCluster] = []
+    for arm_code, arm_name, ath in ((1, "right", "A"), (0, "left", "B")):
+        idxs = np.where(r_arm == arm_code)[0]
+        if len(idxs) == 0:
+            continue
+        order = idxs[np.argsort(t_arr[r_frame[idxs]])]
+        groups: list[list[int]] = []
+        cur: list[int] = [int(order[0])]
+        for idx in order[1:]:
+            t_prev = float(t_arr[r_frame[cur[-1]]])
+            t_cur = float(t_arr[r_frame[int(idx)]])
+            if t_cur - t_prev <= gap_sec:
+                cur.append(int(idx))
+            else:
+                groups.append(cur)
+                cur = [int(idx)]
+        groups.append(cur)
+
+        for grp in groups:
+            g_arr = np.array(grp, dtype=np.int32)
+            ts = t_arr[r_frame[g_arr]]
+            t_s = round(float(ts.min()), 2)
+            t_e = round(float(ts.max()), 2)
+            ps = r_ps[g_arr]  # [points, advantage, penalty, other, unusable]
+            pv = r_pv[g_arr]  # [2, 3, 4]
+            strict_n = int(r_strict[g_arr].sum())
+
+            p_pts_col = ps[:, 0]
+            p_pts_mean = float(np.mean(p_pts_col))
+            p_pts_max = float(np.max(p_pts_col))
+            p_adv_mean = float(np.mean(ps[:, 1]))
+            p_pen_mean = float(np.mean(ps[:, 2]))
+
+            # Weight value probs by p_pts so peak raise frames dominate
+            weights = np.clip(p_pts_col, 0.05, 1.0)
+            w_pv = np.average(pv, axis=0, weights=weights)
+            w_sum = float(np.sum(w_pv))
+            if w_sum > 1e-6:
+                w_pv = w_pv / w_sum
+            p2, p3, p4 = float(w_pv[0]), float(w_pv[1]), float(w_pv[2])
+            pred_pts = (2, 3, 4)[int(np.argmax(w_pv))]
+
+            # Check overlap with v4 accepted scoring transitions on same arm
+            v4_match = None
+            for tr in v4_transitions:
+                if int(tr.get("pts", 0) or 0) <= 0:
+                    continue
+                if str(tr.get("arm", "")).lower() != arm_name:
+                    continue
+                tr_t = float(tr.get("t_sec", -999.0))
+                if (t_s - 3.5) <= tr_t <= (t_e + 3.5):
+                    v4_match = tr
+                    break
+
+            dur = t_e - t_s
+            val_max = max(p2, p3, p4)
+            is_unc = bool(
+                (0.15 <= p_pts_max <= 0.85)
+                or (p_pts_max >= 0.25 and v4_match is None)
+                or (v4_match is not None and (val_max < 0.72 or float(v4_match.get("confidence", 1.0)) < 0.85))
+                or (dur >= 3.8 and p_pts_max >= 0.30)
+            )
+            clusters.append(
+                CandidateRaiseCluster(
+                    t_start=t_s,
+                    t_end=t_e,
+                    arm=arm_name,
+                    athlete=ath,
+                    n_frames=len(grp),
+                    strict_frames=strict_n,
+                    p_points_mean=round(p_pts_mean, 3),
+                    p_points_max=round(p_pts_max, 3),
+                    p_adv_mean=round(p_adv_mean, 3),
+                    p_pen_mean=round(p_pen_mean, 3),
+                    p_2=round(p2, 3),
+                    p_3=round(p3, 3),
+                    p_4=round(p4, 3),
+                    pred_pts=pred_pts,
+                    v4_accepted=v4_match is not None,
+                    v4_pts=int(v4_match.get("pts", 0)) if v4_match else 0,
+                    v4_confidence=round(float(v4_match.get("confidence", 0.0)), 3) if v4_match else 0.0,
+                    is_uncertain=is_unc,
+                )
+            )
+
+    clusters.sort(key=lambda c: (c.t_start, c.arm))
+    return clusters
+
+
+def compute_cv_uncertainty_score(ev: CVMatchEvidence) -> tuple[float, list[str]]:
+    """Computes a zero-leakage CV uncertainty/escalation priority score from CV observables only.
+
+    High-confidence scoreless bouts (`cv_tot == 0`, `post_tot < 0.5`, zero unaccepted raises)
+    are placed in the lowest escalation tier because Pure CV v4 already achieves ~0.17 MAE on
+    them at $0.00. Active scoring bouts with posterior disagreement, unaccepted candidate raises,
+    borderline confidences, or low referee visibility receive highest escalation priority.
+    """
+    reasons: list[str] = []
+    cv_tot = ev.cv_pts_a + ev.cv_pts_b
+    post_tot = ev.posterior_mean_right + ev.posterior_mean_left
+    post_gap = abs(ev.posterior_mean_right - ev.cv_pts_a) + abs(ev.posterior_mean_left - ev.cv_pts_b)
+
+    unaccepted_med = sum(
+        1 for c in ev.candidate_raises if (not c.v4_accepted) and c.p_points_max >= 0.25
+    )
+    borderline_acc = sum(
+        1
+        for c in ev.candidate_raises
+        if c.v4_accepted and (c.v4_confidence < 0.88 or max(c.p_2, c.p_3, c.p_4) < 0.75)
+    )
+    long_raises = sum(
+        1 for c in ev.candidate_raises if (c.t_end - c.t_start) >= 3.8 and c.p_points_max >= 0.30
+    )
+
+    if cv_tot == 0 and post_tot < 0.5 and unaccepted_med == 0:
+        score = 0.05 * float(ev.n_episodes)
+        reasons.append("clean_zero_score_cv")
+        return round(score, 4), reasons
+
+    score = 5.0 if cv_tot >= 2 else 1.0
+    score += 0.25 * float(min(cv_tot, 16))
+    if cv_tot >= 6 or post_tot >= 6.0:
+        reasons.append(f"high_scoring_activity(cv={cv_tot},post={post_tot:.1f})")
+
+    score += 1.60 * post_gap
+    if post_gap >= 0.9:
+        reasons.append(f"posterior_gap({post_gap:.2f})")
+
+    score += 0.90 * float(min(unaccepted_med, 8))
+    if unaccepted_med > 0:
+        reasons.append(f"unaccepted_raises({unaccepted_med})")
+
+    score += 1.10 * float(min(borderline_acc, 6))
+    if borderline_acc > 0:
+        reasons.append(f"borderline_accepted({borderline_acc})")
+
+    score += 0.10 * float(min(ev.n_episodes, 30))
+    if long_raises > 0:
+        score += 0.45 * float(min(long_raises, 4))
+        reasons.append(f"long_combo_raises({long_raises})")
+
+    if ev.ref_visible_pct < 88.0:
+        score += (88.0 - ev.ref_visible_pct) * 0.15
+        reasons.append(f"low_ref_vis({ev.ref_visible_pct:.1f}%)")
+
+    return round(score, 4), reasons
+
+
+def load_cv_evidence(
+    record: dict[str, Any],
+    shard_dir: Path,
+    fx_root: Path,
+) -> CVMatchEvidence:
+    """Loads v4 CV shard and fx2 candidate raise clusters for a calibration match."""
+    match_id = str(record["match_id"])
+    shard_path = shard_dir / f"{match_id}.json"
+    shard = json.loads(shard_path.read_text(encoding="utf-8"))
+
+    cv_pts = shard.get("cv_pts") or [0, 0]
+    cv_adv = shard.get("cv_adv") or [0, 0]
+    cv_pen = shard.get("cv_pen") or [0, 0]
+    td = shard.get("temporal_decoder") or {}
+    transitions = list(shard.get("state_transitions") or [])
+
+    npz_path = _locate_fx2_npz(fx_root, match_id, str(record.get("mask_version") or "v2"))
+    raises = _cluster_fx2_raises(npz_path, transitions) if npz_path is not None else []
+
+    ev = CVMatchEvidence(
+        match_id=match_id,
+        hud_template=str(record.get("hud_template") or shard.get("hud_template") or ""),
+        uniform=str(record.get("uniform") or shard.get("uniform") or "gi"),
+        duration_sec=float(record.get("duration_sec") or shard.get("duration_sec") or 0.0),
+        cv_pts_a=int(cv_pts[0]),
+        cv_pts_b=int(cv_pts[1]),
+        cv_adv_a=int(cv_adv[0]),
+        cv_adv_b=int(cv_adv[1]),
+        cv_pen_a=int(cv_pen[0]),
+        cv_pen_b=int(cv_pen[1]),
+        ref_visible_pct=float(shard.get("ref_visible_pct") or 0.0),
+        n_episodes=int(td.get("n_episodes") or 0),
+        posterior_mean_right=float(td.get("posterior_mean_right") or 0.0),
+        posterior_mean_left=float(td.get("posterior_mean_left") or 0.0),
+        p_zero_right=float(td.get("p_zero_right") or 1.0),
+        p_zero_left=float(td.get("p_zero_left") or 1.0),
+        v4_transitions=transitions,
+        candidate_raises=raises,
+    )
+    ev.uncertainty_score, ev.uncertainty_reasons = compute_cv_uncertainty_score(ev)
+    return ev
+
+
+# ---------------------------------------------------------------------------
+# Prompt Formatting & Video Preprocessing (Mode B & Mode C)
+# ---------------------------------------------------------------------------
+
+
+def format_mmss(sec: float) -> str:
+    sec_i = max(0, round(sec))
+    return f"{sec_i // 60:02d}:{sec_i % 60:02d}"
+
+
+def format_cv_anchor_prompt_block(ev: CVMatchEvidence, max_candidates: int = 24) -> str:
+    """Formats CV v4 transitions and fx2 candidate raises as concise advisory hints."""
+    lines: list[str] = [
+        (
+            f"FAST CV DETECTOR SUMMARY (advisory hints ONLY, duration={ev.duration_sec:.1f}s, "
+            f"uniform={ev.uniform}, ref_visible={ev.ref_visible_pct:.0f}%):"
+        ),
+        (
+            f"- CV tentative total: Athlete A (ref RIGHT arm) = {ev.cv_pts_a} pts, "
+            f"Athlete B (ref LEFT arm) = {ev.cv_pts_b} pts "
+            f"(posterior means: A={ev.posterior_mean_right:.1f}, B={ev.posterior_mean_left:.1f}; "
+            f"candidate episodes={ev.n_episodes})."
+        ),
+    ]
+    scoring_tr = [t for t in ev.v4_transitions if int(t.get("pts", 0) or 0) > 0]
+    if scoring_tr:
+        lines.append("- CV v4 accepted point transitions:")
+        for tr in scoring_tr:
+            arm = str(tr.get("arm") or "right").lower()
+            ath = "A" if arm == "right" else "B"
+            t_s = float(tr.get("t_sec") or 0.0)
+            lines.append(
+                f"  * t={t_s:.1f}s ({format_mmss(t_s)}): Athlete {ath} (ref {arm} arm) "
+                f"+{int(tr.get('pts', 0))} ({tr.get('event')}, conf={float(tr.get('confidence', 0.0)):.2f}, "
+                f"pos={tr.get('from_state')}->{tr.get('to_state')})"
+            )
+    else:
+        lines.append("- CV v4 accepted point transitions: NONE (verify carefully whether CV missed any scores!).")
+
+    # Select top candidate raises by relevance (accepted or p_points_max >= 0.18)
+    ranked = [
+        c
+        for c in ev.candidate_raises
+        if c.v4_accepted or c.p_points_max >= 0.18 or c.p_adv_mean >= 0.45
+    ]
+    ranked.sort(key=lambda c: (not c.v4_accepted, -c.p_points_max, c.t_start))
+    top = sorted(ranked[:max_candidates], key=lambda c: c.t_start)
+    if top:
+        lines.append("- CV fx2 candidate referee arm raises (verify each one visually):")
+        for c in top:
+            tag = f"V4_ACCEPTED(+{c.v4_pts})" if c.v4_accepted else "UNACCEPTED_CANDIDATE"
+            lines.append(
+                f"  * t={c.t_start:.1f}-{c.t_end:.1f}s ({format_mmss(c.t_start)}): "
+                f"ref {c.arm} arm (Ath {c.athlete}) | {tag} | p_pts={c.p_points_max:.2f} "
+                f"(mean={c.p_points_mean:.2f}), p_adv={c.p_adv_mean:.2f}, p_pen={c.p_pen_mean:.2f} | "
+                f"val_probs[+2={c.p_2:.2f}, +3={c.p_3:.2f}, +4={c.p_4:.2f}] (strict_f={c.strict_frames})"
+            )
+    return "\n".join(lines)
+
+
+def build_mode_b_prompt(ev: CVMatchEvidence, *, strict_combo_v2: bool = False) -> str:
+    """Builds the precision IBJJF referee-first prompt for full-match Neon agentic video."""
+    cv_block = format_cv_anchor_prompt_block(ev)
+    extra_combo_note = ""
+    if strict_combo_v2:
+        extra_combo_note = (
+            "\nHIGH-PRECISION AUDIT CHECKLIST:\n"
+            "- On high-scoring matches, do NOT stop counting early. Inspect the ENTIRE timeline from 0s "
+            f"to {ev.duration_sec:.0f}s.\n"
+            "- When an athlete sweeps/takes down (+2), immediately passes (+3), and takes mount or back (+4), "
+            "the referee often holds their arm up continuously while changing fingers (2 -> 3 -> 4) within 5-15s. "
+            "Report EACH distinct point award as its own event!\n"
+            "- Double-check Athlete A vs Athlete B arm identity on EVERY event using the referee's anatomical "
+            "RIGHT arm = Athlete A and anatomical LEFT arm = Athlete B.\n"
+            "- If the match ends in a submission or referee decision with zero scoring signals before the tap, "
+            "return events=[] and points_a=0, points_b=0. Never count the winner hand raise as points.\n"
+        )
+
+    return (
+        "You are an official IBJJF Black-Belt Referee auditing a masked Brazilian Jiu-Jitsu match video "
+        f"(duration {ev.duration_sec:.1f}s, uniform: {ev.uniform}).\n\n"
+        "ATHLETE SIDE ANCHORING (CRITICAL INVARIANT):\n"
+        "- Athlete A is ALWAYS the athlete scored with the referee's ANATOMICAL RIGHT ARM "
+        "(green/yellow IBJJF wristband arm; stands to the referee's right at bout start).\n"
+        "- Athlete B is ALWAYS the athlete scored with the referee's ANATOMICAL LEFT ARM "
+        "(bare wrist arm; stands to the referee's left at bout start).\n"
+        "- Perspective check: when the referee faces the camera, their anatomical RIGHT arm is on the "
+        "viewer's LEFT; when their back faces the camera, their anatomical RIGHT arm is on the viewer's RIGHT.\n"
+        "- Record both `athlete` ('A' or 'B') and `ref_arm` ('right' for A, 'left' for B) for every event, "
+        "and cross-check consistently with each athlete's gi/rashguard description.\n\n"
+        "IBJJF POINT SCORING RULES & REFEREE HAND SIGNALS:\n"
+        "- +2 points (2 fingers raised vertically): takedown, sweep, knee_on_belly, or 3rd opponent penalty.\n"
+        "- +3 points (3 fingers raised vertically): guard_pass.\n"
+        "- +4 points (4 fingers raised vertically): mount, back_control (both hooks or body triangle).\n"
+        "- ZERO points (DO NOT include in `events`): advantages (arm extended horizontally/sideways with open palm), "
+        "1st/2nd penalties, Parou/reset/fight gestures, adjacent background-mat referees, and the final "
+        "winner hand-raise after the match ends.\n"
+        "- Rapid scoring chains: athletes frequently score back-to-back combos (2+3=5, 3+4=7, 2+3+4=9, "
+        "or mount->back->mount 4+4+4) within 5-15 seconds. Use agentic zoom/frame inspection to count every "
+        "distinct scoring signal and 3-second stabilized position!\n"
+        "- Deduplication: holding the SAME 3-finger signal for 4 seconds is ONE +3 event. Only emit a second "
+        "event if the referee clearly awards a new distinct position or changes finger count for a new score.\n\n"
+        f"{cv_block}\n\n"
+        "YOUR TASK:\n"
+        "1. Our fast CV detector noticed candidate referee gestures above. Verify EACH listed timestamp "
+        "visually using agentic frame inspection: confirm true point awards, fix wrong finger counts "
+        "(e.g. 2 vs 3 vs 4) or wrong arm attribution, and reject false positives (advantages, resets, "
+        "adjacent-mat refs, winner hand-raises).\n"
+        "2. Actively inspect the REST of the match video for ANY scoring referee gestures or 3-second "
+        "stabilized positions that CV missed (especially rapid 2+3+4 combos, mount/back 4+4 transitions, "
+        "or wide/occluded referee raises).\n"
+        "3. Return strictly valid JSON matching the schema with chronological `events` (points in {2,3,4} ONLY) "
+        "and exact summed totals `points_a` and `points_b`."
+        f"{extra_combo_note}"
+    )
+
+
+def select_targeted_windows(
+    ev: CVMatchEvidence,
+    *,
+    max_windows: int = 8,
+    max_total_sec: float = 95.0,
+) -> list[tuple[float, float, str]]:
+    """Selects focused time windows for Mode C (CV-triggered Neon agentic clips)."""
+    raw_windows: list[tuple[float, float, float, str]] = []  # (priority, start, end, reason)
+    dur = max(1.0, ev.duration_sec)
+
+    for tr in ev.v4_transitions:
+        if int(tr.get("pts", 0) or 0) <= 0:
+            continue
+        t_s = float(tr.get("t_sec") or 0.0)
+        conf = float(tr.get("confidence") or 0.0)
+        prio = 10.0 + (2.0 if conf < 0.85 else 0.0)
+        raw_windows.append(
+            (
+                prio,
+                max(0.0, t_s - 4.0),
+                min(dur, t_s + 6.0),
+                f"v4_{tr.get('arm')}_+{tr.get('pts')}",
+            )
+        )
+
+    for c in ev.candidate_raises:
+        if c.v4_accepted:
+            pad_after = 8.0 if (c.t_end - c.t_start) >= 3.5 else 5.5
+            raw_windows.append(
+                (
+                    9.5,
+                    max(0.0, c.t_start - 3.5),
+                    min(dur, c.t_end + pad_after),
+                    f"acc_{c.arm}_p{c.p_points_max:.2f}",
+                )
+            )
+        elif c.is_uncertain or c.p_points_max >= 0.22:
+            prio = 5.0 + 4.0 * c.p_points_max + (1.5 if (c.t_end - c.t_start) >= 3.5 else 0.0)
+            raw_windows.append(
+                (
+                    prio,
+                    max(0.0, c.t_start - 4.0),
+                    min(dur, c.t_end + 6.0),
+                    f"unc_{c.arm}_p{c.p_points_max:.2f}",
+                )
+            )
+
+    if not raw_windows:
+        return []
+
+    # Sort by priority descending, pick up to max_windows while merging overlapping intervals
+    raw_windows.sort(key=lambda x: -x[0])
+    chosen: list[tuple[float, float, str]] = []
+    for _prio, ws, we, reason in raw_windows:
+        merged = False
+        for i, (cs, ce, creason) in enumerate(chosen):
+            if ws <= ce + 3.0 and we >= cs - 3.0:
+                chosen[i] = (min(cs, ws), max(ce, we), f"{creason}+{reason}")
+                merged = True
+                break
+        if not merged:
+            if len(chosen) >= max_windows:
+                continue
+            chosen.append((ws, we, reason))
+        # Check cumulative duration
+        chosen.sort(key=lambda x: x[0])
+        tot = sum(e - s for s, e, _ in chosen)
+        if tot >= max_total_sec:
+            break
+
+    # Final merge pass and clamp total duration
+    chosen.sort(key=lambda x: x[0])
+    merged_list: list[tuple[float, float, str]] = []
+    for ws, we, reason in chosen:
+        if merged_list and ws <= merged_list[-1][1] + 2.5:
+            ps, pe, pr = merged_list[-1]
+            merged_list[-1] = (ps, max(pe, we), f"{pr}|{reason}")
+        else:
+            merged_list.append((round(ws, 1), round(we, 1), reason))
+
+    # Clamp cumulative duration to max_total_sec
+    final_list: list[tuple[float, float, str]] = []
+    acc_dur = 0.0
+    for ws, we, reason in merged_list:
+        seg_dur = we - ws
+        if acc_dur + seg_dur > max_total_sec and final_list:
+            rem = max_total_sec - acc_dur
+            if rem >= 5.0:
+                final_list.append((ws, round(ws + rem, 1), reason))
+            break
+        final_list.append((ws, we, reason))
+        acc_dur += seg_dur
+    return final_list
+
+
+def build_mode_c_prompt(
+    ev: CVMatchEvidence,
+    reel_segments: list[dict[str, Any]],
+) -> str:
+    """Builds the targeted-clips adjudication prompt for Mode C."""
+    cv_block = format_cv_anchor_prompt_block(ev)
+    seg_lines = [
+        "STITCHED TARGETED CLIP REEL MANIFEST (each clip has its original match timestamp `t=MM:SS` burned into the top-left corner):"
+    ]
+    for idx, seg in enumerate(reel_segments, start=1):
+        seg_lines.append(
+            f"  Clip {idx}: reel {seg['reel_start']:.1f}s-{seg['reel_end']:.1f}s "
+            f"=> ORIGINAL MATCH TIME {seg['match_start']:.1f}s-{seg['match_end']:.1f}s "
+            f"({format_mmss(seg['match_start'])}-{format_mmss(seg['match_end'])}) [{seg['reason']}]"
+        )
+    seg_block = "\n".join(seg_lines)
+
+    return (
+        "You are an official IBJJF Black-Belt Referee adjudicating a STITCHED REEL of focused candidate "
+        f"scoring windows from a masked BJJ match (full match duration {ev.duration_sec:.1f}s, uniform: {ev.uniform}).\n\n"
+        "IMPORTANT TIMESTAMP RULE:\n"
+        "- Report every event's `timestamp_sec` in ORIGINAL MATCH SECONDS (matching the `t=MM:SS` badge in the "
+        "top-left corner and the manifest below), NOT reel playback seconds!\n\n"
+        "ATHLETE SIDE ANCHORING (CRITICAL INVARIANT):\n"
+        "- Athlete A = referee's ANATOMICAL RIGHT ARM (green/yellow wristband arm).\n"
+        "- Athlete B = referee's ANATOMICAL LEFT ARM (bare wrist arm).\n"
+        "- Perspective check: facing camera => ref anatomical RIGHT is viewer's LEFT; back to camera => viewer's RIGHT.\n\n"
+        "SCORING RULES:\n"
+        "- Only emit official IBJJF point awards: +2 (takedown/sweep/knee_on_belly/3rd penalty), "
+        "+3 (guard_pass), +4 (mount/back_control).\n"
+        "- Exclude advantages (horizontal open palm), 1st/2nd penalties, resets, parou, adjacent-mat refs, "
+        "and end-of-match winner hand-raises.\n"
+        "- Count every distinct point score inside rapid chains (e.g. 2+3+4) if the referee clearly signals each one, "
+        "and never double-count one held signal.\n\n"
+        f"{seg_block}\n\n"
+        f"{cv_block}\n\n"
+        "Inspect every clip carefully with agentic zoom, verify or reject each CV candidate, catch any chained "
+        "scores within these clips, and return strict JSON with original-match `timestamp_sec` and summed `points_a`, `points_b`."
+    )
+
+
+def download_masked_gcs_video(gcs_uri: str, dest_path: Path) -> Path:
+    """Downloads a verified masked video from GCS using gcloud storage cp (fallback gsutil)."""
+    safe_uri = assert_masked_uri(gcs_uri)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    gcloud_bin = shutil.which("gcloud")
+    gsutil_bin = shutil.which("gsutil")
+    if gcloud_bin:
+        cmd = [gcloud_bin, "storage", "cp", safe_uri, str(dest_path)]
+    elif gsutil_bin:
+        cmd = [gsutil_bin, "cp", safe_uri, str(dest_path)]
+    else:
+        raise RuntimeError("Neither gcloud nor gsutil CLI found on PATH.")
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0 or not dest_path.is_file():
+        raise RuntimeError(f"GCS download failed for {safe_uri}: {res.stderr.strip()[:400]}")
+    return dest_path
+
+
+def probe_video_info(video_path: Path) -> dict[str, Any]:
+    """Probes resolution, duration, and size via ffprobe."""
+    ffprobe = shutil.which("ffprobe")
+    size_bytes = video_path.stat().st_size if video_path.is_file() else 0
+    info: dict[str, Any] = {"size_bytes": size_bytes, "width": 0, "height": 0, "duration": 0.0}
+    if not ffprobe:
+        return info
+    res = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height:format=duration",
+            "-of",
+            "json",
+            str(video_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            data = json.loads(res.stdout)
+            streams = data.get("streams") or []
+            if streams:
+                info["width"] = int(streams[0].get("width") or 0)
+                info["height"] = int(streams[0].get("height") or 0)
+            fmt = data.get("format") or {}
+            info["duration"] = float(fmt.get("duration") or 0.0)
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            logger.debug("ffprobe json parse failed for %s: %s", video_path.name, exc)
+    return info
+
+
+def prepare_mode_b_video(
+    src_masked_path: Path,
+    out_path: Path,
+    *,
+    max_mb: float = 38.0,
+    target_height: int = 720,
+    target_fps: int = 15,
+) -> Path:
+    """Prepares a masked match MP4 for Neon upload, ALWAYS stripping audio (`-an`).
+
+    If the source clip is already compact (`<= max_mb`) and `<= 720p`, remuxes cleanly
+    with `-c:v copy -an` in <1s. Otherwise transcodes to 720p@15fps H.264 (`-an`) so
+    uploads are fast while referee hand gestures stay sharp.
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg not found on PATH.")
+    info = probe_video_info(src_masked_path)
+    size_mb = info["size_bytes"] / (1024.0 * 1024.0)
+    height = int(info.get("height") or 0)
+
+    if size_mb <= max_mb and 0 < height <= target_height:
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(src_masked_path),
+            "-c:v",
+            "copy",
+            "-an",
+            "-movflags",
+            "+faststart",
+            str(out_path),
+        ]
+    else:
+        vf = f"scale=-2:min({target_height}\\,ih)"
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(src_masked_path),
+            "-vf",
+            vf,
+            "-r",
+            str(int(target_fps)),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "24",
+            "-pix_fmt",
+            "yuv420p",
+            "-an",
+            "-movflags",
+            "+faststart",
+            str(out_path),
+        ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0 or not out_path.is_file():
+        raise RuntimeError(f"ffmpeg prepare_mode_b_video failed: {res.stderr.strip()[-400:]}")
+    return out_path
+
+
+def render_mode_c_reel(
+    src_masked_path: Path,
+    windows: list[tuple[float, float, str]],
+    out_path: Path,
+    *,
+    target_height: int = 720,
+    target_fps: float = 12.0,
+) -> list[dict[str, Any]]:
+    """Extracts targeted windows and renders a stitched H.264 MP4 with burned-in `t=MM:SS` overlays."""
+    if not windows:
+        return []
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg not found on PATH.")
+
+    cap = cv2.VideoCapture(str(src_masked_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Failed to open masked video {src_masked_path}")
+
+    try:
+        src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        if src_fps <= 1.0 or src_fps > 120.0:
+            src_fps = 30.0
+        src_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1280)
+        src_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 720)
+        if src_h > target_height:
+            scale = target_height / float(src_h)
+            out_h = target_height
+            out_w = round(src_w * scale / 2.0) * 2
+        else:
+            out_w = (src_w // 2) * 2
+            out_h = (src_h // 2) * 2
+
+        proc = subprocess.Popen(
+            [
+                ffmpeg,
+                "-y",
+                "-f",
+                "rawvideo",
+                "-vcodec",
+                "rawvideo",
+                "-pix_fmt",
+                "bgr24",
+                "-s",
+                f"{out_w}x{out_h}",
+                "-r",
+                f"{target_fps:.2f}",
+                "-i",
+                "-",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-an",
+                "-movflags",
+                "+faststart",
+                str(out_path),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+
+        segments_meta: list[dict[str, Any]] = []
+        reel_frames_written = 0
+        stride = max(1, round(src_fps / target_fps))
+        eff_fps = src_fps / float(stride)
+
+        assert proc.stdin is not None
+        for seg_idx, (ws, we, reason) in enumerate(windows, start=1):
+            start_f = max(0, round(ws * src_fps))
+            end_f = max(start_f + 1, round(we * src_fps))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, start_f)
+            reel_start = reel_frames_written / float(target_fps)
+            cur_f = start_f
+            while cur_f <= end_f:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                if (cur_f - start_f) % stride == 0:
+                    if frame.shape[1] != out_w or frame.shape[0] != out_h:
+                        frame = cv2.resize(frame, (out_w, out_h), interpolation=cv2.INTER_AREA)
+                    t_orig = cur_f / src_fps
+                    label = f"CLIP {seg_idx} | t={format_mmss(t_orig)} ({t_orig:05.1f}s)"
+                    cv2.rectangle(frame, (10, 10), (320, 44), (10, 14, 19), -1)
+                    cv2.putText(
+                        frame,
+                        label,
+                        (18, 34),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.68,
+                        (248, 250, 252),
+                        2,
+                        cv2.LINE_AA,
+                    )
+                    proc.stdin.write(frame.tobytes())
+                    reel_frames_written += 1
+                cur_f += 1
+            reel_end = reel_frames_written / float(target_fps)
+            if reel_end > reel_start:
+                segments_meta.append(
+                    {
+                        "clip_index": seg_idx,
+                        "reel_start": round(reel_start, 2),
+                        "reel_end": round(reel_end, 2),
+                        "match_start": round(ws, 2),
+                        "match_end": round(we, 2),
+                        "eff_fps": round(eff_fps, 2),
+                        "reason": reason,
+                    }
+                )
+
+        proc.stdin.close()
+        stderr_out = proc.stderr.read().decode("utf-8", errors="ignore") if proc.stderr else ""
+        ret = proc.wait()
+        if ret != 0 or not out_path.is_file():
+            raise RuntimeError(f"ffmpeg render_mode_c_reel failed (rc={ret}): {stderr_out[-400:]}")
+        return segments_meta
+    finally:
+        cap.release()
+
+
+# ---------------------------------------------------------------------------
+# Gemini 4 Neon Agentic Interaction Client
+# ---------------------------------------------------------------------------
+
+
+def _is_transient_error(exc: BaseException) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    msg = f"{type(exc).__name__}: {exc}".upper()
+    return any(tok in msg for tok in _TRANSIENT_TOKENS)
+
+
+def _call_with_retries(fn: Any, *, max_attempts: int = 4, base_delay: float = 2.0) -> Any:
+    last_exc: BaseException | None = None
+    for attempt in range(max_attempts):
+        try:
+            return fn()
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 >= max_attempts or not _is_transient_error(exc):
+                raise
+            delay = min(30.0, base_delay * (2.0**attempt))
+            logger.warning("Transient Gemini error (attempt %d/%d): %s; retrying in %.1fs", attempt + 1, max_attempts, exc, delay)
+            time.sleep(delay)
+    assert last_exc is not None
+    raise last_exc
+
+
+def _interaction_field(obj: Any, key: str) -> Any:
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
+
+
+def _upload_wait_active(client: Any, video_path: Path, poll_sec: float = 1.5, timeout_sec: float = 180.0) -> Any:
+    uploaded = _call_with_retries(lambda: client.files.upload(file=str(video_path)))
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        st = str(getattr(uploaded, "state", "") or "").upper()
+        if not st or st == "ACTIVE" or st.endswith("ACTIVE"):
+            return uploaded
+        if st.endswith(("FAILED", "ERROR")):
+            raise RuntimeError(f"Gemini File upload failed for {video_path.name}: state={st}")
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Timed out waiting for Gemini file ACTIVE: {video_path.name}")
+        time.sleep(poll_sec)
+        up_name = uploaded.name
+        uploaded = _call_with_retries(lambda _n=up_name: client.files.get(name=_n))
+
+
+def run_neon_agentic_video_call(
+    client: Any,
+    video_path: Path,
+    prompt: str,
+    *,
+    model: str = "gemini-4-neon",
+    thinking_level: str = "medium",
+    temperature: float = 0.1,
+    service_tier: str = "standard",
+    budget_guard: BudgetGuard | None = None,
+    poll_interval_sec: float = 3.5,
+    poll_timeout_sec: float = 900.0,
+) -> dict[str, Any]:
+    """Uploads `video_path`, calls `gemini-4-neon` with `processing="agentic"`, and cleans up file."""
+    if budget_guard is not None:
+        budget_guard.check_can_spend(reserve_usd=0.05)
+
+    t0 = time.perf_counter()
+    uploaded = _upload_wait_active(client, video_path)
+    up_name = uploaded.get("name") if isinstance(uploaded, dict) else getattr(uploaded, "name", "")
+    up_uri = uploaded.get("uri") if isinstance(uploaded, dict) else getattr(uploaded, "uri", "")
+
+    try:
+        gen_cfg: dict[str, Any] = {"temperature": float(temperature)}
+        if thinking_level:
+            gen_cfg["thinking_level"] = thinking_level
+
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "input": [
+                {
+                    "type": "video",
+                    "uri": up_uri,
+                    "mime_type": "video/mp4",
+                    "processing": "agentic",
+                },
+                {"type": "text", "text": prompt},
+            ],
+            "generation_config": gen_cfg,
+            "response_format": {
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": NEON_HYBRID_RESPONSE_SCHEMA,
+            },
+            "background": True,
+        }
+        req_tier = (service_tier or "standard").strip().lower()
+        if req_tier in ("flex", "priority"):
+            kwargs["service_tier"] = req_tier
+
+        actual_tier = req_tier if req_tier in ("flex", "priority") else "standard"
+        try:
+            interaction = _call_with_retries(lambda: client.interactions.create(**kwargs))
+        except Exception as exc:
+            if actual_tier == "flex" and _is_transient_error(exc):
+                logger.warning("Flex tier unavailable (%s); falling back to standard tier.", exc)
+                std_kwargs = {k: v for k, v in kwargs.items() if k != "service_tier"}
+                actual_tier = "standard"
+                interaction = _call_with_retries(lambda: client.interactions.create(**std_kwargs))
+            else:
+                raise
+        status = str(_interaction_field(interaction, "status") or "").strip().lower()
+        iid = str(_interaction_field(interaction, "id") or "").strip()
+
+        deadline = time.monotonic() + poll_timeout_sec
+        while status and status != "completed" and iid:
+            if status in _TERMINAL_POLL_STATUSES:
+                raise RuntimeError(f"Interaction {iid} terminated with status={status}")
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Interaction {iid} timed out (last status={status})")
+            time.sleep(poll_interval_sec)
+            interaction = _call_with_retries(lambda _id=iid: client.interactions.get(id=_id))
+            status = str(_interaction_field(interaction, "status") or "").strip().lower()
+
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        raw_text = extract_interaction_text(interaction)
+        parsed = parse_json_lenient(raw_text)
+        in_tok, out_tok, th_tok = extract_interaction_usage(interaction)
+
+        if budget_guard is not None:
+            costs = budget_guard.record_usage(
+                model, in_tok, out_tok, th_tok, service_tier=actual_tier
+            )
+        else:
+            pr = get_model_pricing(model)
+            mult = 0.5 if actual_tier in ("flex", "deferred") else 1.0
+            costs = {
+                "estimated_cost_usd": estimate_gemini_cost_usd(model, in_tok, out_tok, actual_tier),
+                "pricing_table_cost_usd": round(
+                    mult
+                    * (
+                        (in_tok / 1_000_000.0) * pr.input_usd_per_1m_tokens
+                        + (out_tok / 1_000_000.0) * pr.output_usd_per_1m_tokens
+                    ),
+                    6,
+                ),
+            }
+
+        return {
+            "model": model,
+            "thinking_level": thinking_level,
+            "service_tier": actual_tier,
+            "latency_ms": latency_ms,
+            "input_tokens": in_tok,
+            "output_tokens": out_tok,
+            "thought_tokens": th_tok,
+            "estimated_cost_usd": costs["estimated_cost_usd"],
+            "pricing_table_cost_usd": costs["pricing_table_cost_usd"],
+            "parsed": parsed,
+        }
+    finally:
+        if up_name:
+            with contextlib.suppress(Exception):
+                client.files.delete(name=up_name)
+
+
+# ---------------------------------------------------------------------------
+# Deterministic IBJJF Post-Processing & CV + Neon Fusion
+# ---------------------------------------------------------------------------
+
+
+def sanitize_neon_events(
+    parsed: dict[str, Any],
+    duration_sec: float,
+    *,
+    dedup_same_pts_sec: float = 3.5,
+    min_confidence: float = 0.35,
+    align_arm_to_athlete: bool = True,
+) -> list[dict[str, Any]]:
+    """Enforces deterministic IBJJF scoring legality and deduplication on raw Neon events.
+
+    - Keeps only valid point awards in {2, 3, 4} (guaranteeing illegal 1-point totals never occur).
+    - Drops winner hand-raises near bout end and very low-confidence noise.
+    - Deduplicates duplicate same-athlete, same-point echoes within `dedup_same_pts_sec` while
+      preserving ascending combo chains (e.g. +2 -> +3 -> +4 within 3.5s) and distinct
+      mount <-> back_control transitions.
+    - Optionally resolves athlete side using explicit `ref_arm` (`right`->A, `left`->B) when
+      `wristband_arm == "right"` (the 99.2% IBJJF invariant).
+    """
+    raw_events = parsed.get("events") if isinstance(parsed, dict) else []
+    if not isinstance(raw_events, list):
+        return []
+
+    wristband_arm = str(parsed.get("wristband_arm") or "right").strip().lower()
+    cleaned: list[dict[str, Any]] = []
+    for item in raw_events:
+        if not isinstance(item, dict):
+            continue
+        try:
+            pts = int(item.get("points") or 0)
+        except (TypeError, ValueError):
+            continue
+        if pts not in VALID_POINT_VALUES:
+            continue
+
+        try:
+            ts = float(item.get("timestamp_sec") or 0.0)
+        except (TypeError, ValueError):
+            ts = 0.0
+        ts = max(0.0, min(float(duration_sec) if duration_sec > 0 else ts, ts))
+
+        try:
+            conf = float(item.get("confidence", 0.7))
+        except (TypeError, ValueError):
+            conf = 0.7
+        if conf < min_confidence:
+            continue
+
+        evidence = str(item.get("evidence") or "").strip()
+        ev_low = evidence.lower()
+        if (
+            duration_sec > 10.0
+            and ts >= duration_sec - 3.0
+            and any(tok in ev_low for tok in ("winner", "hand raise", "match end", "decision", "victory"))
+        ):
+            continue
+
+        athlete = str(item.get("athlete") or "").strip().upper()
+        ref_arm = str(item.get("ref_arm") or "unclear").strip().lower()
+        if align_arm_to_athlete and ref_arm in ("right", "left"):
+            if wristband_arm == "left":
+                arm_ath = "B" if ref_arm == "right" else "A"
+            else:
+                arm_ath = "A" if ref_arm == "right" else "B"
+            if athlete not in ("A", "B"):
+                athlete = arm_ath
+        if athlete not in ("A", "B"):
+            continue
+
+        ev_type = str(item.get("event_type") or "sweep").strip().lower()
+        # Enforce canonical IBJJF point value per event_type
+        type_pts_map = {
+            "takedown": 2,
+            "sweep": 2,
+            "knee_on_belly": 2,
+            "penalty_points": 2,
+            "guard_pass": 3,
+            "mount": 4,
+            "back_control": 4,
+        }
+        if (
+            ev_type in type_pts_map
+            and type_pts_map[ev_type] != pts
+            and not bool(item.get("referee_confirmed", False))
+        ):
+            pts = type_pts_map[ev_type]
+
+        cleaned.append(
+            {
+                "timestamp_sec": round(ts, 1),
+                "athlete": athlete,
+                "ref_arm": ref_arm,
+                "event_type": ev_type,
+                "points": pts,
+                "referee_confirmed": bool(item.get("referee_confirmed", False)),
+                "confidence": round(max(0.0, min(1.0, conf)), 3),
+                "evidence": evidence,
+            }
+        )
+
+    cleaned.sort(key=lambda e: (e["timestamp_sec"], e["athlete"], e["points"]))
+
+    deduped: list[dict[str, Any]] = []
+    for ev in cleaned:
+        merged = False
+        for i in range(len(deduped) - 1, -1, -1):
+            prev = deduped[i]
+            if ev["timestamp_sec"] - prev["timestamp_sec"] > dedup_same_pts_sec:
+                break
+            if prev["athlete"] != ev["athlete"]:
+                continue
+            # Same point value and same event category within dedup window => echo
+            same_pts = prev["points"] == ev["points"]
+            distinct_4pt_transition = (
+                prev["points"] == 4
+                and ev["points"] == 4
+                and prev["event_type"] != ev["event_type"]
+                and {prev["event_type"], ev["event_type"]} == {"mount", "back_control"}
+                and (ev["timestamp_sec"] - prev["timestamp_sec"]) >= 2.0
+            )
+            if same_pts and not distinct_4pt_transition:
+                prev_rank = (int(prev["referee_confirmed"]), prev["confidence"])
+                ev_rank = (int(ev["referee_confirmed"]), ev["confidence"])
+                if ev_rank > prev_rank:
+                    deduped[i] = ev
+                merged = True
+                break
+        if not merged:
+            deduped.append(ev)
+
+    return deduped
+
+
+def sum_event_points(events: list[dict[str, Any]]) -> tuple[int, int]:
+    pts_a = sum(int(e["points"]) for e in events if e.get("athlete") == "A")
+    pts_b = sum(int(e["points"]) for e in events if e.get("athlete") == "B")
+    return pts_a, pts_b
+
+
+def fuse_cv_and_neon(
+    cv_ev: CVMatchEvidence,
+    neon_events: list[dict[str, Any]],
+    *,
+    mode: str = "cv_student_veto",
+    match_window_sec: float = 6.5,
+    neon_uncorroborated_min_conf: float = 0.72,
+    cv_rescue_min_conf: float = 0.93,
+    cv_rescue_min_p_pts: float = 0.85,
+    student_veto_p_pts_thr: float = 0.35,
+    end_of_clip_guard_sec: float = 1.5,
+) -> tuple[tuple[int, int], list[dict[str, Any]]]:
+    """Fuses CV v4 + fx2 raise probabilities with Neon agentic verified events.
+
+    Modes:
+    - `neon_raw`: pure sanitized Neon events (still CV-anchored in prompt).
+    - `ref_confirmed`: keeps Neon events with `referee_confirmed=True` and outside final 1.5s horn/parou.
+    - `cv_student_veto`: `ref_confirmed` plus high-res 1080p DINOv2 hand-student veto when a Neon
+      event aligns with a CV fx2 raise that v4 rejected AND `p_points_max < 0.35` (preserving
+      all Neon detections where CV had no raise, such as wide-shot or occluded hands).
+    - `neon_verified`: keeps Neon events that are referee-confirmed, high-confidence, or CV-corroborated.
+    - `prob_fusion`: bidirectional probabilistic fusion matching Neon events against CV v4
+      transitions and fx2 student raise posteriors (reconciling finger values on matches and
+      rescuing ultra-high-confidence CV events missed by Neon).
+    - `arm_enforced`: same as `neon_raw` but forces `athlete` from `ref_arm` (`right`->A, `left`->B)
+      whenever `ref_arm` is explicit.
+    """
+    if mode == "neon_raw":
+        return sum_event_points(neon_events), list(neon_events)
+
+    if mode == "ref_confirmed":
+        kept_ref = [
+            dict(e)
+            for e in neon_events
+            if bool(e.get("referee_confirmed"))
+            and not (
+                cv_ev.duration_sec > 15.0
+                and float(e.get("timestamp_sec") or 0.0) >= cv_ev.duration_sec - end_of_clip_guard_sec
+            )
+        ]
+        return sum_event_points(kept_ref), kept_ref
+
+    if mode == "cv_student_veto":
+        kept_veto: list[dict[str, Any]] = []
+        for e in neon_events:
+            if not bool(e.get("referee_confirmed")):
+                continue
+            ts = float(e.get("timestamp_sec") or 0.0)
+            if cv_ev.duration_sec > 15.0 and ts >= cv_ev.duration_sec - end_of_clip_guard_sec:
+                continue
+            ath = str(e.get("athlete") or "")
+            near = [
+                c
+                for c in cv_ev.candidate_raises
+                if c.athlete == ath and (c.t_start - 4.5 <= ts <= c.t_end + 4.5)
+            ]
+            if near and (not any(c.v4_accepted for c in near)) and max(c.p_points_max for c in near) < student_veto_p_pts_thr:
+                continue
+            kept_veto.append(dict(e))
+        return sum_event_points(kept_veto), kept_veto
+
+    if mode == "arm_enforced":
+        remapped: list[dict[str, Any]] = []
+        for e in neon_events:
+            e2 = dict(e)
+            if e2.get("ref_arm") == "right":
+                e2["athlete"] = "A"
+            elif e2.get("ref_arm") == "left":
+                e2["athlete"] = "B"
+            remapped.append(e2)
+        return sum_event_points(remapped), remapped
+
+    cv_scoring_tr = [
+        t for t in cv_ev.v4_transitions if int(t.get("pts", 0) or 0) in VALID_POINT_VALUES
+    ]
+    used_cv_idx: set[int] = set()
+    fused: list[dict[str, Any]] = []
+
+    for ne in neon_events:
+        ts = float(ne["timestamp_sec"])
+        ath = str(ne["athlete"])
+        arm = "right" if ath == "A" else "left"
+        n_pts = int(ne["points"])
+        n_conf = float(ne["confidence"])
+        n_ref = bool(ne["referee_confirmed"])
+
+        # Find nearest unused CV v4 transition on same arm
+        best_tr_idx: int | None = None
+        best_tr_dt = 1e9
+        for idx, tr in enumerate(cv_scoring_tr):
+            if idx in used_cv_idx:
+                continue
+            tr_arm = str(tr.get("arm") or "").lower()
+            if tr_arm != arm:
+                continue
+            dt = abs(float(tr.get("t_sec") or 0.0) - ts)
+            if dt <= match_window_sec and dt < best_tr_dt:
+                best_tr_dt = dt
+                best_tr_idx = idx
+
+        # Find nearest fx2 candidate raise on same arm
+        best_raise: CandidateRaiseCluster | None = None
+        best_r_dt = 1e9
+        for c in cv_ev.candidate_raises:
+            if c.arm != arm:
+                continue
+            dt = 0.0 if c.t_start <= ts <= c.t_end else min(abs(c.t_start - ts), abs(c.t_end - ts))
+            if dt <= match_window_sec and dt < best_r_dt:
+                best_r_dt = dt
+                best_raise = c
+
+        corroborated = (best_tr_idx is not None) or (
+            best_raise is not None and best_raise.p_points_max >= 0.22
+        )
+
+        if mode == "neon_verified":
+            if n_ref or corroborated or n_conf >= neon_uncorroborated_min_conf:
+                fused.append(dict(ne))
+            continue
+
+        # prob_fusion
+        if best_tr_idx is not None:
+            used_cv_idx.add(best_tr_idx)
+            tr = cv_scoring_tr[best_tr_idx]
+            cv_p = int(tr.get("pts") or n_pts)
+            cv_c = float(tr.get("confidence") or 0.7)
+            chosen_pts = n_pts
+            if cv_p != n_pts and best_raise is not None:
+                # Combine Neon likelihood with fx2 student value distribution
+                p_map = {2: best_raise.p_2, 3: best_raise.p_3, 4: best_raise.p_4}
+                w_neon = 0.68 * (0.95 if n_ref else 0.75) * max(0.4, n_conf)
+                w_cv = 0.32 * max(0.4, cv_c)
+                scores = {}
+                for pv_k in (2, 3, 4):
+                    n_prob = 0.85 if pv_k == n_pts else 0.075
+                    scores[pv_k] = w_neon * n_prob + w_cv * p_map[pv_k]
+                chosen_pts = max(scores, key=lambda k: scores[k])
+            item = dict(ne)
+            item["points"] = chosen_pts
+            item["fusion_source"] = "cv+neon_agreed"
+            fused.append(item)
+        elif corroborated:
+            if n_ref or n_conf >= 0.50:
+                item = dict(ne)
+                item["fusion_source"] = "neon+fx2_raise"
+                fused.append(item)
+        else:
+            # Uncorroborated by CV (e.g. wide-shot or occluded ref)
+            if (n_ref and n_conf >= 0.65) or n_conf >= neon_uncorroborated_min_conf:
+                item = dict(ne)
+                item["fusion_source"] = "neon_only"
+                fused.append(item)
+
+    if mode == "prob_fusion":
+        # Rescue ultra-high-confidence CV v4 events completely missed by Neon
+        for idx, tr in enumerate(cv_scoring_tr):
+            if idx in used_cv_idx:
+                continue
+            cv_c = float(tr.get("confidence") or 0.0)
+            if cv_c < cv_rescue_min_conf:
+                continue
+            tr_arm = str(tr.get("arm") or "right").lower()
+            tr_t = float(tr.get("t_sec") or 0.0)
+            # Check matching fx2 raise has high p_pts and strict frames
+            matching_r = [
+                c
+                for c in cv_ev.candidate_raises
+                if c.arm == tr_arm and (c.t_start - 3.5) <= tr_t <= (c.t_end + 3.5)
+            ]
+            if not matching_r:
+                continue
+            best_r = max(matching_r, key=lambda c: c.p_points_max)
+            if best_r.p_points_max >= cv_rescue_min_p_pts and best_r.strict_frames >= 3:
+                # Ensure no Neon event of same arm is already within 5s
+                ath = "A" if tr_arm == "right" else "B"
+                if any(
+                    e["athlete"] == ath and abs(float(e["timestamp_sec"]) - tr_t) <= 5.0
+                    for e in fused
+                ):
+                    continue
+                fused.append(
+                    {
+                        "timestamp_sec": round(tr_t, 1),
+                        "athlete": ath,
+                        "ref_arm": tr_arm,
+                        "event_type": str(tr.get("event") or "sweep").lower(),
+                        "points": int(tr.get("pts") or 2),
+                        "referee_confirmed": True,
+                        "confidence": round(cv_c, 3),
+                        "evidence": f"cv_v4_rescue(conf={cv_c:.3f},p_pts={best_r.p_points_max:.2f})",
+                        "fusion_source": "cv_v4_rescue",
+                    }
+                )
+
+    fused.sort(key=lambda e: float(e["timestamp_sec"]))
+    return sum_event_points(fused), fused
+
+
+# ---------------------------------------------------------------------------
+# Metrics, Distributions & Confidence-Gated Cascade Evaluation
+# ---------------------------------------------------------------------------
+
+
+def _percentile(sorted_vals: list[float], p: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return float(sorted_vals[0])
+    k = (len(sorted_vals) - 1) * (p / 100.0)
+    lo = math.floor(k)
+    hi = min(len(sorted_vals) - 1, lo + 1)
+    frac = k - lo
+    return float(sorted_vals[lo] * (1.0 - frac) + sorted_vals[hi] * frac)
+
+
+def compute_match_score_metrics(
+    gt_a: int,
+    gt_b: int,
+    pred_a: int,
+    pred_b: int,
+) -> dict[str, Any]:
+    """Computes exact-side MAE, best-side MAE, and side consistency for one bout."""
+    err_exact = 0.5 * (abs(pred_a - gt_a) + abs(pred_b - gt_b))
+    err_swapped = 0.5 * (abs(pred_a - gt_b) + abs(pred_b - gt_a))
+    err_best = min(err_exact, err_swapped)
+    # Side consistent if exact-side error <= swapped-side error
+    side_consistent = bool(err_exact <= err_swapped)
+    return {
+        "err_best": round(err_best, 4),
+        "err_exact": round(err_exact, 4),
+        "err_swapped": round(err_swapped, 4),
+        "side_consistent": side_consistent,
+        "exact_match_best": bool(err_best == 0.0),
+        "exact_match_exact_side": bool(err_exact == 0.0),
+    }
+
+
+def aggregate_metrics(
+    rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Aggregates full error distribution, accuracy bands, side consistency, latency, and cost."""
+    n = len(rows)
+    if n == 0:
+        return {"n": 0}
+    best_errs = sorted(float(r["err_best"]) for r in rows)
+    exact_errs = sorted(float(r["err_exact"]) for r in rows)
+    lats = [float(r.get("latency_sec") or 0.0) for r in rows]
+    costs_cons = [float(r.get("estimated_cost_usd") or 0.0) for r in rows]
+    costs_tbl = [float(r.get("pricing_table_cost_usd") or 0.0) for r in rows]
+
+    non_tied_side = [r for r in rows if float(r["err_exact"]) != float(r["err_swapped"])]
+    side_cons_pct = (
+        round(
+            100.0 * sum(1 for r in non_tied_side if r["side_consistent"]) / len(non_tied_side),
+            2,
+        )
+        if non_tied_side
+        else 100.0
+    )
+
+    out: dict[str, Any] = {
+        "n": n,
+        "mean_mae_best": round(sum(best_errs) / n, 4),
+        "mean_mae_exact_side": round(sum(exact_errs) / n, 4),
+        "median_err": round(_percentile(best_errs, 50.0), 3),
+        "p75_err": round(_percentile(best_errs, 75.0), 3),
+        "p90_err": round(_percentile(best_errs, 90.0), 3),
+        "p95_err": round(_percentile(best_errs, 95.0), 3),
+        "exact_match_pct": round(100.0 * sum(1 for e in best_errs if e == 0.0) / n, 2),
+        "exact_match_exact_side_pct": round(100.0 * sum(1 for e in exact_errs if e == 0.0) / n, 2),
+        "le_1pt_pct": round(100.0 * sum(1 for e in best_errs if e <= 1.0) / n, 2),
+        "le_2pt_pct": round(100.0 * sum(1 for e in best_errs if e <= 2.0) / n, 2),
+        "side_consistency_pct": side_cons_pct,
+        "mean_latency_sec": round(sum(lats) / n, 2),
+        "median_latency_sec": round(statistics.median(lats), 2),
+        "mean_cost_usd_conservative": round(sum(costs_cons) / n, 5),
+        "total_cost_usd_conservative": round(sum(costs_cons), 4),
+        "mean_cost_usd_pricing_table": round(sum(costs_tbl) / n, 5),
+        "total_cost_usd_pricing_table": round(sum(costs_tbl), 4),
+    }
+
+    by_fam: dict[str, Any] = {}
+    for fam in BROADCAST_FAMILIES:
+        sub = [r for r in rows if r.get("hud_template") == fam]
+        if sub:
+            sb = sorted(float(r["err_best"]) for r in sub)
+            se = sorted(float(r["err_exact"]) for r in sub)
+            by_fam[fam] = {
+                "n": len(sub),
+                "mean_mae_best": round(sum(sb) / len(sub), 4),
+                "mean_mae_exact_side": round(sum(se) / len(sub), 4),
+                "median_err": round(_percentile(sb, 50.0), 3),
+                "p90_err": round(_percentile(sb, 90.0), 3),
+                "exact_match_pct": round(100.0 * sum(1 for e in sb if e == 0.0) / len(sub), 2),
+                "le_1pt_pct": round(100.0 * sum(1 for e in sb if e <= 1.0) / len(sub), 2),
+                "le_2pt_pct": round(100.0 * sum(1 for e in sb if e <= 2.0) / len(sub), 2),
+            }
+    out["by_family"] = by_fam
+    return out
+
+
+def evaluate_confidence_gated_cascade(
+    cv_rows: list[dict[str, Any]],
+    neon_rows_by_id: dict[str, dict[str, Any]],
+    escalation_fracs: tuple[float, ...] = (0.0, 0.25, 0.30, 0.50, 0.75, 1.0),
+) -> list[dict[str, Any]]:
+    """Evaluates zero-leakage Confidence-Gated Hybrid Cascade (Mode D) across escalation fractions.
+
+    Uses strictly leave-one-video-out (`video_id`) out-of-fold quantile thresholds on the
+    zero-leakage CV `uncertainty_score` so no match's own score ever sets its threshold.
+    """
+    n = len(cv_rows)
+    if n == 0:
+        return []
+    curve: list[dict[str, Any]] = []
+    for frac in escalation_fracs:
+        blended: list[dict[str, Any]] = []
+        escalated_count = 0
+        for row in cv_rows:
+            mid = str(row["match_id"])
+            vid = str(row.get("video_id") or mid)
+            u_score = float(row.get("uncertainty_score") or 0.0)
+
+            if frac <= 0.0:
+                escalate = False
+            elif frac >= 1.0:
+                escalate = mid in neon_rows_by_id
+            else:
+                # Out-of-fold threshold from all other videos
+                other_scores = sorted(
+                    float(r.get("uncertainty_score") or 0.0)
+                    for r in cv_rows
+                    if str(r.get("video_id") or r["match_id"]) != vid
+                )
+                if not other_scores:
+                    other_scores = sorted(float(r.get("uncertainty_score") or 0.0) for r in cv_rows)
+                thresh = _percentile(other_scores, 100.0 * (1.0 - frac))
+                escalate = (u_score >= thresh) and (mid in neon_rows_by_id)
+
+            if escalate:
+                escalated_count += 1
+                blended.append(neon_rows_by_id[mid])
+            else:
+                blended.append(row)
+
+        agg = aggregate_metrics(blended)
+        curve.append(
+            {
+                "target_escalation_pct": round(100.0 * frac, 1),
+                "actual_escalated": escalated_count,
+                "actual_escalation_pct": round(100.0 * escalated_count / n, 1),
+                **agg,
+            }
+        )
+    return curve
+
+
+# ---------------------------------------------------------------------------
+# End-to-End Single-Match Runner (Atomic Disk Cache + Guaranteed Cleanup)
+# ---------------------------------------------------------------------------
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def run_single_match_hybrid(
+    record: dict[str, Any],
+    cv_ev: CVMatchEvidence,
+    *,
+    mode: str,  # "mode_b" or "mode_c"
+    cache_dir: Path,
+    client: Any,
+    model: str = "gemini-4-neon",
+    thinking_level: str = "medium",
+    service_tier: str = "standard",
+    budget_guard: BudgetGuard | None = None,
+    strict_combo_v2: bool = False,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """Runs Mode B or Mode C on one calibration match with atomic caching and temp cleanup."""
+    safe_uri = assert_masked_calibration_record(record)
+    match_id = str(record["match_id"])
+    cache_path = cache_dir / mode / f"{match_id}.json"
+
+    if cache_path.is_file() and not force_refresh:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        cached["from_cache"] = True
+        return cached
+
+    # Mode C with zero candidate raises skips API call cleanly ($0.00)
+    targeted_windows: list[tuple[float, float, str]] = []
+    if mode == "mode_c":
+        targeted_windows = select_targeted_windows(cv_ev)
+        if not targeted_windows:
+            result = {
+                "match_id": match_id,
+                "mode": mode,
+                "gcs_masked_uri": safe_uri,
+                "skipped_zero_candidates": True,
+                "model": model,
+                "thinking_level": thinking_level,
+                "service_tier": service_tier,
+                "latency_ms": 0.0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "thought_tokens": 0,
+                "estimated_cost_usd": 0.0,
+                "pricing_table_cost_usd": 0.0,
+                "raw_parsed": {
+                    "athlete_a_attire": "",
+                    "athlete_b_attire": "",
+                    "wristband_arm": "unknown",
+                    "events": [],
+                    "points_a": 0,
+                    "points_b": 0,
+                    "winner": "draw",
+                    "method": "unknown",
+                },
+                "sanitized_events": [],
+                "reel_segments": [],
+                "cv_summary": {
+                    "cv_pts": [cv_ev.cv_pts_a, cv_ev.cv_pts_b],
+                    "uncertainty_score": cv_ev.uncertainty_score,
+                },
+                "from_cache": False,
+            }
+            _atomic_write_json(cache_path, result)
+            return result
+
+    if budget_guard is not None:
+        budget_guard.check_can_spend(reserve_usd=0.05)
+
+    with tempfile.TemporaryDirectory(prefix=f"rm_{mode}_{match_id[:16]}_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        raw_dl_path = tmp_dir / "masked_src.mp4"
+        upload_path = tmp_dir / "upload_masked_noaudio.mp4"
+        try:
+            download_masked_gcs_video(safe_uri, raw_dl_path)
+            reel_segments: list[dict[str, Any]] = []
+            if mode == "mode_b":
+                prepare_mode_b_video(raw_dl_path, upload_path)
+                prompt = build_mode_b_prompt(cv_ev, strict_combo_v2=strict_combo_v2)
+            elif mode == "mode_c":
+                reel_segments = render_mode_c_reel(raw_dl_path, targeted_windows, upload_path)
+                if not reel_segments:
+                    raise RuntimeError(f"Mode C produced empty reel for {match_id}")
+                prompt = build_mode_c_prompt(cv_ev, reel_segments)
+            else:
+                raise ValueError(f"Unsupported mode: {mode}")
+
+            # Delete raw downloaded file immediately before network call to minimize disk footprint
+            with contextlib.suppress(OSError):
+                raw_dl_path.unlink()
+
+            call_res = run_neon_agentic_video_call(
+                client,
+                upload_path,
+                prompt,
+                model=model,
+                thinking_level=thinking_level,
+                service_tier=service_tier,
+                budget_guard=budget_guard,
+            )
+            parsed = call_res["parsed"]
+            sanitized = sanitize_neon_events(parsed, cv_ev.duration_sec)
+            result = {
+                "match_id": match_id,
+                "mode": mode,
+                "gcs_masked_uri": safe_uri,
+                "skipped_zero_candidates": False,
+                "model": call_res["model"],
+                "thinking_level": call_res["thinking_level"],
+                "service_tier": call_res["service_tier"],
+                "latency_ms": call_res["latency_ms"],
+                "input_tokens": call_res["input_tokens"],
+                "output_tokens": call_res["output_tokens"],
+                "thought_tokens": call_res["thought_tokens"],
+                "estimated_cost_usd": call_res["estimated_cost_usd"],
+                "pricing_table_cost_usd": call_res["pricing_table_cost_usd"],
+                "raw_parsed": parsed,
+                "sanitized_events": sanitized,
+                "reel_segments": reel_segments,
+                "cv_summary": {
+                    "cv_pts": [cv_ev.cv_pts_a, cv_ev.cv_pts_b],
+                    "uncertainty_score": cv_ev.uncertainty_score,
+                    "uncertainty_reasons": cv_ev.uncertainty_reasons,
+                },
+                "from_cache": False,
+            }
+            _atomic_write_json(cache_path, result)
+            return result
+        finally:
+            for p in (raw_dl_path, upload_path):
+                with contextlib.suppress(OSError):
+                    if p.exists():
+                        p.unlink()
+
+
+async def run_batch_hybrid_async(
+    records: list[dict[str, Any]],
+    cv_by_id: dict[str, CVMatchEvidence],
+    *,
+    mode: str,
+    cache_dir: Path,
+    model: str = "gemini-4-neon",
+    thinking_level: str = "medium",
+    service_tier: str = "standard",
+    concurrency: int = 4,
+    budget_guard: BudgetGuard | None = None,
+    strict_combo_v2: bool = False,
+    force_refresh: bool = False,
+    settings: Settings | None = None,
+) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    """Runs Mode B or Mode C across a batch with bounded concurrency and resumable cache."""
+    from google import genai
+    from google.genai import types
+
+    cfg = settings or get_settings()
+    api_key = (cfg.gemini_api_key or "").strip()
+    if not api_key:
+        raise RuntimeError("ROLLMETRICS_GEMINI_API_KEY / GEMINI_API_KEY is missing.")
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=600000),
+    )
+
+    sem = asyncio.Semaphore(max(1, int(concurrency)))
+    results: dict[str, dict[str, Any]] = {}
+    errors: list[dict[str, Any]] = []
+    stop_flag = False
+
+    async def _worker(idx: int, rec: dict[str, Any]) -> None:
+        nonlocal stop_flag
+        mid = str(rec["match_id"])
+        async with sem:
+            if stop_flag:
+                return
+            try:
+                res = await asyncio.to_thread(
+                    run_single_match_hybrid,
+                    rec,
+                    cv_by_id[mid],
+                    mode=mode,
+                    cache_dir=cache_dir,
+                    client=client,
+                    model=model,
+                    thinking_level=thinking_level,
+                    service_tier=service_tier,
+                    budget_guard=budget_guard,
+                    strict_combo_v2=strict_combo_v2,
+                    force_refresh=force_refresh,
+                )
+                results[mid] = res
+                pts_a, pts_b = sum_event_points(res.get("sanitized_events") or [])
+                gt_a = int(rec["in_clip_verified_points_a"])
+                gt_b = int(rec["in_clip_verified_points_b"])
+                m = compute_match_score_metrics(gt_a, gt_b, pts_a, pts_b)
+                b_str = (
+                    f"budget=${budget_guard.spent_conservative_usd:.2f}/${budget_guard.max_budget_usd:.2f}"
+                    if budget_guard
+                    else ""
+                )
+                tag = "CACHE" if res.get("from_cache") else "API"
+                logger.info(
+                    "[%s %d/%d %s] %s (%s) gt=(%d,%d) pred=(%d,%d) err=%.1f "
+                    "in=%d out=%d th=%d cost=$%.4f lat=%.1fs %s",
+                    mode,
+                    idx + 1,
+                    len(records),
+                    tag,
+                    mid,
+                    rec.get("hud_template"),
+                    gt_a,
+                    gt_b,
+                    pts_a,
+                    pts_b,
+                    m["err_best"],
+                    res.get("input_tokens", 0),
+                    res.get("output_tokens", 0),
+                    res.get("thought_tokens", 0),
+                    res.get("estimated_cost_usd", 0.0),
+                    float(res.get("latency_ms", 0.0)) / 1000.0,
+                    b_str,
+                )
+            except BudgetExceededError as exc:
+                stop_flag = True
+                logger.error("Budget guard halted batch at %s: %s", mid, exc)
+                errors.append({"match_id": mid, "error": str(exc), "fatal_budget": True})
+            except Exception as exc:
+                logger.exception("Error processing %s in %s", mid, mode)
+                errors.append({"match_id": mid, "error": f"{type(exc).__name__}: {exc}"})
+
+    await asyncio.gather(*(_worker(i, r) for i, r in enumerate(records)))
+    return results, errors
+
+
+def cv_evidence_to_dict(ev: CVMatchEvidence) -> dict[str, Any]:
+    return asdict(ev)
