@@ -103,6 +103,9 @@ class ActiveMatRoleTracker:
         self.ath_area: float = 0.014
         self.has_lock: bool = False
         self.last_ref_tid: int | None = None
+        self.ref_area: float = 0.0
+        self.ref_foot: float = 0.0
+        self.ref_lock_frames: int = 0
 
     def step(
         self,
@@ -132,7 +135,11 @@ class ActiveMatRoleTracker:
             cys[i] = 0.5 * (y0 + y1) / fh
             foots[i] = y1 / fh
 
-        # 1) Update causal active-mat anchor from ground grappling boxes or interacting mat pairs
+        # 1) Update causal active-mat anchor from ground grappling boxes or interacting mat pairs.
+        # Keep the 0.08..0.92 center band for initial acquisition, then follow locked athletes out to 0.02..0.98.
+        cx_lo, cx_hi = (0.02, 0.98) if self.has_lock else (0.08, 0.92)
+        cf_pen = 0.35 if self.has_lock else 0.80
+        cf_min = 0.45 if self.has_lock else 0.25
         mat_cands = [
             i for i in range(n)
             if areas[i] >= 0.0022 and (areas[i] >= 0.0038 or foots[i] >= 0.41)
@@ -141,8 +148,8 @@ class ActiveMatRoleTracker:
         best_anchor: tuple[float, float, float, float] | None = None
 
         for idx_a, i in enumerate(mat_cands):
-            if asps[i] < 1.38 and areas[i] >= 0.0032 and 0.08 <= cxs[i] <= 0.92 and foots[i] >= 0.43:
-                cf = float(np.clip(1.0 - 0.80 * max(0.0, abs(float(cxs[i]) - 0.50) - 0.20) / 0.30, 0.25, 1.0))
+            if asps[i] < 1.38 and areas[i] >= 0.0032 and cx_lo <= cxs[i] <= cx_hi and foots[i] >= 0.43:
+                cf = float(np.clip(1.0 - cf_pen * max(0.0, abs(float(cxs[i]) - 0.50) - 0.20) / 0.30, cf_min, 1.0))
                 cont = (
                     math.exp(-((float(cxs[i]) - self.mat_cx) ** 2 + (float(cys[i]) - self.mat_cy) ** 2) / (2 * 0.30 ** 2))
                     if self.has_lock
@@ -175,8 +182,8 @@ class ActiveMatRoleTracker:
                     pcx = 0.5 * float(cxs[i] + cxs[j])
                     pcy = 0.5 * float(cys[i] + cys[j])
                     pfoot = max(float(foots[i]), float(foots[j]))
-                    if 0.08 <= pcx <= 0.92 and pfoot >= 0.43:
-                        cf = float(np.clip(1.0 - 0.80 * max(0.0, abs(pcx - 0.50) - 0.20) / 0.30, 0.25, 1.0))
+                    if cx_lo <= pcx <= cx_hi and pfoot >= 0.43:
+                        cf = float(np.clip(1.0 - cf_pen * max(0.0, abs(pcx - 0.50) - 0.20) / 0.30, cf_min, 1.0))
                         cont = (
                             math.exp(-((pcx - self.mat_cx) ** 2 + (pcy - self.mat_cy) ** 2) / (2 * 0.30 ** 2))
                             if self.has_lock
@@ -199,8 +206,10 @@ class ActiveMatRoleTracker:
 
         # 2) Score referee candidates using scale-adaptive area ramp + attire/posture + active-mat proximity
         full_area = float(np.clip(0.45 * self.ath_area, 0.0030, 0.0120))
+        has_ref_scale = self.ref_lock_frames >= 12 and self.ref_area > 0.0
         best_ref_tid: int | None = None
         best_ref_score = 0.0
+        best_ref_idx: int | None = None
 
         for i, tid in enumerate(ids):
             area = float(areas[i])
@@ -214,34 +223,68 @@ class ActiveMatRoleTracker:
             else:
                 fg_w = float(np.clip((area - WIDE_FOREGROUND_MIN_AREA) / max(1e-4, full_area - WIDE_FOREGROUND_MIN_AREA), 0.0, 1.0))
 
+            is_established_ref = (
+                tid == self.last_ref_tid
+                and self.last_ref_tid is not None
+                and self.track_seen[tid] >= 12
+            )
             # Full upright credit by asp >= 1.65 so arm raises (which widen bbox width) never lose upright score
             upright = float(np.clip((asp - 0.80) / 0.85, 0.0, 1.0))
             attire_gate = float(np.clip((dr - 0.05) / 0.12, 0.15, 1.0))
-            horiz_gate = 0.25 if asp < 0.82 else (0.68 if asp < 1.05 else 1.0)
+            if is_established_ref and dr >= 0.25 and (not has_ref_scale or area >= 0.45 * self.ref_area):
+                horiz_gate = 0.65 if asp < 0.82 else (0.90 if asp < 1.05 else 1.0)
+            else:
+                horiz_gate = 0.25 if asp < 0.82 else (0.68 if asp < 1.05 else 1.0)
             app_inst = fg_w * horiz_gate * (0.58 * dr + 0.42 * upright * attire_gate)
 
             q = self.track_app.setdefault(tid, deque(maxlen=36))
             q.append(app_inst)
             self.track_seen[tid] += 1
-            app_mean = float(np.mean(q))
+            app_mean = float(sum(q) / len(q))
+            if len(q) >= 6:
+                app_recent = float(sum(list(q)[-6:]) / 6.0)
+                app_score = max(app_mean, 0.92 * app_recent)
+            else:
+                app_score = app_mean
             persist = min(1.0, 0.72 + 0.28 * min(self.track_seen[tid], 10) / 10.0)
 
             dist = math.hypot(cx - self.mat_cx, 0.70 * (cy - self.mat_cy))
             prox = 1.0 if dist <= 0.10 else max(0.14, math.exp(-((dist - 0.10) / 0.27) ** 2))
             depth_w = 0.42 if (self.has_lock and foot < self.mat_foot - 0.19 and area < 0.8 * self.ath_area) else 1.0
+
+            # Scale-adaptive suppression for distant adjacent-mat referees relative to established foreground ref scale
+            bg_scale_w = 1.0
+            if has_ref_scale and area < 0.45 * self.ref_area and foot <= self.ref_foot - 0.03:
+                bg_scale_w = max(0.28, math.sqrt(area / max(1e-5, 0.45 * self.ref_area)))
+
             if cx < 0.06 or cx > 0.94:
-                border_w = 0.45 if abs(cx - self.mat_cx) > 0.20 else 0.68
+                if is_established_ref and abs(cx - self.mat_cx) <= 0.35:
+                    border_w = 0.85
+                else:
+                    border_w = 0.45 if abs(cx - self.mat_cx) > 0.20 else 0.68
             else:
                 border_w = 1.0
-            hyst = 1.06 if (tid == self.last_ref_tid and self.last_ref_tid is not None) else 1.0
+            hyst = 1.18 if is_established_ref else (1.06 if (tid == self.last_ref_tid and self.last_ref_tid is not None) else 1.0)
 
-            total_score = app_mean * persist * prox * depth_w * border_w * hyst
+            total_score = app_score * persist * prox * depth_w * bg_scale_w * border_w * hyst
             if total_score > best_ref_score:
                 best_ref_score = total_score
                 best_ref_tid = tid
+                best_ref_idx = i
 
         ref_tid = best_ref_tid if best_ref_score >= 0.21 else None
         self.last_ref_tid = ref_tid
+        if ref_tid is not None and best_ref_idx is not None:
+            ra = float(areas[best_ref_idx])
+            rf = float(foots[best_ref_idx])
+            if self.ref_lock_frames == 0:
+                self.ref_area = ra
+                self.ref_foot = rf
+            elif float(asps[best_ref_idx]) >= 1.35:
+                a_ema = 0.15 if (self.ref_lock_frames < 12 or ra > 1.8 * self.ref_area) else 0.04
+                self.ref_area = (1.0 - a_ema) * self.ref_area + a_ema * ra
+                self.ref_foot = (1.0 - a_ema) * self.ref_foot + a_ema * rf
+            self.ref_lock_frames += 1
 
         # 3) Select athlete_a and athlete_b from mat-proximate non-referee detections
         ath_cands = []

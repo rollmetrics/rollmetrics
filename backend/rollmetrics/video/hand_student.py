@@ -58,15 +58,37 @@ def hand_center_and_span(
 
     Same rule as burst_tracker_v2.track_burst: >= 5 hand keypoints above kp_thr give the centre and span;
     otherwise the centre is wrist + 0.45 * (wrist - elbow) and the span is unknown.
+    When stray hand keypoints inflate span beyond physical forearm bounds (> 1.30x forearm or > 90 px
+    without a valid forearm), trims radial outliers and caps span at 1.30x forearm while leaving normal
+    hand detections bit-exact.
     """
     hs, he, wi, el = HAND_KP["left" if arm == "left" else "right"]
     hand, hsc = np.asarray(kp133[hs:he, :2], dtype=np.float32), np.asarray(sc133[hs:he], dtype=np.float32)
+    wrist = np.asarray(kp133[wi, :2], dtype=np.float32)
+    elbow = np.asarray(kp133[el, :2], dtype=np.float32)
+    forearm = float(np.linalg.norm(wrist - elbow)) if (float(sc133[wi]) > 0.2 and float(sc133[el]) > 0.2) else 0.0
     good = hand[hsc > kp_thr]
     if len(good) >= 5:
         span = float(max(np.ptp(good[:, 0]), np.ptp(good[:, 1])))
+        if (forearm > 5.0 and span > 1.30 * forearm) or (forearm <= 5.0 and span > 90.0):
+            if forearm > 5.0:
+                d_w = np.linalg.norm(good - wrist[None, :], axis=1)
+                inliers = good[d_w <= max(28.0, 1.65 * forearm)]
+                if len(inliers) >= 5:
+                    good = inliers
+            med = np.median(good, axis=0)
+            dists = np.linalg.norm(good - med[None, :], axis=1)
+            med_d = float(np.median(dists))
+            if len(good) >= 7 and med_d > 1.0:
+                inliers2 = good[dists <= max(20.0, 3.2 * med_d)]
+                if len(inliers2) >= 5:
+                    good = inliers2
+            span = float(max(np.ptp(good[:, 0]), np.ptp(good[:, 1])))
+            if forearm > 5.0:
+                span = min(span, 1.30 * forearm)
         return (float(good[:, 0].mean()), float(good[:, 1].mean())), span
     if float(sc133[wi]) > kp_thr and float(sc133[el]) > kp_thr:
-        f = kp133[wi, :2] + 0.45 * (kp133[wi, :2] - kp133[el, :2])
+        f = wrist + 0.45 * (wrist - elbow)
         return (float(f[0]), float(f[1])), None
     return None, None
 
