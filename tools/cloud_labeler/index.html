@@ -1,0 +1,1385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RollMetrics Hand-Burst Labeler</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #0B0E13;
+    --surface: #11161F;
+    --surface-2: #171E2B;
+    --border: #2B3648;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --accent: #2563EB;
+    --green: #22C55E;
+    --green-bg: #14532D;
+    --red: #EF4444;
+    --red-bg: #7F1D1D;
+    --amber: #F59E0B;
+    --mh: 48vh;
+    --barh: 360px;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .hidden { display: none !important; }
+
+  /* Sign-In Screen */
+  #auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 28px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+  .auth-logo {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 14px;
+    display: block;
+  }
+  .auth-title {
+    margin: 0 0 6px;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .auth-sub {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  #gsi-btn-wrap {
+    display: flex;
+    justify-content: center;
+    min-height: 44px;
+    margin-bottom: 14px;
+  }
+  #auth-error {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(127, 29, 29, 0.55);
+    border: 1px solid var(--red);
+    color: #FEE2E2;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: left;
+  }
+  .auth-foot {
+    margin-top: 16px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* App Header */
+  #app-shell { min-height: 100dvh; }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgba(11, 14, 19, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand svg { width: 24px; height: 24px; flex: 0 0 auto; }
+  .brand-name {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .tabs {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .tabs button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+  }
+  .tabs button.active {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  .user-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .user-badge {
+    font-size: 12px;
+    color: #CBD5E1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 10px;
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .btn-signout {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: #CBD5E1;
+    white-space: nowrap;
+  }
+  .btn-signout:hover { border-color: #64748B; color: #FFFFFF; }
+
+  /* Label View */
+  #view-label {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 8px 10px var(--barh);
+  }
+  .progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .progress-track {
+    flex: 1;
+    height: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #2563EB, #22C55E);
+    transition: width 0.2s ease;
+  }
+  .progress-txt {
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: #E2E8F0;
+  }
+  #meta {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+  }
+  .sid {
+    color: #FDE047;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: #CBD5E1;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  #review-banner {
+    display: none;
+    background: rgba(30, 27, 75, 0.85);
+    border: 1px solid #818CF8;
+    color: #E0E7FF;
+    border-radius: 9px;
+    padding: 7px 10px;
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  #nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  #nav button {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 6px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: #CBD5E1;
+  }
+  #nav button:hover { border-color: #64748B; color: #FFFFFF; }
+  .stage-box {
+    background: #05070A;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+    text-align: center;
+  }
+  #gif {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: var(--mh);
+    width: auto;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #000;
+  }
+  #done-card {
+    display: none;
+    padding: 36px 20px;
+    text-align: center;
+  }
+  #done-card h2 { margin: 0 0 8px; font-size: 20px; }
+  #done-card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .legend {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    margin: 6px 0 2px;
+  }
+  #ftoggle {
+    display: inline-block;
+    color: #93C5FD;
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  #frames {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  #frames img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #000;
+  }
+  #help {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 8px;
+    text-align: center;
+    line-height: 1.45;
+  }
+
+  /* Fixed Action Bar */
+  #bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 5px;
+    max-height: 54vh;
+    overflow-y: auto;
+  }
+  #bar .sec {
+    grid-column: span 12;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    margin: 2px 2px -2px;
+  }
+  #bar > button {
+    grid-column: span 4;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 8px 4px;
+    min-height: 44px;
+    border-radius: 9px;
+    border: 1px solid #3E4C63;
+    background: #1E293B;
+    color: var(--text);
+    line-height: 1.1;
+  }
+  #bar > button small {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: #CBD5E1;
+    margin-top: 2px;
+  }
+  #bar > button.hand,
+  #bar > button.pts,
+  #bar > button.warn,
+  #bar > button.canttell {
+    grid-column: span 3;
+  }
+  #bar > button.pts {
+    background: var(--green-bg);
+    border-color: var(--green);
+    font-size: 19px;
+  }
+  #bar > button.pts.unclear {
+    background: #1E293B;
+    border-color: var(--green);
+    font-size: 14px;
+  }
+  #bar > button.hand {
+    background: #0F172A;
+    color: #CBD5E1;
+    font-size: 13px;
+  }
+  #bar > button.hand.sel {
+    background: #1D4ED8;
+    border-color: #93C5FD;
+    color: #FFFFFF;
+  }
+  #bar > button.dim {
+    background: #0F172A;
+    color: #94A3B8;
+  }
+  #bar > button.warn {
+    background: var(--red-bg);
+    border-color: var(--red);
+    color: #FEE2E2;
+  }
+  #bar > button.saved {
+    outline: 3px solid #F8FAFC;
+    outline-offset: 1px;
+  }
+  #comment {
+    grid-column: span 12;
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 15px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0F172A;
+    color: var(--text);
+  }
+  #flash {
+    grid-column: span 12;
+    min-height: 16px;
+    color: var(--green);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  #flash.err { color: #FCA5A5; }
+
+  @media (min-width: 900px) {
+    #bar {
+      max-width: 1120px;
+      margin: 0 auto;
+      left: 50%;
+      right: auto;
+      width: 100%;
+      transform: translateX(-50%);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-radius: 12px 12px 0 0;
+    }
+    #bar > button,
+    #bar > button.pts,
+    #bar > button.hand,
+    #bar > button.warn,
+    #bar > button.canttell {
+      grid-column: span 2;
+    }
+  }
+  @media (max-width: 520px) {
+    .brand-name { display: none; }
+    .user-badge { max-width: 115px; font-size: 12px; padding: 4px 8px; }
+    .tabs button { padding: 5px 9px; font-size: 12px; }
+  }
+
+  /* Agreement View */
+  #view-agreement {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 16px 12px 48px;
+  }
+  .ag-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ag-head h2 { margin: 0; font-size: 18px; }
+  .btn-primary {
+    background: var(--accent);
+    border: 1px solid #3B82F6;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 9px;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .kpi-sub {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+  .panel h3 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .ann-row {
+    display: grid;
+    grid-template-columns: minmax(170px, 1.3fr) 2fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(43, 54, 72, 0.55);
+  }
+  .ann-row:last-child { border-bottom: none; }
+  .ann-email {
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .filter-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  .filter-btn.active {
+    background: var(--accent);
+    border-color: #3B82F6;
+    color: #FFFFFF;
+  }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 8px;
+    border-bottom: 1px solid rgba(43, 54, 72, 0.7);
+    vertical-align: middle;
+  }
+  th {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .thumb-gif {
+    width: 112px;
+    height: 76px;
+    object-fit: contain;
+    background: #000;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: zoom-in;
+    display: block;
+  }
+  .vote-chip {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-weight: 700;
+    font-size: 12px;
+    margin-bottom: 2px;
+  }
+  .vote-chip.agree { border-color: var(--green); color: #86EFAC; }
+  .vote-chip.diff { border-color: var(--amber); color: #FDE68A; }
+  .vote-meta { font-size: 12px; color: var(--muted); }
+
+  /* Lightbox modal for GIF inspection in Agreement tab */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(5, 7, 10, 0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .lb-inner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    max-width: 92vw;
+    max-height: 92vh;
+    text-align: center;
+  }
+  .lb-inner img {
+    max-width: 100%;
+    max-height: 76vh;
+    border-radius: 8px;
+    background: #000;
+    display: block;
+    margin: 0 auto 8px;
+  }
+</style>
+</head>
+<body>
+
+<div id="auth-screen">
+  <div class="auth-card">
+    <svg class="auth-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="RollMetrics Kamon Lock mark">
+      <path fill="#F8FAFC" fill-rule="evenodd" d="M 64.0 4.0 L 124.0 64.0 L 64.0 124.0 L 4.0 64.0 Z M 64.0 23.4 L 23.4 64.0 L 64.0 104.6 L 104.6 64.0 Z"/>
+      <path fill="#F8FAFC" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/>
+      <path fill="#F8FAFC" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/>
+    </svg>
+    <h1 class="auth-title">RollMetrics</h1>
+    <p class="auth-sub">Hand-Burst Multi-Annotator Queue (144 clips). Sign in with an authorized Google account to begin blind labeling.</p>
+    <div id="gsi-btn-wrap"></div>
+    <button id="local-dev-btn" class="btn-primary hidden">Continue in Local Dev Mode</button>
+    <div id="auth-error" class="hidden"></div>
+    <div class="auth-foot">Labels save immediately per annotator to durable cloud storage.</div>
+  </div>
+</div>
+
+<div id="app-shell" class="hidden">
+  <header class="topbar">
+    <div class="brand">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <path fill="#F8FAFC" fill-rule="evenodd" d="M 64.0 4.0 L 124.0 64.0 L 64.0 124.0 L 4.0 64.0 Z M 64.0 23.4 L 23.4 64.0 L 64.0 104.6 L 104.6 64.0 Z"/>
+        <path fill="#F8FAFC" d="M 64.0 33.62 L 94.38 64.0 L 76.64 81.74 L 66.94 72.04 L 74.98 64.0 L 54.3 43.32 Z"/>
+        <path fill="#F8FAFC" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/>
+      </svg>
+      <span class="brand-name">RollMetrics</span>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button id="tab-label" class="active" role="tab" aria-selected="true">Label</button>
+      <button id="tab-agreement" role="tab" aria-selected="false">Agreement</button>
+    </div>
+
+    <div class="user-box">
+      <span id="user-email" class="user-badge"></span>
+      <button id="btn-signout" class="btn-signout">Sign out</button>
+    </div>
+  </header>
+
+  <main id="view-label">
+    <div class="progress-wrap">
+      <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+      <div id="progress-txt" class="progress-txt">0 / 144</div>
+    </div>
+
+    <div id="meta">Loading queue...</div>
+    <div id="review-banner"></div>
+
+    <div id="nav">
+      <button id="btn-back">&#9664; Back (b)</button>
+      <button id="btn-undo">Undo (Bksp)</button>
+      <button id="btn-replay">Replay GIF</button>
+      <button id="btn-newest">Newest &#9654;</button>
+    </div>
+
+    <div class="stage-box">
+      <div id="gif-stage"></div>
+      <div id="done-card">
+        <h2>Queue Complete</h2>
+        <p>You have labeled all 144 clips in this active-learning queue. Open the Agreement tab to inspect multi-annotator alignment.</p>
+        <button id="btn-go-agreement" class="btn-primary">Open Agreement Dashboard</button>
+      </div>
+      <div id="legend" class="legend">Left: referee (hand circled) | Right: tracked hand crop (green border = arm held up)</div>
+      <button id="ftoggle" type="button">Show sharp frames</button>
+      <div id="frames"></div>
+    </div>
+
+    <div id="help">
+      Keys: hand a/z/y/c | points 2 3 4 u | v advantage, p penalty, e deduction, q DQ, w winner, d wave off, g procedural, n not signal | x blurry, h no hand, r wrong ref, o other mat, s skip | Backspace undo, b back
+    </div>
+
+    <div id="bar">
+      <div class="sec">1. Signalling hand (wristband)</div>
+      <button class="hand" data-h="armband">Armband<small>(a)</small></button>
+      <button class="hand" data-h="no_armband">No-armband<small>(z)</small></button>
+      <button class="hand" data-h="both">Both hands<small>(y)</small></button>
+      <button class="hand" data-h="unknown">Can't see<small>(c)</small></button>
+
+      <div class="sec">2. Points (fingers up)</div>
+      <button class="pts" data-l="two">+2<small>(2)</small></button>
+      <button class="pts" data-l="three">+3<small>(3)</small></button>
+      <button class="pts" data-l="four">+4<small>(4)</small></button>
+      <button class="pts unclear" data-l="points_unclear">+? Unclear<small>(u)</small></button>
+
+      <div class="sec">3. Other IBJJF signals</div>
+      <button data-l="advantage">Advantage<small>(v) palm fwd</small></button>
+      <button data-l="penalty">Penalty<small>(p) fist</small></button>
+      <button data-l="deduction">Deduction<small>(e) shoulder</small></button>
+      <button data-l="winner_raise">Winner<small>(w) arm raise</small></button>
+      <button data-l="dq">DQ<small>(q) crossed</small></button>
+      <button data-l="cancel_score">Wave off<small>(d) side-side</small></button>
+      <button data-l="procedural">Procedural<small>(g) stop/gi</small></button>
+      <button data-l="not_signal">Not a signal<small>(n) hair/other</small></button>
+      <button class="dim" data-l="skip">Skip<small>(s) later</small></button>
+
+      <div class="sec">4. Unusable crop</div>
+      <button class="canttell dim" data-l="cant_tell">Too blurry<small>(x)</small></button>
+      <button class="warn" data-l="hand_not_visible">No hand<small>(h)</small></button>
+      <button class="warn" data-l="ref_not_tracked">Wrong ref<small>(r)</small></button>
+      <button class="warn" data-l="other_mat_ref">Other mat<small>(o)</small></button>
+
+      <input id="comment" type="text" autocomplete="off" placeholder="Optional note (e.g. hand blocked by athlete)">
+      <div id="flash"></div>
+    </div>
+  </main>
+
+  <section id="view-agreement" class="hidden">
+    <div class="ag-head">
+      <h2>Live Multi-Annotator Alignment</h2>
+      <button id="btn-refresh-ag" class="btn-primary">Refresh from Storage</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Overlapping Clips</div>
+        <div id="kpi-overlap" class="kpi-val">0</div>
+        <div id="kpi-overlap-sub" class="kpi-sub">Labeled by 2+ annotators</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Exact Label Agreement</div>
+        <div id="kpi-exact" class="kpi-val">-</div>
+        <div id="kpi-kappa" class="kpi-sub">Cohen's kappa: -</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Core IBJJF Class Agreement</div>
+        <div id="kpi-core" class="kpi-val">-</div>
+        <div id="kpi-core-kappa" class="kpi-sub">Core kappa: -</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Hand / Armband Agreement</div>
+        <div id="kpi-hand" class="kpi-val">-</div>
+        <div id="kpi-hand-sub" class="kpi-sub">Known-hand overlap: -</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Annotator Progress</h3>
+      <div id="ag-annotators"></div>
+    </div>
+
+    <div id="ag-pairwise-panel" class="panel hidden">
+      <h3>Pairwise Agreement &amp; Cohen's Kappa</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pair</th>
+              <th>Overlap</th>
+              <th>Exact %</th>
+              <th>Kappa</th>
+              <th>Core %</th>
+              <th>Core Kappa</th>
+              <th>Hand %</th>
+            </tr>
+          </thead>
+          <tbody id="ag-pairwise-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Disagreement Review</h3>
+      <div class="filter-row">
+        <button class="filter-btn active" data-filter="label">Label Disagreements</button>
+        <button class="filter-btn" data-filter="any">All Disagreements (incl. Hand)</button>
+        <button class="filter-btn" data-filter="all">All Overlapping</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Sample</th>
+              <th>Preview</th>
+              <th>Annotator Votes</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="ag-disagree-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="lightbox" class="hidden">
+  <div class="lb-inner">
+    <div id="lb-media"></div>
+    <div id="lb-caption" style="font-size:13px;color:#CBD5E1;margin-bottom:8px;"></div>
+    <button id="lb-close" class="btn-signout">Close</button>
+  </div>
+</div>
+
+<script>
+const TOKEN_KEY = 'rm_hand_labeler_id_token';
+const NAMES = {
+  two: '+2', three: '+3', four: '+4', points_unclear: '+? Unclear',
+  advantage: 'Advantage', penalty: 'Penalty', deduction: 'Deduction', dq: 'DQ',
+  winner_raise: 'Winner', cancel_score: 'Wave off', procedural: 'Procedural',
+  not_signal: 'Not a signal', cant_tell: 'Too blurry', hand_not_visible: 'No hand',
+  ref_not_tracked: 'Wrong ref', other_mat_ref: 'Other mat', skip: 'Skip'
+};
+const HAND_NAMES = {
+  armband: 'Armband', no_armband: 'No-armband', both: 'Both hands', unknown: 'Band unclear'
+};
+
+let authConfig = null;
+let idToken = sessionStorage.getItem(TOKEN_KEY) || '';
+let localDevMode = false;
+let currentUser = null;
+let currentTab = 'label';
+let cur = null;
+let busy = false;
+let showFrames = false;
+let backK = 0;
+let hand = 'unknown';
+let agData = null;
+let agFilter = 'label';
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function mediaUrl(path) {
+  if (!path) return '';
+  if (localDevMode || !idToken) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}token=${encodeURIComponent(idToken)}`;
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  if (!msg) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function setFlash(msg, isErr = false) {
+  const el = document.getElementById('flash');
+  el.textContent = msg || '';
+  el.classList.toggle('err', !!isErr);
+}
+
+async function apiFetch(url, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (idToken && !localDevMode) {
+    headers['Authorization'] = `Bearer ${idToken}`;
+  }
+  if (opts.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const resp = await fetch(url, Object.assign({}, opts, { headers }));
+  if (resp.status === 401 || resp.status === 403) {
+    let detail = resp.status === 403 ? 'Account is not on the authorized allowlist.' : 'Session expired. Please sign in again.';
+    try {
+      const errBody = await resp.json();
+      if (errBody && errBody.detail) detail = errBody.detail;
+    } catch (_) {}
+    signOut(detail);
+    throw new Error(detail);
+  }
+  if (!resp.ok) {
+    let detail = `Request failed (${resp.status})`;
+    try {
+      const errBody = await resp.json();
+      if (errBody && errBody.detail) detail = errBody.detail;
+    } catch (_) {}
+    throw new Error(detail);
+  }
+  return resp.json();
+}
+
+function signOut(errorMsg = '') {
+  idToken = '';
+  localDevMode = false;
+  currentUser = null;
+  cur = null;
+  sessionStorage.removeItem(TOKEN_KEY);
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('auth-screen').classList.remove('hidden');
+  showAuthError(errorMsg);
+  renderGoogleButton();
+}
+
+async function enterApp() {
+  const me = await apiFetch('/api/me');
+  currentUser = me;
+  document.getElementById('user-email').textContent = me.email;
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  showAuthError('');
+  switchTab('label');
+  await loadNext();
+}
+
+function renderGoogleButton() {
+  if (!authConfig || !authConfig.google_client_id) return;
+  const wrap = document.getElementById('gsi-btn-wrap');
+  if (window.google && window.google.accounts && window.google.accounts.id) {
+    wrap.innerHTML = '';
+    window.google.accounts.id.initialize({
+      client_id: authConfig.google_client_id,
+      callback: async (response) => {
+        if (!response || !response.credential) return;
+        idToken = response.credential;
+        localDevMode = false;
+        sessionStorage.setItem(TOKEN_KEY, idToken);
+        try {
+          await enterApp();
+        } catch (_) {}
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+    window.google.accounts.id.renderButton(wrap, {
+      theme: 'filled_black',
+      size: 'large',
+      shape: 'pill',
+      text: 'signin_with',
+      width: 280,
+    });
+  } else {
+    setTimeout(renderGoogleButton, 200);
+  }
+}
+
+async function initAuth() {
+  try {
+    const resp = await fetch('/api/auth/config');
+    authConfig = await resp.json();
+  } catch (err) {
+    showAuthError('Unable to load authentication config.');
+    return;
+  }
+
+  if (authConfig.local_dev_bypass) {
+    const devBtn = document.getElementById('local-dev-btn');
+    devBtn.classList.remove('hidden');
+    devBtn.addEventListener('click', async () => {
+      localDevMode = true;
+      idToken = '';
+      try { await enterApp(); } catch (_) {}
+    });
+  }
+
+  if (idToken) {
+    try {
+      await enterApp();
+      return;
+    } catch (_) {
+      return;
+    }
+  }
+  if (authConfig.local_dev_bypass) {
+    localDevMode = true;
+    try {
+      await enterApp();
+      return;
+    } catch (_) {
+      localDevMode = false;
+    }
+  }
+  renderGoogleButton();
+}
+
+function setHand(h) {
+  hand = h;
+  document.querySelectorAll('#bar button.hand').forEach(btn => {
+    btn.classList.toggle('sel', btn.dataset.h === h);
+  });
+}
+
+function updateProgress(done, total) {
+  const pct = total > 0 ? Math.min(100, (100 * done) / total) : 0;
+  document.getElementById('progress-fill').style.width = `${pct.toFixed(1)}%`;
+  document.getElementById('progress-txt').textContent = `${done} / ${total}`;
+}
+
+function renderFrames() {
+  const el = document.getElementById('frames');
+  const toggle = document.getElementById('ftoggle');
+  if (!cur || cur.done) {
+    el.innerHTML = '';
+    toggle.classList.add('hidden');
+    return;
+  }
+  const hasGif = !!cur.has_gif;
+  const shouldShow = showFrames || !hasGif;
+  toggle.classList.toggle('hidden', !hasGif);
+  toggle.textContent = showFrames ? 'Hide sharp frames' : `Show sharp frames (${(cur.frame_urls || []).length})`;
+  el.innerHTML = shouldShow
+    ? (cur.frame_urls || []).map(u => `<img loading="eager" src="${esc(mediaUrl(u))}" alt="sharp hand crop">`).join('')
+    : '';
+}
+
+function fitLayout() {
+  if (currentTab !== 'label') return;
+  const bar = document.getElementById('bar');
+  const root = document.documentElement.style;
+  root.setProperty('--barh', `${bar.offsetHeight + 14}px`);
+  const nav = document.getElementById('nav');
+  const top = nav.getBoundingClientRect().bottom;
+  const mh = Math.max(180, Math.min(460, window.innerHeight - bar.offsetHeight - top - 72));
+  root.setProperty('--mh', `${mh}px`);
+}
+
+function setStageGif(url) {
+  const stage = document.getElementById('gif-stage');
+  if (!url) {
+    stage.innerHTML = '';
+    return;
+  }
+  stage.innerHTML = `<img id="gif" alt="referee and hand burst" src="${esc(url)}">`;
+}
+
+function renderClip(data) {
+  cur = data;
+  updateProgress(data.n_done || 0, data.n_total || 144);
+  const doneCard = document.getElementById('done-card');
+  const legend = document.getElementById('legend');
+  const reviewBanner = document.getElementById('review-banner');
+  const bar = document.getElementById('bar');
+
+  document.querySelectorAll('#bar button[data-l]').forEach(btn => {
+    btn.classList.toggle('saved', !!(data.review && data.label && btn.dataset.l === data.label));
+  });
+
+  if (data.done) {
+    document.getElementById('meta').textContent = `All ${data.n_total} clips addressed.`;
+    setStageGif('');
+    legend.style.display = 'none';
+    doneCard.style.display = 'block';
+    reviewBanner.style.display = 'none';
+    bar.classList.add('hidden');
+    renderFrames();
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  doneCard.style.display = 'none';
+  legend.style.display = 'block';
+  const armTxt = data.arm === 'left' ? 'LEFT arm' : data.arm === 'right' ? 'RIGHT arm' : 'arm unknown';
+  document.getElementById('meta').innerHTML =
+    `<span class="sid">${esc(data.sample_id)}</span>` +
+    `<span class="pill">Queue #${esc(data.priority_rank)} of ${esc(data.n_total)}</span>` +
+    `<span class="pill">${esc(data.venue)}</span>` +
+    `<span class="pill">Tracked: ${esc(armTxt)}</span>`;
+
+  if (data.review) {
+    reviewBanner.style.display = 'block';
+    reviewBanner.textContent = `Reviewing earlier clip (${backK} back). Saved: ${NAMES[data.label] || data.label} / ${HAND_NAMES[data.hand] || data.hand}. Tap any button to update, or click Newest to return.`;
+  } else {
+    reviewBanner.style.display = 'none';
+  }
+
+  document.getElementById('comment').value = data.comment || '';
+  setHand(data.hand || 'unknown');
+
+  if (data.has_gif && data.gif_url) {
+    const rawUrl = mediaUrl(data.gif_url);
+    const busted = rawUrl + (rawUrl.includes('?') ? '&' : '?') + '_r=' + Date.now();
+    setStageGif(busted);
+  } else {
+    setStageGif('');
+  }
+  renderFrames();
+  window.scrollTo(0, 0);
+  requestAnimationFrame(fitLayout);
+}
+
+async function loadNext() {
+  backK = 0;
+  try {
+    const data = await apiFetch('/api/next');
+    renderClip(data);
+  } catch (err) {
+    setFlash(err.message, true);
+  }
+}
+
+async function stepBack() {
+  if (busy) return;
+  try {
+    const data = await apiFetch(`/api/back?k=${backK + 1}`);
+    if (data.none) {
+      setFlash('No earlier labeled clips.');
+      return;
+    }
+    backK += 1;
+    renderClip(data);
+  } catch (err) {
+    setFlash(err.message, true);
+  }
+}
+
+async function undoLast() {
+  if (busy) return;
+  busy = true;
+  try {
+    const res = await apiFetch('/api/undo', { method: 'POST' });
+    if (res.undone_sample_id) {
+      setFlash(`Undid ${res.undone_sample_id} (${res.n_done} / ${res.n_total})`);
+    } else {
+      setFlash('Nothing to undo.');
+    }
+    await loadNext();
+  } catch (err) {
+    setFlash(err.message, true);
+  } finally {
+    busy = false;
+  }
+}
+
+async function submitLabel(label) {
+  if (!cur || cur.done || busy) return;
+  busy = true;
+  const comment = document.getElementById('comment').value.trim();
+  try {
+    const res = await apiFetch('/api/label', {
+      method: 'POST',
+      body: JSON.stringify({
+        burst_id: cur.burst_id,
+        label,
+        hand,
+        comment,
+      }),
+    });
+    setFlash(`Saved ${res.sample_id}: ${NAMES[label] || label} / ${HAND_NAMES[hand] || hand}` + (comment ? ` (${comment})` : ''));
+    if (cur.review && backK > 1) {
+      backK -= 1;
+      const prev = await apiFetch(`/api/back?k=${backK}`);
+      renderClip(prev);
+    } else {
+      await loadNext();
+    }
+  } catch (err) {
+    setFlash(`Save failed: ${err.message}`, true);
+  } finally {
+    busy = false;
+  }
+}
+
+function replayGif() {
+  if (!cur || !cur.gif_url) return;
+  const base = mediaUrl(cur.gif_url);
+  setStageGif(base + (base.includes('?') ? '&' : '?') + '_r=' + Date.now());
+}
+
+function fmtPct(v) {
+  return v == null ? '-' : `${Number(v).toFixed(1)}%`;
+}
+
+function fmtKappa(v) {
+  return v == null ? '-' : Number(v).toFixed(3);
+}
+
+function renderDisagreements() {
+  const tbody = document.getElementById('ag-disagree-body');
+  if (!agData) return;
+  let rows = [];
+  if (agFilter === 'label') {
+    rows = (agData.disagreements || []).filter(r => !r.exact_agree);
+  } else if (agFilter === 'any') {
+    rows = agData.disagreements || [];
+  } else {
+    rows = agData.overlapping || [];
+  }
+
+  if (!rows.length) {
+    const msg = agData.n_overlap === 0
+      ? 'No overlapping clips yet. Once 2+ annotators label the same clips, agreement and disagreements will appear here.'
+      : 'No items match this filter.';
+    tbody.innerHTML = `<tr><td colspan="4" style="color:#94A3B8;text-align:center;padding:20px;">${esc(msg)}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(row => {
+    const gifSrc = row.gif_url ? mediaUrl(row.gif_url) : '';
+    const votesHtml = Object.entries(row.votes || {}).map(([email, v]) => {
+      const shortName = email.split('@')[0];
+      const chipCls = row.exact_agree ? 'agree' : 'diff';
+      return `<div style="margin-bottom:6px;">
+        <span class="vote-chip ${chipCls}">${esc(shortName)}: ${esc(NAMES[v.label] || v.label)}</span>
+        <div class="vote-meta">core: ${esc(v.core_class)} | hand: ${esc(HAND_NAMES[v.hand] || v.hand)}${v.comment ? ' | note: ' + esc(v.comment) : ''}</div>
+      </div>`;
+    }).join('');
+
+    const statusTags = [];
+    if (row.exact_agree) statusTags.push('<span class="vote-chip agree">Exact match</span>');
+    else if (row.core_agree) statusTags.push('<span class="vote-chip diff">Core match only</span>');
+    else statusTags.push('<span class="vote-chip diff">Label mismatch</span>');
+    if (!row.hand_agree) statusTags.push('<div class="vote-meta">Hand differs</div>');
+
+    return `<tr>
+      <td>
+        <div class="sid">${esc(row.sample_id)}</div>
+        <div class="vote-meta">#${esc(row.priority_rank)} | ${esc(row.venue)}</div>
+      </td>
+      <td>${gifSrc ? `<img class="thumb-gif" src="${esc(gifSrc)}" data-sid="${esc(row.sample_id)}" alt="${esc(row.sample_id)}">` : '-'}</td>
+      <td>${votesHtml}</td>
+      <td>${statusTags.join('')}</td>
+    </tr>`;
+  }).join('');
+
+  tbody.querySelectorAll('.thumb-gif').forEach(img => {
+    img.addEventListener('click', () => {
+      document.getElementById('lb-media').innerHTML = `<img alt="expanded clip preview" src="${esc(img.src)}">`;
+      document.getElementById('lb-caption').textContent = img.dataset.sid || '';
+      document.getElementById('lightbox').classList.remove('hidden');
+    });
+  });
+}
+
+async function loadAgreement(refresh = false) {
+  try {
+    agData = await apiFetch(`/api/agreement${refresh ? '?refresh=1' : ''}`);
+  } catch (err) {
+    return;
+  }
+  document.getElementById('kpi-overlap').textContent = String(agData.n_overlap || 0);
+  document.getElementById('kpi-overlap-sub').textContent = `${agData.n_label_disagreements || 0} label disagreements`;
+  document.getElementById('kpi-exact').textContent = fmtPct(agData.exact_agreement_pct);
+  document.getElementById('kpi-kappa').textContent = `Cohen's kappa: ${fmtKappa(agData.cohens_kappa)}`;
+  document.getElementById('kpi-core').textContent = fmtPct(agData.core_agreement_pct);
+  document.getElementById('kpi-core-kappa').textContent = `Core kappa: ${fmtKappa(agData.core_cohens_kappa)}`;
+  document.getElementById('kpi-hand').textContent = fmtPct(agData.hand_agreement_pct);
+  document.getElementById('kpi-hand-sub').textContent =
+    `Known-hand (${agData.known_hand_overlap || 0}): ${fmtPct(agData.known_hand_agreement_pct)}`;
+
+  const annBox = document.getElementById('ag-annotators');
+  annBox.innerHTML = (agData.annotators || []).map(a => {
+    const pct = a.total > 0 ? Math.min(100, (100 * a.done) / a.total) : 0;
+    const skipTxt = a.skipped ? ` (${a.skipped} skipped)` : '';
+    return `<div class="ann-row">
+      <div class="ann-email">${esc(a.email)}</div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="progress-txt">${a.done} / ${a.total}${esc(skipTxt)}</div>
+    </div>`;
+  }).join('');
+
+  const pwPanel = document.getElementById('ag-pairwise-panel');
+  const pwBody = document.getElementById('ag-pairwise-body');
+  if ((agData.pairwise || []).length > 0) {
+    pwPanel.classList.remove('hidden');
+    pwBody.innerHTML = agData.pairwise.map(p => `<tr>
+      <td>${esc(p.annotator_a.split('@')[0])} vs ${esc(p.annotator_b.split('@')[0])}</td>
+      <td>${p.n_overlap}</td>
+      <td>${fmtPct(p.exact_agreement_pct)}</td>
+      <td><strong>${fmtKappa(p.cohens_kappa)}</strong></td>
+      <td>${fmtPct(p.core_agreement_pct)}</td>
+      <td><strong>${fmtKappa(p.core_cohens_kappa)}</strong></td>
+      <td>${fmtPct(p.hand_agreement_pct)}</td>
+    </tr>`).join('');
+  } else {
+    pwPanel.classList.add('hidden');
+  }
+
+  renderDisagreements();
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  const isLabel = tab === 'label';
+  document.getElementById('tab-label').classList.toggle('active', isLabel);
+  document.getElementById('tab-agreement').classList.toggle('active', !isLabel);
+  document.getElementById('tab-label').setAttribute('aria-selected', String(isLabel));
+  document.getElementById('tab-agreement').setAttribute('aria-selected', String(!isLabel));
+  document.getElementById('view-label').classList.toggle('hidden', !isLabel);
+  document.getElementById('view-agreement').classList.toggle('hidden', isLabel);
+  if (isLabel) {
+    requestAnimationFrame(fitLayout);
+  } else {
+    loadAgreement(true);
+  }
+}
+
+document.getElementById('tab-label').addEventListener('click', () => switchTab('label'));
+document.getElementById('tab-agreement').addEventListener('click', () => switchTab('agreement'));
+document.getElementById('btn-go-agreement').addEventListener('click', () => switchTab('agreement'));
+document.getElementById('btn-refresh-ag').addEventListener('click', () => loadAgreement(true));
+document.getElementById('btn-signout').addEventListener('click', () => signOut(''));
+document.getElementById('btn-back').addEventListener('click', stepBack);
+document.getElementById('btn-undo').addEventListener('click', undoLast);
+document.getElementById('btn-replay').addEventListener('click', replayGif);
+document.getElementById('btn-newest').addEventListener('click', loadNext);
+document.getElementById('ftoggle').addEventListener('click', () => {
+  showFrames = !showFrames;
+  renderFrames();
+});
+document.querySelectorAll('#bar button[data-l]').forEach(btn => {
+  btn.addEventListener('click', () => submitLabel(btn.dataset.l));
+});
+document.querySelectorAll('#bar button.hand').forEach(btn => {
+  btn.addEventListener('click', () => setHand(btn.dataset.h));
+});
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    agFilter = btn.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderDisagreements();
+  });
+});
+document.getElementById('lb-close').addEventListener('click', () => {
+  document.getElementById('lightbox').classList.add('hidden');
+});
+document.getElementById('lightbox').addEventListener('click', (e) => {
+  if (e.target.id === 'lightbox') document.getElementById('lightbox').classList.add('hidden');
+});
+document.getElementById('comment').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    e.target.blur();
+  }
+  e.stopPropagation();
+});
+document.addEventListener('keydown', (e) => {
+  if (currentTab !== 'label' || !currentUser) return;
+  if (e.target && (e.target.id === 'comment' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key;
+  const handKeys = { a: 'armband', z: 'no_armband', y: 'both', c: 'unknown' };
+  const labelKeys = {
+    '2': 'two', '3': 'three', '4': 'four', u: 'points_unclear',
+    v: 'advantage', p: 'penalty', e: 'deduction', q: 'dq',
+    g: 'procedural', d: 'cancel_score', w: 'winner_raise', n: 'not_signal',
+    x: 'cant_tell', h: 'hand_not_visible', r: 'ref_not_tracked', o: 'other_mat_ref',
+    s: 'skip'
+  };
+  if (handKeys[key]) {
+    e.preventDefault();
+    setHand(handKeys[key]);
+  } else if (labelKeys[key]) {
+    e.preventDefault();
+    submitLabel(labelKeys[key]);
+  } else if (key === 'Backspace') {
+    e.preventDefault();
+    undoLast();
+  } else if (key === 'b') {
+    e.preventDefault();
+    stepBack();
+  }
+});
+window.addEventListener('resize', fitLayout);
+
+initAuth();
+</script>
+</body>
+</html>
