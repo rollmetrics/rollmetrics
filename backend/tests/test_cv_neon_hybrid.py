@@ -10,19 +10,31 @@ import numpy as np
 import pytest
 from rollmetrics.video.cv_neon_hybrid import (
     BROADCAST_FAMILIES,
+    PRECALL_FEATURE_NAMES,
     BudgetExceededError,
     BudgetGuard,
     CandidateRaiseCluster,
     CVMatchEvidence,
+    EventArbitrationConfig,
     aggregate_metrics,
+    apply_whole_match_ibjjf_state_constraints,
+    arbitrate_v5_and_neon_events,
     assert_masked_calibration_record,
     assert_masked_uri,
     build_mode_b_prompt,
     build_mode_c_prompt,
     compute_cv_uncertainty_score,
     compute_match_score_metrics,
+    compute_precall_rule_priority,
+    convolve_ibjjf_bernoulli_l1_median,
     evaluate_confidence_gated_cascade,
+    evaluate_oof_router_pareto,
+    extract_precall_cv_features,
+    fit_predict_oof_depth2_tree,
+    fit_predict_oof_logistic,
+    fit_predict_oof_ridge,
     fuse_cv_and_neon,
+    fuse_v5_and_neon_l1_marginal,
     load_cv_evidence,
     run_neon_agentic_video_call,
     sanitize_neon_events,
@@ -454,3 +466,181 @@ def test_metrics_and_confidence_gated_cascade_pareto() -> None:
     assert curve[0]["mean_mae_best"] == pytest.approx(1.0)
     assert curve[1]["mean_mae_best"] < curve[0]["mean_mae_best"]
     assert curve[2]["mean_mae_best"] == pytest.approx(0.0)
+
+
+def test_precall_features_and_oof_router_zero_leakage() -> None:
+    ev_zero = CVMatchEvidence(
+        match_id="m_zero",
+        hud_template="cbjj_hud",
+        uniform="gi",
+        duration_sec=180.0,
+        cv_pts_a=0,
+        cv_pts_b=0,
+        cv_adv_a=0,
+        cv_adv_b=0,
+        cv_pen_a=0,
+        cv_pen_b=0,
+        ref_visible_pct=98.0,
+        n_episodes=2,
+        posterior_mean_right=0.0,
+        posterior_mean_left=0.0,
+        p_zero_right=1.0,
+        p_zero_left=1.0,
+    )
+    ev_active = _sample_cv_evidence()
+    f_zero = extract_precall_cv_features(_sample_record(match_id="m_zero", gt_a=0, gt_b=0), ev_zero)
+    f_active = extract_precall_cv_features(_sample_record(match_id="m_active", gt_a=5, gt_b=0), ev_active)
+    assert f_zero.is_zero_zero == 1.0
+    assert f_active.is_zero_zero == 0.0
+    assert len(f_active.to_vector(PRECALL_FEATURE_NAMES)) == len(PRECALL_FEATURE_NAMES)
+    assert compute_precall_rule_priority(f_zero) < compute_precall_rule_priority(f_active)
+
+    # Verify OOF Ridge, Logistic, Tree, and Pareto run cleanly with strict group separation
+    rng = np.random.default_rng(42)
+    x_mat = rng.normal(size=(24, len(PRECALL_FEATURE_NAMES)))
+    y_gain = (x_mat[:, 0] * 1.5 + rng.normal(scale=0.2, size=24)).astype(np.float64)
+    groups = [f"vid_{i // 6}" for i in range(24)]
+    p_ridge = fit_predict_oof_ridge(x_mat, y_gain, groups, alpha=20.0)
+    p_logit = fit_predict_oof_logistic(x_mat, y_gain, groups, l2_reg=10.0)
+    p_tree = fit_predict_oof_depth2_tree(x_mat, y_gain, groups, min_leaf=4)
+    assert p_ridge.shape == (24,)
+    assert np.all((p_logit >= 0.0) & (p_logit <= 1.0))
+    assert p_tree.shape == (24,)
+
+    recs = [_sample_record(match_id=f"m{i}", hud=BROADCAST_FAMILIES[i % 4]) | {"video_id": groups[i]} for i in range(24)]
+    cv_rows = {
+        r["match_id"]: {
+            "match_id": r["match_id"],
+            "hud_template": r["hud_template"],
+            "latency_sec": 0.4,
+            "estimated_cost_usd": 0.0,
+            "pricing_table_cost_usd": 0.0,
+            **compute_match_score_metrics(4, 0, 2, 0),
+        }
+        for r in recs
+    }
+    l2_rows = {
+        r["match_id"]: {
+            "match_id": r["match_id"],
+            "hud_template": r["hud_template"],
+            "latency_sec": 60.0,
+            "estimated_cost_usd": 0.06,
+            "pricing_table_cost_usd": 0.04,
+            **compute_match_score_metrics(4, 0, 4, 0),
+        }
+        for r in recs
+    }
+    pareto = evaluate_oof_router_pareto(recs, cv_rows, l2_rows, p_ridge, "video_id", escalation_fracs=(0.0, 0.5, 1.0))
+    assert pareto[0]["mean_mae_best"] == pytest.approx(1.0)
+    assert pareto[1]["mean_mae_best"] < pareto[0]["mean_mae_best"]
+    assert pareto[2]["mean_mae_best"] == pytest.approx(0.0)
+
+
+def test_arbitrate_v5_and_neon_events_veto_rescue_and_value_override() -> None:
+    # Build synthetic bout combining:
+    # - 30s agreed event where Neon says +4 (conf 0.92) but 1080p student says +3 (p3=0.88, v5_conf=0.99)
+    # - 70s Neon-only hallucination where 1080p student saw non-points (p_pts=0.01, ref_vis=96%) -> vetoed
+    # - 110s crisp v5-only +4 combo missed by Neon (v5_conf=0.99, fx2 p_pts=0.92) -> rescued
+    raises = [
+        CandidateRaiseCluster(29.0, 32.0, "right", "A", 12, 8, 0.92, 0.96, 0.02, 0.01, 0.05, 0.88, 0.07, 3, True, 3, 0.99, False),
+        CandidateRaiseCluster(69.0, 71.0, "right", "A", 6, 1, 0.01, 0.01, 0.80, 0.05, 0.3, 0.3, 0.4, 4, False, 0, 0.0, False),
+        CandidateRaiseCluster(109.0, 112.0, "right", "A", 14, 10, 0.88, 0.92, 0.03, 0.01, 0.02, 0.05, 0.93, 4, True, 4, 0.99, False),
+    ]
+    ev = CVMatchEvidence(
+        match_id="m_arb",
+        hud_template="ibjjf_hud",
+        uniform="gi",
+        duration_sec=240.0,
+        cv_pts_a=7,
+        cv_pts_b=0,
+        cv_adv_a=0,
+        cv_adv_b=0,
+        cv_pen_a=0,
+        cv_pen_b=0,
+        ref_visible_pct=96.0,
+        n_episodes=6,
+        posterior_mean_right=7.1,
+        posterior_mean_left=0.0,
+        p_zero_right=0.0,
+        p_zero_left=1.0,
+        v4_transitions=[
+            {"t_sec": 30.5, "pts": 3, "arm": "right", "event": "GUARD_PASS", "confidence": 0.99},
+            {"t_sec": 110.5, "pts": 4, "arm": "right", "event": "MOUNT", "confidence": 0.99},
+        ],
+        candidate_raises=raises,
+    )
+    raw_neon = {
+        "wristband_arm": "right",
+        "events": [
+            {"timestamp_sec": 30.0, "athlete": "A", "ref_arm": "right", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.92, "evidence": "4 fingers"},
+            {"timestamp_sec": 70.0, "athlete": "A", "ref_arm": "right", "event_type": "back_control", "points": 4, "referee_confirmed": True, "confidence": 0.90, "evidence": "hallucinated back"},
+        ],
+    }
+    (pa, pb), kept, stats = arbitrate_v5_and_neon_events(ev, raw_neon, EventArbitrationConfig())
+    assert (pa, pb) == (7, 0)
+    assert stats["student_val_override"] == 1
+    assert stats["vetoed_fx2_low_p"] == 1
+    assert stats["rescued_v5"] == 1
+    assert len(kept) == 2
+
+
+def test_whole_match_ibjjf_state_constraints_and_l1_marginal_legality() -> None:
+    # Fake trajectory with zero standing/guard reset until t=150s and post-match lifecycle at t>=235s
+    class _FakeTraj:
+        def __init__(self) -> None:
+            self.t = np.linspace(0.0, 240.0, 241)
+            self.position = np.zeros((241, 9), dtype=np.float32)
+            self.position[:, 5] = 0.90  # continuous side control / dominant pin (no reset)
+            self.lifecycle = np.zeros((241, 4), dtype=np.float32)
+            self.lifecycle[235:, 3] = 0.95  # post-match winner raise
+
+    raises = [
+        CandidateRaiseCluster(99.0, 103.5, "right", "A", 20, 12, 0.92, 0.95, 0.02, 0.01, 0.1, 0.8, 0.1, 3, True, 3, 0.98, False),
+    ]
+    ev = CVMatchEvidence(
+        match_id="m_sg",
+        hud_template="cbjj_hud",
+        uniform="gi",
+        duration_sec=240.0,
+        cv_pts_a=3,
+        cv_pts_b=0,
+        cv_adv_a=0,
+        cv_adv_b=0,
+        cv_pen_a=0,
+        cv_pen_b=0,
+        ref_visible_pct=95.0,
+        n_episodes=4,
+        posterior_mean_right=3.0,
+        posterior_mean_left=0.0,
+        p_zero_right=0.0,
+        p_zero_left=1.0,
+        v4_transitions=[
+            {"t_sec": 101.0, "pts": 3, "arm": "right", "event": "GUARD_PASS", "confidence": 0.98},
+        ],
+        candidate_raises=raises,
+    )
+    merged = [
+        # Single-cluster split (100.0s +2 agreed + 102.0s +3 neon_only inside one v5 +3 cluster) -> collapses to +3
+        {"timestamp_sec": 100.0, "athlete": "A", "event_type": "knee_on_belly", "points": 2, "arb_source": "agreed"},
+        {"timestamp_sec": 102.0, "athlete": "A", "event_type": "guard_pass", "points": 3, "arb_source": "neon_only"},
+        # Unagreed duplicate guard pass 12s later without positional reset -> suppressed
+        {"timestamp_sec": 114.0, "athlete": "A", "event_type": "guard_pass", "points": 3, "arb_source": "v5_rescue"},
+        # Post-match winner raise artifact at 238s -> suppressed
+        {"timestamp_sec": 238.0, "athlete": "A", "event_type": "sweep", "points": 2, "arb_source": "neon_only"},
+    ]
+    (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(merged, ev, _FakeTraj())
+    assert (pa, pb) == (3, 0)
+    assert len(clean) == 1
+    assert sup["single_cluster_split"] == 1
+    assert sup["unagreed_rescore_no_reset"] == 1
+    assert sup["post_match_lifecycle"] == 1
+
+    # IBJJF legality check: convolve_ibjjf_bernoulli_l1_median must NEVER return 1
+    for pr in (0.1, 0.45, 0.5, 0.55, 0.9):
+        val = convolve_ibjjf_bernoulli_l1_median([(2, pr)])
+        assert val != 1
+    (la, lb), _ = fuse_v5_and_neon_l1_marginal(
+        ev,
+        {"wristband_arm": "right", "events": [{"timestamp_sec": 101.0, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.95, "evidence": "3 fingers"}]},
+    )
+    assert (la, lb) == (3, 0)

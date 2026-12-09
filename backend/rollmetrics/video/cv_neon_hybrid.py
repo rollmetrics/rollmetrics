@@ -1999,3 +1999,868 @@ async def run_batch_hybrid_async(
 
 def cv_evidence_to_dict(ev: CVMatchEvidence) -> dict[str, Any]:
     return asdict(ev)
+
+
+# ---------------------------------------------------------------------------
+# 2-Layer Zero-Leakage v5 + Gemini 4 Neon Router & Event-Level Arbitrator
+# ---------------------------------------------------------------------------
+
+
+PRECALL_FEATURE_NAMES: tuple[str, ...] = (
+    "is_zero_zero",
+    "v5_tot",
+    "n_events",
+    "post_tot",
+    "post_gap",
+    "min_event_conf",
+    "mean_event_conf",
+    "event_entropy",
+    "n_uncertain_raises",
+    "n_34_ambig_raises",
+    "n_long_raises",
+    "n_episodes",
+    "ref_vis_frac",
+    "longest_ref_occlusion_sec",
+    "ground_grappling_frac",
+    "n_unmatched_active_windows",
+    "duration_sec",
+)
+
+
+@dataclass
+class PreCallCVFeatures:
+    """Strictly causal pre-call CV signals extracted from v5 shards and fx2 cache (zero Neon/GT fields)."""
+
+    match_id: str
+    v5_pts_a: int
+    v5_pts_b: int
+    v5_tot: float
+    is_zero_zero: float
+    n_events: float
+    post_tot: float
+    post_gap: float
+    p_zero_right: float
+    p_zero_left: float
+    min_event_conf: float
+    mean_event_conf: float
+    event_entropy: float
+    n_uncertain_raises: float
+    n_34_ambig_raises: float
+    n_long_raises: float
+    n_episodes: float
+    ref_vis_frac: float
+    longest_ref_occlusion_sec: float
+    ground_grappling_frac: float
+    n_unmatched_active_windows: float
+    duration_sec: float
+
+    def to_vector(self, feature_names: tuple[str, ...] = PRECALL_FEATURE_NAMES) -> np.ndarray:
+        return np.array([float(getattr(self, k)) for k in feature_names], dtype=np.float64)
+
+
+def extract_precall_cv_features(
+    record: dict[str, Any],
+    cv_ev: CVMatchEvidence,
+    fx_root: Path | None = None,
+) -> PreCallCVFeatures:
+    """Extracts Layer 1 pre-call routing features strictly from v5 CV shards and fx2 features.npz."""
+    longest_occ = 0.0
+    ref_vis_frac = max(0.0, min(1.0, float(cv_ev.ref_visible_pct) / 100.0))
+    ground_frac = 0.0
+    unmatched_active = 0
+
+    npz_path = (
+        _locate_fx2_npz(fx_root, cv_ev.match_id, str(record.get("mask_version") or "v2"))
+        if fx_root is not None
+        else None
+    )
+    if npz_path is not None and npz_path.is_file():
+        with np.load(npz_path, allow_pickle=True) as z:
+            t_arr = np.asarray(z["t"], dtype=np.float64)
+            ref_ok = np.asarray(z["ref_has_kp"], dtype=bool)
+            if len(t_arr) > 1 and len(ref_ok) == len(t_arr):
+                dt = float(np.median(np.diff(t_arr)))
+                cur_run = best_run = 0
+                for ok in ref_ok:
+                    if not ok:
+                        cur_run += 1
+                        best_run = max(best_run, cur_run)
+                    else:
+                        cur_run = 0
+                longest_occ = round(best_run * dt, 2)
+                ref_vis_frac = float(np.mean(ref_ok))
+
+            if "ath_box" in z:
+                ath_box = np.asarray(z["ath_box"], dtype=np.float32)
+                valid = np.all(np.isfinite(ath_box), axis=(1, 2))
+                if np.any(valid):
+                    b0 = ath_box[valid, 0]
+                    b1 = ath_box[valid, 1]
+                    ar0 = np.maximum(1.0, b0[:, 3] - b0[:, 1]) / np.maximum(1.0, b0[:, 2] - b0[:, 0])
+                    ar1 = np.maximum(1.0, b1[:, 3] - b1[:, 1]) / np.maximum(1.0, b1[:, 2] - b1[:, 0])
+                    ground = (ar0 < 1.25) | (ar1 < 1.25)
+                    ground_frac = float(np.mean(ground))
+                    v5_ts = [
+                        float(tr.get("t_sec") or 0.0)
+                        for tr in cv_ev.v4_transitions
+                        if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+                    ]
+                    t_valid = t_arr[valid]
+                    dur_int = max(15, round(cv_ev.duration_sec))
+                    for ws in range(0, dur_int, 15):
+                        we = ws + 15
+                        win_m = (t_valid >= ws) & (t_valid < we)
+                        if int(np.sum(win_m)) < 20 or float(np.mean(ground[win_m])) < 0.70:
+                            continue
+                        if any((ws - 5.0) <= vt <= (we + 5.0) for vt in v5_ts):
+                            continue
+                        win_all = (t_arr >= ws) & (t_arr < we)
+                        ref_drop = float(np.mean(~ref_ok[win_all])) if np.any(win_all) else 0.0
+                        has_unacc = any(
+                            (not c.v4_accepted)
+                            and c.p_points_max >= 0.25
+                            and (ws <= c.t_start <= we)
+                            for c in cv_ev.candidate_raises
+                        )
+                        if ref_drop >= 0.15 or has_unacc:
+                            unmatched_active += 1
+
+    v5_scoring = [
+        tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+    ]
+    confs = [max(1e-6, min(1.0 - 1e-6, float(tr.get("confidence", 0.0)))) for tr in v5_scoring]
+    v5_tot = cv_ev.cv_pts_a + cv_ev.cv_pts_b
+    post_tot = cv_ev.posterior_mean_right + cv_ev.posterior_mean_left
+    post_gap = abs(cv_ev.posterior_mean_right - cv_ev.cv_pts_a) + abs(
+        cv_ev.posterior_mean_left - cv_ev.cv_pts_b
+    )
+    event_entropy = float(sum(-(c * math.log(c) + (1.0 - c) * math.log(1.0 - c)) for c in confs))
+
+    n_unc = sum(1 for c in cv_ev.candidate_raises if 0.35 <= c.p_points_max <= 0.80)
+    n_34 = sum(
+        1
+        for c in cv_ev.candidate_raises
+        if c.p_points_max >= 0.35 and c.p_3 >= 0.25 and c.p_4 >= 0.25 and abs(c.p_3 - c.p_4) <= 0.30
+    )
+    n_long = sum(
+        1 for c in cv_ev.candidate_raises if (c.t_end - c.t_start) >= 3.5 and c.p_points_max >= 0.35
+    )
+
+    return PreCallCVFeatures(
+        match_id=cv_ev.match_id,
+        v5_pts_a=cv_ev.cv_pts_a,
+        v5_pts_b=cv_ev.cv_pts_b,
+        v5_tot=float(v5_tot),
+        is_zero_zero=float(v5_tot == 0),
+        n_events=float(len(v5_scoring)),
+        post_tot=round(post_tot, 4),
+        post_gap=round(post_gap, 4),
+        p_zero_right=round(cv_ev.p_zero_right, 4),
+        p_zero_left=round(cv_ev.p_zero_left, 4),
+        min_event_conf=round(min(confs) if confs else 1.0, 4),
+        mean_event_conf=round(float(np.mean(confs)) if confs else 1.0, 4),
+        event_entropy=round(event_entropy, 4),
+        n_uncertain_raises=float(n_unc),
+        n_34_ambig_raises=float(n_34),
+        n_long_raises=float(n_long),
+        n_episodes=float(cv_ev.n_episodes),
+        ref_vis_frac=round(ref_vis_frac, 4),
+        longest_ref_occlusion_sec=round(longest_occ, 2),
+        ground_grappling_frac=round(ground_frac, 4),
+        n_unmatched_active_windows=float(unmatched_active),
+        duration_sec=round(float(cv_ev.duration_sec), 1),
+    )
+
+
+def compute_precall_rule_priority(features: PreCallCVFeatures) -> float:
+    """Interpretable zero-parameter Layer 1 pre-call priority score for Neon escalation.
+
+    Places clean 0-0 CV bouts (`v5_tot == 0` and `post_tot < 0.5`) into the lowest tier
+    and prioritizes active scoring bouts with lower event confidence, higher posterior gap,
+    longer match duration, lower referee visibility, and active ground grappling.
+    """
+    if features.is_zero_zero > 0.5 and features.post_tot < 0.5:
+        score = -10.0 + 0.01 * features.duration_sec + 0.5 * features.n_unmatched_active_windows
+        return round(score, 4)
+
+    score = (
+        2.0 * (1.0 - features.min_event_conf)
+        + 1.0 * features.post_gap
+        + 0.005 * features.duration_sec
+        + 0.12 * features.n_events
+        + 5.0 * (1.0 - features.ref_vis_frac)
+        + 0.25 * features.ground_grappling_frac
+    )
+    return round(score, 4)
+
+
+def fit_predict_oof_ridge(
+    x_mat: np.ndarray,
+    y_target: np.ndarray,
+    groups: list[str],
+    *,
+    alpha: float = 100.0,
+) -> np.ndarray:
+    """Strictly group-out-of-fold standardized L2 Ridge regressor predicting expected Neon gain."""
+    n = len(groups)
+    preds = np.zeros(n, dtype=np.float64)
+    uniq = sorted(set(groups))
+    g_arr = np.array(groups)
+    for g in uniq:
+        tr_m = g_arr != g
+        te_m = ~tr_m
+        mu = x_mat[tr_m].mean(axis=0)
+        sd = np.maximum(x_mat[tr_m].std(axis=0), 1e-6)
+        x_tr = np.hstack([(x_mat[tr_m] - mu) / sd, np.ones((int(tr_m.sum()), 1))])
+        x_te = np.hstack([(x_mat[te_m] - mu) / sd, np.ones((int(te_m.sum()), 1))])
+        reg = np.eye(x_tr.shape[1], dtype=np.float64) * float(alpha)
+        reg[-1, -1] = 0.0
+        w = np.linalg.solve(x_tr.T @ x_tr + reg, x_tr.T @ y_target[tr_m])
+        preds[te_m] = x_te @ w
+    return preds
+
+
+def fit_predict_oof_logistic(
+    x_mat: np.ndarray,
+    y_gain: np.ndarray,
+    groups: list[str],
+    *,
+    l2_reg: float = 30.0,
+    max_iter: int = 40,
+) -> np.ndarray:
+    """Strictly group-out-of-fold L2 weighted logistic model predicting P(Neon beats v5)."""
+    n = len(groups)
+    preds = np.zeros(n, dtype=np.float64)
+    uniq = sorted(set(groups))
+    g_arr = np.array(groups)
+    for g in uniq:
+        tr_m = g_arr != g
+        te_m = ~tr_m
+        mu = x_mat[tr_m].mean(axis=0)
+        sd = np.maximum(x_mat[tr_m].std(axis=0), 1e-6)
+        x_tr = np.hstack([(x_mat[tr_m] - mu) / sd, np.ones((int(tr_m.sum()), 1))])
+        x_te = np.hstack([(x_mat[te_m] - mu) / sd, np.ones((int(te_m.sum()), 1))])
+        y_bin = (y_gain[tr_m] > 0.0).astype(np.float64)
+        wt = np.where(y_gain[tr_m] != 0.0, np.abs(y_gain[tr_m]), 0.15)
+        w = np.zeros(x_tr.shape[1], dtype=np.float64)
+        reg_diag = np.r_[np.full(x_tr.shape[1] - 1, float(l2_reg)), 1e-6]
+        for _ in range(max_iter):
+            z = np.clip(x_tr @ w, -20.0, 20.0)
+            p = 1.0 / (1.0 + np.exp(-z))
+            grad = x_tr.T @ (wt * (p - y_bin)) + np.r_[float(l2_reg) * w[:-1], 0.0]
+            hess = (x_tr.T * (wt * p * (1.0 - p))) @ x_tr + np.diag(reg_diag)
+            step = np.linalg.solve(hess, grad)
+            w -= step
+            if float(np.max(np.abs(step))) < 1e-6:
+                break
+        preds[te_m] = 1.0 / (1.0 + np.exp(-np.clip(x_te @ w, -20.0, 20.0)))
+    return preds
+
+
+def fit_predict_oof_depth2_tree(
+    x_mat: np.ndarray,
+    y_target: np.ndarray,
+    groups: list[str],
+    *,
+    min_leaf: int = 18,
+) -> np.ndarray:
+    """Strictly group-out-of-fold depth-2 CART regression tree predicting expected Neon gain."""
+
+    def _best_split(
+        x_tr: np.ndarray, y_tr: np.ndarray, idxs: np.ndarray
+    ) -> tuple[float, int, float, np.ndarray, np.ndarray] | None:
+        if len(idxs) < 2 * min_leaf:
+            return None
+        y_sub = y_tr[idxs]
+        base_sse = float(np.sum((y_sub - y_sub.mean()) ** 2))
+        best_gain = 0.0
+        best_res: tuple[float, int, float, np.ndarray, np.ndarray] | None = None
+        for j in range(x_tr.shape[1]):
+            qs = np.unique(np.quantile(x_tr[idxs, j], np.linspace(0.15, 0.85, 7)))
+            for thr in qs:
+                left = idxs[x_tr[idxs, j] <= thr]
+                right = idxs[x_tr[idxs, j] > thr]
+                if len(left) < min_leaf or len(right) < min_leaf:
+                    continue
+                sse = float(
+                    np.sum((y_tr[left] - y_tr[left].mean()) ** 2)
+                    + np.sum((y_tr[right] - y_tr[right].mean()) ** 2)
+                )
+                gain = base_sse - sse
+                if gain > best_gain:
+                    best_gain = gain
+                    best_res = (gain, j, float(thr), left, right)
+        return best_res
+
+    def _fit_d2(x_tr: np.ndarray, y_tr: np.ndarray) -> dict[str, Any]:
+        all_idx = np.arange(len(y_tr))
+        sp = _best_split(x_tr, y_tr, all_idx)
+        if sp is None:
+            return {"leaf": float(y_tr.mean())}
+        _, j0, t0, l0, r0 = sp
+
+        def _child(sub_idx: np.ndarray) -> dict[str, Any]:
+            sc = _best_split(x_tr, y_tr, sub_idx)
+            if sc is None:
+                return {"leaf": float(y_tr[sub_idx].mean())}
+            _, j1, t1, l1, r1 = sc
+            return {
+                "j": j1,
+                "t": t1,
+                "l": {"leaf": float(y_tr[l1].mean())},
+                "r": {"leaf": float(y_tr[r1].mean())},
+            }
+
+        return {"j": j0, "t": t0, "l": _child(l0), "r": _child(r0)}
+
+    def _pred(node: dict[str, Any], row: np.ndarray) -> float:
+        while "leaf" not in node:
+            node = node["l"] if row[node["j"]] <= node["t"] else node["r"]
+        return float(node["leaf"])
+
+    n = len(groups)
+    preds = np.zeros(n, dtype=np.float64)
+    g_arr = np.array(groups)
+    for g in sorted(set(groups)):
+        tr_m = g_arr != g
+        te_idx = np.where(~tr_m)[0]
+        tree = _fit_d2(x_mat[tr_m], y_target[tr_m])
+        for idx in te_idx:
+            preds[idx] = _pred(tree, x_mat[idx])
+    return preds
+
+
+@dataclass(frozen=True)
+class EventArbitrationConfig:
+    """Hyperparameters for Layer 2 timestamp-aligned v5 + Neon event-level arbitration."""
+
+    match_window_sec: float = 7.0
+    fx_veto_p_pts: float = 0.04
+    fx_veto_min_ref_vis: float = 85.0
+    v5_rescue_min_conf: float = 0.98
+    v5_rescue_min_fx_p: float = 0.80
+    student_val_override_p: float = 0.78
+    student_val_override_v5_conf: float = 0.96
+    student_val_override_max_neon_conf: float = 0.96
+    drop_unconfirmed_below_conf: float = 0.0
+    dedup_same_pts_sec: float = 3.5
+
+
+def arbitrate_v5_and_neon_events(
+    cv_ev: CVMatchEvidence,
+    raw_neon_parsed: dict[str, Any],
+    config: EventArbitrationConfig | None = None,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Layer 2 timestamp-aligned event arbitrator combining v5 CV events, fx2 student, and Neon.
+
+    1. Aligns Neon sanitized events with v5 scoring transitions within `match_window_sec` on the
+       same referee arm. Agreed events lock immediately; +2/+3/+4 value disagreements use the
+       1080p DINOv2 hand student attached to the v5 transition when highly confident.
+    2. Filters Neon-only hallucinations when the referee was clearly visible (`ref_vis >= 85%`)
+       and the 1080p hand student inspected that arm raise with `p_points_max < fx_veto_p_pts`
+       (non-scoring gesture such as advantage/penalty/reset), while keeping Neon-only detections
+       during ref occlusion or unobserved raises.
+    3. Rescues ultra-high-confidence v5-only events (`conf >= v5_rescue_min_conf` and
+       `fx2 p_points_max >= v5_rescue_min_fx_p`) missed by Neon on rapid scoring combos.
+    4. Enforces IBJJF legality (`S != 1` guaranteed since all events are in {2, 3, 4}) and
+       refractory deduplication.
+    """
+    cfg = config or EventArbitrationConfig()
+    san = sanitize_neon_events(
+        raw_neon_parsed,
+        cv_ev.duration_sec,
+        dedup_same_pts_sec=cfg.dedup_same_pts_sec,
+    )
+    v5_tr = [
+        tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+    ]
+
+    used_v5: set[int] = set()
+    kept: list[dict[str, Any]] = []
+    stats = {
+        "agreed": 0,
+        "neon_only": 0,
+        "vetoed_fx2_low_p": 0,
+        "vetoed_unconfirmed": 0,
+        "rescued_v5": 0,
+        "student_val_override": 0,
+    }
+
+    for ne in san:
+        ts = float(ne["timestamp_sec"])
+        ath = str(ne["athlete"])
+        arm = "right" if ath == "A" else "left"
+        n_pts = int(ne["points"])
+        n_conf = float(ne["confidence"])
+        n_ref = bool(ne["referee_confirmed"])
+
+        best_i: int | None = None
+        best_dt = 1e9
+        for i, tr in enumerate(v5_tr):
+            if i in used_v5 or str(tr.get("arm") or "").lower() != arm:
+                continue
+            dt = abs(float(tr.get("t_sec") or 0.0) - ts)
+            if dt <= cfg.match_window_sec and dt < best_dt:
+                best_dt = dt
+                best_i = i
+
+        if best_i is not None:
+            used_v5.add(best_i)
+            tr = v5_tr[best_i]
+            cv_p = int(tr.get("pts") or n_pts)
+            cv_c = float(tr.get("confidence") or 0.8)
+            tr_t = float(tr.get("t_sec") or ts)
+            chosen_pts = n_pts
+            if cv_p != n_pts and cfg.student_val_override_p <= 1.0:
+                near_tr = [
+                    c
+                    for c in cv_ev.candidate_raises
+                    if c.arm == arm and (c.t_start - 3.0) <= tr_t <= (c.t_end + 3.0)
+                ]
+                if near_tr:
+                    br = max(near_tr, key=lambda c: c.p_points_max)
+                    p_map = {2: br.p_2, 3: br.p_3, 4: br.p_4}
+                    if (
+                        p_map[cv_p] >= cfg.student_val_override_p
+                        and cv_c >= cfg.student_val_override_v5_conf
+                        and n_conf <= cfg.student_val_override_max_neon_conf
+                    ):
+                        chosen_pts = cv_p
+                        stats["student_val_override"] += 1
+            kept.append({**ne, "points": chosen_pts, "arb_source": "agreed"})
+            stats["agreed"] += 1
+        else:
+            if (not n_ref) and n_conf < cfg.drop_unconfirmed_below_conf:
+                stats["vetoed_unconfirmed"] += 1
+                continue
+            near_ne = [
+                c
+                for c in cv_ev.candidate_raises
+                if c.arm == arm and (c.t_start - 5.0) <= ts <= (c.t_end + 5.0)
+            ]
+            if (
+                cfg.fx_veto_p_pts > 0.0
+                and near_ne
+                and cv_ev.ref_visible_pct >= cfg.fx_veto_min_ref_vis
+                and (not any(c.v4_accepted for c in near_ne))
+                and max(c.p_points_max for c in near_ne) < cfg.fx_veto_p_pts
+            ):
+                stats["vetoed_fx2_low_p"] += 1
+                continue
+            kept.append({**ne, "arb_source": "neon_only"})
+            stats["neon_only"] += 1
+
+    if cfg.v5_rescue_min_conf <= 1.0:
+        for i, tr in enumerate(v5_tr):
+            if i in used_v5:
+                continue
+            cv_c = float(tr.get("confidence") or 0.0)
+            if cv_c < cfg.v5_rescue_min_conf:
+                continue
+            arm = str(tr.get("arm") or "right").lower()
+            ath = "A" if arm == "right" else "B"
+            ts = float(tr.get("t_sec") or 0.0)
+            pts_val = int(tr.get("pts") or 0)
+            if pts_val not in VALID_POINT_VALUES:
+                continue
+            near_r = [
+                c
+                for c in cv_ev.candidate_raises
+                if c.arm == arm and (c.t_start - 3.5) <= ts <= (c.t_end + 3.5)
+            ]
+            max_p = max((c.p_points_max for c in near_r), default=0.0)
+            if max_p < cfg.v5_rescue_min_fx_p:
+                continue
+            # Refractory guard against duplicating an already-kept same-point event
+            if any(
+                e["athlete"] == ath
+                and int(e["points"]) == pts_val
+                and abs(float(e["timestamp_sec"]) - ts) <= max(cfg.dedup_same_pts_sec, 4.0)
+                for e in kept
+            ):
+                continue
+            kept.append(
+                {
+                    "timestamp_sec": round(ts, 1),
+                    "athlete": ath,
+                    "ref_arm": arm,
+                    "event_type": str(tr.get("event") or "sweep").lower(),
+                    "points": pts_val,
+                    "referee_confirmed": True,
+                    "confidence": round(cv_c, 3),
+                    "evidence": f"v5_high_conf_rescue(conf={cv_c:.3f},p_pts={max_p:.2f})",
+                    "arb_source": "v5_rescue",
+                }
+            )
+            stats["rescued_v5"] += 1
+
+    kept.sort(key=lambda e: (float(e["timestamp_sec"]), str(e["athlete"]), int(e["points"])))
+    pts_a, pts_b = sum_event_points(kept)
+    # Explicit IBJJF legality invariant: single-point totals are impossible
+    if pts_a == 1 or pts_b == 1:  # pragma: no cover - structurally unreachable from {2,3,4}
+        raise AssertionError(f"Illegal IBJJF score total encountered: ({pts_a}, {pts_b})")
+    return (pts_a, pts_b), kept, stats
+
+
+def load_soft_ibjjf_trajectory(
+    record: dict[str, Any],
+    fx_root: Path,
+) -> Any | None:
+    """Runs `SoftIBJJFStateGraph.run_on_arrays` on cached fx2 arrays for whole-match state checks."""
+    from rollmetrics.video.temporal_match_decoder import SoftIBJJFStateGraph
+
+    npz_path = _locate_fx2_npz(
+        fx_root,
+        str(record["match_id"]),
+        str(record.get("mask_version") or "v2"),
+    )
+    if npz_path is None or not npz_path.is_file():
+        return None
+    with np.load(npz_path, allow_pickle=True) as z:
+        meta = json.loads(bytes(z["meta_json"]).decode("utf-8")) if "meta_json" in z else {}
+        arrs = {
+            k: z[k]
+            for k in (
+                "t",
+                "ath_box",
+                "ath_kp",
+                "ath_sc",
+                "ath_has_pose",
+                "sam_used",
+                "ref_kp",
+                "ref_crop",
+                "ref_has_kp",
+            )
+        }
+        frame_hw = tuple(meta.get("frame_hw", [1080, 1920]))
+        fps = float(meta.get("fps", 6.0))
+        return SoftIBJJFStateGraph.run_on_arrays(arrs, (int(frame_hw[0]), int(frame_hw[1])), fps)
+
+
+def apply_whole_match_ibjjf_state_constraints(
+    events: list[dict[str, Any]],
+    cv_ev: CVMatchEvidence,
+    trajectory: Any | None = None,
+    *,
+    single_cluster_split_sec: float = 3.0,
+    unagreed_rescore_cooldown_sec: float = 25.0,
+    td_sweep_conflict_sec: float = 8.0,
+    min_sustained_reset_frac: float = 0.70,
+    post_match_lifecycle_thr: float = 0.70,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Enforces whole-match IBJJF positional state-machine constraints on merged CV + Neon events.
+
+    Uses `SoftIBJJFStateGraph` positional beliefs and v5 `PAROU` transitions to suppress:
+    1. Single-cluster referee re-signal splits (e.g. +2 then +3 within <3s inside one single
+       fx2 raise cluster where v5 emitted a single scoring event, such as `KferX2roQCo_19220`).
+    2. Unagreed (`v5_rescue` or `neon_only`) back-to-back duplicate `guard_pass`, `mount`, or
+       `back_control` events within `unagreed_rescore_cooldown_sec` lacking opponent reversal,
+       `PAROU`, or sustained standing/guard/scramble positional reset.
+    3. Unagreed same-actor `takedown`/`sweep` conflicts within `td_sweep_conflict_sec` without reset.
+    4. Post-match winner-raise `neon_only` artifacts when `SoftIBJJFStateGraph` lifecycle indicates
+       match termination (`lifecycle[:, 3] >= post_match_lifecycle_thr`).
+    """
+    ordered = sorted(events, key=lambda e: (float(e["timestamp_sec"]), str(e["athlete"])))
+    clean: list[dict[str, Any]] = []
+    suppressed = {
+        "single_cluster_split": 0,
+        "unagreed_rescore_no_reset": 0,
+        "td_sweep_conflict": 0,
+        "post_match_lifecycle": 0,
+    }
+
+    def _sustained_reset_frac(t_prev: float, t_curr: float) -> float:
+        if trajectory is None or len(getattr(trajectory, "t", ())) == 0:
+            return 0.0
+        t_arr = trajectory.t
+        i0 = int(np.searchsorted(t_arr, t_prev))
+        i1 = int(np.searchsorted(t_arr, t_curr))
+        p_slice = trajectory.position[i0:i1]
+        if len(p_slice) == 0:
+            return 0.0
+        # Columns 0=STANDING, 2=GUARD, 3=SCRAMBLE in SoftIBJJFStateGraph POSITION_NAMES
+        return float(np.mean((p_slice[:, 0] + p_slice[:, 2] + p_slice[:, 3]) > 0.55))
+
+    for item in ordered:
+        t = float(item["timestamp_sec"])
+        ath = str(item["athlete"])
+        arm = "right" if ath == "A" else "left"
+        etype = str(item.get("event_type") or "").lower()
+        src = str(item.get("arb_source") or "")
+
+        # 4. Post-match winner-raise suppression
+        if src == "neon_only" and trajectory is not None and len(getattr(trajectory, "t", ())) > 0:
+            idx = int(np.clip(np.searchsorted(trajectory.t, t), 0, len(trajectory.t) - 1))
+            if float(trajectory.lifecycle[idx, 3]) >= post_match_lifecycle_thr:
+                suppressed["post_match_lifecycle"] += 1
+                continue
+
+        # 1. Single-cluster referee re-signal split guard
+        if src == "neon_only" and clean:
+            prev = clean[-1]
+            dt = t - float(prev["timestamp_sec"])
+            if (
+                prev["athlete"] == ath
+                and dt < single_cluster_split_sec
+                and str(prev.get("arb_source") or "") == "agreed"
+            ):
+                prev_t = float(prev["timestamp_sec"])
+                same_clusters = [
+                    c
+                    for c in cv_ev.candidate_raises
+                    if c.arm == arm
+                    and (c.t_start - 3.0) <= prev_t <= (c.t_end + 3.0)
+                    and (c.t_start - 3.0) <= t <= (c.t_end + 3.0)
+                ]
+                v5_in_win = [
+                    tr
+                    for tr in cv_ev.v4_transitions
+                    if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+                    and str(tr.get("arm") or "").lower() == arm
+                    and abs(float(tr.get("t_sec") or 0.0) - t) <= 6.0
+                ]
+                if same_clusters and len(v5_in_win) == 1:
+                    v5_pts = int(v5_in_win[0]["pts"])
+                    if int(item["points"]) == v5_pts and int(prev["points"]) != v5_pts:
+                        clean[-1] = item
+                    suppressed["single_cluster_split"] += 1
+                    continue
+
+        # 2. Unagreed back-to-back duplicate guard_pass/mount/back_control without sustained reset
+        if src != "agreed" and etype in ("guard_pass", "mount", "back_control"):
+            blocked = False
+            for prev in reversed(clean):
+                prev_t = float(prev["timestamp_sec"])
+                dt = t - prev_t
+                if dt > unagreed_rescore_cooldown_sec:
+                    break
+                if prev["athlete"] == ath and str(prev.get("event_type") or "").lower() == etype:
+                    opp = "B" if ath == "A" else "A"
+                    opp_reset = any(
+                        prev_t < float(x["timestamp_sec"]) < t
+                        and x["athlete"] == opp
+                        and str(x.get("event_type") or "").lower() in ("sweep", "takedown")
+                        for x in clean
+                    )
+                    parou_reset = any(
+                        prev_t < float(tr.get("t_sec") or -1.0) < t
+                        and str(tr.get("event") or "").upper() == "PAROU"
+                        for tr in cv_ev.v4_transitions
+                    )
+                    if (
+                        (not opp_reset)
+                        and (not parou_reset)
+                        and _sustained_reset_frac(prev_t, t) < min_sustained_reset_frac
+                    ):
+                        blocked = True
+                        break
+            if blocked:
+                suppressed["unagreed_rescore_no_reset"] += 1
+                continue
+
+        # 3. Unagreed same-actor takedown/sweep conflict within 8s without reset
+        if src != "agreed" and etype in ("takedown", "sweep"):
+            blocked = False
+            for prev in reversed(clean):
+                prev_t = float(prev["timestamp_sec"])
+                if t - prev_t > td_sweep_conflict_sec:
+                    break
+                if (
+                    prev["athlete"] == ath
+                    and str(prev.get("event_type") or "").lower() in ("takedown", "sweep")
+                    and _sustained_reset_frac(prev_t, t) < min_sustained_reset_frac
+                ):
+                    blocked = True
+                    break
+            if blocked:
+                suppressed["td_sweep_conflict"] += 1
+                continue
+
+        clean.append(item)
+
+    pts_a, pts_b = sum_event_points(clean)
+    if pts_a == 1 or pts_b == 1:  # pragma: no cover - structurally unreachable from {2,3,4}
+        raise AssertionError(f"Illegal IBJJF score total encountered: ({pts_a}, {pts_b})")
+    return (pts_a, pts_b), clean, suppressed
+
+
+def convolve_ibjjf_bernoulli_l1_median(items: list[tuple[int, float]]) -> int:
+    """Computes the exact Bayes-optimal L1 median over IBJJF-legal scores (`S != 1`).
+
+    Each item is `(pts, keep_prob)` with `pts in {2, 3, 4}`. Convolving independent
+    Bernoulli events gives the exact discrete posterior PMF with `P(S = 1) = 0`.
+    """
+    valid_items = [(int(p), float(np.clip(pr, 0.0, 1.0))) for p, pr in items if int(p) in VALID_POINT_VALUES]
+    if not valid_items:
+        return 0
+    max_s = sum(p for p, _ in valid_items)
+    pmf = np.zeros(max_s + 1, dtype=np.float64)
+    pmf[0] = 1.0
+    for pts, pr in valid_items:
+        nxt = pmf * (1.0 - pr)
+        nxt[pts:] += pmf[:-pts] * pr
+        pmf = nxt
+    pmf[1] = 0.0
+    total_mass = float(pmf.sum())
+    if total_mass > 0.0:
+        pmf /= total_mass
+
+    vals = np.arange(len(pmf), dtype=np.float64)
+    best_s = 0
+    best_loss = 1e18
+    for s in range(len(pmf)):
+        if s == 1:
+            continue
+        loss = float(np.sum(pmf * np.abs(vals - s)))
+        if loss < best_loss - 1e-12:
+            best_loss = loss
+            best_s = s
+    return best_s
+
+
+def fuse_v5_and_neon_l1_marginal(
+    cv_ev: CVMatchEvidence,
+    raw_neon_parsed: dict[str, Any],
+    *,
+    match_window_sec: float = 7.0,
+    fx_veto_p_pts: float = 0.05,
+    p_neon_low_fx: float = 0.15,
+    p_neon_hi_fx: float = 0.72,
+    p_neon_no_fx: float = 0.68,
+    p_v5_hi: float = 0.75,
+    p_v5_lo: float = 0.30,
+    v5_hi_conf: float = 0.97,
+) -> tuple[tuple[int, int], dict[str, Any]]:
+    """Layer 2 probabilistic marginal fuser using Bernoulli event convolution + IBJJF L1 median."""
+    san = sanitize_neon_events(raw_neon_parsed, cv_ev.duration_sec, dedup_same_pts_sec=3.5)
+    v5_tr = [
+        tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+    ]
+    used_v5: set[int] = set()
+    side_items: dict[str, list[tuple[int, float]]] = {"A": [], "B": []}
+
+    for ne in san:
+        ts = float(ne["timestamp_sec"])
+        ath = str(ne["athlete"])
+        arm = "right" if ath == "A" else "left"
+        n_pts = int(ne["points"])
+        n_conf = float(ne["confidence"])
+        n_ref = bool(ne["referee_confirmed"])
+
+        best_i: int | None = None
+        best_dt = 1e9
+        for i, tr in enumerate(v5_tr):
+            if i in used_v5 or str(tr.get("arm") or "").lower() != arm:
+                continue
+            dt = abs(float(tr.get("t_sec") or 0.0) - ts)
+            if dt <= match_window_sec and dt < best_dt:
+                best_dt = dt
+                best_i = i
+
+        if best_i is not None:
+            used_v5.add(best_i)
+            tr = v5_tr[best_i]
+            cv_p = int(tr.get("pts") or n_pts)
+            tr_t = float(tr.get("t_sec") or ts)
+            chosen = n_pts
+            if cv_p != n_pts:
+                near_tr = [
+                    c
+                    for c in cv_ev.candidate_raises
+                    if c.arm == arm and (c.t_start - 3.0) <= tr_t <= (c.t_end + 3.0)
+                ]
+                if near_tr:
+                    br = max(near_tr, key=lambda c: c.p_points_max)
+                    p_map = {2: br.p_2, 3: br.p_3, 4: br.p_4}
+                    if p_map[cv_p] >= 0.78 and float(tr.get("confidence") or 0.0) >= 0.96 and n_conf <= 0.96:
+                        chosen = cv_p
+            side_items[ath].append((chosen, 0.98))
+        else:
+            near_ne = [
+                c
+                for c in cv_ev.candidate_raises
+                if c.arm == arm and (c.t_start - 5.0) <= ts <= (c.t_end + 5.0)
+            ]
+            if near_ne and cv_ev.ref_visible_pct >= 85.0 and (not any(c.v4_accepted for c in near_ne)):
+                pr = p_neon_low_fx if max(c.p_points_max for c in near_ne) < fx_veto_p_pts else p_neon_hi_fx
+            elif near_ne:
+                pr = p_neon_hi_fx
+            else:
+                pr = p_neon_no_fx
+            if not n_ref:
+                pr *= 0.72
+            side_items[ath].append((n_pts, pr))
+
+    for i, tr in enumerate(v5_tr):
+        if i in used_v5:
+            continue
+        cv_c = float(tr.get("confidence") or 0.0)
+        arm = str(tr.get("arm") or "right").lower()
+        ath = "A" if arm == "right" else "B"
+        ts = float(tr.get("t_sec") or 0.0)
+        near_r = [
+            c
+            for c in cv_ev.candidate_raises
+            if c.arm == arm and (c.t_start - 3.5) <= ts <= (c.t_end + 3.5)
+        ]
+        max_p = max((c.p_points_max for c in near_r), default=0.0)
+        if cv_c >= v5_hi_conf and max_p >= 0.80:
+            pr = p_v5_hi
+        elif cv_c >= 0.90 and max_p >= 0.70:
+            pr = p_v5_lo
+        else:
+            pr = 0.10
+        side_items[ath].append((int(tr.get("pts") or 2), pr))
+
+    pa = convolve_ibjjf_bernoulli_l1_median(side_items["A"])
+    pb = convolve_ibjjf_bernoulli_l1_median(side_items["B"])
+    return (pa, pb), {"items_a": side_items["A"], "items_b": side_items["B"]}
+
+
+def evaluate_oof_router_pareto(
+    records: list[dict[str, Any]],
+    cv_rows_by_id: dict[str, dict[str, Any]],
+    l2_rows_by_id: dict[str, dict[str, Any]],
+    priority_scores: np.ndarray,
+    group_key: str,
+    escalation_fracs: tuple[float, ...] = (0.0, 0.25, 0.30, 0.50, 0.65, 0.75, 0.85, 1.0),
+) -> list[dict[str, Any]]:
+    """Evaluates a Layer 1 + Layer 2 router strictly out-of-fold by `group_key` (`video_id` or `hud_template`).
+
+    For every target escalation fraction, the threshold is fit strictly on the training folds
+    (`group != held_out_group`) and applied untouched to the held-out fold.
+    """
+    n = len(records)
+    if n == 0:
+        return []
+    groups = sorted({str(r[group_key]) for r in records})
+    curve: list[dict[str, Any]] = []
+    for frac in escalation_fracs:
+        blended: list[dict[str, Any]] = []
+        escalated_n = 0
+        for g in groups:
+            tr_idx = [i for i, r in enumerate(records) if str(r[group_key]) != g]
+            te_idx = [i for i, r in enumerate(records) if str(r[group_key]) == g]
+            if frac <= 0.0:
+                thr = float("inf")
+            elif frac >= 1.0:
+                thr = float("-inf")
+            else:
+                thr = float(np.quantile(priority_scores[tr_idx], 1.0 - frac))
+            for i in te_idx:
+                mid = str(records[i]["match_id"])
+                if float(priority_scores[i]) >= thr and mid in l2_rows_by_id:
+                    escalated_n += 1
+                    blended.append(l2_rows_by_id[mid])
+                else:
+                    blended.append(cv_rows_by_id[mid])
+        agg = aggregate_metrics(blended)
+        curve.append(
+            {
+                "target_escalation_pct": round(100.0 * frac, 1),
+                "actual_escalated": escalated_n,
+                "actual_escalation_pct": round(100.0 * escalated_n / n, 1),
+                **agg,
+            }
+        )
+    return curve
