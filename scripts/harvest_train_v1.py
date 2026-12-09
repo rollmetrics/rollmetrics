@@ -19,6 +19,10 @@ for building a large, venue-disjoint 1080p training split from stream_queue_wave
      enforces a 12-frame zero-pixel leakage gate (assert_frame_leakage_free +
      assert_regions_black), unlinks the multi-GB raw stream MP4 immediately after local
      encoding, and streams verified clips asynchronously through a 5-worker GCS upload pool.
+  5. Supports two-phase download-first harvesting via --download-only-dir <DIR> (stages
+     bounded 50-minute afternoon slices while cookies are fresh) followed by offline
+     --process-staged-dir <DIR> (zero YouTube cookies required; deletes each staged slice
+     once its bouts are encoded and queued for GCS upload).
 """
 
 from __future__ import annotations
@@ -93,6 +97,12 @@ CORE_FAMILIES: tuple[str, ...] = (
     "smoothcomp_sauevents",
 )
 LEGAL_POINT_STEPS: tuple[int, ...] = (2, 3, 4)
+
+STAGED_META_FILENAME = "meta.json"
+DEFAULT_STAGE_SLICE_DURATION_SEC = 3000
+DEFAULT_STAGE_MIN_FREE_DISK_GB = 25.0
+DEFAULT_STAGE_INTER_STREAM_PAUSE_SEC = 4.0
+DEFAULT_MAX_STAGED_STREAMS = 25
 
 DEFAULT_QUEUE_PATH = (
     REPO_ROOT / "knowledge_base/evals/scoreboard_v2/factory_staging/stream_queue_wave5_fresh.jsonl"
@@ -1634,6 +1644,524 @@ def process_downloaded_stream(
     return meta_summary, upload_futures
 
 
+def write_staged_meta(meta_path: Path, payload: dict[str, Any]) -> None:
+    """Atomically writes staged stream metadata JSON."""
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = meta_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True) + "\n", encoding="utf-8")
+    tmp.replace(meta_path)
+
+
+def build_staged_meta_payload(
+    *,
+    cand: dict[str, Any],
+    dl_info: dict[str, Any],
+    slice_offset_sec: int,
+    slice_end_sec: int,
+    section_spec: str,
+    stream_filename: str,
+) -> dict[str, Any]:
+    """Builds the meta.json payload stored beside each staged stream MP4."""
+    vid = str(cand["video_id"])
+    fam = str(cand["hud_family"])
+    dl_copy = dict(dl_info)
+    dl_copy["slice_offset_sec"] = int(slice_offset_sec)
+    return {
+        "video_id": vid,
+        "hud_family": fam,
+        "slice_offset_sec": int(slice_offset_sec),
+        "slice_start_sec": int(slice_offset_sec),
+        "slice_end_sec": int(slice_end_sec),
+        "section_spec": str(section_spec),
+        "stream_filename": str(stream_filename),
+        "staged_at_utc": dt.datetime.now(dt.UTC).isoformat(),
+        "cand": dict(cand),
+        "dl_info": dl_copy,
+    }
+
+
+def discover_staged_streams(staged_dir: Path) -> list[dict[str, Any]]:
+    """Discovers valid staged <DIR>/<video_id>/meta.json + stream_<video_id>.mp4 entries."""
+    if not staged_dir.is_dir():
+        return []
+    found: list[dict[str, Any]] = []
+    for sub in sorted(staged_dir.iterdir(), key=lambda p: p.name):
+        if not sub.is_dir():
+            continue
+        meta_path = sub / STAGED_META_FILENAME
+        if not meta_path.is_file():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(meta, dict):
+            continue
+        cand = dict(meta.get("cand") or {})
+        dl_info = dict(meta.get("dl_info") or {})
+        vid = str(meta.get("video_id") or cand.get("video_id") or sub.name).strip()
+        fam = str(meta.get("hud_family") or cand.get("hud_family") or "").strip()
+        if not vid or not fam:
+            continue
+        raw_offset = meta.get("slice_offset_sec")
+        slice_offset = int(raw_offset if raw_offset is not None else (dl_info.get("slice_offset_sec") or 0))
+        cand.setdefault("video_id", vid)
+        cand.setdefault("hud_family", fam)
+        dl_info["slice_offset_sec"] = slice_offset
+
+        stream_filename = str(meta.get("stream_filename") or f"stream_{vid}.mp4")
+        stream_mp4 = sub / stream_filename
+        if not stream_mp4.is_file():
+            fallback_mp4 = sub / f"stream_{vid}.mp4"
+            if not fallback_mp4.is_file():
+                continue
+            stream_mp4 = fallback_mp4
+
+        found.append(
+            {
+                "video_id": vid,
+                "hud_family": fam,
+                "slice_offset_sec": slice_offset,
+                "staged_at_utc": str(meta.get("staged_at_utc") or ""),
+                "cand": cand,
+                "dl_info": dl_info,
+                "stage_dir": sub,
+                "meta_path": meta_path,
+                "stream_mp4": stream_mp4,
+            }
+        )
+    found.sort(key=lambda item: (item["staged_at_utc"], item["video_id"]))
+    return found
+
+
+def _pick_next_balanced_candidate(
+    ranked_by_family: dict[str, list[dict[str, Any]]],
+    *,
+    families: tuple[str, ...],
+    cursors: dict[str, int],
+    excluded_video_ids: set[str],
+    family_counts: dict[str, int],
+    bouts_by_fam: dict[str, int],
+) -> dict[str, Any] | None:
+    """Picks the next eligible candidate from the least-represented broadcast family."""
+    fam_order = {f: idx for idx, f in enumerate(families)}
+    ordered_fams = sorted(
+        families,
+        key=lambda f: (family_counts[f], bouts_by_fam[f], fam_order[f]),
+    )
+    for fam in ordered_fams:
+        cands = ranked_by_family.get(fam) or []
+        while cursors[fam] < len(cands):
+            cand = cands[cursors[fam]]
+            cursors[fam] += 1
+            vid = str(cand.get("video_id") or "").strip()
+            if not vid or vid in excluded_video_ids:
+                continue
+            excluded_video_ids.add(vid)
+            return cand
+    return None
+
+
+def plan_staged_downloads(
+    ranked_by_family: dict[str, list[dict[str, Any]]],
+    *,
+    families: tuple[str, ...] = CORE_FAMILIES,
+    max_staged_streams: int = DEFAULT_MAX_STAGED_STREAMS,
+    finished_streams: dict[str, dict[str, Any]] | None = None,
+    staged_streams: list[dict[str, Any]] | None = None,
+    productive_streams: dict[str, int] | None = None,
+    bouts_by_fam: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
+    """Plans up to max_staged_streams balanced across families, skipping staged and finished streams."""
+    existing_staged = list(staged_streams or [])
+    remaining_slots = max(0, int(max_staged_streams) - len(existing_staged))
+    if remaining_slots <= 0:
+        return []
+
+    excluded_ids: set[str] = {str(v) for v in (finished_streams or {})}
+    staged_by_fam: dict[str, int] = defaultdict(int)
+    for item in existing_staged:
+        excluded_ids.add(str(item["video_id"]))
+        staged_by_fam[str(item["hud_family"])] += 1
+
+    family_counts: dict[str, int] = defaultdict(int)
+    bouts: dict[str, int] = defaultdict(int)
+    for fam in families:
+        family_counts[fam] = int((productive_streams or {}).get(fam, 0)) + staged_by_fam[fam]
+        bouts[fam] = int((bouts_by_fam or {}).get(fam, 0))
+
+    cursors: dict[str, int] = {fam: 0 for fam in families}
+    planned: list[dict[str, Any]] = []
+    while len(planned) < remaining_slots:
+        cand = _pick_next_balanced_candidate(
+            ranked_by_family,
+            families=families,
+            cursors=cursors,
+            excluded_video_ids=excluded_ids,
+            family_counts=family_counts,
+            bouts_by_fam=bouts,
+        )
+        if cand is None:
+            break
+        family_counts[str(cand["hud_family"])] += 1
+        planned.append(cand)
+    return planned
+
+
+def run_download_only_phase(
+    *,
+    staged_dir: Path,
+    ranked_by_family: dict[str, list[dict[str, Any]]],
+    families: tuple[str, ...],
+    state: TrainCorpusState,
+    master_cookies_path: Path,
+    max_staged_streams: int,
+    slice_duration_sec: int,
+    min_free_disk_gb: float,
+    inter_stream_pause_sec: float,
+    concurrent_fragments: int,
+    min_productive_bouts: int,
+    plan_only: bool = False,
+) -> int:
+    """Phase 1: downloads bounded afternoon adult slices into <staged_dir>/<video_id>/."""
+    existing_staged = discover_staged_streams(staged_dir)
+    productive_streams: dict[str, int] = defaultdict(int)
+    for srec in state.finished_streams.values():
+        if int(srec.get("bouts_uploaded") or 0) >= min_productive_bouts:
+            productive_streams[str(srec.get("hud_family") or "")] += 1
+
+    planned = plan_staged_downloads(
+        ranked_by_family,
+        families=families,
+        max_staged_streams=max_staged_streams,
+        finished_streams=state.finished_streams,
+        staged_streams=existing_staged,
+        productive_streams=productive_streams,
+        bouts_by_fam=state.bouts_by_fam,
+    )
+    print(
+        f"[STAGE_PLAN] dir={staged_dir} already_staged={len(existing_staged)} "
+        f"target={max_staged_streams} planned_new={len(planned)} "
+        f"slice_sec={slice_duration_sec} min_free_gb={min_free_disk_gb:.1f}",
+        flush=True,
+    )
+    for idx, cand in enumerate(planned, 1):
+        s_start, s_end, s_spec = compute_stream_slice(float(cand.get("duration_sec") or 0.0), slice_duration_sec)
+        slice_note = f"slice {s_start}s..{s_end}s" if s_spec else "full"
+        print(
+            f"  {idx:2d}. {cand['video_id']} ({cand['hud_family']}, {slice_note}) | {cand.get('title')}",
+            flush=True,
+        )
+
+    if plan_only:
+        return 0
+
+    if not planned:
+        print(
+            f"[STAGE_COMPLETE] newly_staged=0 total_staged={len(existing_staged)} (target {max_staged_streams} met or queue exhausted)",
+            flush=True,
+        )
+        return 0
+
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    if not master_cookies_path.is_file():
+        raise FileNotFoundError(f"Master YouTube cookies missing: {master_cookies_path}")
+    yt_dlp_bin = _find_tool("yt-dlp")
+
+    excluded_ids: set[str] = set(state.finished_streams.keys())
+    staged_by_fam: dict[str, int] = defaultdict(int)
+    for item in existing_staged:
+        excluded_ids.add(str(item["video_id"]))
+        staged_by_fam[str(item["hud_family"])] += 1
+
+    family_counts: dict[str, int] = defaultdict(int)
+    bouts: dict[str, int] = defaultdict(int)
+    for fam in families:
+        family_counts[fam] = productive_streams[fam] + staged_by_fam[fam]
+        bouts[fam] = state.bouts_by_fam[fam]
+
+    cursors: dict[str, int] = {fam: 0 for fam in families}
+    newly_staged = 0
+    first_dl = True
+
+    while len(existing_staged) + newly_staged < max_staged_streams:
+        free_gb = shutil.disk_usage(staged_dir).free / (1024**3)
+        if free_gb < min_free_disk_gb:
+            print(
+                f"[DISK_STOP] Free disk {free_gb:.1f} GB < min_free_disk_gb={min_free_disk_gb:.1f} GB; "
+                f"stopping Phase 1 staging safely with {len(existing_staged) + newly_staged} staged slices.",
+                flush=True,
+            )
+            break
+
+        cand = _pick_next_balanced_candidate(
+            ranked_by_family,
+            families=families,
+            cursors=cursors,
+            excluded_video_ids=excluded_ids,
+            family_counts=family_counts,
+            bouts_by_fam=bouts,
+        )
+        if cand is None:
+            break
+
+        fam = str(cand["hud_family"])
+        vid = str(cand["video_id"])
+        url = str(cand.get("url") or f"https://www.youtube.com/watch?v={vid}")
+        if not first_dl and inter_stream_pause_sec > 0:
+            time.sleep(inter_stream_pause_sec)
+        first_dl = False
+
+        stage_item_dir = staged_dir / vid
+        if stage_item_dir.exists():
+            shutil.rmtree(stage_item_dir, ignore_errors=True)
+        stage_item_dir.mkdir(parents=True, exist_ok=True)
+        stream_mp4 = stage_item_dir / f"stream_{vid}.mp4"
+
+        slice_start, slice_end, section_spec = compute_stream_slice(
+            float(cand.get("duration_sec") or 0.0),
+            slice_duration_sec,
+        )
+        slice_note = f" [slice {slice_start}s..{slice_end}s]" if section_spec else ""
+        print(f"[DL_START] {vid} ({fam}){slice_note} | {cand.get('title')}", flush=True)
+
+        try:
+            dl_info = download_stream_1080p_safe(
+                yt_dlp_bin=yt_dlp_bin,
+                video_id=vid,
+                url=url,
+                dst_mp4=stream_mp4,
+                master_cookies_path=master_cookies_path,
+                concurrent_fragments=concurrent_fragments,
+                section_spec=section_spec,
+                slice_offset_sec=slice_start,
+            )
+        except BotGateStopError as exc:
+            shutil.rmtree(stage_item_dir, ignore_errors=True)
+            print(f"[FATAL_BOT_GATE] {exc}", file=sys.stderr, flush=True)
+            return 2
+        except Exception as exc:  # noqa: BLE001
+            state.record_stream(
+                {"video_id": vid, "hud_family": fam, "status": "download_exception", "error": str(exc)[:240]}
+            )
+            shutil.rmtree(stage_item_dir, ignore_errors=True)
+            continue
+
+        if not dl_info.get("ok"):
+            print(
+                f"[DL_SKIP] {vid} ({fam}): {dl_info.get('reason')} ({dl_info.get('error', '')[:140]})",
+                flush=True,
+            )
+            state.record_stream(
+                {
+                    "video_id": vid,
+                    "hud_family": fam,
+                    "status": "skipped",
+                    "reason": dl_info.get("reason"),
+                    "error": dl_info.get("error", ""),
+                }
+            )
+            shutil.rmtree(stage_item_dir, ignore_errors=True)
+            continue
+
+        meta_payload = build_staged_meta_payload(
+            cand=cand,
+            dl_info=dl_info,
+            slice_offset_sec=slice_start,
+            slice_end_sec=slice_end,
+            section_spec=section_spec,
+            stream_filename=stream_mp4.name,
+        )
+        write_staged_meta(stage_item_dir / STAGED_META_FILENAME, meta_payload)
+        family_counts[fam] += 1
+        staged_by_fam[fam] += 1
+        newly_staged += 1
+        print(
+            f"[STAGE_OK] {vid} ({fam}) [{len(existing_staged) + newly_staged}/{max_staged_streams}]: "
+            f"{dl_info['raw_height']}p@{dl_info['native_fps']:.0f}fps "
+            f"{dl_info['bytes'] / 1e9:.2f} GB in {dl_info['download_sec']:.0f}s",
+            flush=True,
+        )
+
+    print(
+        f"[STAGE_COMPLETE] newly_staged={newly_staged} total_staged={len(existing_staged) + newly_staged} "
+        f"staged_by_family={json.dumps(dict(sorted(staged_by_fam.items())), sort_keys=True)} -> {staged_dir}",
+        flush=True,
+    )
+    return 0
+
+
+def run_process_staged_phase(
+    *,
+    staged_dir: Path,
+    args: argparse.Namespace,
+    families: tuple[str, ...],
+) -> int:
+    """Phase 2 (100% offline, zero YouTube cookies): processes staged slices and deletes each after queueing uploads."""
+    allowed_fams = set(families)
+    staged_items = [item for item in discover_staged_streams(staged_dir) if item["hud_family"] in allowed_fams]
+    print(
+        f"[STAGE_PROCESS] dir={staged_dir} discovered={len(staged_items)} (offline mode, zero cookies required)",
+        flush=True,
+    )
+    if args.plan_only:
+        for idx, item in enumerate(staged_items, 1):
+            print(
+                f"  {idx:2d}. {item['video_id']} ({item['hud_family']}, offset={item['slice_offset_sec']}s) "
+                f"| {item['stream_mp4'].name}",
+                flush=True,
+            )
+        return 0
+
+    if not staged_items:
+        print(f"[STAGE_PROCESS] No staged streams found in {staged_dir}", flush=True)
+        return 0
+
+    raw_templates = json.loads(args.templates.read_text(encoding="utf-8"))["templates"]
+    register_presets(raw_templates, "v1")
+    register_presets(raw_templates, "v2", suffix_version=True)
+    parsed_templates = load_hud_templates(args.templates, mask_version="v2")
+    crossval_index = load_offline_crossval_index(args.crossval_cache)
+
+    ffmpeg_bin = _find_tool("ffmpeg")
+    ffprobe_bin = _find_tool("ffprobe")
+    gcloud_bin = None if args.no_upload else _find_tool("gcloud")
+
+    state = TrainCorpusState(args.out_dir)
+    productive_streams: dict[str, int] = defaultdict(int)
+    for srec in state.finished_streams.values():
+        if int(srec.get("bouts_uploaded") or 0) >= args.min_productive_bouts:
+            productive_streams[str(srec.get("hud_family") or "")] += 1
+    prod_lock = threading.Lock()
+
+    print(
+        f"[STATE] resuming offline processing with {len(state.match_ids)} bouts across "
+        f"{dict(productive_streams)} productive streams",
+        flush=True,
+    )
+
+    with (
+        tempfile.TemporaryDirectory(prefix="rm_train_v1_stage_") as tmp_root_str,
+        ThreadPoolExecutor(max_workers=max(1, args.upload_workers)) as upload_pool,
+    ):
+        tmp_root = Path(tmp_root_str)
+        upload_stage_root = tmp_root / "_upload_stage"
+        upload_stage_root.mkdir(parents=True, exist_ok=True)
+        upload_slots = threading.Semaphore(max(10, args.upload_workers * 3))
+        pending_finalizers: list[threading.Thread] = []
+
+        for idx, item in enumerate(staged_items, 1):
+            vid = str(item["video_id"])
+            fam = str(item["hud_family"])
+            cand = dict(item["cand"])
+            dl_info = dict(item["dl_info"])
+            stage_item_dir: Path = item["stage_dir"]
+            stream_mp4: Path = item["stream_mp4"]
+
+            if fam not in parsed_templates:
+                print(f"[STAGE_SKIP] {vid} ({fam}): unknown hud_family template", flush=True)
+                continue
+
+            prev = state.finished_streams.get(vid)
+            if prev and prev.get("status") == "completed":
+                print(f"[STAGE_SKIP] {vid} ({fam}): already completed in {state.streams_path.name}", flush=True)
+                continue
+
+            rem_fam = max(0, args.max_bouts_per_family - state.bouts_by_fam[fam])
+            rem_tot = max(0, args.max_total_bouts - len(state.match_ids))
+            cap_stream = min(args.max_bouts_per_stream, rem_fam, rem_tot)
+            if cap_stream <= 0:
+                print(
+                    f"[STAGE_CAP] {vid} ({fam}): bout cap reached (rem_fam={rem_fam}, rem_tot={rem_tot}); "
+                    "leaving staged slice intact",
+                    flush=True,
+                )
+                continue
+
+            proc_work_dir = tmp_root / f"proc_{vid}"
+            proc_work_dir.mkdir(parents=True, exist_ok=True)
+            print(
+                f"[STAGE_START] ({idx}/{len(staged_items)}) {vid} ({fam}) "
+                f"[offset={dl_info.get('slice_offset_sec', 0)}s] | {cand.get('title') or vid}",
+                flush=True,
+            )
+            try:
+                srec, upload_futs = process_downloaded_stream(
+                    stream=cand,
+                    stream_mp4=stream_mp4,
+                    dl_info=dl_info,
+                    work_dir=proc_work_dir,
+                    upload_stage_root=upload_stage_root,
+                    upload_pool=upload_pool,
+                    upload_slots=upload_slots,
+                    raw_templates=raw_templates,
+                    parsed_templates=parsed_templates,
+                    crossval_index=crossval_index,
+                    state=state,
+                    ffmpeg_bin=ffmpeg_bin,
+                    ffprobe_bin=ffprobe_bin,
+                    gcloud_bin=gcloud_bin,
+                    gcs_prefix=args.gcs_prefix,
+                    fps=args.fps,
+                    refine_fps=args.refine_fps,
+                    max_clip_fps=args.max_clip_fps,
+                    verify_frames=args.verify_frames,
+                    ocr_workers=args.ocr_workers,
+                    encode_workers=args.encode_workers,
+                    max_bouts_this_stream=cap_stream,
+                    upload=not args.no_upload,
+                )
+                # Delete staged slice immediately after bouts are encoded and queued for GCS upload.
+                shutil.rmtree(stage_item_dir, ignore_errors=True)
+                shutil.rmtree(proc_work_dir, ignore_errors=True)
+
+                def _finalize_staged_uploads(
+                    s_meta: dict[str, Any],
+                    futs: list[Future[bool]],
+                    s_fam: str,
+                    s_vid: str,
+                ) -> None:
+                    n_up = sum(1 for f in futs if f.result())
+                    s_meta["bouts_uploaded"] = n_up
+                    s_meta["completed_at_utc"] = dt.datetime.now(dt.UTC).isoformat()
+                    if n_up >= args.min_productive_bouts:
+                        with prod_lock:
+                            productive_streams[s_fam] += 1
+                    state.record_stream(s_meta)
+                    print(
+                        f"[STREAM_SUMMARY] {s_vid} ({s_fam}): +{n_up}/{s_meta['bouts_encoded']} bouts uploaded "
+                        f"| total={len(state.match_ids)} by_fam={dict(state.bouts_by_fam)} "
+                        f"productive_streams={dict(productive_streams)}",
+                        flush=True,
+                    )
+
+                fin_t = threading.Thread(
+                    target=_finalize_staged_uploads,
+                    args=(srec, upload_futs, fam, vid),
+                    daemon=True,
+                )
+                fin_t.start()
+                pending_finalizers.append(fin_t)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[PROC_ERR] {vid} ({fam}): {type(exc).__name__}: {str(exc)[:240]}", flush=True)
+                state.record_stream(
+                    {"video_id": vid, "hud_family": fam, "status": "process_error", "error": str(exc)[:240]}
+                )
+                shutil.rmtree(proc_work_dir, ignore_errors=True)
+
+        for fin_t in pending_finalizers:
+            fin_t.join()
+
+    print(
+        f"[HARVEST_COMPLETE] total_bouts={len(state.match_ids)} "
+        f"by_family={json.dumps(dict(state.bouts_by_fam), sort_keys=True)} "
+        f"productive_streams={json.dumps(dict(productive_streams), sort_keys=True)} "
+        f"-> {state.dataset_path}",
+        flush=True,
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Harvest tournament-disjoint 1080p train_v1 corpus.")
     ap.add_argument("--queue", type=Path, default=DEFAULT_QUEUE_PATH)
@@ -1645,6 +2173,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--gcs-prefix", type=str, default=DEFAULT_GCS_PREFIX)
     ap.add_argument("--families", type=str, default=",".join(CORE_FAMILIES))
+    mode_group = ap.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--download-only-dir",
+        type=Path,
+        default=None,
+        help="Phase 1: download bounded afternoon slices into <DIR>/<video_id>/ without running OCR/encoding",
+    )
+    mode_group.add_argument(
+        "--process-staged-dir",
+        type=Path,
+        default=None,
+        help="Phase 2 (offline, zero cookies): process staged slices in <DIR> and delete each slice once queued",
+    )
+    ap.add_argument(
+        "--max-staged-streams",
+        type=int,
+        default=DEFAULT_MAX_STAGED_STREAMS,
+        help="Max total staged streams in --download-only-dir (default: 25)",
+    )
     ap.add_argument("--streams-per-family", type=int, default=6)
     ap.add_argument("--min-productive-bouts", type=int, default=4, help="Min bouts for a stream to count toward target")
     ap.add_argument("--max-bouts-per-stream", type=int, default=30)
@@ -1654,28 +2201,63 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--slice-duration-sec",
         type=int,
-        default=0,
-        help="Optional bounded slice duration in seconds via yt-dlp --download-sections (e.g. 4800 for 80 min)",
+        default=None,
+        help="Bounded slice duration in seconds via yt-dlp --download-sections (default: 3000 in --download-only-dir, 0 otherwise)",
     )
     ap.add_argument("--fps", type=float, default=0.5)
     ap.add_argument("--refine-fps", type=float, default=8.0)
     ap.add_argument("--max-clip-fps", type=float, default=30.0)
     ap.add_argument("--verify-frames", type=int, default=12)
     ap.add_argument("--concurrent-fragments", type=int, default=4)
-    ap.add_argument("--inter-stream-pause-sec", type=float, default=5.0)
-    ap.add_argument("--min-free-disk-gb", type=float, default=16.0)
+    ap.add_argument(
+        "--inter-stream-pause-sec",
+        type=float,
+        default=None,
+        help="Pause between stream downloads in seconds (default: 4.0 in --download-only-dir, 5.0 otherwise)",
+    )
+    ap.add_argument(
+        "--min-free-disk-gb",
+        type=float,
+        default=None,
+        help="Minimum free disk space in GB before downloading (default: 25.0 in --download-only-dir, 16.0 otherwise)",
+    )
     ap.add_argument("--ocr-workers", type=int, default=max(4, min(8, os.cpu_count() or 6)))
     ap.add_argument("--encode-workers", type=int, default=max(2, min(4, (os.cpu_count() or 6) // 2)))
     ap.add_argument("--upload-workers", type=int, default=5)
     ap.add_argument("--prefetch-next", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--no-upload", action="store_true")
-    ap.add_argument("--plan-only", action="store_true", help="Print disjoint 24-stream wave plan without downloading")
+    ap.add_argument("--plan-only", action="store_true", help="Print disjoint wave plan without downloading")
     args = ap.parse_args(argv)
 
     families = tuple(f.strip() for f in args.families.split(",") if f.strip())
     for f in families:
         if f not in CORE_FAMILIES:
             raise SystemExit(f"Unsupported family '{f}'. Core families: {CORE_FAMILIES}")
+
+    # Phase 2: 100% offline processing of staged slices (requires zero YouTube cookies or yt-dlp).
+    if args.process_staged_dir is not None:
+        return run_process_staged_phase(
+            staged_dir=args.process_staged_dir,
+            args=args,
+            families=families,
+        )
+
+    is_download_only = args.download_only_dir is not None
+    slice_duration_sec = (
+        args.slice_duration_sec
+        if args.slice_duration_sec is not None
+        else (DEFAULT_STAGE_SLICE_DURATION_SEC if is_download_only else 0)
+    )
+    inter_stream_pause_sec = (
+        args.inter_stream_pause_sec
+        if args.inter_stream_pause_sec is not None
+        else (DEFAULT_STAGE_INTER_STREAM_PAUSE_SEC if is_download_only else 5.0)
+    )
+    min_free_disk_gb = (
+        args.min_free_disk_gb
+        if args.min_free_disk_gb is not None
+        else (DEFAULT_STAGE_MIN_FREE_DISK_GB if is_download_only else 16.0)
+    )
 
     banned_vids, banned_sigs = load_benchmark_exclusions(
         args.benchmark_dataset,
@@ -1694,6 +2276,25 @@ def main(argv: list[str] | None = None) -> int:
         f"[DISJOINT_FILTER] banned_video_ids={len(banned_vids)} banned_event_signatures={len(banned_sigs)}",
         flush=True,
     )
+
+    # Phase 1: Download-only staging mode (bounded afternoon slices, zero OCR/encoding during cookie TTL).
+    if args.download_only_dir is not None:
+        state = TrainCorpusState(args.out_dir)
+        return run_download_only_phase(
+            staged_dir=args.download_only_dir,
+            ranked_by_family=ranked,
+            families=families,
+            state=state,
+            master_cookies_path=args.master_cookies,
+            max_staged_streams=args.max_staged_streams,
+            slice_duration_sec=slice_duration_sec,
+            min_free_disk_gb=min_free_disk_gb,
+            inter_stream_pause_sec=inter_stream_pause_sec,
+            concurrent_fragments=args.concurrent_fragments,
+            min_productive_bouts=args.min_productive_bouts,
+            plan_only=args.plan_only,
+        )
+
     for fam in families:
         cands = ranked[fam]
         top_preview = cands[: args.streams_per_family]
@@ -1787,7 +2388,7 @@ def main(argv: list[str] | None = None) -> int:
                         encode_idle.wait()
                     while not abort_event.is_set():
                         free_gb = shutil.disk_usage(tmp_root).free / (1024**3)
-                        if free_gb >= args.min_free_disk_gb or encode_idle.is_set():
+                        if free_gb >= min_free_disk_gb or encode_idle.is_set():
                             break
                         time.sleep(3.0)
 
@@ -1798,8 +2399,8 @@ def main(argv: list[str] | None = None) -> int:
                     fam = str(cand["hud_family"])
                     vid = str(cand["video_id"])
                     url = str(cand.get("url") or f"https://www.youtube.com/watch?v={vid}")
-                    if not first_dl and args.inter_stream_pause_sec > 0:
-                        time.sleep(args.inter_stream_pause_sec)
+                    if not first_dl and inter_stream_pause_sec > 0:
+                        time.sleep(inter_stream_pause_sec)
                     first_dl = False
 
                     work_dir = tmp_root / vid
@@ -1807,7 +2408,7 @@ def main(argv: list[str] | None = None) -> int:
                     stream_mp4 = work_dir / f"stream_{vid}.mp4"
                     slice_start, slice_end, section_spec = compute_stream_slice(
                         float(cand.get("duration_sec") or 0.0),
-                        args.slice_duration_sec,
+                        slice_duration_sec,
                     )
                     slice_note = f" [slice {slice_start}s..{slice_end}s]" if section_spec else ""
                     print(f"[DL_START] {vid} ({fam}){slice_note} | {cand.get('title')}", flush=True)
