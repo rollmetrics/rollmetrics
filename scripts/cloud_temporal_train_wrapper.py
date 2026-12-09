@@ -593,12 +593,24 @@ def download_bouts_from_gcs(
 
 
 def _extract_flag_value(args: Sequence[str], flag: str) -> str | None:
+    vals = _extract_all_flag_values(args, flag)
+    return vals[0] if vals else None
+
+
+def _extract_all_flag_values(args: Sequence[str], flag: str) -> list[str]:
+    vals: list[str] = []
     for idx, tok in enumerate(args):
+        raw: str | None = None
         if tok == flag and idx + 1 < len(args):
-            return args[idx + 1]
-        if tok.startswith(f"{flag}="):
-            return tok.split("=", 1)[1]
-    return None
+            raw = args[idx + 1]
+        elif tok.startswith(f"{flag}="):
+            raw = tok.split("=", 1)[1]
+        if raw:
+            for part in raw.split(","):
+                p_clean = part.strip()
+                if p_clean:
+                    vals.append(p_clean)
+    return vals
 
 
 def _has_flag(args: Sequence[str], flag: str) -> bool:
@@ -647,8 +659,7 @@ def discover_manifests_from_args(
     seen = {primary_ds.resolve()} if primary_ds.exists() else {primary_ds}
 
     for flag in MANIFEST_ARG_FLAGS[1:]:
-        val = _extract_flag_value(forwarded_args, flag)
-        if val:
+        for val in _extract_all_flag_values(forwarded_args, flag):
             p = Path(val)
             if not p.is_absolute() and not p.is_file() and (repo_root / p).is_file():
                 p = repo_root / p

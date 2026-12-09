@@ -506,3 +506,28 @@ def test_collect_manifest_bouts_drops_low_res_480p_by_default(tmp_path: Path) ->
     all_bouts = ctw.collect_manifest_bouts([ds], min_height=0)
     assert [b.match_id for b in all_bouts] == ["m_1080", "m_480", "m_720"]
 
+
+def test_discover_manifests_supports_repeated_and_comma_flags(tmp_path: Path) -> None:
+    cal = _write_jsonl(tmp_path / "cal.jsonl", [{"match_id": "c1", "split": "calibration"}])
+    t1 = _write_jsonl(tmp_path / "t1.jsonl", [{"match_id": "t1", "split": "train"}])
+    t2 = _write_jsonl(tmp_path / "t2.jsonl", [{"match_id": "t2", "split": "train"}])
+    st1 = _write_jsonl(tmp_path / "st1.jsonl", [{"match_id": "u1", "split": "train_unlabeled"}])
+    st2 = _write_jsonl(tmp_path / "st2.jsonl", [{"match_id": "u2", "split": "train_unlabeled"}])
+
+    manifests, primary, _ = ctw.discover_manifests_from_args(
+        [
+            "--dataset",
+            str(cal),
+            "--extra-train-dataset",
+            str(t1),
+            "--extra-train-dataset",
+            str(t2),
+            "--self-train-dataset",
+            f"{st1},{st2}",
+        ],
+        [],
+        repo_root=tmp_path,
+    )
+    assert primary == cal
+    assert manifests == [cal, t1, t2, st1, st2]
+

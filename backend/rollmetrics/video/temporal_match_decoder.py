@@ -55,6 +55,7 @@ CORE_FEAT_DIM = 62
 P6_FEAT_DIM = 13
 SG_FEAT_DIM = 12
 VAL_FEAT_DIM = 26
+BURST_STATS_DIM = 10
 
 # Pillar 4 (Learned Athlete-Position & Transition Channel) and Pillar 7 (Replay/Cutaway Coverage Guard)
 P4_FEAT_DIM = 24
@@ -1377,6 +1378,7 @@ class CandidateRaiseEpisode:
     p7_guard_discount: float = 1.0
     is_occluded_pos_candidate: bool = False
     top_slot_sign: int = 0
+    burst_stats: np.ndarray = field(default_factory=lambda: np.zeros(BURST_STATS_DIM, dtype=np.float32))
 
 
 def _slice_for_time(t: np.ndarray, t_lo: float, t_hi: float, fallback_idx: int) -> slice:
@@ -1906,6 +1908,7 @@ def extract_candidate_episodes(
                 if bool(r_strict[ri]):
                     strict_p_pts.append(float(r_ps[ri, 0]))
 
+        dr_p_pts_vals: list[float] = []
         for di in np.where(np.isin(dr_ep, me["base_eis"]))[0]:
             td_val = float(dr_t[di])
             if td_val < t0_ep - 0.20 or td_val > t1_ep + 0.20:
@@ -1920,6 +1923,7 @@ def extract_candidate_episodes(
                 obs_pv.append(dr_pv[di].astype(np.float32))
                 obs_emb.append(dr_emb[di].astype(np.float32))
                 obs_strict.append(strict_frac)
+                dr_p_pts_vals.append(float(dr_ps[di, 0]))
 
         if obs_t:
             order = np.argsort(obs_t)
@@ -1945,20 +1949,37 @@ def extract_candidate_episodes(
         t_award = float(np.clip(t_cent, t0_ep, min(t1_ep, t0_ep + 2.4)))
 
         max_run, cur_run = 0, 0
+        max_run_20, cur_run_20 = 0, 0
         for val_p in p_pts_seq:
             if val_p >= 0.40:
                 cur_run += 1
                 max_run = max(max_run, cur_run)
             else:
                 cur_run = 0
+            if val_p >= 0.20:
+                cur_run_20 += 1
+                max_run_20 = max(max_run_20, cur_run_20)
+            else:
+                cur_run_20 = 0
 
         ps_mean = np.mean(ps_arr, axis=0)
         p_pts_sorted = np.sort(p_pts_seq)
         p_pts_max = float(p_pts_sorted[-1])
+        p_pts_top2 = float(np.mean(p_pts_sorted[-min(2, len(p_pts_sorted)) :]))
         p_pts_top3 = float(np.mean(p_pts_sorted[-min(3, len(p_pts_sorted)) :]))
         p_pts_top5 = float(np.mean(p_pts_sorted[-min(5, len(p_pts_sorted)) :]))
         p_pts_q75 = float(np.percentile(p_pts_seq, 75))
         p_pts_med = float(np.median(p_pts_seq))
+        p_pts_std = float(np.std(p_pts_seq)) if len(p_pts_seq) >= 2 else 0.0
+        p_pts_prom = max(0.0, p_pts_max - p_pts_med)
+        n_pts_15 = float(np.sum(p_pts_seq >= 0.15))
+        n_pts_25 = float(np.sum(p_pts_seq >= 0.25))
+        p_pts_mass = float(np.sum(p_pts_seq)) if has_tile > 0 else 0.0
+        if dr_p_pts_vals:
+            dr_s = sorted(dr_p_pts_vals)
+            dr_p_pts_top3 = float(np.mean(dr_s[-min(3, len(dr_s)) :]))
+        else:
+            dr_p_pts_top3 = 0.0
         if strict_p_pts:
             sp_sorted = sorted(strict_p_pts)
             p_pts_strict_top3 = float(np.mean(sp_sorted[-min(3, len(sp_sorted)) :]))
@@ -2357,6 +2378,23 @@ def extract_candidate_episodes(
             t0_ep, t1_ep, kin, cov, grid
         )
 
+        pv_clip = np.clip(pv_wmean.astype(np.float64), 1e-6, 1.0)
+        pv_clip /= float(np.sum(pv_clip))
+        pv_entropy = float(-np.sum(pv_clip * np.log(pv_clip)) / math.log(3.0))
+        burst_stats = np.array([
+            p_pts_std,
+            p_pts_prom,
+            p_pts_top2,
+            math.log1p(n_pts_15),
+            math.log1p(n_pts_25),
+            math.log1p(max_run_20),
+            math.log1p(p_pts_mass),
+            pv_entropy,
+            dr_p_pts_top3,
+            0.0,  # filled below with bout-relative p_pts_top3 / bout_q90
+        ], dtype=np.float32)
+        burst_stats = np.nan_to_num(burst_stats, nan=0.0, posinf=0.0, neginf=0.0)
+
         out.append(
             CandidateRaiseEpisode(
                 t0=t0_ep,
@@ -2392,8 +2430,15 @@ def extract_candidate_episodes(
                 p7_guard_discount=p7_discount,
                 is_occluded_pos_candidate=False,
                 top_slot_sign=top_sign,
+                burst_stats=burst_stats,
             )
         )
+    if out:
+        fg_ppts = [ep.p_pts_top3 for ep in out if ep.has_tile and not ep.p6_outlier]
+        bout_q90 = float(np.percentile(fg_ppts, 90)) if fg_ppts else 0.35
+        denom_q90 = max(0.15, bout_q90)
+        for ep in out:
+            ep.burst_stats[9] = float(np.clip(ep.p_pts_top3 / denom_q90, 0.0, 2.0))
     if include_occluded_transitions:
         occ_eps = extract_occluded_position_episodes(arrays, frame_hw, fps, sg, kin, cov, out)
         if occ_eps:
@@ -2649,6 +2694,7 @@ class NumpyTemporalEpisodeClassifier:
         use_p4_tcn = bool(self.meta.get("use_p4_tcn", False))
         use_p7 = bool(self.meta.get("use_p7", False))
         use_p7_raw_tab = bool(self.meta.get("use_p7_raw_tab", False))
+        use_burst_stats = bool(self.meta.get("use_burst_stats", False))
         use_tcn = bool(self.meta.get("use_tcn", True))
         emb_dim = int(self.meta.get("emb_dim", 0))
         p4_head_dim = int(self.meta.get("p4_head_dim", 0))
@@ -2675,6 +2721,8 @@ class NumpyTemporalEpisodeClassifier:
                 parts_ep.append(ep.p4_feats)
             if use_p7 and use_p7_raw_tab:
                 parts_ep.append(ep.p7_feats)
+            if use_burst_stats:
+                parts_ep.append(ep.burst_stats)
             tab_list.append(np.concatenate(parts_ep))
 
             sq = ep.seq if use_sg else ep.seq[:seq_base_ch]
