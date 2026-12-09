@@ -3097,6 +3097,560 @@ def apply_decision1_dispute_veto(
     return (pts_a, pts_b), final_events, stats
 
 
+# ---------------------------------------------------------------------------
+# Tier-3 gemini-4-carbon Agentic Forensic VAR Escalation & 3-Way Consensus
+# ---------------------------------------------------------------------------
+
+CARBON_MODEL_ID = "gemini-4-carbon"
+
+CARBON_TIER3_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "athlete_a_attire": {"type": "string"},
+        "athlete_b_attire": {"type": "string"},
+        "wristband_arm": {"type": "string", "enum": ["right", "left", "unknown"]},
+        "events": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "timestamp_sec": {"type": "number"},
+                    "athlete": {"type": "string", "enum": ["A", "B"]},
+                    "ref_arm": {"type": "string", "enum": ["right", "left", "unclear"]},
+                    "event_type": {
+                        "type": "string",
+                        "enum": [
+                            "takedown",
+                            "sweep",
+                            "knee_on_belly",
+                            "guard_pass",
+                            "mount",
+                            "back_control",
+                            "penalty_points",
+                        ],
+                    },
+                    "points": {"type": "integer", "enum": [2, 3, 4]},
+                    "referee_confirmed": {"type": "boolean"},
+                    "is_resignal_reminder": {"type": "boolean"},
+                    "confidence": {"type": "number"},
+                    "evidence": {"type": "string"},
+                },
+                "required": [
+                    "timestamp_sec",
+                    "athlete",
+                    "ref_arm",
+                    "event_type",
+                    "points",
+                    "referee_confirmed",
+                    "is_resignal_reminder",
+                    "confidence",
+                    "evidence",
+                ],
+            },
+        },
+        "points_a": {"type": "integer"},
+        "points_b": {"type": "integer"},
+        "advantages_a": {"type": "integer"},
+        "advantages_b": {"type": "integer"},
+        "penalties_a": {"type": "integer"},
+        "penalties_b": {"type": "integer"},
+        "winner": {"type": "string", "enum": ["A", "B", "draw"]},
+        "method": {
+            "type": "string",
+            "enum": [
+                "points",
+                "submission",
+                "advantages",
+                "penalties",
+                "dq",
+                "decision",
+                "unknown",
+            ],
+        },
+        "audit_notes": {"type": "string"},
+    },
+    "required": [
+        "athlete_a_attire",
+        "athlete_b_attire",
+        "wristband_arm",
+        "events",
+        "points_a",
+        "points_b",
+        "advantages_a",
+        "advantages_b",
+        "penalties_a",
+        "penalties_b",
+        "winner",
+        "method",
+        "audit_notes",
+    ],
+}
+
+
+def compute_tier3_escalation_priority(
+    cv_ev: CVMatchEvidence,
+    neon_sanitized_events: list[dict[str, Any]],
+    d1_pts: tuple[int, int],
+    disputes: list[dict[str, Any]],
+) -> tuple[float, list[str]]:
+    """Computes a strictly causal pre-Tier-3 escalation priority score (zero ground-truth access).
+
+    Targets blowout complexity (`max_pred >= 8`), large cross-model disagreement between v5 and
+    Neon (`abs(v5_tot - neon_tot) >= 3` or `side_mae >= 1.5`), high dispute density (`>= 2` clips),
+    and low referee visibility on active bouts (`ref_vis < 65%` or `< 85%` with side disagreement).
+    """
+    reasons: list[str] = []
+    v5_a, v5_b = cv_ev.cv_pts_a, cv_ev.cv_pts_b
+    v5_tot = v5_a + v5_b
+    na, nb = sum_event_points(neon_sanitized_events)
+    n_tot = na + nb
+    d1_tot = int(d1_pts[0]) + int(d1_pts[1])
+
+    max_pred = max(v5_tot, n_tot, d1_tot)
+    tot_dis = abs(v5_tot - n_tot)
+    side_dis = 0.5 * (abs(v5_a - na) + abs(v5_b - nb))
+    n_unagreed = sum(1 for d in disputes if d.get("dispute_kind") in ("neon_only", "v5_rescue"))
+
+    score = 0.0
+    if max_pred >= 8:
+        score += 6.0 + 0.5 * float(max_pred - 8)
+        reasons.append(f"high_complexity(max_pred={max_pred})")
+    if tot_dis >= 3:
+        score += 4.0 + 0.7 * float(tot_dis - 3)
+        reasons.append(f"total_disagreement(diff={tot_dis})")
+    if side_dis >= 1.5:
+        score += 2.2 * float(side_dis)
+        reasons.append(f"side_disagreement(mae={side_dis:.1f})")
+    if len(disputes) >= 2:
+        score += 2.5
+        reasons.append(f"disputes({len(disputes)})")
+    elif len(disputes) == 1:
+        score += 0.8
+    if n_unagreed >= 2:
+        score += 3.0
+        reasons.append(f"unagreed_disputes({n_unagreed})")
+    if cv_ev.ref_visible_pct < 65.0 and max_pred >= 2:
+        score += 4.5
+        reasons.append(f"low_ref_vis({cv_ev.ref_visible_pct:.0f}%)")
+    elif cv_ev.ref_visible_pct < 85.0 and side_dis >= 1.5:
+        score += 3.0
+        reasons.append(f"mid_ref_vis_disagree({cv_ev.ref_visible_pct:.0f}%)")
+    if (v5_a > v5_b and na < nb) or (v5_a < v5_b and na > nb):
+        score += 5.0
+        reasons.append("winner_flip")
+
+    post_gap = abs(cv_ev.posterior_mean_right - v5_a) + abs(cv_ev.posterior_mean_left - v5_b)
+    score += 0.20 * post_gap + 0.04 * float(min(cv_ev.n_episodes, 40))
+    return round(score, 4), reasons
+
+
+def build_tier3_carbon_forensic_prompt(
+    cv_ev: CVMatchEvidence,
+    neon_sanitized_events: list[dict[str, Any]],
+    d1_verdicts: list[dict[str, Any]] | None = None,
+) -> str:
+    """Builds the forensic Tier-3 VAR prompt presenting v5 and Neon events as competing hypotheses."""
+    cv_block = format_cv_anchor_prompt_block(cv_ev, max_candidates=28)
+    na, nb = sum_event_points(neon_sanitized_events)
+    neon_lines = [
+        f"TIER-2 NEON MODE B HYPOTHESIS (total A={na}, B={nb}; verify independently against video):"
+    ]
+    if neon_sanitized_events:
+        for e in neon_sanitized_events:
+            neon_lines.append(
+                f"  * t={float(e['timestamp_sec']):.1f}s ({format_mmss(float(e['timestamp_sec']))}): "
+                f"Athlete {e['athlete']} (ref {e.get('ref_arm', 'unclear')} arm) +{int(e['points'])} "
+                f"{e.get('event_type', '')} [ref_conf={bool(e.get('referee_confirmed'))}, "
+                f"conf={float(e.get('confidence', 0.0)):.2f}] | {str(e.get('evidence', ''))[:100]}"
+            )
+    else:
+        neon_lines.append("  * NONE (0 - 0)")
+
+    d1_lines: list[str] = []
+    if d1_verdicts:
+        d1_lines.append("SYSTEM-1 DECISION-1 CLIP VERDICTS ON DISPUTED WINDOWS:")
+        for v in d1_verdicts:
+            p0 = float((v.get("clip_points_probs") or {}).get("0", 0.0))
+            d1_lines.append(
+                f"  * t={float(v.get('timestamp_sec', 0.0)):.1f}s Ath {v.get('athlete')} "
+                f"({v.get('dispute_kind')}, +{v.get('proposed_points')}): "
+                f"p_ref={float(v.get('p_ref_confirms_points', 0.0)):.2f}, p0={p0:.2f}, "
+                f"choice={v.get('clip_points_choice')}, p_resig={float(v.get('p_is_resignal_duplicate', 0.0)):.2f}"
+            )
+    d1_block = ("\n" + "\n".join(d1_lines) + "\n") if d1_lines else ""
+
+    return (
+        "You are the Chief IBJJF Black-Belt Video Assistant Referee (VAR) performing a forensic Tier-3 "
+        f"audit of a masked Brazilian Jiu-Jitsu match (duration {cv_ev.duration_sec:.1f}s, uniform: {cv_ev.uniform}).\n\n"
+        "ATHLETE SIDE ANCHORING (MANDATORY INVARIANT):\n"
+        "- Athlete A is ALWAYS scored by the foreground referee's ANATOMICAL RIGHT ARM (green/yellow wristband side).\n"
+        "- Athlete B is ALWAYS scored by the foreground referee's ANATOMICAL LEFT ARM (bare wrist side).\n"
+        "- Camera perspective check: referee facing camera => anatomical RIGHT is viewer's LEFT; "
+        "back to camera => anatomical RIGHT is viewer's RIGHT.\n\n"
+        "FOUR FORENSIC FAILURE MODES TO AUDIT WITH EXTREME PRECISION:\n"
+        "1. RAPID BLOWOUT COMBO CHAINS (+2->+4, +3->+4, +4->+4 Mount-to-Back): On high-scoring matches "
+        "(10 to 27 points), DO NOT stop counting early. Inspect the ENTIRE video from 0s to "
+        f"{cv_ev.duration_sec:.0f}s. Count EVERY distinct 3.0-second stabilized scoring transition and EVERY "
+        "ascending finger change (e.g. sweep +2 -> guard pass +3 -> mount +4 -> back control +4 -> mount +4). "
+        "Whenever an athlete passes guard directly into full mount or back control, OR whenever the referee "
+        "holds their arm raised overhead for more than 4 seconds, zoom frame-by-frame across the entire raise "
+        "to verify whether fingers change mid-raise (e.g. 3 fingers for guard pass then 4 fingers for mount = +7).\n"
+        "2. REFEREE RE-SIGNALING REMINDERS & BUZZER-BEATER CHECKS: Referees sometimes flash the same fingers "
+        "a second time 2 to 15 seconds later toward the scoring table or adjust fingers during the same "
+        "pass/knee-on-belly sequence without a new distinct positional transition. Count each actual scoring "
+        "action ONCE (mark repeat echoes `is_resignal_reminder=true`). Also verify end-of-bout gestures: "
+        "do NOT award points if time expires before full 3.0s stabilization and completed referee signal.\n"
+        "3. EXHIBITION / SCORELESS ROUNDS / NON-SCORING GESTURES: Exclude horizontal open-palm advantages, "
+        "closed-fist 1st/2nd penalties, Parou/reset gestures, background-mat referees, and end-of-match "
+        "winner hand-raises. If a round has grappling without official point awards, mark `referee_confirmed=false`.\n"
+        "4. FULL SCOREBOARD ACCOUNTING: Also record total `advantages_a`, `advantages_b`, `penalties_a`, "
+        "`penalties_b`, `winner`, and `method`.\n\n"
+        "COMPETING HYPOTHESES TO RECONCILE:\n"
+        f"{cv_block}\n\n"
+        + "\n".join(neon_lines)
+        + "\n"
+        + d1_block
+        + "\nTASK:\n"
+        "Use agentic video zoom/frame inspection to adjudicate every disagreement between v5 CV and Neon, "
+        "catch ANY scoring chain that BOTH missed (especially in high-scoring blowouts), reject any false "
+        "positives or re-signal duplicates, and return strict JSON matching the schema with chronological "
+        "valid IBJJF point events ({2, 3, 4} ONLY) and exact summed `points_a` and `points_b`."
+    )
+
+
+def sanitize_carbon_events(
+    parsed: dict[str, Any],
+    duration_sec: float,
+    *,
+    dedup_same_pts_sec: float = 3.5,
+) -> list[dict[str, Any]]:
+    """Sanitizes Carbon Tier-3 events, excluding `is_resignal_reminder == True` echoes."""
+    raw_events = parsed.get("events") if isinstance(parsed, dict) else []
+    filtered_raw = [
+        e for e in (raw_events or []) if isinstance(e, dict) and not bool(e.get("is_resignal_reminder", False))
+    ]
+    patched = dict(parsed) if isinstance(parsed, dict) else {}
+    patched["events"] = filtered_raw
+    return sanitize_neon_events(patched, duration_sec, dedup_same_pts_sec=dedup_same_pts_sec)
+
+
+def fuse_three_way_cv_neon_carbon(
+    cv_ev: CVMatchEvidence,
+    neon_events: list[dict[str, Any]],
+    carbon_parsed: dict[str, Any],
+    trajectory: Any | None = None,
+    *,
+    mode: str = "carbon_override_stack",
+    d1_fallback_pts: tuple[int, int] | None = None,
+    arb_config: EventArbitrationConfig | None = None,
+    match_window_sec: float = 7.5,
+    carbon_only_min_conf: float = 0.70,
+    blowout_threshold_pts: int = 12,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Combines v5 CV, Neon Mode B, and Tier-3 Carbon events under strict IBJJF legality (`S != 1`).
+
+    Modes:
+    - `carbon_override_stack`: Three-rule zero-tuning stack integration:
+      (1) 3-way unanimity (`v5 == Neon == Carbon`) outputs the unanimous score directly;
+      (2) active Carbon forensic override (`Carbon != Neon`) feeds Carbon's reminder-filtered
+          events through Layer 2A (`arbitrate_v5_and_neon_events`) + `SoftIBJJFStateGraph`;
+      (3) Carbon echo (`Carbon == Neon`) preserves the already-audited Layer 2A + Decision-1 stack.
+    - `carbon_layer2a_stack`: Always feeds Carbon's reminder-filtered events through Layer 2A + State Graph.
+    - `carbon_direct`: sanitized Carbon events + whole-match IBJJF state constraints.
+    - `carbon_ref_only`: Carbon events with `referee_confirmed == True` + state constraints.
+    - `three_way_consensus`: Timestamp-aligned 3-way event vote across {v5, Neon, Carbon}.
+    - `carbon_blowout_else_consensus`: uses `carbon_direct` when `max(v5, neon, carbon) >= blowout_threshold_pts`
+      and `three_way_consensus` otherwise.
+    """
+    c_evs = sanitize_carbon_events(carbon_parsed, cv_ev.duration_sec)
+    c_pts = sum_event_points(c_evs)
+    n_pts = sum_event_points(neon_events)
+    v5_pts = (cv_ev.cv_pts_a, cv_ev.cv_pts_b)
+    cfg = arb_config or EventArbitrationConfig()
+
+    def _patched_carbon() -> dict[str, Any]:
+        raw_evs = carbon_parsed.get("events") if isinstance(carbon_parsed, dict) else []
+        patched = dict(carbon_parsed) if isinstance(carbon_parsed, dict) else {}
+        patched["events"] = [
+            e
+            for e in (raw_evs or [])
+            if isinstance(e, dict) and not bool(e.get("is_resignal_reminder", False))
+        ]
+        return patched
+
+    if mode == "carbon_override_stack":
+        if v5_pts == n_pts == c_pts:
+            return c_pts, c_evs, {"three_way_unanimous": 1}
+        if c_pts != n_pts:
+            _, k0, st_a = arbitrate_v5_and_neon_events(cv_ev, _patched_carbon(), config=cfg)
+            (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(k0, cv_ev, trajectory)
+            return (pa, pb), clean, {"carbon_active_override": 1, **st_a, **sup}
+        if d1_fallback_pts is not None:
+            return (int(d1_fallback_pts[0]), int(d1_fallback_pts[1])), [], {"carbon_echo_keep_d1": 1}
+        _, k0, st_a = arbitrate_v5_and_neon_events(cv_ev, _patched_carbon(), config=cfg)
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(k0, cv_ev, trajectory)
+        return (pa, pb), clean, {"carbon_layer2a_fallback": 1, **st_a, **sup}
+
+    if mode == "carbon_layer2a_stack":
+        _, k0, st_a = arbitrate_v5_and_neon_events(cv_ev, _patched_carbon(), config=cfg)
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(k0, cv_ev, trajectory)
+        return (pa, pb), clean, {"carbon_layer2a_stack": 1, **st_a, **sup}
+
+    if mode == "carbon_direct":
+        tagged = [{**e, "arb_source": "carbon_direct"} for e in c_evs]
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(tagged, cv_ev, trajectory)
+        return (pa, pb), clean, {"carbon_events": len(clean), **sup}
+
+    if mode == "carbon_ref_only":
+        tagged = [{**e, "arb_source": "carbon_direct"} for e in c_evs if bool(e.get("referee_confirmed"))]
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(tagged, cv_ev, trajectory)
+        return (pa, pb), clean, {"carbon_events": len(clean), **sup}
+
+    c_tot = sum(int(e["points"]) for e in c_evs)
+    v5_tot = cv_ev.cv_pts_a + cv_ev.cv_pts_b
+    n_tot = sum(int(e["points"]) for e in neon_events)
+    if mode == "carbon_blowout_else_consensus" and max(c_tot, v5_tot, n_tot) >= blowout_threshold_pts:
+        return fuse_three_way_cv_neon_carbon(
+            cv_ev, neon_events, carbon_parsed, trajectory, mode="carbon_direct"
+        )
+
+    # 3-way timestamp-aligned consensus across {v5, Neon, Carbon}
+    v5_tr = [
+        tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+    ]
+    used_v5: set[int] = set()
+    used_n: set[int] = set()
+    kept: list[dict[str, Any]] = []
+    stats = {"majority_3way": 0, "majority_2way": 0, "carbon_only_kept": 0, "carbon_only_dropped": 0}
+
+    for ce in c_evs:
+        ts = float(ce["timestamp_sec"])
+        ath = str(ce["athlete"])
+        arm = "right" if ath == "A" else "left"
+        c_pts = int(ce["points"])
+
+        # Match nearest unused v5 event
+        bi_v5: int | None = None
+        bd_v5 = 1e9
+        for i, tr in enumerate(v5_tr):
+            if i in used_v5 or str(tr.get("arm") or "").lower() != arm:
+                continue
+            dt = abs(float(tr.get("t_sec") or 0.0) - ts)
+            if dt <= match_window_sec and dt < bd_v5:
+                bd_v5 = dt
+                bi_v5 = i
+
+        # Match nearest unused Neon event
+        bi_n: int | None = None
+        bd_n = 1e9
+        for j, ne in enumerate(neon_events):
+            if j in used_n or str(ne["athlete"]) != ath:
+                continue
+            dt = abs(float(ne["timestamp_sec"]) - ts)
+            if dt <= match_window_sec and dt < bd_n:
+                bd_n = dt
+                bi_n = j
+
+        votes = 1 + int(bi_v5 is not None) + int(bi_n is not None)
+        if votes >= 2:
+            val_votes = [c_pts]
+            if bi_v5 is not None:
+                used_v5.add(bi_v5)
+                val_votes.append(int(v5_tr[bi_v5]["pts"]))
+            if bi_n is not None:
+                used_n.add(bi_n)
+                val_votes.append(int(neon_events[bi_n]["points"]))
+            # Majority vote on point value; Carbon breaks ties
+            chosen_pts = c_pts
+            for candidate_p in (2, 3, 4):
+                if val_votes.count(candidate_p) >= 2:
+                    chosen_pts = candidate_p
+                    break
+            kept.append({**ce, "points": chosen_pts, "arb_source": "agreed"})
+            if votes == 3:
+                stats["majority_3way"] += 1
+            else:
+                stats["majority_2way"] += 1
+        elif bool(ce.get("referee_confirmed")) and float(ce.get("confidence", 0.0)) >= carbon_only_min_conf:
+            kept.append({**ce, "arb_source": "carbon_only"})
+            stats["carbon_only_kept"] += 1
+        else:
+            stats["carbon_only_dropped"] += 1
+
+    # Also keep any remaining v5 + Neon 2/3 majority events that Carbon missed
+    for j, ne in enumerate(neon_events):
+        if j in used_n:
+            continue
+        ts = float(ne["timestamp_sec"])
+        ath = str(ne["athlete"])
+        arm = "right" if ath == "A" else "left"
+        bi_v5 = None
+        bd_v5 = 1e9
+        for i, tr in enumerate(v5_tr):
+            if i in used_v5 or str(tr.get("arm") or "").lower() != arm:
+                continue
+            dt = abs(float(tr.get("t_sec") or 0.0) - ts)
+            if dt <= match_window_sec and dt < bd_v5:
+                bd_v5 = dt
+                bi_v5 = i
+        if bi_v5 is not None:
+            used_v5.add(bi_v5)
+            used_n.add(j)
+            kept.append({**ne, "arb_source": "agreed"})
+            stats["majority_2way"] += 1
+
+    (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(kept, cv_ev, trajectory)
+    return (pa, pb), clean, {**stats, **sup}
+
+
+def run_single_match_tier3_carbon(
+    record: dict[str, Any],
+    cv_ev: CVMatchEvidence,
+    neon_sanitized_events: list[dict[str, Any]],
+    d1_verdicts: list[dict[str, Any]],
+    *,
+    cache_dir: Path,
+    client: Any,
+    model: str = CARBON_MODEL_ID,
+    thinking_level: str = "medium",
+    service_tier: str = "standard",
+    budget_guard: BudgetGuard | None = None,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """Runs Tier-3 gemini-4-carbon agentic forensic audit on one masked match with atomic caching."""
+    safe_uri = assert_masked_calibration_record(record)
+    match_id = str(record["match_id"])
+    cache_path = cache_dir / f"{match_id}.json"
+
+    if cache_path.is_file() and not force_refresh:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        cached["from_cache"] = True
+        return cached
+
+    if budget_guard is not None:
+        budget_guard.check_can_spend(reserve_usd=0.20)
+
+    with tempfile.TemporaryDirectory(prefix=f"rm_t3_{match_id[:14]}_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        raw_dl_path = tmp_dir / "masked_src.mp4"
+        upload_path = tmp_dir / "upload_masked_noaudio.mp4"
+        up_name = ""
+        try:
+            download_masked_gcs_video(safe_uri, raw_dl_path)
+            prepare_mode_b_video(raw_dl_path, upload_path, max_mb=38.0, target_height=720, target_fps=15)
+            with contextlib.suppress(OSError):
+                raw_dl_path.unlink()
+
+            prompt = build_tier3_carbon_forensic_prompt(cv_ev, neon_sanitized_events, d1_verdicts)
+
+            t0 = time.perf_counter()
+            uploaded = _upload_wait_active(client, upload_path)
+            up_name = uploaded.get("name") if isinstance(uploaded, dict) else getattr(uploaded, "name", "")
+            up_uri = uploaded.get("uri") if isinstance(uploaded, dict) else getattr(uploaded, "uri", "")
+
+            gen_cfg: dict[str, Any] = {"temperature": 0.1}
+            if thinking_level:
+                gen_cfg["thinking_level"] = thinking_level
+
+            kwargs: dict[str, Any] = {
+                "model": model,
+                "input": [
+                    {
+                        "type": "video",
+                        "uri": up_uri,
+                        "mime_type": "video/mp4",
+                        "processing": "agentic",
+                    },
+                    {"type": "text", "text": prompt},
+                ],
+                "generation_config": gen_cfg,
+                "response_format": {
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": CARBON_TIER3_RESPONSE_SCHEMA,
+                },
+                "background": True,
+            }
+            req_tier = (service_tier or "standard").strip().lower()
+            actual_tier = req_tier if req_tier in ("flex", "priority") else "standard"
+            if actual_tier in ("flex", "priority"):
+                kwargs["service_tier"] = actual_tier
+
+            try:
+                interaction = _call_with_retries(lambda: client.interactions.create(**kwargs))
+            except Exception as exc:
+                if actual_tier == "flex" and _is_transient_error(exc):
+                    logger.warning("Carbon flex tier unavailable (%s); falling back to standard.", exc)
+                    std_kwargs = {k: v for k, v in kwargs.items() if k != "service_tier"}
+                    actual_tier = "standard"
+                    interaction = _call_with_retries(lambda: client.interactions.create(**std_kwargs))
+                else:
+                    raise
+
+            status = str(_interaction_field(interaction, "status") or "").strip().lower()
+            iid = str(_interaction_field(interaction, "id") or "").strip()
+            deadline = time.monotonic() + 900.0
+            while status and status != "completed" and iid:
+                if status in _TERMINAL_POLL_STATUSES:
+                    raise RuntimeError(f"Carbon interaction {iid} terminated with status={status}")
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Carbon interaction {iid} timed out (last status={status})")
+                time.sleep(3.5)
+                interaction = _call_with_retries(lambda _id=iid: client.interactions.get(id=_id))
+                status = str(_interaction_field(interaction, "status") or "").strip().lower()
+
+            latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            raw_text = extract_interaction_text(interaction)
+            parsed = parse_json_lenient(raw_text)
+            in_tok, out_tok, th_tok = extract_interaction_usage(interaction)
+
+            if budget_guard is not None:
+                costs = budget_guard.record_usage(model, in_tok, out_tok, th_tok, service_tier=actual_tier)
+            else:
+                pr = get_model_pricing(model)
+                mult = 0.5 if actual_tier in ("flex", "deferred") else 1.0
+                costs = {
+                    "estimated_cost_usd": estimate_gemini_cost_usd(model, in_tok, out_tok, actual_tier),
+                    "pricing_table_cost_usd": round(
+                        mult
+                        * (
+                            (in_tok / 1_000_000.0) * pr.input_usd_per_1m_tokens
+                            + (out_tok / 1_000_000.0) * pr.output_usd_per_1m_tokens
+                        ),
+                        6,
+                    ),
+                }
+
+            sanitized = sanitize_carbon_events(parsed, cv_ev.duration_sec)
+            result = {
+                "match_id": match_id,
+                "mode": "tier3_carbon",
+                "gcs_masked_uri": safe_uri,
+                "model": model,
+                "thinking_level": thinking_level,
+                "service_tier": actual_tier,
+                "latency_ms": latency_ms,
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "thought_tokens": th_tok,
+                "estimated_cost_usd": costs["estimated_cost_usd"],
+                "pricing_table_cost_usd": costs["pricing_table_cost_usd"],
+                "raw_parsed": parsed,
+                "sanitized_events": sanitized,
+                "from_cache": False,
+            }
+            _atomic_write_json(cache_path, result)
+            return result
+        finally:
+            if up_name:
+                with contextlib.suppress(Exception):
+                    client.files.delete(name=up_name)
+            for p in (raw_dl_path, upload_path):
+                with contextlib.suppress(OSError):
+                    if p.exists():
+                        p.unlink()
+
+
 def convolve_ibjjf_bernoulli_l1_median(items: list[tuple[int, float]]) -> int:
     """Computes the exact Bayes-optimal L1 median over IBJJF-legal scores (`S != 1`).
 

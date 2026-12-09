@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from rollmetrics.video.cv_neon_hybrid import (
     BROADCAST_FAMILIES,
+    CARBON_MODEL_ID,
     PRECALL_FEATURE_NAMES,
     BudgetExceededError,
     BudgetGuard,
@@ -26,11 +27,13 @@ from rollmetrics.video.cv_neon_hybrid import (
     build_decision1_dispute_questions,
     build_mode_b_prompt,
     build_mode_c_prompt,
+    build_tier3_carbon_forensic_prompt,
     call_decision1_dispute_clip,
     collect_disputed_events_for_decision1,
     compute_cv_uncertainty_score,
     compute_match_score_metrics,
     compute_precall_rule_priority,
+    compute_tier3_escalation_priority,
     convolve_ibjjf_bernoulli_l1_median,
     estimate_decision1_cost_usd,
     evaluate_confidence_gated_cascade,
@@ -40,9 +43,12 @@ from rollmetrics.video.cv_neon_hybrid import (
     fit_predict_oof_logistic,
     fit_predict_oof_ridge,
     fuse_cv_and_neon,
+    fuse_three_way_cv_neon_carbon,
     fuse_v5_and_neon_l1_marginal,
     load_cv_evidence,
     run_neon_agentic_video_call,
+    run_single_match_tier3_carbon,
+    sanitize_carbon_events,
     sanitize_neon_events,
     select_stratified_pilot_36,
     select_targeted_windows,
@@ -719,3 +725,253 @@ def test_decision1_dispute_collection_call_and_v5_gated_veto() -> None:
     assert (pa_hi, pb_hi) == (7, 0)
     assert len(evs_hi) == 2
     assert st_hi["d1_vetoed_neon_only"] == 0
+
+
+def test_tier3_carbon_priority_and_prompt_forensics() -> None:
+    ev_calm = _sample_cv_evidence()
+    neon_agree = [
+        {"timestamp_sec": 120.5, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.95, "evidence": "3 fingers"},
+    ]
+    p_calm, r_calm = compute_tier3_escalation_priority(ev_calm, neon_agree, (3, 0), [])
+    assert r_calm == []
+
+    # High disagreement + winner flip + low ref visibility + disputes must rank much higher
+    ev_hard = CVMatchEvidence(
+        match_id="fac_hard_01",
+        hud_template="ibjjf_hud",
+        duration_sec=360.0,
+        uniform="gi",
+        cv_pts_a=3,
+        cv_pts_b=0,
+        cv_adv_a=0,
+        cv_adv_b=0,
+        cv_pen_a=0,
+        cv_pen_b=0,
+        posterior_mean_right=3.5,
+        posterior_mean_left=0.4,
+        p_zero_right=0.05,
+        p_zero_left=0.85,
+        ref_visible_pct=55.0,
+        n_episodes=14,
+        v4_transitions=[{"t_sec": 120.0, "arm": "right", "pts": 3, "confidence": 0.85}],
+        candidate_raises=[],
+    )
+    neon_flip = [
+        {"timestamp_sec": 90.0, "athlete": "A", "ref_arm": "right", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.90, "evidence": "2 fingers"},
+        {"timestamp_sec": 180.0, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.92, "evidence": "4 fingers"},
+        {"timestamp_sec": 210.0, "athlete": "B", "ref_arm": "left", "event_type": "back_control", "points": 4, "referee_confirmed": True, "confidence": 0.93, "evidence": "4 fingers"},
+    ]
+    disps = [
+        {"dispute_kind": "neon_only", "timestamp_sec": 180.0, "athlete": "B", "proposed_points": 4},
+        {"dispute_kind": "neon_only", "timestamp_sec": 210.0, "athlete": "B", "proposed_points": 4},
+    ]
+    p_hard, r_hard = compute_tier3_escalation_priority(ev_hard, neon_flip, (2, 8), disps)
+    assert p_hard > p_calm + 15.0
+    assert any("high_complexity" in r for r in r_hard)
+    assert any("low_ref_vis" in r for r in r_hard)
+    assert "winner_flip" in r_hard
+
+    prompt = build_tier3_carbon_forensic_prompt(
+        ev_hard,
+        neon_flip,
+        [
+            {
+                "timestamp_sec": 180.0,
+                "athlete": "B",
+                "dispute_kind": "neon_only",
+                "proposed_points": 4,
+                "p_ref_confirms_points": 0.72,
+                "clip_points_probs": {"0": 0.10, "4": 0.85},
+                "clip_points_choice": "4",
+                "p_is_resignal_duplicate": 0.05,
+            }
+        ],
+    )
+    assert "ANATOMICAL RIGHT ARM" in prompt
+    assert "RAPID BLOWOUT COMBO CHAINS" in prompt
+    assert "is_resignal_reminder=true" in prompt
+    assert "SYSTEM-1 DECISION-1 CLIP VERDICTS" in prompt
+
+
+def test_tier3_carbon_sanitize_and_three_way_fusion() -> None:
+    ev = _sample_cv_evidence()  # v5 has right +3 at t=120s
+    neon_events = [
+        {"timestamp_sec": 120.5, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.92, "evidence": "3 fingers"},
+        {"timestamp_sec": 210.0, "athlete": "A", "ref_arm": "right", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.88, "evidence": "hallucinated"},
+    ]
+    carbon_parsed = {
+        "wristband_arm": "right",
+        "events": [
+            {"timestamp_sec": 121.0, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "is_resignal_reminder": False, "confidence": 0.97, "evidence": "3 fingers"},
+            {"timestamp_sec": 129.0, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "is_resignal_reminder": True, "confidence": 0.90, "evidence": "table reminder"},
+            {"timestamp_sec": 165.0, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "is_resignal_reminder": False, "confidence": 0.95, "evidence": "4 fingers missed by cv and neon"},
+            {"timestamp_sec": 185.0, "athlete": "B", "ref_arm": "left", "event_type": "sweep", "points": 2, "referee_confirmed": False, "is_resignal_reminder": False, "confidence": 0.55, "evidence": "uncertain"},
+        ],
+    }
+    san = sanitize_carbon_events(carbon_parsed, ev.duration_sec)
+    assert len(san) == 3  # reminder echo stripped
+    assert all(float(e["timestamp_sec"]) != 129.0 for e in san)
+
+    (pa_dir, pb_dir), _, _ = fuse_three_way_cv_neon_carbon(ev, neon_events, carbon_parsed, mode="carbon_direct")
+    assert (pa_dir, pb_dir) == (3, 6)
+
+    (pa_ref, pb_ref), _, _ = fuse_three_way_cv_neon_carbon(ev, neon_events, carbon_parsed, mode="carbon_ref_only")
+    assert (pa_ref, pb_ref) == (3, 4)
+
+    (pa_3w, pb_3w), _, st_3w = fuse_three_way_cv_neon_carbon(ev, neon_events, carbon_parsed, mode="three_way_consensus")
+    # Keeps 3-way agreed A +3, keeps high-conf carbon-only B +4, drops unconfirmed B +2 and neon-only A +2
+    assert (pa_3w, pb_3w) == (3, 4)
+    assert st_3w["majority_3way"] == 1
+    assert st_3w["carbon_only_kept"] == 1
+    assert st_3w["carbon_only_dropped"] == 1
+    assert pa_3w != 1 and pb_3w != 1
+
+    # carbon_override_stack Branch 1: 3-way unanimity (v5 == neon == carbon == (3, 0))
+    neon_unanimous = [neon_events[0]]
+    carbon_unanimous = {"wristband_arm": "right", "events": [carbon_parsed["events"][0]]}
+    (pa_u, pb_u), _, st_u = fuse_three_way_cv_neon_carbon(
+        ev, neon_unanimous, carbon_unanimous, mode="carbon_override_stack", d1_fallback_pts=(5, 0)
+    )
+    assert (pa_u, pb_u) == (3, 0)
+    assert st_u["three_way_unanimous"] == 1
+
+    # carbon_override_stack Branch 2: Carbon actively overrules Neon (carbon (3,6) != neon (5,0)) -> Layer 2A + State Graph
+    (pa_ov, pb_ov), _, st_ov = fuse_three_way_cv_neon_carbon(
+        ev, neon_events, carbon_parsed, mode="carbon_override_stack", d1_fallback_pts=(5, 0)
+    )
+    assert st_ov["carbon_active_override"] == 1
+    assert pa_ov != 1 and pb_ov != 1
+
+    # carbon_override_stack Branch 3: Carbon echoes Neon while v5 disagrees -> preserves audited D1 fallback
+    carbon_echo = {
+        "wristband_arm": "right",
+        "events": [
+            {**e, "is_resignal_reminder": False} for e in neon_events
+        ],
+    }
+    (pa_ec, pb_ec), _, st_ec = fuse_three_way_cv_neon_carbon(
+        ev, neon_events, carbon_echo, mode="carbon_override_stack", d1_fallback_pts=(3, 0)
+    )
+    assert (pa_ec, pb_ec) == (3, 0)
+    assert st_ec["carbon_echo_keep_d1"] == 1
+
+
+def test_run_single_match_tier3_carbon_mocked_and_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import rollmetrics.video.cv_neon_hybrid as mod
+
+    deleted_files: list[str] = []
+    create_calls: list[dict[str, Any]] = []
+
+    def _fake_dl(_uri: str, dest: Path) -> Path:
+        dest.write_bytes(b"fake-masked-mp4")
+        return dest
+
+    def _fake_prep(src: Path, dest: Path, **_kwargs: Any) -> Path:
+        dest.write_bytes(src.read_bytes())
+        return dest
+
+    class _FakeFiles:
+        def upload(self, file: str) -> dict[str, Any]:
+            assert Path(file).exists()
+            return {"name": "files/t3_abc", "uri": "https://example.invalid/files/t3_abc", "state": "ACTIVE"}
+
+        def get(self, name: str) -> dict[str, Any]:
+            return {"name": name, "uri": "https://example.invalid/files/t3_abc", "state": "ACTIVE"}
+
+        def delete(self, name: str) -> None:
+            deleted_files.append(name)
+
+    class _FakeInteractions:
+        def create(self, **kwargs: Any) -> dict[str, Any]:
+            create_calls.append(kwargs)
+            return {
+                "id": "int_t3_1",
+                "status": "completed",
+                "usage": {"total_input_tokens": 3000, "total_output_tokens": 1500, "total_thought_tokens": 400},
+                "outputs": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "athlete_a_attire": "white gi",
+                                "athlete_b_attire": "blue gi",
+                                "wristband_arm": "right",
+                                "events": [
+                                    {
+                                        "timestamp_sec": 120.0,
+                                        "athlete": "A",
+                                        "ref_arm": "right",
+                                        "event_type": "guard_pass",
+                                        "points": 3,
+                                        "referee_confirmed": True,
+                                        "is_resignal_reminder": False,
+                                        "confidence": 0.96,
+                                        "evidence": "3 fingers right arm",
+                                    }
+                                ],
+                                "points_a": 3,
+                                "points_b": 0,
+                                "advantages_a": 1,
+                                "advantages_b": 0,
+                                "penalties_a": 0,
+                                "penalties_b": 0,
+                                "winner": "A",
+                                "method": "points",
+                                "audit_notes": "Clean pass confirmed.",
+                            }
+                        ),
+                    }
+                ],
+            }
+
+    class _FakeClient:
+        files = _FakeFiles()
+        interactions = _FakeInteractions()
+
+    monkeypatch.setattr(mod, "download_masked_gcs_video", _fake_dl)
+    monkeypatch.setattr(mod, "prepare_mode_b_video", _fake_prep)
+
+    # Zero-leakage check: heldout or raw.mp4 must raise immediately
+    with pytest.raises(ValueError, match="heldout|calibration"):
+        run_single_match_tier3_carbon(
+            _sample_record(split="heldout"),
+            _sample_cv_evidence(),
+            [],
+            [],
+            cache_dir=tmp_path,
+            client=_FakeClient(),
+        )
+
+    rec = _sample_record(match_id="fac_t3_mock_01")
+    guard = BudgetGuard(max_budget_usd=10.0)
+    res1 = run_single_match_tier3_carbon(
+        rec,
+        _sample_cv_evidence(),
+        [],
+        [],
+        cache_dir=tmp_path,
+        client=_FakeClient(),
+        budget_guard=guard,
+    )
+    assert res1["from_cache"] is False
+    assert res1["model"] == CARBON_MODEL_ID
+    assert sum_event_points(res1["sanitized_events"]) == (3, 0)
+    assert create_calls[0]["input"][0]["processing"] == "agentic"
+    assert deleted_files == ["files/t3_abc"]
+    assert guard.call_count == 1
+
+    # Second call hits atomic cache with zero new API calls
+    res2 = run_single_match_tier3_carbon(
+        rec,
+        _sample_cv_evidence(),
+        [],
+        [],
+        cache_dir=tmp_path,
+        client=_FakeClient(),
+        budget_guard=guard,
+    )
+    assert res2["from_cache"] is True
+    assert len(create_calls) == 1
+    assert guard.call_count == 1
