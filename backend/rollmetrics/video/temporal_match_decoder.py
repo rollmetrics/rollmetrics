@@ -56,6 +56,20 @@ P6_FEAT_DIM = 13
 SG_FEAT_DIM = 12
 VAL_FEAT_DIM = 26
 BURST_STATS_DIM = 10
+STATE_CTX_FEAT_DIM = 10
+STATE_CTX_VAL_IDX: tuple[int, ...] = (0, 1, 2, 3, 4, 9)
+STATE_CTX_VAL_DIM = len(STATE_CTX_VAL_IDX)
+
+BLIND_STATE_KEYFRAME_REASONS: frozenset[str] = frozenset({
+    "match_start",
+    "fx2_change_point",
+    "quiet_interval_fill",
+    "periodic",
+    "uniform",
+})
+_BLIND_GUARD_STATES: frozenset[str] = frozenset({"open_guard", "closed_guard", "half_guard", "guard"})
+_BLIND_PIN_STATES: frozenset[str] = frozenset({"side_control", "knee_on_belly", "mount", "back_control"})
+_BLIND_GROUND_STATES: frozenset[str] = _BLIND_GUARD_STATES | _BLIND_PIN_STATES | {"turtle"}
 
 # Pillar 4 (Learned Athlete-Position & Transition Channel) and Pillar 7 (Replay/Cutaway Coverage Guard)
 P4_FEAT_DIM = 24
@@ -1379,6 +1393,165 @@ class CandidateRaiseEpisode:
     is_occluded_pos_candidate: bool = False
     top_slot_sign: int = 0
     burst_stats: np.ndarray = field(default_factory=lambda: np.zeros(BURST_STATS_DIM, dtype=np.float32))
+    state_ctx_feats: np.ndarray = field(default_factory=lambda: np.zeros(STATE_CTX_FEAT_DIM, dtype=np.float32))
+
+
+def extract_blind_state_changes_from_decoded_frames(
+    decoded_frames: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Re-derives strictly blind positional state transitions from `decoded_frames`.
+
+    Ignores GT-anchored keyframes (`pre_score`, `at_score`, etc.) by keeping ONLY
+    keyframes whose `reason` is in `BLIND_STATE_KEYFRAME_REASONS`, matching blind
+    inference deployment with zero timestamp leakage.
+    """
+    if not decoded_frames:
+        return []
+    blind = [
+        f for f in decoded_frames
+        if str(f.get("reason") or "").strip().lower() in BLIND_STATE_KEYFRAME_REASONS
+    ]
+    blind.sort(key=lambda f: float(f.get("t_sec", 0.0)))
+    out: list[dict[str, Any]] = []
+    for i in range(1, len(blind)):
+        prev_f = blind[i - 1]
+        curr_f = blind[i]
+        prev_s = str(prev_f.get("state") or "").strip().lower()
+        curr_s = str(curr_f.get("state") or "").strip().lower()
+        prev_top = str(prev_f.get("top_side") or "").strip().lower()
+        curr_top = str(curr_f.get("top_side") or "").strip().lower()
+        if not prev_s or not curr_s:
+            continue
+        tr_type: str | None = None
+        if curr_s == "standing" and prev_s in _BLIND_GROUND_STATES:
+            tr_type = "reset"
+        elif prev_s == "standing" and curr_s in _BLIND_GUARD_STATES:
+            tr_type = "guard_pull"
+        elif prev_s == "standing" and curr_s in (_BLIND_PIN_STATES | {"turtle"}):
+            tr_type = "takedown"
+        elif prev_s in _BLIND_PIN_STATES and curr_s in (_BLIND_GUARD_STATES | {"turtle"}):
+            tr_type = "escape"
+        elif prev_s in _BLIND_GUARD_STATES and curr_s in _BLIND_PIN_STATES:
+            tr_type = "guard_pass"
+        elif curr_s == "mount" and prev_s != "mount":
+            tr_type = "mount_entry"
+        elif curr_s == "back_control" and prev_s != "back_control":
+            tr_type = "back_take"
+        elif (
+            prev_s in _BLIND_GUARD_STATES
+            and curr_s in _BLIND_GUARD_STATES
+            and prev_top in ("left_athlete", "right_athlete")
+            and curr_top in ("left_athlete", "right_athlete")
+            and prev_top != curr_top
+        ):
+            tr_type = "sweep"
+        elif prev_s != curr_s:
+            tr_type = "position_shift"
+        if tr_type is None:
+            continue
+        try:
+            conf = float(curr_f.get("confidence", 0.0))
+        except (TypeError, ValueError):
+            conf = 0.0
+        out.append({
+            "t_sec": float(curr_f.get("t_sec", 0.0)),
+            "from_state": prev_s,
+            "to_state": curr_s,
+            "transition_type": tr_type,
+            "confidence": float(np.clip(conf, 0.0, 1.0)) if np.isfinite(conf) else 0.0,
+            "reason": str(curr_f.get("reason") or ""),
+        })
+    return out
+
+
+def compute_episode_state_context_features(
+    t0: float,
+    t1: float,
+    state_changes: list[dict[str, Any]] | None = None,
+    *,
+    resolution_height: int | None = None,
+    age_group: str | None = None,
+    camera_angle_bucket: str | None = None,
+    lookback_sec: float = 12.0,
+    lookahead_sec: float = 3.0,
+) -> np.ndarray:
+    """Computes 10-d positional state-change and video-metadata context features for `[t0, t1]`.
+
+    Feature layout:
+      [0] has_takedown_near      in [t0 - lookback_sec, t1 + lookahead_sec]
+      [1] has_sweep_near
+      [2] has_guard_pass_near
+      [3] has_mount_near         (`mount_entry` or `mount`)
+      [4] has_back_take_near
+      [5] has_reset_near
+      [6] is_720p                (resolution_height <= 720)
+      [7] is_kids                (age_group == "kids")
+      [8] is_elevated_wide       (camera_angle_bucket == "elevated_wide")
+      [9] max_transition_conf    (max confidence among nearby transitions, else 0.0)
+    """
+    out = np.zeros(STATE_CTX_FEAT_DIM, dtype=np.float32)
+    win_lo = float(t0) - float(lookback_sec)
+    win_hi = float(t1) + float(lookahead_sec)
+    max_conf = 0.0
+    for sc in state_changes or ():
+        try:
+            t_sc = float(sc.get("t_sec", -1e9))
+        except (TypeError, ValueError):
+            continue
+        if not (win_lo <= t_sc <= win_hi):
+            continue
+        tt = str(sc.get("transition_type") or sc.get("event") or "").strip().lower()
+        if tt == "takedown":
+            out[0] = 1.0
+        elif tt == "sweep":
+            out[1] = 1.0
+        elif tt == "guard_pass":
+            out[2] = 1.0
+        elif tt in ("mount_entry", "mount"):
+            out[3] = 1.0
+        elif tt == "back_take":
+            out[4] = 1.0
+        elif tt == "reset":
+            out[5] = 1.0
+        try:
+            conf = float(sc.get("confidence", 0.0))
+        except (TypeError, ValueError):
+            conf = 0.0
+        if np.isfinite(conf) and conf > max_conf:
+            max_conf = conf
+
+    if resolution_height is not None and int(resolution_height) <= 720:
+        out[6] = 1.0
+    if str(age_group or "").strip().lower() == "kids":
+        out[7] = 1.0
+    if str(camera_angle_bucket or "").strip().lower() == "elevated_wide":
+        out[8] = 1.0
+    out[9] = float(np.clip(max_conf, 0.0, 1.0))
+    return out
+
+
+def attach_state_context_to_episodes(
+    episodes: list[CandidateRaiseEpisode],
+    state_changes: list[dict[str, Any]] | None = None,
+    *,
+    resolution_height: int | None = None,
+    age_group: str | None = None,
+    camera_angle_bucket: str | None = None,
+    lookback_sec: float = 12.0,
+    lookahead_sec: float = 3.0,
+) -> None:
+    """Populates `ep.state_ctx_feats` in-place for every candidate episode in a bout."""
+    for ep in episodes:
+        ep.state_ctx_feats = compute_episode_state_context_features(
+            ep.t0,
+            ep.t1,
+            state_changes,
+            resolution_height=resolution_height,
+            age_group=age_group,
+            camera_angle_bucket=camera_angle_bucket,
+            lookback_sec=lookback_sec,
+            lookahead_sec=lookahead_sec,
+        )
 
 
 def _slice_for_time(t: np.ndarray, t_lo: float, t_hi: float, fallback_idx: int) -> slice:
@@ -2695,6 +2868,8 @@ class NumpyTemporalEpisodeClassifier:
         use_p7 = bool(self.meta.get("use_p7", False))
         use_p7_raw_tab = bool(self.meta.get("use_p7_raw_tab", False))
         use_burst_stats = bool(self.meta.get("use_burst_stats", False))
+        use_state_ctx = bool(self.meta.get("use_state_ctx", False))
+        use_state_ctx_val = bool(self.meta.get("use_state_ctx_val", False))
         use_tcn = bool(self.meta.get("use_tcn", True))
         emb_dim = int(self.meta.get("emb_dim", 0))
         p4_head_dim = int(self.meta.get("p4_head_dim", 0))
@@ -2723,6 +2898,8 @@ class NumpyTemporalEpisodeClassifier:
                 parts_ep.append(ep.p7_feats)
             if use_burst_stats:
                 parts_ep.append(ep.burst_stats)
+            if use_state_ctx:
+                parts_ep.append(ep.state_ctx_feats)
             tab_list.append(np.concatenate(parts_ep))
 
             sq = ep.seq if use_sg else ep.seq[:seq_base_ch]
@@ -2733,6 +2910,8 @@ class NumpyTemporalEpisodeClassifier:
             vf = ep.val_feats if use_sg else ep.val_feats[:21]
             if use_p4 and use_p4_raw_tab:
                 vf = np.concatenate([vf, ep.p4_val_feats])
+            if use_state_ctx and use_state_ctx_val:
+                vf = np.concatenate([vf, ep.state_ctx_feats[list(STATE_CTX_VAL_IDX)]])
             val_list.append(vf)
 
             if use_p4:
@@ -3395,6 +3574,8 @@ def score_bout_with_temporal_decoder(
     bf: BoutFeatures,
     classifier: NumpyTemporalEpisodeClassifier,
     settings: TemporalDecoderSettings | None = None,
+    *,
+    state_context: dict[str, Any] | None = None,
 ) -> tuple[CascadedMatchTally, dict[str, Any]]:
     """Scores one `BoutFeatures` instance end-to-end on CPU using `SoftIBJJFStateGraph` + TCN + Exact DP."""
     cfg = settings
@@ -3414,6 +3595,18 @@ def score_bout_with_temporal_decoder(
         merge_gap_sec=cfg.merge_gap_sec,
         include_occluded_transitions=cfg.include_occluded_transitions,
     )
+    if state_context is not None:
+        if "decoded_frames" in state_context:
+            sc_list = extract_blind_state_changes_from_decoded_frames(state_context.get("decoded_frames"))
+        else:
+            sc_list = state_context.get("state_changes")
+        attach_state_context_to_episodes(
+            episodes,
+            sc_list,
+            resolution_height=state_context.get("resolution_height"),
+            age_group=state_context.get("age_group"),
+            camera_angle_bucket=state_context.get("camera_angle_bucket"),
+        )
     p4_list = classifier.predict_episodes(episodes)
     default_thr = float(classifier.meta.get("event_threshold", 0.42))
     return build_tally_from_episode_posteriors(

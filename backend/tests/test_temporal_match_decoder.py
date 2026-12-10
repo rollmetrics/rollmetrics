@@ -1106,3 +1106,109 @@ def test_cluster_arm_episodes_ascending_combo_refractory_and_mount_to_back_legal
     ]
     adj_mb = apply_soft_state_graph_potentials(raw_mount_back, [ep0, ep_back], sg, dup_pin_discount=0.40)
     assert np.allclose(adj_mb[1]["p4"], raw_mount_back[1]["p4"], atol=1e-6)
+
+
+def test_state_context_features_and_classifier_backward_compat() -> None:
+    from rollmetrics.video.temporal_match_decoder import (
+        STATE_CTX_FEAT_DIM,
+        STATE_CTX_VAL_DIM,
+        attach_state_context_to_episodes,
+        compute_episode_state_context_features,
+        extract_blind_state_changes_from_decoded_frames,
+    )
+
+    # Strictly blind keyframe filtering must drop GT-anchored pre_score/at_score frames
+    decoded_mixed = [
+        {"t_sec": 5.0, "reason": "match_start", "state": "standing", "top_side": "neutral_or_standing", "confidence": 0.90},
+        {"t_sec": 30.0, "reason": "pre_score", "state": "open_guard", "top_side": "right_athlete", "confidence": 0.95},
+        {"t_sec": 33.0, "reason": "at_score", "state": "mount", "top_side": "right_athlete", "confidence": 0.99},
+        {"t_sec": 50.0, "reason": "fx2_change_point", "state": "side_control", "top_side": "right_athlete", "confidence": 0.85},
+        {"t_sec": 80.0, "reason": "quiet_interval_fill", "state": "standing", "top_side": "neutral_or_standing", "confidence": 0.88},
+    ]
+    blind_trs = extract_blind_state_changes_from_decoded_frames(decoded_mixed)
+    assert len(blind_trs) == 2
+    assert blind_trs[0]["transition_type"] == "takedown"  # standing -> side_control (skipping pre_score/at_score!)
+    assert blind_trs[0]["t_sec"] == 50.0
+    assert blind_trs[1]["transition_type"] == "reset"
+    assert blind_trs[1]["t_sec"] == 80.0
+    assert all(tr["reason"] not in ("pre_score", "at_score") for tr in blind_trs)
+
+    state_changes = [
+        {"t_sec": 88.0, "transition_type": "takedown", "confidence": 0.91},
+        {"t_sec": 95.0, "transition_type": "guard_pass", "confidence": 0.82},
+        {"t_sec": 103.5, "transition_type": "mount_entry", "confidence": 0.77},
+        {"t_sec": 115.0, "transition_type": "back_take", "confidence": 0.99},  # outside [88, 105]
+    ]
+    vec = compute_episode_state_context_features(
+        100.0,
+        102.0,
+        state_changes,
+        resolution_height=720,
+        age_group="kids",
+        camera_angle_bucket="elevated_wide",
+    )
+    assert vec.shape == (STATE_CTX_FEAT_DIM,)
+    assert vec[0] == 1.0  # has_takedown_near (100 - 12 = 88.0)
+    assert vec[1] == 0.0  # has_sweep_near
+    assert vec[2] == 1.0  # has_guard_pass_near
+    assert vec[3] == 1.0  # has_mount_near (102 + 3 = 105.0 >= 103.5)
+    assert vec[4] == 0.0  # has_back_take_near (115.0 outside window)
+    assert vec[5] == 0.0  # has_reset_near
+    assert vec[6] == 1.0  # is_720p
+    assert vec[7] == 1.0  # is_kids
+    assert vec[8] == 1.0  # is_elevated_wide
+    assert abs(float(vec[9]) - 0.91) < 1e-5
+
+    empty_vec = compute_episode_state_context_features(10.0, 11.0, None, resolution_height=1080, age_group="adult_master")
+    assert np.allclose(empty_vec, np.zeros(STATE_CTX_FEAT_DIM, dtype=np.float32))
+
+    # End-to-end backward compatibility (use_state_ctx=False) and forward compatibility (use_state_ctx=True)
+    bf = _build_synthetic_bout()
+    episodes, _ = extract_candidate_episodes(bf.arrays, bf.frame_hw, fps=6.0)
+    attach_state_context_to_episodes(
+        episodes,
+        [{"t_sec": float(episodes[0].t0) - 2.0, "transition_type": "sweep", "confidence": 0.88}],
+        resolution_height=720,
+        age_group="kids",
+        camera_angle_bucket="matside_low",
+    )
+    assert episodes[0].state_ctx_feats[1] == 1.0
+    assert episodes[0].state_ctx_feats[6] == 1.0
+    assert episodes[0].state_ctx_feats[7] == 1.0
+
+    base_clf = _make_dummy_classifier()
+    p_base = base_clf.predict_episodes(episodes)
+    assert len(p_base) == len(episodes)
+
+    # Expand classifier weights to include state_ctx_feats in tab and val heads
+    w = {k: v.copy() for k, v in base_clf.weights.items()}
+    old_tab_dim = w["tab_mu"].shape[-1]
+    w["tab_mu"] = np.concatenate([w["tab_mu"], np.zeros((1, STATE_CTX_FEAT_DIM), dtype=np.float32)], axis=1)
+    w["tab_sd"] = np.concatenate([w["tab_sd"], np.ones((1, STATE_CTX_FEAT_DIM), dtype=np.float32)], axis=1)
+    h_dim = w["fc1_w"].shape[0]
+    w["fc1_w"] = np.concatenate(
+        [w["fc1_w"][:, :old_tab_dim], np.zeros((h_dim, STATE_CTX_FEAT_DIM), dtype=np.float32), w["fc1_w"][:, old_tab_dim:]],
+        axis=1,
+    )
+    w["fc_val_w"] = np.concatenate([w["fc_val_w"], np.zeros((3, STATE_CTX_VAL_DIM), dtype=np.float32)], axis=1)
+    meta = dict(base_clf.meta)
+    meta["use_state_ctx"] = True
+    meta["use_state_ctx_val"] = True
+    ctx_clf = NumpyTemporalEpisodeClassifier(weights=w, meta=meta)
+    p_ctx = ctx_clf.predict_episodes(episodes)
+    assert len(p_ctx) == len(episodes)
+    for a, b in zip(p_base, p_ctx):
+        assert np.allclose(a, b, atol=1e-5)
+
+    tally, extras = score_bout_with_temporal_decoder(
+        bf,
+        ctx_clf,
+        state_context={
+            "state_changes": [{"t_sec": 3.0, "transition_type": "takedown", "confidence": 0.85}],
+            "resolution_height": 720,
+            "age_group": "kids",
+            "camera_angle_bucket": "elevated_wide",
+        },
+    )
+    assert tally.frames_processed == bf.n_frames
+    assert extras["n_episodes"] == len(episodes)

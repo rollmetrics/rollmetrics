@@ -48,6 +48,7 @@ from rollmetrics.video.temporal_match_decoder import (
     P7_INV4_DIM,
     SEQ_BASE_CHANNELS,
     SEQ_CHANNELS,
+    STATE_CTX_VAL_IDX,
     CandidateRaiseEpisode,
     NumpyTemporalEpisodeClassifier,
     SoftIBJJFStateGraph,
@@ -57,6 +58,7 @@ from rollmetrics.video.temporal_match_decoder import (
     apply_logit_calibration,
     apply_pillar7_coverage_guard,
     apply_soft_state_graph_potentials,
+    attach_state_context_to_episodes,
     build_bout_p4_head_inputs,
     build_bout_p7_head_inputs,
     build_tally_from_episode_posteriors,
@@ -491,13 +493,23 @@ def build_unlabeled_feature_cache(
     use_sg: bool,
     use_burst_stats: bool,
     pose_mp_only: bool,
+    use_state_ctx: bool = False,
+    use_state_ctx_val: bool = False,
 ) -> dict[str, Any]:
     """Pre-extracts dense NumPy arrays for unlabeled self-training episodes once across all CV folds."""
     all_eps = [ep for b in st_bouts for ep in b["episodes"]]
     if not all_eps:
         return {"n": 0}
     feats = [
-        _featurize_episode(ep, use_p6=use_p6, use_sg=use_sg, use_burst_stats=use_burst_stats, pose_mp_only=pose_mp_only)
+        _featurize_episode(
+            ep,
+            use_p6=use_p6,
+            use_sg=use_sg,
+            use_burst_stats=use_burst_stats,
+            pose_mp_only=pose_mp_only,
+            use_state_ctx=use_state_ctx,
+            use_state_ctx_val=use_state_ctx_val,
+        )
         for ep in all_eps
     ]
     tab_raw = np.stack([f[0] for f in feats]).astype(np.float32)
@@ -538,9 +550,19 @@ def build_unlabeled_feature_cache(
     }
 
 
+def _resolve_npz_from_dirs(row: dict[str, Any], cache_dir: Path | list[Path]) -> Path:
+    if isinstance(cache_dir, list):
+        for cd in cache_dir:
+            p = resolve_bout_npz_path(row, cd)
+            if p.is_file():
+                return p
+        raise FileNotFoundError(f"Could not locate features.npz for {row.get('match_id')} in {cache_dir}")
+    return resolve_bout_npz_path(row, cache_dir)
+
+
 def prepare_bout_record(
     row: dict[str, Any],
-    cache_dir: Path,
+    cache_dir: Path | list[Path],
     *,
     refined_evs_map: dict[str, list[dict[str, Any]]] | None = None,
     merge_gap_sec: float = 1.6,
@@ -548,7 +570,7 @@ def prepare_bout_record(
     """Runs SoftIBJJFStateGraph + episode extraction and prepares legacy greedy + training HUD events."""
     mid = str(row["match_id"])
     t0 = time.perf_counter()
-    bf = fast_load_bout_features(resolve_bout_npz_path(row, cache_dir))
+    bf = fast_load_bout_features(_resolve_npz_from_dirs(row, cache_dir))
     fps = float(bf.meta.get("fps", 6.0))
     sg = SoftIBJJFStateGraph.run_on_arrays(bf.arrays, bf.frame_hw, fps=fps)
     p4_kin = compute_pillar4_kinematics(bf.arrays, bf.frame_hw, fps=fps)
@@ -564,24 +586,60 @@ def prepare_bout_record(
         include_occluded_transitions=False,
     )
     occ_episodes = extract_occluded_position_episodes(bf.arrays, bf.frame_hw, fps, sg, p4_kin, p7_cov, episodes)
+    state_changes = row.get("state_changes")
+    res_h = row.get("resolution_height") or _row_video_height(row)
+    age_grp = row.get("age_group")
+    cam_bkt = row.get("camera_angle_bucket")
+    if state_changes is not None or res_h is not None or age_grp is not None or cam_bkt is not None:
+        attach_state_context_to_episodes(
+            episodes,
+            state_changes,
+            resolution_height=int(res_h) if res_h is not None else None,
+            age_group=str(age_grp) if age_grp is not None else None,
+            camera_angle_bucket=str(cam_bkt) if cam_bkt is not None else None,
+        )
+        attach_state_context_to_episodes(
+            occ_episodes,
+            state_changes,
+            resolution_height=int(res_h) if res_h is not None else None,
+            age_group=str(age_grp) if age_grp is not None else None,
+            camera_angle_bucket=str(cam_bkt) if cam_bkt is not None else None,
+        )
     prep_sec = time.perf_counter() - t0
 
     off = float(row.get("start_sec", 0.0))
-    gt_d = row["ground_truth"]
-    ga, gb = int(gt_d["points_a"]), int(gt_d["points_b"])
-    gt_evs = sorted(
-        [
-            {
-                "t": float(g["video_sec"]) - off,
-                "side": g.get("athlete") or g.get("side"),
-                "value": int(g["pts_delta"]),
-                "merged": int(g["pts_delta"]) not in (2, 3, 4),
-            }
-            for g in (gt_d.get("timeline_events") or [])
-            if g.get("pts_delta", 0) > 0
-        ],
-        key=lambda x: x["t"],
-    )
+    if "ground_truth" in row and isinstance(row["ground_truth"], dict):
+        gt_d = row["ground_truth"]
+        ga, gb = int(gt_d["points_a"]), int(gt_d["points_b"])
+        gt_evs = sorted(
+            [
+                {
+                    "t": float(g["video_sec"]) - off,
+                    "side": g.get("athlete") or g.get("side"),
+                    "value": int(g["pts_delta"]),
+                    "merged": int(g["pts_delta"]) not in (2, 3, 4),
+                }
+                for g in (gt_d.get("timeline_events") or [])
+                if g.get("pts_delta", 0) > 0
+            ],
+            key=lambda x: x["t"],
+        )
+    else:
+        ga = int(row.get("final_points_a", row.get("in_clip_verified_points_a", 0)))
+        gb = int(row.get("final_points_b", row.get("in_clip_verified_points_b", 0)))
+        gt_evs = sorted(
+            [
+                {
+                    "t": float(g["t_sec"]),
+                    "side": g.get("side") or g.get("athlete"),
+                    "value": int(g["value"]),
+                    "merged": bool(g.get("merged", False)) or int(g["value"]) not in (2, 3, 4),
+                }
+                for g in (row.get("scoring_moments") or [])
+                if str(g.get("kind", "points")) == "points" and int(g.get("value", 0)) > 0
+            ],
+            key=lambda x: x["t"],
+        )
     train_hud_evs = (
         refined_evs_map[mid]
         if (refined_evs_map is not None and mid in refined_evs_map and sum(x["value"] for x in refined_evs_map[mid]) == ga + gb)
@@ -1713,6 +1771,8 @@ def _featurize_episode(
     use_p4_raw: bool = False,
     use_p7_raw: bool = False,
     use_burst_stats: bool = False,
+    use_state_ctx: bool = False,
+    use_state_ctx_val: bool = False,
     pose_mp_only: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     core = ep.core_feats.copy()
@@ -1729,6 +1789,8 @@ def _featurize_episode(
         sq = np.concatenate([sq, ep.p7_seq], axis=0)
     if use_p4_raw:
         vf = np.concatenate([vf, ep.p4_val_feats])
+    if use_state_ctx and use_state_ctx_val:
+        vf = np.concatenate([vf, ep.state_ctx_feats[list(STATE_CTX_VAL_IDX)]])
     parts = [core]
     if use_p6:
         parts.append(ep.p6_feats)
@@ -1741,6 +1803,8 @@ def _featurize_episode(
     if use_burst_stats:
         bs = np.zeros(BURST_STATS_DIM, dtype=np.float32) if pose_mp_only else ep.burst_stats.copy()
         parts.append(bs)
+    if use_state_ctx:
+        parts.append(ep.state_ctx_feats.copy())
     return np.concatenate(parts), sq, vf
 
 
@@ -1935,6 +1999,8 @@ def _fit_neural_members_on_bouts(
     epochs: int,
     seed: int,
     use_burst_stats: bool = False,
+    use_state_ctx: bool = False,
+    use_state_ctx_val: bool = False,
     diverse_ens_specs: bool = False,
     under_count_weight: float = 1.0,
     dp_l1_weight: float = 0.18,
@@ -1958,7 +2024,15 @@ def _fit_neural_members_on_bouts(
 
     tr_eps = [ep for b in tr_bouts for ep in b["episodes"]]
     featurized = [
-        _featurize_episode(ep, use_p6=use_p6, use_sg=use_sg, use_burst_stats=use_burst_stats, pose_mp_only=pose_mp_only)
+        _featurize_episode(
+            ep,
+            use_p6=use_p6,
+            use_sg=use_sg,
+            use_burst_stats=use_burst_stats,
+            use_state_ctx=use_state_ctx,
+            use_state_ctx_val=use_state_ctx_val,
+            pose_mp_only=pose_mp_only,
+        )
         for ep in tr_eps
     ]
     x_tr_raw = np.stack([f[0] for f in featurized]).astype(np.float32)
@@ -2063,14 +2137,17 @@ def _fit_neural_members_on_bouts(
     gt_b_t = torch.tensor([int(b["gb"]) for b in tr_bouts], dtype=torch.long, device=device)
     gt_max_t = torch.tensor([float(max(b["ga"], b["gb"])) for b in tr_bouts], dtype=torch.float32, device=device)
     gt_min_t = torch.tensor([float(min(b["ga"], b["gb"])) for b in tr_bouts], dtype=torch.float32, device=device)
-    ep_domain_w = np.where(ep_is_extra, float(extra_train_weight), 1.0).astype(np.float32)
+    bout_w_list = [
+        float(b.get("sample_weight", 1.0)) * (float(extra_train_weight) if b.get("is_extra_train", False) else 1.0)
+        for b in tr_bouts
+    ]
+    ep_domain_w = np.array(
+        [bout_w_list[bi] for bi, b in enumerate(tr_bouts) for _ in b["episodes"]],
+        dtype=np.float32,
+    )
     bout_w_t: torch.Tensor | None = (
-        torch.tensor(
-            [float(extra_train_weight) if b.get("is_extra_train", False) else 1.0 for b in tr_bouts],
-            dtype=torch.float32,
-            device=device,
-        )
-        if extra_train_weight != 1.0
+        torch.tensor(bout_w_list, dtype=torch.float32, device=device)
+        if any(abs(w - 1.0) > 1e-6 for w in bout_w_list)
         else None
     )
 
@@ -2647,6 +2724,8 @@ def _fit_neural_members_on_bouts(
         "use_p7_raw_tab": False,
         "p7_head_dim": eff_p7_head_dim,
         "use_burst_stats": use_burst_stats,
+        "use_state_ctx": use_state_ctx,
+        "use_state_ctx_val": use_state_ctx_val,
         "use_tcn": use_tcn,
         "n_members": n_members,
         "ensemble_avg_mode": ensemble_avg_mode,
@@ -2684,6 +2763,8 @@ def fit_single_model(
     epochs: int = 60,
     seed: int = 42,
     use_burst_stats: bool = False,
+    use_state_ctx: bool = False,
+    use_state_ctx_val: bool = False,
     diverse_ens_specs: bool = False,
     under_count_weight: float = 1.0,
     dp_l1_weight: float = 0.18,
@@ -2724,6 +2805,8 @@ def fit_single_model(
         epochs=epochs,
         seed=seed,
         use_burst_stats=use_burst_stats,
+        use_state_ctx=use_state_ctx,
+        use_state_ctx_val=use_state_ctx_val,
         diverse_ens_specs=diverse_ens_specs,
         under_count_weight=under_count_weight,
         dp_l1_weight=dp_l1_weight,
@@ -2900,6 +2983,8 @@ def run_oof_cv(
     epochs: int = 60,
     seed: int = 42,
     use_burst_stats: bool = False,
+    use_state_ctx: bool = False,
+    use_state_ctx_val: bool = False,
     diverse_ens_specs: bool = False,
     under_count_weight: float = 1.0,
     dp_l1_weight: float = 0.18,

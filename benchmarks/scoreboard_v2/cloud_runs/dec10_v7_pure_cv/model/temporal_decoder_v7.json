@@ -1,0 +1,94 @@
+{
+  "cal_alpha": 1.0,
+  "cal_beta": 0.0,
+  "dec10_blind_state_keyframes_only": true,
+  "dec10_locked_heldout_overlap": 0,
+  "dec10_matside_count": 952,
+  "dec10_state_ctx_meta_only": false,
+  "dec10_train_cal_count": 410,
+  "dec10_train_cal_streams": 50,
+  "dec10_v7_winner": "v7a",
+  "decoder": "joint_bayes",
+  "emb_dim": 8,
+  "emb_mode": "sup8",
+  "ensemble_avg_mode": "postcal_median",
+  "event_threshold": 0.452,
+  "member_cals": [
+    [
+      1.15,
+      0.2,
+      0.08
+    ],
+    [
+      0.95,
+      0.6,
+      0.08
+    ],
+    [
+      0.95,
+      0.8,
+      0.08
+    ],
+    [
+      0.95,
+      0.6,
+      0.08
+    ],
+    [
+      1.15,
+      0.8,
+      0.08
+    ]
+  ],
+  "member_dilations": [
+    [
+      1,
+      2,
+      4
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      3,
+      6
+    ],
+    [
+      1,
+      2,
+      4
+    ],
+    [
+      1,
+      2,
+      5
+    ]
+  ],
+  "model": "temporal_decoder_v3",
+  "n_members": 5,
+  "occ_q_scale": 0.0,
+  "p4_head_dim": 4,
+  "p4_val_uncert_gate": false,
+  "p7_guard_strength": 0.0,
+  "p7_head_dim": 0,
+  "pose_mp_only": false,
+  "q_floor": 0.08,
+  "seq_base_channels": 16,
+  "use_burst_stats": false,
+  "use_oof_cal": true,
+  "use_p4": true,
+  "use_p4_occluded": false,
+  "use_p4_raw_tab": false,
+  "use_p4_tcn": false,
+  "use_p6": true,
+  "use_p7": false,
+  "use_p7_raw_tab": false,
+  "use_sg": true,
+  "use_state_ctx": false,
+  "use_state_ctx_val": false,
+  "use_tcn": true,
+  "val_residual_scale": 0.55
+}
