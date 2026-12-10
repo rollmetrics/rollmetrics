@@ -16,7 +16,7 @@ Use this workflow to build or update versioned IBJJF + CTA hybrid SQLite indexes
      .venv/bin/rollmetrics index build --version v0.1.0
      ```
    - Add `--embed-cloud` when `GEMINI_API_KEY` is configured to compute `gemini-embedding-2` (`output_dimensionality=768`) embeddings; omit `--embed-cloud` for deterministic offline 768-d n-gram vectors.
-   - Verify `knowledge_base/versions/<version>/manifest.json` contains non-zero `ibjjf` and `cta` document counts and matching SHA256 checksums for `ibjjf_rules.jsonl`, `cta_curriculum.jsonl`, and `index.sqlite`.
+   - Verify `knowledge_base/versions/<version>/manifest.json` contains non-zero `ibjjf` and `osjj_roadmap` document counts and matching SHA256 checksums for `ibjjf_rules.jsonl`, `osjj_roadmap_curriculum.jsonl`, and `index.sqlite`.
 
 2. **Import Private Academy or Curriculum Notes**
    - Drop local Markdown, JSON, or transcript files into a source directory and create a new immutable index version without mutating `v0.1.0`:

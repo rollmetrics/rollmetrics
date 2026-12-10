@@ -387,154 +387,41 @@ def test_render_ref_ablated_clip_modes_and_missing_ffmpeg(tmp_path: Path, monkey
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("title", "expected"),
-    [
-        ("Closed Guard Armbar", "closed_guard"),
-        ("Close Guard Sweep", "closed_guard"),
-        ("Half Guard Underhook Pass", "half_guard"),
-        ("Side Control Escape", "side_control"),
-        ("Knee on Belly Control", "side_control"),
-        ("North South Kimura", "side_control"),
-        ("Back Attack RNC", "back_control"),
-        ("Back Escape Details", "back_control"),
-        ("Collar Choke Escape", "back_control"),
-        ("Turtle Breakdown", "turtle"),
-        ("Darce Choke Finish", "turtle"),
-        ("Single Leg Takedown", "takedowns"),
-        ("DeLaRiva Berimbolo", "open_guard"),
-        ("50/50 Heel Hook", "open_guard"),
-        ("Omoplata Setup", "open_guard"),
-        ("Mount Escape Trap and Roll", "mount"),
-        ("General Grip Fighting Fundamentals", "closed_guard"),
-    ],
-)
-def test_infer_sterling_position_all_branches(title: str, expected: str) -> None:
-    assert cta_sources._infer_sterling_position(title) == expected
+def test_yt_timestamp_url_clamps_negative() -> None:
+    assert cta_sources.yt_timestamp_url("abc12345678", 45) == "https://www.youtube.com/watch?v=abc12345678&t=45s"
+    assert cta_sources.yt_timestamp_url("abc12345678", -10) == "https://www.youtube.com/watch?v=abc12345678&t=0s"
 
 
-def test_parse_sterling_curriculum_videos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    txt = tmp_path / "sterling.txt"
-    txt.write_text(
-        "malformed_line_without_pipes\n"
-        "vidDup | 3:00 | Half Guard Sweep\n"
-        "vidSkip | 2:30 | TRX Exercises Workout\n"
-        "vidGood | 5:15 | Half Guard ➡️ Mount Escape\n"
-        "vidHeel | 4:40 | 50/50 Heel Hook Entry\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(cta_sources, "SCRATCH_STERLING_TXT", txt)
-    seen = {"vidDup"}
-    docs = cta_sources._parse_sterling_curriculum_videos(seen)
-    assert [d.doc_id for d in docs] == ["cta-sterling-vidgood", "cta-sterling-vidheel"]
-    assert docs[0].position == "half_guard"
-    assert docs[0].section_or_belt == "white"
-    assert docs[1].position == "open_guard"
-    assert docs[1].section_or_belt == "adult_nogi_brown_black"
+def test_build_cta_corpus_runtime_only_and_env_jsonl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ROLLMETRICS_PRIVATE_CTA_JSONL", raising=False)
+    docs, meta = cta_sources.build_cta_corpus()
+    assert docs == []
+    assert meta == {"total_cta_docs": 0, "source": "private_runtime_only"}
 
+    missing = tmp_path / "missing.jsonl"
+    monkeypatch.setenv("ROLLMETRICS_PRIVATE_CTA_JSONL", str(missing))
+    docs_m, meta_m = cta_sources.build_cta_corpus()
+    assert docs_m == []
+    assert meta_m["source"] == "private_runtime_only"
 
-def test_parse_json3_transcript_chapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    subs_dir = tmp_path / "subs"
-    subs_dir.mkdir()
-    pad = " ".join(["control the posture and isolate the elbow with clean leverage"] * 8)
-
-    def _ev(start_ms: int, dur_ms: int, text: str) -> dict[str, Any]:
-        return {"tStartMs": start_ms, "dDurationMs": dur_ms, "segs": [{"utf8": text}]}
-
-    # Part 1: includes event without segs, bracketed cue, short chapter (<320 chars), and long chapter
-    (subs_dir / "4-7AYrBCOvQ.en.json3").write_text(
-        json.dumps(
-            {
-                "events": [
-                    {"tStartMs": 0, "dDurationMs": 1000},
-                    _ev(1000, 1000, "[Music]"),
-                    _ev(2000, 2000, "short intro"),
-                    _ev(20000, 5000, f"closed guard fundamentals {pad}"),
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    # Part 2: turtle, back_control, mount chapters
-    (subs_dir / "xp6xTVThYAo.en.json3").write_text(
-        json.dumps(
-            {
-                "events": [
-                    _ev(5000, 3000, f"turtle attack breakdown {pad}"),
-                    _ev(30000, 3000, f"back control hook and seat belt {pad}"),
-                    _ev(60000, 3000, f"top pressure grapevine {pad}"),
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    # Part 3: butterfly_guard (<720s), standing_pass (720..1589s), takedowns (>=2200s)
-    (subs_dir / "VWzT1iUMvEc.en.json3").write_text(
-        json.dumps(
-            {
-                "events": [
-                    _ev(10000, 3000, f"butterfly elevation sweep {pad}"),
-                    _ev(800000, 3000, f"standing guard pass torreando {pad}"),
-                    _ev(2300000, 3000, f"single leg takedown finish {pad}"),
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(cta_sources, "SCRATCH_SUBS_DIR", subs_dir)
-    docs, files_parsed = cta_sources._parse_json3_transcript_chapters()
-    assert files_parsed == 3
-    assert len(docs) == 7
-    positions = [d.position for d in docs]
-    assert positions == [
-        "closed_guard",
-        "turtle",
-        "back_control",
-        "mount",
-        "butterfly_guard",
-        "standing_pass",
-        "takedowns",
-    ]
-
-
-def test_parse_caio_study_reel_chapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    missing = tmp_path / "missing_reel.json"
-    monkeypatch.setattr(cta_sources, "SCRATCH_CAIO_REEL_JSON", missing)
-    assert cta_sources._parse_caio_study_reel_chapters() == []
-
-    reel_path = tmp_path / "caio_reel_chapters.json"
-    reel_path.write_text(
-        json.dumps(
-            {
-                "chapters": [
-                    {
-                        "sec": 45,
-                        "time": "00:45",
-                        "ext": "Ch 1",
-                        "label": "Cross Collar Choke",
-                        "orig_label": "Modern JJ Part 1",
-                        "orig_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=45s",
-                    },
-                    {
-                        "sec": 190,
-                        "time": "03:10",
-                        "ext": "Ch 2",
-                        "label": "Hip Bump Sweep",
-                        "orig_label": "Modern JJ Part 1",
-                        "orig_url": "https://www.youtube.com/watch?v=4-7AYrBCOvQ&t=190s",
-                    },
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(cta_sources, "SCRATCH_CAIO_REEL_JSON", reel_path)
-    docs = cta_sources._parse_caio_study_reel_chapters()
-    assert len(docs) == 2
-    assert docs[0].doc_id == "cta-study-reel-ch1"
-    assert docs[0].timestamp_sec == 45
-    assert docs[1].doc_id == "cta-study-reel-ch2"
-    assert "lcvIIh9-DxM&t=190s" in docs[1].source_url
+    sample = {
+        "doc_id": "priv-doc-1",
+        "corpus": "cta",
+        "academy_id": "cta",
+        "title": "Private Closed Guard Note",
+        "section_or_belt": "white",
+        "position": "closed_guard",
+        "text": "Control posture and hip escape cleanly.",
+        "source_url": "local://private/note1",
+        "timestamp_sec": 12,
+        "tags": ["closed_guard"],
+        "metadata": {"min_belt": "white"},
+    }
+    jsonl_path = tmp_path / "private_cta.jsonl"
+    jsonl_path.write_text("\n" + json.dumps(sample) + "\n\n", encoding="utf-8")
+    monkeypatch.setenv("ROLLMETRICS_PRIVATE_CTA_JSONL", str(jsonl_path))
+    docs_env, meta_env = cta_sources.build_cta_corpus()
+    assert len(docs_env) == 1
+    assert docs_env[0].doc_id == "priv-doc-1"
+    assert meta_env["total_cta_docs"] == 1
+    assert meta_env["source"] == "private_jsonl_env"

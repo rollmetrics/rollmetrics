@@ -27,7 +27,7 @@ _YOUTUBE_JUMP_RE = re.compile(
     r"^https://(?:www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}&t=\d+s|youtu\.be/[A-Za-z0-9_-]{11}\?t=\d+)$"
 )
 _STRUCTURED_REF_RE = re.compile(
-    r"^(?:https://(?:drive\.google\.com/file/d/|caioterra\.com/lesson/|rollmetrics\.ca/api/academies/cta/videos/)|/api/academies/cta/videos/|gs://[a-z0-9._-]+/curriculum/videos/|local://bjj-curricula/)"
+    r"^(?:https://(?:drive\.google\.com/file/d/|rollmetrics\.ca/api/academies/cta/videos/)|/api/academies/cta/videos/|gs://[a-z0-9._-]+/curriculum/videos/|local://bjj-curricula/)"
 )
 
 
@@ -220,7 +220,7 @@ def _run_suite_3_cta_coaching(
             situation=str(q.get("situation", "")),
             belt=belt,
             top_k=3,
-            academy_id="cta",
+            academy_id=str(q.get("academy_id", "osjj-roadmap")),
         )
         got_ids = [str(r.get("doc_id", "")) for r in recs]
         expected_ids = {str(eid) for eid in q.get("expected_doc_ids", [])}

@@ -191,6 +191,8 @@ def test_idempotent_shard_merge_deduplicates_all_four_manifests(
         return True
 
     monkeypatch.setattr(H, "_gcs_download_file", _fake_dl)
+    if not TEMPLATES_PATH.is_file():
+        pytest.skip("Private scoreboard_v2 manifests not present in public checkout")
     rc = H.main(["--merge-gcs-shards", shards_prefix, "--out-dir", str(out_dir)])
     assert rc == 0
     assert state.dataset_path.read_text(encoding="utf-8") == snap_dataset
@@ -274,6 +276,8 @@ def test_stage_gcs_prefix_deletes_local_on_success_and_retains_on_failure(
         lambda _p: shutil._ntuple_diskusage(100 * 1024**3, 30 * 1024**3, 70 * 1024**3),
     )
 
+    if not TEMPLATES_PATH.is_file():
+        pytest.skip("Private scoreboard_v2 manifests not present in public checkout")
     rc = H.main(
         [
             "--queue",
@@ -458,6 +462,8 @@ def test_cloud_sharded_phase2_idempotent_resume_and_cleanup(
     monkeypatch.setattr(H, "_gcs_rm", _fake_gcs_rm)
     monkeypatch.setattr(H, "process_downloaded_stream", _fake_process)
 
+    if not TEMPLATES_PATH.is_file():
+        pytest.skip("Private scoreboard_v2 manifests not present in public checkout")
     rc = H.main(
         [
             "--templates",

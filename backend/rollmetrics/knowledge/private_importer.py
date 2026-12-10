@@ -237,11 +237,12 @@ def import_private_curriculum(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     # Seed from base version corpora if available; otherwise build fresh v0.1.0 corpora first
-    if not (base_dir / "ibjjf_rules.jsonl").exists() or not (base_dir / "cta_curriculum.jsonl").exists():
+    if not (base_dir / "ibjjf_rules.jsonl").exists():
         build_knowledge_index(version=base_version, knowledge_dir=kb_root, embed_cloud=False)
 
     ibjjf_docs = load_jsonl_documents(base_dir / "ibjjf_rules.jsonl")
     cta_docs = load_jsonl_documents(base_dir / "cta_curriculum.jsonl")
+    osjj_docs = load_jsonl_documents(base_dir / "osjj_roadmap_curriculum.jsonl")
 
     imported_docs: list[KnowledgeDocument] = []
     for file_path in sorted(src.rglob("*")):
@@ -270,7 +271,10 @@ def import_private_curriculum(
     merged_cta_docs = list(by_id.values())
 
     write_jsonl_documents(target_dir / "ibjjf_rules.jsonl", ibjjf_docs)
-    write_jsonl_documents(target_dir / "cta_curriculum.jsonl", merged_cta_docs)
+    if merged_cta_docs:
+        write_jsonl_documents(target_dir / "cta_curriculum.jsonl", merged_cta_docs)
+    if osjj_docs:
+        write_jsonl_documents(target_dir / "osjj_roadmap_curriculum.jsonl", osjj_docs)
 
     manifest = build_knowledge_index(
         version=target_version,

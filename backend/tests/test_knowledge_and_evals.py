@@ -23,7 +23,7 @@ from rollmetrics.evals.pricing import (
     get_model_pricing,
     register_model_pricing,
 )
-from rollmetrics.evals.runner import run_benchmark_suite
+from rollmetrics.evals.runner import _is_valid_coaching_rec_link, run_benchmark_suite
 from rollmetrics.knowledge.indexer import (
     EMBEDDING_DIM,
     build_knowledge_index,
@@ -69,7 +69,7 @@ def test_v0_1_0_disk_artifacts_and_manifest_sha256() -> None:
     assert manifest["counts"]["cta"] >= 60
     assert manifest["counts"]["total"] == manifest["counts"]["ibjjf"] + manifest["counts"]["cta"]
 
-    for fname in ("ibjjf_rules.jsonl", "cta_curriculum.jsonl", "index.sqlite"):
+    for fname in ("ibjjf_rules.jsonl", "osjj_roadmap_curriculum.jsonl", "index.sqlite"):
         fpath = ver_dir / fname
         assert fpath.exists(), f"{fname} missing in v0.1.0"
         assert sha256_file(fpath) == manifest["artifacts"][fname]["sha256"]
@@ -77,7 +77,7 @@ def test_v0_1_0_disk_artifacts_and_manifest_sha256() -> None:
     # Verify zero em-dashes across JSONL and eval JSON files
     for check_file in [
         ver_dir / "ibjjf_rules.jsonl",
-        ver_dir / "cta_curriculum.jsonl",
+        ver_dir / "osjj_roadmap_curriculum.jsonl",
         kb_dir / "evals" / "ibjjf_rule_cases.json",
         kb_dir / "evals" / "match_timelines.json",
         kb_dir / "evals" / "cta_coaching_queries.json",
@@ -98,47 +98,57 @@ def test_retriever_contracts_offline_and_position_filtering() -> None:
     assert manifest["version"] == "v0.1.0"
 
     # 1. General hybrid search returns typed KnowledgeHit objects
-    hits = retriever.search("closed guard overhook collar choke", corpus="all", top_k=5)
+    hits = retriever.search("closed guard deep cross collar choke", corpus="all", top_k=5)
     assert len(hits) == 5
     assert all(isinstance(h, KnowledgeHit) for h in hits)
     assert hits[0].corpus == "cta"
-    assert "overhook" in hits[0].title.lower() or "overhook" in hits[0].text.lower()
+    assert "collar" in hits[0].title.lower() or "collar" in hits[0].text.lower()
 
     # 2. Position-filtered search handles human-readable position labels cleanly
     assert canonicalize_position("Closed Guard Bottom") == "closed_guard"
-    hg_hits = retriever.search("underhook dogfight back take", corpus="cta", top_k=3, position="Half Guard")
+    hg_hits = retriever.search(
+        "knee shield underhook dogfight sweep",
+        corpus="cta",
+        top_k=3,
+        position="Half Guard",
+        academy_id="osjj-roadmap",
+    )
     assert hg_hits
     assert all(h.position == "half_guard" for h in hg_hits)
 
-    # 3. CTA positional recommendation contract + White Belt legality filter + YouTube jump-links
+    # 3. Public OSJJ positional recommendation contract + White Belt legality filter + YouTube jump-links
     recs = retriever.recommend_cta_for_position(
         position="Closed Guard",
-        situation="opponent stands up to break guard",
+        situation="classic scissor sweep hip out angle",
         belt="white",
         top_k=3,
+        academy_id="osjj-roadmap",
     )
     assert len(recs) == 3
+    assert YOUTUBE_TIMESTAMP_RE.match(recs[0]["source_url"])
+    assert isinstance(recs[0]["timestamp_sec"], int)
     for rec in recs:
         assert rec["corpus"] == "cta"
-        assert YOUTUBE_TIMESTAMP_RE.match(rec["source_url"])
-        assert isinstance(rec["timestamp_sec"], int)
+        assert _is_valid_coaching_rec_link(rec)
         assert "wristlock" not in rec["doc_id"].lower()
 
-    # Blue belt CAN receive wristlock when specifically asking for wristlock vs double biceps
+    # Blue belt CAN receive blue-belt modules while white belt filters them out
     blue_recs = retriever.recommend_cta_for_position(
-        position="closed_guard",
-        situation="goose neck wristlock double biceps",
+        position="half_guard",
+        situation="old school sweep pass trapped foot plan b roll through",
         belt="blue",
         top_k=3,
+        academy_id="osjj-roadmap",
     )
-    assert any("wristlock" in r["doc_id"] for r in blue_recs)
+    assert any("old-school-sweep" in r["doc_id"] for r in blue_recs)
     white_recs = retriever.recommend_cta_for_position(
-        position="closed_guard",
-        situation="goose neck wristlock double biceps",
+        position="half_guard",
+        situation="old school sweep pass trapped foot plan b roll through",
         belt="white",
         top_k=3,
+        academy_id="osjj-roadmap",
     )
-    assert all("wristlock" not in r["doc_id"] for r in white_recs)
+    assert all("old-school-sweep" not in r["doc_id"] for r in white_recs)
 
     # 4. IBJJF rule citation contract
     cites = retriever.cite_ibjjf_rule("IBJJF Art. 6.2.3 heel hook knee reaping nogi", top_k=2)
@@ -158,7 +168,7 @@ def test_private_curriculum_importer_creates_content_addressed_v0_2_0(tmp_path: 
         "## Side Control Frame Drill\nKeep near forearm in hip crease and shrimp wide to re-guard.\n",
         encoding="utf-8",
     )
-    (drop_dir / "caioterra_seminar.json").write_text(
+    (drop_dir / "academy_seminar.json").write_text(
         json.dumps(
             [
                 {
@@ -166,7 +176,7 @@ def test_private_curriculum_importer_creates_content_addressed_v0_2_0(tmp_path: 
                     "position": "open_guard",
                     "belt": "blue",
                     "timestamp_sec": 145,
-                    "source_url": "https://caioterra.com/library/baratoplata",
+                    "source_url": "https://example.com/library/baratoplata",
                     "text": "Thread forearm inside bicep when opponent defends triangle and rotate hip inward.",
                 }
             ]

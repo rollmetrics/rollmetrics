@@ -25,6 +25,8 @@ from rollmetrics.evals.scoreboard_bench.schema import OVERLAY_PRESETS, Normalize
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES_PATH = REPO_ROOT / "knowledge_base/evals/scoreboard_v2/factory_staging/hud_templates.json"
+if not TEMPLATES_PATH.is_file():
+    pytest.skip("Private scoreboard_v2 manifests not present in public checkout", allow_module_level=True)
 TEMPLATES: dict[str, Any] = json.loads(TEMPLATES_PATH.read_text())["templates"]
 
 

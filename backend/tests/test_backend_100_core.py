@@ -883,24 +883,10 @@ async def test_knowledge_and_video_100(tmp_path: Path, monkeypatch: pytest.Monke
     with pytest.raises(ValueError):
         acad_mod.add_academy_reference(settings, "cta", title="Title", text="")
 
-    # knowledge/cta_sources.py:656, 662, 667, 670, 710, 724, 802
-    assert cta_mod._infer_sterling_position("Mount Escape Fundamentals") == "mount"
-    monkeypatch.setattr(cta_mod, "SCRATCH_STERLING_TXT", tmp_path / "missing_sterling.txt")
-    assert cta_mod._parse_sterling_curriculum_videos(set()) == []
-    sterl = tmp_path / "sterling.txt"
-    sterl.write_text("badline\nvid1 | 3:00 | Mount drill\nvid1 | 3:00 | Dup\n", encoding="utf-8")
-    monkeypatch.setattr(cta_mod, "SCRATCH_STERLING_TXT", sterl)
-    assert len(cta_mod._parse_sterling_curriculum_videos(set())) == 1
-
-    monkeypatch.setattr(cta_mod, "SCRATCH_SUBS_DIR", tmp_path / "no_subs_dir")
-    assert cta_mod._parse_json3_transcript_chapters() == ([], 0)
-    empty_subs = tmp_path / "empty_subs"
-    empty_subs.mkdir()
-    monkeypatch.setattr(cta_mod, "SCRATCH_SUBS_DIR", empty_subs)
-    assert cta_mod._parse_json3_transcript_chapters() == ([], 0)
-
-    monkeypatch.setattr(cta_mod, "SCRATCH_CAIO_REEL_JSON", tmp_path / "no_reel.json")
-    assert cta_mod._parse_caio_study_reel_chapters() == []
+    # knowledge/cta_sources.py (runtime-only loader)
+    assert cta_mod.yt_timestamp_url("vid12345678", 15).endswith("t=15s")
+    monkeypatch.delenv("ROLLMETRICS_PRIVATE_CTA_JSONL", raising=False)
+    assert cta_mod.build_cta_corpus()[0] == []
     monkeypatch.undo()
 
     # knowledge/ibjjf_sources.py:695, 700, 704-706

@@ -183,8 +183,8 @@ def test_audit_bout_record_detects_bucket_b_and_bucket_c() -> None:
 def test_generated_audit_60_report_invariants() -> None:
     report_json = REPO_ROOT / "knowledge_base/evals/scoreboard_v2/audit_60_report.json"
     report_md = REPO_ROOT / "knowledge_base/evals/scoreboard_v2/audit_60_report.md"
-    assert report_json.exists()
-    assert report_md.exists()
+    if not (report_json.exists() and report_md.exists()):
+        pytest.skip("Private scoreboard_v2 manifests not present in public checkout")
 
     data = json.loads(report_json.read_text())
     assert data["heldout_accessed"] is False

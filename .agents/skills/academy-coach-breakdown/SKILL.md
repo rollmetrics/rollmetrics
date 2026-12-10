@@ -21,9 +21,9 @@ Use this workflow to analyze match footage or event timelines from an authentic 
    - **Double-Under Stack Prevention**: Uncross ankles early, flare knees wide, drive locked-arm collar frames into the opponent's clavicles, or pivot to a 90-degree shoulder clamp before the hips get loaded past vertical.
    - **Seated Wrestle-Up**: Secure the ankle or pant cuff below the knee first with head inside (forehead glued to sternum) rather than reaching over the back with head outside.
 
-3. **Attach Verified CTA Curriculum Timestamp Jump-Links**
+3. **Attach Verified Curriculum Timestamp Jump-Links**
    - Query `KnowledgeRetriever.recommend_cta_for_position(position, situation, belt)` or `GET /api/knowledge/search?corpus=cta&q=<query>` from the RollMetrics repo root.
-   - Include direct YouTube timestamp URLs (`https://www.youtube.com/watch?v=<id>&t=<sec>s`) from Caio Terra Modern Jiu-Jitsu and CTA Academy curriculum lessons.
+   - Include direct YouTube timestamp URLs (`https://www.youtube.com/watch?v=<id>&t=<sec>s`) from Open Source Jiu-Jitsu & Roadmap lessons and any configured private academy curriculum.
 
 4. **Render 3-Panel Pointer Boards & 0.4x Slow-Mo Clips**
    - Generate a 3-step freeze-frame pointer board (`t-1.5s`, `t`, `t+1.5s`) and smooth `0.4x` slow-motion clip for each decisive exchange:

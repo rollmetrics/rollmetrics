@@ -327,9 +327,9 @@ def build_knowledge_index(
     manifest_path = ver_dir / "manifest.json"
 
     sources_meta: dict[str, Any] = {}
-    if reuse_existing_jsonl and ibjjf_jsonl.exists() and cta_jsonl.exists():
+    if reuse_existing_jsonl and ibjjf_jsonl.exists():
         ibjjf_docs = load_jsonl_documents(ibjjf_jsonl)
-        cta_docs = load_jsonl_documents(cta_jsonl)
+        cta_docs = load_jsonl_documents(cta_jsonl) if cta_jsonl.exists() else []
         if osjj_jsonl.exists():
             osjj_docs = load_jsonl_documents(osjj_jsonl)
             osjj_meta: dict[str, Any] = {"reused_jsonl": True, "total_osjj_roadmap_docs": len(osjj_docs)}
@@ -338,7 +338,11 @@ def build_knowledge_index(
             write_jsonl_documents(osjj_jsonl, osjj_docs)
         sources_meta = {
             "ibjjf": {"reused_jsonl": True, "total_ibjjf_docs": len(ibjjf_docs)},
-            "cta": {"reused_jsonl": True, "total_cta_docs": len(cta_docs)},
+            "cta": (
+                {"reused_jsonl": True, "total_cta_docs": len(cta_docs)}
+                if cta_docs
+                else {"total_cta_docs": 0, "source": "private_runtime_only"}
+            ),
             "osjj_roadmap": osjj_meta,
         }
     else:
@@ -346,7 +350,8 @@ def build_knowledge_index(
         cta_docs, cta_meta = build_cta_corpus()
         osjj_docs, osjj_meta = build_osjj_roadmap_corpus()
         write_jsonl_documents(ibjjf_jsonl, ibjjf_docs)
-        write_jsonl_documents(cta_jsonl, cta_docs)
+        if cta_docs:
+            write_jsonl_documents(cta_jsonl, cta_docs)
         write_jsonl_documents(osjj_jsonl, osjj_docs)
         sources_meta = {"ibjjf": ibjjf_meta, "cta": cta_meta, "osjj_roadmap": osjj_meta}
 
@@ -383,18 +388,12 @@ def build_knowledge_index(
         version=version,
     )
 
-    artifacts = {
+    artifacts: dict[str, ArtifactEntry] = {
         "ibjjf_rules.jsonl": ArtifactEntry(
             filename="ibjjf_rules.jsonl",
             sha256=sha256_file(ibjjf_jsonl),
             size_bytes=ibjjf_jsonl.stat().st_size,
             record_count=len(ibjjf_docs),
-        ),
-        "cta_curriculum.jsonl": ArtifactEntry(
-            filename="cta_curriculum.jsonl",
-            sha256=sha256_file(cta_jsonl),
-            size_bytes=cta_jsonl.stat().st_size,
-            record_count=len(cta_docs),
         ),
         "osjj_roadmap_curriculum.jsonl": ArtifactEntry(
             filename="osjj_roadmap_curriculum.jsonl",
@@ -409,6 +408,13 @@ def build_knowledge_index(
             record_count=len(all_docs),
         ),
     }
+    if cta_docs and cta_jsonl.exists():
+        artifacts["cta_curriculum.jsonl"] = ArtifactEntry(
+            filename="cta_curriculum.jsonl",
+            sha256=sha256_file(cta_jsonl),
+            size_bytes=cta_jsonl.stat().st_size,
+            record_count=len(cta_docs),
+        )
 
     build_meta = {"sources": sources_meta}
     if extra_build_metadata:

@@ -458,7 +458,7 @@ class KnowledgeRetriever:
                     "source_url": hit.source_url,
                     "youtube_url": hit.source_url,
                     "timestamp_sec": hit.timestamp_sec,
-                    "instructor": str(hit.metadata.get("instructor", "Caio Terra")),
+                    "instructor": str(hit.metadata.get("instructor", "Academy Coach")),
                     "score": hit.score,
                     "metadata": hit.metadata,
                 }

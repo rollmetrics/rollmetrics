@@ -342,10 +342,9 @@ def import_ibjjf_adult_gi_global(
 
     ver_dir = cfg.knowledge_dir / "versions" / ver
     ibjjf_jsonl = ver_dir / "ibjjf_rules.jsonl"
-    cta_jsonl = ver_dir / "cta_curriculum.jsonl"
     osjj_jsonl = ver_dir / "osjj_roadmap_curriculum.jsonl"
 
-    if not (ibjjf_jsonl.is_file() and cta_jsonl.is_file() and osjj_jsonl.is_file()):
+    if not (ibjjf_jsonl.is_file() and osjj_jsonl.is_file()):
         build_knowledge_index(
             version=ver,
             knowledge_dir=cfg.knowledge_dir,

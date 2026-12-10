@@ -31,3 +31,11 @@ data/eval_media/
 # Large per-bout CV benchmark shards (summaries are committed)
 benchmarks/scoreboard_v2/cloud_runs/*/shards/
 benchmarks/scoreboard_v2/v22_cal_cloud_shards_c001/
+
+# Private academy curricula (stored in private GCS, never public git)
+knowledge_base/versions/*/cta_curriculum.jsonl
+
+# Benchmark manifests, pins, and Smoothcomp tournament caches (stored in private GCS / separate repo)
+knowledge_base/evals/scoreboard_v2/
+knowledge_base/evals/pins/
+benchmarks/scoreboard_v2/overnight_cv_neon_v24/cache/
