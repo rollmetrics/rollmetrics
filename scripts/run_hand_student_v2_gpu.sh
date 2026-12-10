@@ -99,6 +99,7 @@ if [[ "${RM_MODE}" != "rescore_only" ]]; then
   EXTRA_FLAGS=()
   if [[ "${RM_SKIP_VITB:-0}" == "1" ]]; then EXTRA_FLAGS+=(--skip-vitb); fi
   if [[ "${RM_SKIP_V1:-0}" == "1" ]]; then EXTRA_FLAGS+=(--skip-v1); fi
+  if [[ "${RM_CROP_SCALE_AUG:-0}" == "1" ]]; then EXTRA_FLAGS+=(--crop-scale-aug); fi
   if [[ -n "${RM_FORCE_BACKBONE:-}" ]]; then EXTRA_FLAGS+=(--force-backbone "${RM_FORCE_BACKBONE}"); fi
   python scripts/train_hand_student_v2.py \
     --data /tmp/v2_work/dataset_v2.npz \
@@ -130,7 +131,12 @@ echo "==> GPU job complete."
 EOF
 gcloud storage cp "${TMP_DIR}/run_remote.sh" "${GCS_BUNDLE_DIR}/run_remote.sh" >/dev/null
 
-ENV_VARS="RM_MODE=${MODE},RM_CODE_TAR_URI=${GCS_BUNDLE_DIR}/code.tar.gz,RM_IDS_URI=${GCS_BUNDLE_DIR}/cal254_ids.txt,RM_DATA_DIR=${GCS_DATA_DIR},RM_MODEL_DIR=${GCS_MODEL_DIR},RM_OVERLAY_DIR=${GCS_OVERLAY_DIR},RM_SKIP_VITB=${ROLLMETRICS_V2_SKIP_VITB:-0},RM_SKIP_V1=${ROLLMETRICS_V2_SKIP_V1:-0},RM_FORCE_BACKBONE=${ROLLMETRICS_V2_FORCE_BACKBONE:-}"
+if [[ "${ROLLMETRICS_V2_CROP_SCALE_AUG:-0}" == "1" && "${GCS_MODEL_DIR%/}" == "gs://rollmetrics-ibjjf-vault/models/hand_student_v2" ]]; then
+  echo "ERROR: Refusing to overwrite baseline gs://rollmetrics-ibjjf-vault/models/hand_student_v2 with scaleaug; set ROLLMETRICS_V2_GCS_MODEL_DIR to an isolated path." >&2
+  exit 2
+fi
+
+ENV_VARS="RM_MODE=${MODE},RM_CODE_TAR_URI=${GCS_BUNDLE_DIR}/code.tar.gz,RM_IDS_URI=${GCS_BUNDLE_DIR}/cal254_ids.txt,RM_DATA_DIR=${GCS_DATA_DIR},RM_MODEL_DIR=${GCS_MODEL_DIR},RM_OVERLAY_DIR=${GCS_OVERLAY_DIR},RM_SKIP_VITB=${ROLLMETRICS_V2_SKIP_VITB:-0},RM_SKIP_V1=${ROLLMETRICS_V2_SKIP_V1:-0},RM_CROP_SCALE_AUG=${ROLLMETRICS_V2_CROP_SCALE_AUG:-0},RM_FORCE_BACKBONE=${ROLLMETRICS_V2_FORCE_BACKBONE:-}"
 
 echo "==> [4/4] Launching 1-L4 Cloud Run GPU job ${JOB_NAME} (${MODE}, region=${REGION})..."
 COMMON=(

@@ -23,9 +23,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import gc
 import json
 import math
+import os
 import random
 import subprocess
 import sys
@@ -58,6 +60,7 @@ from rollmetrics.video.hand_student_v2 import (
     MultiFrameHandStudentV2,
     augment_burst_v2,
     calibrate_v2_thresholds,
+    center_zoom_crop,
     compute_crop_sharpness,
     decode_fx2_crop_jpeg,
     evaluate_burst_predictions,
@@ -481,6 +484,7 @@ def train_v2_fold(
     device: str,
     seed: int,
     backbone_weights: Path | None = None,
+    crop_scale_aug: bool = False,
 ) -> MultiFrameHandStudentV2:
     rng = random.Random(seed)
     np.random.seed(seed)
@@ -539,91 +543,110 @@ def train_v2_fold(
 
     mean_t = torch.tensor(IMAGENET_MEAN, dtype=torch.float32).view(1, 1, 3, 1, 1)
     std_t = torch.tensor(IMAGENET_STD, dtype=torch.float32).view(1, 1, 3, 1, 1)
+    n_workers = min(8, max(2, os.cpu_count() or 4))
+
+    def _prepare_batch(batch_ids: list[int], batch_seed: int) -> tuple[np.ndarray, np.ndarray]:
+        bsz_l = len(batch_ids)
+        x_arr = np.zeros((bsz_l, k_frames, STUDENT_V2_SIZE, STUDENT_V2_SIZE, 3), dtype=np.uint8)
+        m_arr = np.zeros((bsz_l, k_frames), dtype=np.float32)
+
+        def _prep_one(item: tuple[int, int]) -> tuple[int, list[np.ndarray]]:
+            bi_l, ridx_l = item
+            local_rng = random.Random(batch_seed * 1009 + bi_l)
+            fidxs = _sample_burst_frame_indices(ds, ridx_l, k_frames, local_rng, use_fx2_crops=use_fx2_crops)
+            imgs = augment_burst_v2(
+                ds.decode_indices(fidxs),
+                local_rng,
+                size=STUDENT_V2_SIZE,
+                crop_scale_aug=crop_scale_aug,
+            )
+            return bi_l, [cv2.cvtColor(im, cv2.COLOR_BGR2RGB) for im in imgs[:k_frames]]
+
+        for bi_l, rgb_list in pool.map(_prep_one, enumerate(batch_ids)):
+            for fi, im_rgb in enumerate(rgb_list):
+                x_arr[bi_l, fi] = im_rgb
+                m_arr[bi_l, fi] = 1.0
+        return x_arr, m_arr
 
     model.train()
-    for _ep in range(epochs):
-        order = human_tr * human_oversample + teacher_tr
-        rng.shuffle(order)
-        for s in range(0, len(order), batch_bursts):
-            batch_ids = order[s : s + batch_bursts]
-            bsz = len(batch_ids)
-            x_np = np.zeros((bsz, k_frames, STUDENT_V2_SIZE, STUDENT_V2_SIZE, 3), dtype=np.uint8)
-            m_np = np.zeros((bsz, k_frames), dtype=np.float32)
+    step_counter = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+        for _ep in range(epochs):
+            order = human_tr * human_oversample + teacher_tr
+            rng.shuffle(order)
+            for s in range(0, len(order), batch_bursts):
+                batch_ids = order[s : s + batch_bursts]
+                bsz = len(batch_ids)
+                step_counter += 1
+                x_np, m_np = _prepare_batch(batch_ids, seed * 1000003 + step_counter)
 
-            for bi, ridx in enumerate(batch_ids):
-                fidxs = _sample_burst_frame_indices(ds, ridx, k_frames, rng, use_fx2_crops=use_fx2_crops)
-                imgs = augment_burst_v2(ds.decode_indices(fidxs), rng, size=STUDENT_V2_SIZE)
-                for fi, im in enumerate(imgs[:k_frames]):
-                    x_np[bi, fi] = cv2.cvtColor(im, cv2.COLOR_BGR2RGB)
-                    m_np[bi, fi] = 1.0
+                x_seq = (torch.from_numpy(x_np).permute(0, 1, 4, 2, 3).float() / 255.0 - mean_t) / std_t
+                x_seq = x_seq.to(device, non_blocking=True)
+                mask = torch.from_numpy(m_np).to(device, non_blocking=True)
 
-            x_seq = (torch.from_numpy(x_np).permute(0, 1, 4, 2, 3).float() / 255.0 - mean_t) / std_t
-            x_seq = x_seq.to(device, non_blocking=True)
-            mask = torch.from_numpy(m_np).to(device, non_blocking=True)
+                w_b = torch.tensor([sw_map[i] for i in batch_ids], dtype=torch.float32, device=device)
+                tv_b = torch.tensor([yv[i] for i in batch_ids], dtype=torch.long, device=device)
+                ts_b = torch.tensor([ys[i] for i in batch_ids], dtype=torch.long, device=device)
 
-            w_b = torch.tensor([sw_map[i] for i in batch_ids], dtype=torch.float32, device=device)
-            tv_b = torch.tensor([yv[i] for i in batch_ids], dtype=torch.long, device=device)
-            ts_b = torch.tensor([ys[i] for i in batch_ids], dtype=torch.long, device=device)
+                opt.zero_grad(set_to_none=True)
+                with torch.amp.autocast(device_type="cuda" if use_amp else "cpu", dtype=amp_dtype, enabled=use_amp):
+                    out = model.forward_burst(x_seq, mask)
+                    b_lv = out["burst_value_logits"]
+                    b_ls = out["burst_signal_logits"]
+                    f_lv = out["frame_value_logits"]
+                    f_ls = out["frame_signal_logits"]
+                    attn_w = out["attn_weights"]  # [B, K]
 
-            opt.zero_grad(set_to_none=True)
-            with torch.amp.autocast(device_type="cuda" if use_amp else "cpu", dtype=amp_dtype, enabled=use_amp):
-                out = model.forward_burst(x_seq, mask)
-                b_lv = out["burst_value_logits"]
-                b_ls = out["burst_signal_logits"]
-                f_lv = out["frame_value_logits"]
-                f_ls = out["frame_signal_logits"]
-                attn_w = out["attn_weights"]  # [B, K]
+                    # Primary burst loss
+                    loss_bs = (F.cross_entropy(b_ls, ts_b, weight=sw, label_smoothing=label_smoothing, reduction="none") * w_b).mean()
+                    vm = tv_b >= 0
+                    loss_bv = (
+                        (F.cross_entropy(b_lv[vm], tv_b[vm], weight=vw, label_smoothing=label_smoothing, reduction="none") * w_b[vm]).mean()
+                        if vm.any()
+                        else torch.tensor(0.0, device=device)
+                    )
+                    loss_burst = loss_bs + 1.6 * loss_bv
 
-                # Primary burst loss
-                loss_bs = (F.cross_entropy(b_ls, ts_b, weight=sw, label_smoothing=label_smoothing, reduction="none") * w_b).mean()
-                vm = tv_b >= 0
-                loss_bv = (
-                    (F.cross_entropy(b_lv[vm], tv_b[vm], weight=vw, label_smoothing=label_smoothing, reduction="none") * w_b[vm]).mean()
-                    if vm.any()
-                    else torch.tensor(0.0, device=device)
-                )
-                loss_burst = loss_bs + 1.6 * loss_bv
-
-                # Attention-weighted MIL per-frame auxiliary loss (downweights blurry transition frames)
-                unif_w = mask / mask.sum(dim=1, keepdim=True).clamp(min=1.0)
-                frame_w = (0.25 * unif_w + 0.75 * attn_w.detach()) * w_b.unsqueeze(1)
-                ts_f = ts_b.unsqueeze(1).expand(-1, k_frames)
-                ce_fs = F.cross_entropy(
-                    f_ls.reshape(-1, len(SIGNAL_CLASSES)),
-                    ts_f.reshape(-1),
-                    weight=sw,
-                    label_smoothing=label_smoothing,
-                    reduction="none",
-                ).reshape(bsz, k_frames)
-                loss_fs = (ce_fs * frame_w).sum(dim=1).mean()
-
-                if vm.any():
-                    tv_f = tv_b[vm].unsqueeze(1).expand(-1, k_frames)
-                    ce_fv = F.cross_entropy(
-                        f_lv[vm].reshape(-1, len(VALUE_CLASSES)),
-                        tv_f.reshape(-1),
-                        weight=vw,
+                    # Attention-weighted MIL per-frame auxiliary loss (downweights blurry transition frames)
+                    unif_w = mask / mask.sum(dim=1, keepdim=True).clamp(min=1.0)
+                    frame_w = (0.25 * unif_w + 0.75 * attn_w.detach()) * w_b.unsqueeze(1)
+                    ts_f = ts_b.unsqueeze(1).expand(-1, k_frames)
+                    ce_fs = F.cross_entropy(
+                        f_ls.reshape(-1, len(SIGNAL_CLASSES)),
+                        ts_f.reshape(-1),
+                        weight=sw,
                         label_smoothing=label_smoothing,
                         reduction="none",
-                    ).reshape(-1, k_frames)
-                    loss_fv = (ce_fv * frame_w[vm]).sum(dim=1).mean()
+                    ).reshape(bsz, k_frames)
+                    loss_fs = (ce_fs * frame_w).sum(dim=1).mean()
+
+                    if vm.any():
+                        tv_f = tv_b[vm].unsqueeze(1).expand(-1, k_frames)
+                        ce_fv = F.cross_entropy(
+                            f_lv[vm].reshape(-1, len(VALUE_CLASSES)),
+                            tv_f.reshape(-1),
+                            weight=vw,
+                            label_smoothing=label_smoothing,
+                            reduction="none",
+                        ).reshape(-1, k_frames)
+                        loss_fv = (ce_fv * frame_w[vm]).sum(dim=1).mean()
+                    else:
+                        loss_fv = torch.tensor(0.0, device=device)
+
+                    loss_frame = loss_fs + 1.6 * loss_fv
+                    loss = loss_burst + frame_aux_weight * loss_frame
+
+                if scaler.is_enabled():
+                    scaler.scale(loss).backward()
+                    scaler.unscale_(opt)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                    scaler.step(opt)
+                    scaler.update()
                 else:
-                    loss_fv = torch.tensor(0.0, device=device)
-
-                loss_frame = loss_fs + 1.6 * loss_fv
-                loss = loss_burst + frame_aux_weight * loss_frame
-
-            if scaler.is_enabled():
-                scaler.scale(loss).backward()
-                scaler.unscale_(opt)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
-                scaler.step(opt)
-                scaler.update()
-            else:
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
-                opt.step()
-            sched.step()
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                    opt.step()
+                sched.step()
 
     return model
 
@@ -720,12 +743,15 @@ def run_v2_cv(
     folds: int,
     device: str,
     weights_dir: Path | None,
+    crop_scale_aug: bool = False,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     w_path = (weights_dir / f"{backbone_name}_pretrain.pth") if weights_dir else None
     std_preds: list[dict[str, Any]] = []
     std_frame_preds: list[dict[str, Any]] = []
+    std_zoom_preds: list[dict[str, Any]] = []
     fx2_preds: list[dict[str, Any]] = []
+    fx2_zoom_preds: list[dict[str, Any]] = []
     all_preds: list[dict[str, Any]] = []
 
     for k in range(folds):
@@ -749,6 +775,7 @@ def run_v2_cv(
             device=device,
             seed=100 + k,
             backbone_weights=w_path,
+            crop_scale_aug=crop_scale_aug,
         )
         for i in te:
             row = ds.rows[i]
@@ -768,6 +795,15 @@ def run_v2_cv(
                 "pv": out_std["frame_pv"].tolist(),
                 "ps": out_std["frame_ps"].tolist(),
             })
+            std_zoom_imgs = [center_zoom_crop(im, 0.78) for im in std_imgs]
+            out_std_z = predict_v2_burst(model, std_zoom_imgs, device)
+            std_zoom_preds.append({
+                "burst_id": row["burst_id"],
+                "venue": row["venue"],
+                "label": row["label"],
+                "pv": out_std_z["pv"].tolist(),
+                "ps": out_std_z["ps"].tolist(),
+            })
             fx2_idx = ds.fx2_indices(i)
             if fx2_idx:
                 fx2_imgs = ds.decode_indices(fx2_idx)
@@ -778,6 +814,15 @@ def run_v2_cv(
                     "label": row["label"],
                     "pv": out_fx2["pv"].tolist(),
                     "ps": out_fx2["ps"].tolist(),
+                })
+                fx2_zoom_imgs = [center_zoom_crop(im, 0.82) for im in fx2_imgs]
+                out_fx2_z = predict_v2_burst(model, fx2_zoom_imgs, device)
+                fx2_zoom_preds.append({
+                    "burst_id": row["burst_id"],
+                    "venue": row["venue"],
+                    "label": row["label"],
+                    "pv": out_fx2_z["pv"].tolist(),
+                    "ps": out_fx2_z["ps"].tolist(),
                 })
                 out_all = predict_v2_burst(model, std_imgs + fx2_imgs, device)
                 all_preds.append({
@@ -801,10 +846,13 @@ def run_v2_cv(
         "unfreeze_blocks": unfreeze_blocks,
         "k_frames": k_frames,
         "epochs": epochs,
+        "crop_scale_aug": crop_scale_aug,
         "wall_sec": round(time.perf_counter() - t0, 1),
         "std_metrics": evaluate_burst_predictions(std_preds),
         "std_frame_only_metrics": evaluate_burst_predictions(std_frame_preds),
+        "std_zoom078_metrics": evaluate_burst_predictions(std_zoom_preds),
         "fx2_metrics": evaluate_burst_predictions(fx2_preds) if fx2_preds else None,
+        "fx2_zoom082_metrics": evaluate_burst_predictions(fx2_zoom_preds) if fx2_zoom_preds else None,
         "all_metrics": evaluate_burst_predictions(all_preds),
         "std_preds": std_preds,
         "fx2_preds": fx2_preds,
@@ -841,13 +889,19 @@ def train_and_export_final(
     device: str,
     weights_dir: Path | None,
     upload_gcs: str = "",
+    crop_scale_aug: bool = False,
+    model_name: str = "hand_student_v2",
 ) -> dict[str, Any]:
     backbone_name = str(winner_cv["backbone"])
     w_path = (weights_dir / f"{backbone_name}_pretrain.pth") if weights_dir else None
     all_idx = list(range(len(ds.rows)))
     n_h = sum(1 for r in ds.rows if r["src"] == "human")
     n_t = len(ds.rows) - n_h
-    print(f"[final] training {backbone_name} on {n_h} human + {n_t} teacher bursts ({epochs} epochs)...", flush=True)
+    print(
+        f"[final] training {model_name} ({backbone_name}, crop_scale_aug={crop_scale_aug}) "
+        f"on {n_h} human + {n_t} teacher bursts ({epochs} epochs)...",
+        flush=True,
+    )
     t0 = time.perf_counter()
     model = train_v2_fold(
         ds,
@@ -867,6 +921,7 @@ def train_and_export_final(
         device=device,
         seed=2026,
         backbone_weights=w_path,
+        crop_scale_aug=crop_scale_aug,
     )
     train_sec = round(time.perf_counter() - t0, 1)
 
@@ -878,12 +933,13 @@ def train_and_export_final(
 
     cal = calibrate_v2_thresholds(winner_cv["std_preds"])
     meta = {
-        "model": "hand_student_v2",
+        "model": model_name,
         "backbone": backbone_name,
         "unfreeze_blocks": unfreeze_blocks,
         "embed_dim": 768,
         "input_size": STUDENT_V2_SIZE,
         "k_frames_train": k_frames,
+        "crop_scale_aug": crop_scale_aug,
         "value_classes": list(VALUE_CLASSES),
         "signal_classes": list(SIGNAL_CLASSES),
         "rows_human": n_h,
@@ -894,7 +950,9 @@ def train_and_export_final(
         "use_fx2_crops": use_fx2_crops,
         "cv_std": winner_cv["std_metrics"],
         "cv_std_frame_only": winner_cv["std_frame_only_metrics"],
+        "cv_std_zoom078": winner_cv.get("std_zoom078_metrics"),
         "cv_fx2": winner_cv["fx2_metrics"],
+        "cv_fx2_zoom082": winner_cv.get("fx2_zoom082_metrics"),
         "cv_all": winner_cv["all_metrics"],
         **cal,
         **onnx_info,
@@ -944,6 +1002,8 @@ def main() -> int:
     ap.add_argument("--run-suite", action="store_true", help="Run v1 baseline + v2 S/14 + v2 B/14 CV + final export")
     ap.add_argument("--skip-vitb", action="store_true", help="Skip ViT-B/14 candidate in --run-suite")
     ap.add_argument("--skip-v1", action="store_true", help="Skip v1 baseline in --run-suite")
+    ap.add_argument("--crop-scale-aug", action="store_true", help="Enable multi-scale tighter centered crop-zoom aug")
+    ap.add_argument("--model-name", type=str, default="", help="Override model name in metadata")
     ap.add_argument("--force-backbone", type=str, default="", help="Force final backbone (dinov2_vits14 or dinov2_vitb14)")
     ap.add_argument("--upload", type=str, default="", help="Optional GCS destination prefix")
     args = ap.parse_args()
@@ -986,10 +1046,11 @@ def main() -> int:
         if v1_res["fx2_metrics"]:
             print("[v1_baseline] FX2:", json.dumps(v1_res["fx2_metrics"], indent=2), flush=True)
 
+    v2s_name = "v2_vits14_scaleaug" if args.crop_scale_aug else "v2_vits14"
     v2s_res = run_v2_cv(
         ds,
         fold_of,
-        name="v2_vits14",
+        name=v2s_name,
         backbone_name="dinov2_vits14",
         unfreeze_blocks=args.unfreeze_blocks,
         k_frames=args.k_frames,
@@ -1003,18 +1064,23 @@ def main() -> int:
         folds=args.folds,
         device=device,
         weights_dir=args.weights_dir,
+        crop_scale_aug=args.crop_scale_aug,
     )
-    comparison["v2_vits14"] = {k: v for k, v in v2s_res.items() if not k.endswith("_preds")}
+    comparison[v2s_name] = {k: v for k, v in v2s_res.items() if not k.endswith("_preds")}
     candidates.append(v2s_res)
-    print("[v2_vits14] STD:", json.dumps(v2s_res["std_metrics"], indent=2), flush=True)
+    print(f"[{v2s_name}] STD:", json.dumps(v2s_res["std_metrics"], indent=2), flush=True)
+    print(f"[{v2s_name}] STD_ZOOM078:", json.dumps(v2s_res["std_zoom078_metrics"], indent=2), flush=True)
     if v2s_res["fx2_metrics"]:
-        print("[v2_vits14] FX2:", json.dumps(v2s_res["fx2_metrics"], indent=2), flush=True)
+        print(f"[{v2s_name}] FX2:", json.dumps(v2s_res["fx2_metrics"], indent=2), flush=True)
+    if v2s_res["fx2_zoom082_metrics"]:
+        print(f"[{v2s_name}] FX2_ZOOM082:", json.dumps(v2s_res["fx2_zoom082_metrics"], indent=2), flush=True)
 
     if not args.skip_vitb:
+        v2b_name = "v2_vitb14_scaleaug" if args.crop_scale_aug else "v2_vitb14"
         v2b_res = run_v2_cv(
             ds,
             fold_of,
-            name="v2_vitb14",
+            name=v2b_name,
             backbone_name="dinov2_vitb14",
             unfreeze_blocks=args.unfreeze_blocks,
             k_frames=args.k_frames,
@@ -1028,12 +1094,13 @@ def main() -> int:
             folds=args.folds,
             device=device,
             weights_dir=args.weights_dir,
+            crop_scale_aug=args.crop_scale_aug,
         )
-        comparison["v2_vitb14"] = {k: v for k, v in v2b_res.items() if not k.endswith("_preds")}
+        comparison[v2b_name] = {k: v for k, v in v2b_res.items() if not k.endswith("_preds")}
         candidates.append(v2b_res)
-        print("[v2_vitb14] STD:", json.dumps(v2b_res["std_metrics"], indent=2), flush=True)
+        print(f"[{v2b_name}] STD:", json.dumps(v2b_res["std_metrics"], indent=2), flush=True)
         if v2b_res["fx2_metrics"]:
-            print("[v2_vitb14] FX2:", json.dumps(v2b_res["fx2_metrics"], indent=2), flush=True)
+            print(f"[{v2b_name}] FX2:", json.dumps(v2b_res["fx2_metrics"], indent=2), flush=True)
 
     if args.force_backbone:
         winner = next((c for c in candidates if c["backbone"] == args.force_backbone), candidates[0])
@@ -1057,6 +1124,7 @@ def main() -> int:
     final_batch = max(8, args.batch_bursts // 2) if winner["backbone"] == "dinov2_vitb14" else args.batch_bursts
     final_lr_b = 1.5e-5 if winner["backbone"] == "dinov2_vitb14" else 2.5e-5
     final_lr_h = 6e-4 if winner["backbone"] == "dinov2_vitb14" else 8e-4
+    model_name = args.model_name or ("hand_student_v2_scaleaug" if args.crop_scale_aug else "hand_student_v2")
     train_and_export_final(
         ds,
         winner,
@@ -1073,6 +1141,8 @@ def main() -> int:
         device=device,
         weights_dir=args.weights_dir,
         upload_gcs=args.upload,
+        crop_scale_aug=args.crop_scale_aug,
+        model_name=model_name,
     )
     return 0
 

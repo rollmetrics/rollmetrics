@@ -154,6 +154,32 @@ def _apply_color_jitter(img: np.ndarray, rng: random.Random, *, alpha: float, be
     return out
 
 
+def center_zoom_crop(
+    img: np.ndarray,
+    scale: float,
+    *,
+    jitter_x: float = 0.0,
+    jitter_y: float = 0.0,
+    size: int = STUDENT_V2_SIZE,
+) -> np.ndarray:
+    """Centered zoom crop simulating tighter MAD-trimmed hand crops with optional causal center drift."""
+    h, w = img.shape[:2]
+    if h != size or w != size:
+        img = cv2.resize(img, (size, size), interpolation=cv2.INTER_CUBIC)
+        h = size
+    s = float(np.clip(scale, 0.45, 1.0))
+    cw = max(16, round(h * s))
+    max_off = max(0, h - cw)
+    cx = h * 0.5 + jitter_x * h
+    cy = h * 0.5 + jitter_y * h
+    x0 = int(np.clip(round(cx - cw * 0.5), 0, max_off))
+    y0 = int(np.clip(round(cy - cw * 0.5), 0, max_off))
+    crop = img[y0 : y0 + cw, x0 : x0 + cw]
+    if crop.shape[0] != size or crop.shape[1] != size:
+        crop = cv2.resize(crop, (size, size), interpolation=cv2.INTER_CUBIC)
+    return crop
+
+
 def augment_frame_v2(
     img: np.ndarray,
     rng: random.Random,
@@ -166,6 +192,8 @@ def augment_frame_v2(
     beta: float | None = None,
     sat_scale: float | None = None,
     extra_blur: bool = False,
+    crop_scale_aug: bool = False,
+    target_scale: float | None = None,
 ) -> np.ndarray:
     """Pillar 3 low-resolution arena augmentation for one 224x224 hand tile."""
     h, w = img.shape[:2]
@@ -173,11 +201,23 @@ def augment_frame_v2(
         img = cv2.resize(img, (size, size), interpolation=cv2.INTER_CUBIC)
         h = size
 
-    # Random crop + slight translation drift simulating causal RTMW hand center jitter
-    scale = rng.uniform(0.72, 1.0)
-    cw = max(16, round(h * scale))
-    x0 = rng.randint(0, max(0, h - cw))
-    y0 = rng.randint(0, max(0, h - cw))
+    # Random crop + slight translation drift simulating causal RTMW hand center jitter.
+    # When crop_scale_aug=True, center the tighter zoom (0.55..1.00) on the hand with +/-8%
+    # translation jitter to match MAD-trimmed a518b42 crops while keeping fingers in frame.
+    if crop_scale_aug:
+        scale = target_scale if target_scale is not None else rng.uniform(0.58, 1.0)
+        scale = float(np.clip(scale, 0.55, 1.0))
+        cw = max(16, round(h * scale))
+        max_off = max(0, h - cw)
+        cx = h * 0.5 + rng.uniform(-0.08, 0.08) * h
+        cy = h * 0.5 + rng.uniform(-0.08, 0.08) * h
+        x0 = int(np.clip(round(cx - cw * 0.5), 0, max_off))
+        y0 = int(np.clip(round(cy - cw * 0.5), 0, max_off))
+    else:
+        scale = target_scale if target_scale is not None else rng.uniform(0.72, 1.0)
+        cw = max(16, round(h * scale))
+        x0 = rng.randint(0, max(0, h - cw))
+        y0 = rng.randint(0, max(0, h - cw))
     im = img[y0 : y0 + cw, x0 : x0 + cw]
 
     # Rotation +/- 20 deg
@@ -231,6 +271,7 @@ def augment_burst_v2(
     rng: random.Random,
     *,
     size: int = STUDENT_V2_SIZE,
+    crop_scale_aug: bool = False,
 ) -> list[np.ndarray]:
     """Burst-consistent camera augmentation plus per-frame motion blur so attention learns frame quality."""
     if not frames:
@@ -241,12 +282,21 @@ def augment_burst_v2(
     burst_alpha = rng.uniform(0.80, 1.22)
     burst_beta = rng.uniform(-18.0, 18.0)
     burst_sat = rng.uniform(0.78, 1.22)
+    burst_scale: float | None = None
+    if crop_scale_aug:
+        # 55% MAD-trimmed tight centered zoom (0.58..0.86), 45% standard context (0.82..1.00)
+        burst_scale = rng.uniform(0.58, 0.86) if rng.random() < 0.55 else rng.uniform(0.82, 1.0)
 
     # With multi-frame bursts (K >= 3), selectively blur 1 random frame half the time so the
     # attention pooler explicitly learns to downweight motion-blurred frames.
     blur_idx = rng.randrange(len(frames)) if (len(frames) >= 3 and rng.random() < 0.5) else -1
     out: list[np.ndarray] = []
     for idx, fr in enumerate(frames):
+        fr_scale = (
+            float(np.clip(burst_scale * rng.uniform(0.94, 1.06), 0.55, 1.0))
+            if burst_scale is not None
+            else None
+        )
         out.append(
             augment_frame_v2(
                 fr,
@@ -259,6 +309,8 @@ def augment_burst_v2(
                 beta=burst_beta + rng.uniform(-5.0, 5.0),
                 sat_scale=burst_sat,
                 extra_blur=(idx == blur_idx),
+                crop_scale_aug=crop_scale_aug,
+                target_scale=fr_scale,
             )
         )
     return out

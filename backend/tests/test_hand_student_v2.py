@@ -17,6 +17,7 @@ from rollmetrics.video.hand_student_v2 import (
     MultiFrameHandStudentV2,
     augment_burst_v2,
     augment_frame_v2,
+    center_zoom_crop,
     compute_crop_sharpness,
     decode_fx2_crop_jpeg,
     evaluate_burst_predictions,
@@ -77,6 +78,20 @@ def test_pillar3_augment_frame_and_burst_shapes() -> None:
     for fr in burst:
         assert fr.shape == (224, 224, 3)
         assert fr.dtype == np.uint8
+
+    # Multi-scale tighter centered crop-zoom augmentation (MAD-trimmed a518b42 simulation)
+    marker = np.zeros((224, 224, 3), dtype=np.uint8)
+    marker[96:128, 96:128] = 255
+    zoomed = center_zoom_crop(marker, 0.70)
+    assert zoomed.shape == (224, 224, 3)
+    assert zoomed.mean() > marker.mean() * 1.6
+
+    aug_scaled = augment_frame_v2(base, rng, crop_scale_aug=True, target_scale=0.68)
+    assert aug_scaled.shape == (224, 224, 3)
+    burst_scaled = augment_burst_v2([base.copy() for _ in range(5)], rng, crop_scale_aug=True)
+    assert len(burst_scaled) == 5
+    for fr in burst_scaled:
+        assert fr.shape == (224, 224, 3)
 
 
 def test_attention_pooler_masking_invariance_and_single_frame() -> None:
