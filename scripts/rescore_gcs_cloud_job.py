@@ -181,20 +181,30 @@ def load_target_bouts(
     *,
     min_height: int = DEFAULT_MIN_HEIGHT,
     max_bouts: int = 0,
+    allow_heldout: bool = False,
 ) -> list[TargetBout]:
-    """Loads, validates, deduplicates, and sorts non-heldout `>= min_height` bouts from JSONL manifests."""
+    """Loads, validates, deduplicates, and sorts `>= min_height` bouts from JSONL manifests."""
     by_mid: dict[str, TargetBout] = {}
     dropped_low_res = 0
 
     for ds_path in dataset_paths:
-        validate_non_heldout_path(ds_path)
+        if not allow_heldout:
+            validate_non_heldout_path(ds_path)
         if not ds_path.is_file():
             raise FileNotFoundError(f"Dataset manifest not found: {ds_path}")
         for line_no, line in enumerate(ds_path.read_text(encoding="utf-8").splitlines(), start=1):
             if not line.strip():
                 continue
             row = json.loads(line)
-            validate_non_heldout_row(row, source=f"{ds_path}:{line_no}")
+            if not allow_heldout:
+                validate_non_heldout_row(row, source=f"{ds_path}:{line_no}")
+            else:
+                split_raw = str(row.get("split") or "").strip().lower()
+                if split_raw not in ALLOWED_SPLITS and split_raw != "heldout":
+                    raise ValueError(
+                        f"Refusing unknown split row in {ds_path}:{line_no}: "
+                        f"match_id={row.get('match_id')!r} split={row.get('split')!r}"
+                    )
             mid = str(row.get("match_id") or "").strip()
             if not mid:
                 raise ValueError(f"Missing match_id at {ds_path}:{line_no}")
@@ -940,12 +950,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--max-bouts", type=int, default=0)
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--allow-missing", action="store_true")
+    ap.add_argument(
+        "--allow-heldout",
+        action="store_true",
+        help="Explicit opt-in for pure CV feature rescoring of heldout manifests (never training or tuning).",
+    )
     ap.add_argument("--task-index", type=int, default=int(os.environ.get("CLOUD_RUN_TASK_INDEX", "0")))
     ap.add_argument("--task-count", type=int, default=int(os.environ.get("CLOUD_RUN_TASK_COUNT", "1")))
     args = ap.parse_args(argv)
 
     datasets = list(args.dataset) if args.dataset else list(DEFAULT_DATASETS)
-    all_bouts = load_target_bouts(datasets, min_height=args.min_height, max_bouts=args.max_bouts)
+    all_bouts = load_target_bouts(
+        datasets,
+        min_height=args.min_height,
+        max_bouts=args.max_bouts,
+        allow_heldout=args.allow_heldout,
+    )
     shard = shard_bouts(all_bouts, args.task_index, args.task_count)
     print(
         f"[rescore_gcs] Loaded {len(all_bouts)} total HD bouts across {len(datasets)} manifests; "

@@ -332,6 +332,86 @@ def test_assert_allowed_record_blocks_heldout_and_leakage() -> None:
         mod.assert_allowed_record({**good, "gcs_masked_uri": "gs://bucket/m1/raw.mp4"})
 
 
+def test_allow_heldout_opt_in_and_audit_gold_hd_filtering(tmp_path: Path) -> None:
+    # CLI flag defaults strictly to False
+    default_args = mod.build_arg_parser().parse_args([])
+    assert default_args.allow_heldout is False
+    opt_in_args = mod.build_arg_parser().parse_args(["--allow-heldout"])
+    assert opt_in_args.allow_heldout is True
+
+    ds_path = tmp_path / "dataset_hd_heldout.jsonl"
+    audit_path = tmp_path / "heldout_audit.json"
+    rows = [
+        # 1. Valid Gold HD heldout (hd_available, 1080p, clean OCR, single fixed cam)
+        {
+            "match_id": "h_gold_ok",
+            "split": "heldout",
+            "hd_available": True,
+            "hd_height": 1080,
+            "leakage_check_passed": True,
+            "gcs_masked_uri": "gs://bucket/h_gold_ok/masked_v2.mp4",
+        },
+        # 2. Rejected: 480p / not HD
+        {
+            "match_id": "h_480p",
+            "split": "heldout",
+            "hd_available": False,
+            "hd_height": 480,
+            "leakage_check_passed": True,
+            "gcs_masked_uri": "gs://bucket/h_480p/masked_v2.mp4",
+        },
+        # 3. Rejected: multi_cam (single_fixed_camera=False in audit)
+        {
+            "match_id": "h_multicam",
+            "split": "heldout",
+            "hd_available": True,
+            "hd_height": 1080,
+            "leakage_check_passed": True,
+            "gcs_masked_uri": "gs://bucket/h_multicam/masked_v2.mp4",
+        },
+        # 4. Rejected: OCR defect
+        {
+            "match_id": "h_dirty_ocr",
+            "split": "heldout",
+            "hd_available": True,
+            "hd_height": 720,
+            "leakage_check_passed": True,
+            "gcs_masked_uri": "gs://bucket/h_dirty_ocr/masked_v2.mp4",
+        },
+    ]
+    ds_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    audit_payload = {
+        "bouts": [
+            {"match_id": "h_gold_ok", "ocr_verified_clean": True, "single_fixed_camera": True},
+            {"match_id": "h_480p", "ocr_verified_clean": True, "single_fixed_camera": True},
+            {"match_id": "h_multicam", "ocr_verified_clean": True, "single_fixed_camera": False},
+            {"match_id": "h_dirty_ocr", "ocr_verified_clean": False, "single_fixed_camera": True},
+        ]
+    }
+    audit_path.write_text(json.dumps(audit_payload), encoding="utf-8")
+    audit_map = mod.load_audit_by_match(audit_path)
+
+    # Default allow_heldout=False MUST reject heldout
+    with pytest.raises(ValueError, match="Heldout"):
+        mod.load_dataset_records(ds_path, audit_by_match=audit_map, allow_heldout=False)
+
+    # Opt-in allow_heldout=True allows strictly the 1 Gold HD clean masked heldout row
+    loaded = mod.load_dataset_records(ds_path, audit_by_match=audit_map, allow_heldout=True)
+    assert [r["match_id"] for r in loaded] == ["h_gold_ok"]
+
+    # Even with allow_heldout=True, raw.mp4 MUST STILL be rejected!
+    raw_row = {
+        "match_id": "h_raw",
+        "split": "heldout",
+        "hd_available": True,
+        "hd_height": 1080,
+        "leakage_check_passed": True,
+        "gcs_masked_uri": "gs://bucket/h_raw/raw.mp4",
+    }
+    with pytest.raises(ValueError):
+        mod.assert_allowed_record(raw_row, allow_heldout=True)
+
+
 def test_map_athlete_outfits_honest_without_hud() -> None:
     distinct = mod.map_athlete_outfits("white_gi", "blue_gi")
     assert distinct["starting_side_lr"] == "unknown"

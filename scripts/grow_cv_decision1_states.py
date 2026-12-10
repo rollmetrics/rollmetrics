@@ -75,6 +75,7 @@ DEFAULT_OUT_JSONL = (
 DEFAULT_FEATURE_CACHE_ROOTS: tuple[Path, ...] = (
     REPO_ROOT / "data/runtime/feature_cache/fx2-cal-a518b42-scaleaug-6fps",
     REPO_ROOT / "data/runtime/feature_cache/fx2-train-v1-a518b42-scaleaug-6fps",
+    REPO_ROOT / "data/runtime/feature_cache/fx2-heldout-a518b42-scaleaug-6fps",
 )
 DEFAULT_TMP_ROOT = Path("/tmp/rm_state_grow")
 
@@ -1855,15 +1856,57 @@ def load_event_labels_by_match(
     return grouped
 
 
+def load_audit_by_match(
+    paths: Path | list[Path] | tuple[Path, ...] | None,
+) -> dict[str, dict[str, Any]]:
+    """Loads optional OCR/camera audit JSON files (e.g. heldout252_ocr_and_url_audit.json) keyed by match_id."""
+    out: dict[str, dict[str, Any]] = {}
+    if paths is None:
+        return out
+    path_list = [paths] if isinstance(paths, Path) else list(paths)
+    for path in path_list:
+        if not path.is_file():
+            continue
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        bouts = payload.get("bouts") if isinstance(payload, dict) else payload
+        if not isinstance(bouts, list):
+            continue
+        for item in bouts:
+            if not isinstance(item, dict):
+                continue
+            mid = str(item.get("match_id") or "").strip()
+            if mid:
+                out[mid] = item
+    return out
+
+
+def is_gold_hd_clean_record(
+    row: dict[str, Any],
+    audit_entry: dict[str, Any] | None = None,
+) -> bool:
+    """Checks strict Gold HD clean single-camera eligibility (directly or joined with an audit JSON)."""
+    if row.get("gold_hd_singlecam_ocr_clean") is True:
+        return True
+    hd_ok = row.get("hd_available") is True and int(row.get("hd_height") or 0) >= 720
+    if not hd_ok:
+        return False
+    src = audit_entry if isinstance(audit_entry, dict) else row
+    ocr_ok = (row.get("ocr_verified_clean") is True) or (src.get("ocr_verified_clean") is True)
+    cam_ok = (row.get("single_fixed_camera") is True) or (src.get("single_fixed_camera") is True)
+    return bool(ocr_ok and cam_ok)
+
+
 def load_dataset_records(
     dataset_paths: Path | list[Path] | tuple[Path, ...],
     *,
+    audit_by_match: dict[str, dict[str, Any]] | None = None,
     clean_only: bool = True,
     gold_only: bool = True,
     allow_heldout: bool = False,
 ) -> list[dict[str, Any]]:
     """Loads dataset rows across one or more JSONL files and enforces masked-video and split safety guards."""
     path_list = [dataset_paths] if isinstance(dataset_paths, Path) else list(dataset_paths)
+    audits = audit_by_match or {}
     rows: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     for dataset_path in path_list:
@@ -1873,17 +1916,19 @@ def load_dataset_records(
                 if not line:
                     continue
                 row = json.loads(line)
+                mid = str(row.get("match_id") or "").strip()
+                a_entry = audits.get(mid)
                 if clean_only:
                     if gold_only:
-                        if row.get("gold_hd_singlecam_ocr_clean") is not True:
+                        if not is_gold_hd_clean_record(row, a_entry):
                             continue
                     elif (
-                        row.get("gold_hd_singlecam_ocr_clean") is not True
+                        not is_gold_hd_clean_record(row, a_entry)
                         and row.get("ocr_verified_clean") is not True
+                        and (not isinstance(a_entry, dict) or a_entry.get("ocr_verified_clean") is not True)
                     ):
                         continue
                 assert_allowed_record(row, allow_heldout=allow_heldout)
-                mid = str(row.get("match_id") or "").strip()
                 if mid and mid not in seen_ids:
                     seen_ids.add(mid)
                     rows.append(row)
@@ -2106,6 +2151,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description="Grow IBJJF positional state_changes, outfits, and camera angles with CV + gemini-decision-1."
     )
     p.add_argument("--dataset", type=Path, nargs="+", default=list(DEFAULT_DATASETS))
+    p.add_argument(
+        "--audit-json",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="Optional OCR/camera audit JSONs (e.g. heldout252_ocr_and_url_audit.json) to join Gold HD flags.",
+    )
     p.add_argument("--event-labels", type=Path, nargs="*", default=list(DEFAULT_EVENT_LABELS))
     p.add_argument(
         "--feature-cache-roots",
@@ -2139,6 +2191,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=True,
         help="Crop keyframes tightly around the two athletes using fx2 boxes (camera_angle stays full-frame).",
     )
+    p.add_argument(
+        "--allow-heldout",
+        action="store_true",
+        default=False,
+        help="Explicit opt-in for strictly masked data-hydration on heldout rows (default False blocks heldout).",
+    )
     p.add_argument("--all-rows", action="store_true", help="Include non-gold rows in dataset.")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--verbose", action="store_true")
@@ -2152,11 +2210,13 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(message)s",
     )
 
+    audit_by_match = load_audit_by_match(args.audit_json)
     records = load_dataset_records(
         args.dataset,
+        audit_by_match=audit_by_match,
         clean_only=not args.all_rows,
         gold_only=not args.all_rows,
-        allow_heldout=False,
+        allow_heldout=bool(args.allow_heldout),
     )
     if args.match_ids.strip():
         wanted = {m.strip() for m in args.match_ids.split(",") if m.strip()}
@@ -2222,7 +2282,7 @@ def main(argv: list[str] | None = None) -> int:
                     budget_guard=budget_guard,
                     resolution=args.image_resolution,
                     crop_athletes=bool(args.crop_athletes),
-                    allow_heldout=False,
+                    allow_heldout=bool(args.allow_heldout),
                     dry_run=args.dry_run,
                 )
                 if not args.dry_run:
