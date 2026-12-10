@@ -436,13 +436,74 @@ class _FakeDecisionsAPI:
         )
 
 
-def test_classify_keyframes_decision1_and_budget_guard() -> None:
+def test_compute_athlete_pair_crop_box_padding_min_clamping_and_fallbacks() -> None:
+    fx2 = _make_synthetic_fx2(duration_sec=30.0, fps=6.0)
+    fx2["frame_hw"] = np.asarray([720.0, 1280.0], dtype=np.float64)
+
+    # At t=5.0s, athlete boxes are [300, 150, 440, 550] and [780, 150, 920, 550] -> union [300, 150, 920, 550]
+    # bw=620, bh=400 -> 30% pad => px=186, py=120 -> [114, 30, 1106, 670]
+    x1, y1, x2, y2, src = mod.compute_athlete_pair_crop_box(fx2, 5.0, 1280, 720)
+    assert src == "fx2_ath_box"
+    assert (x1, y1, x2, y2) == (114, 30, 1106, 670)
+    assert 0 <= x1 < x2 <= 1280
+    assert 0 <= y1 < y2 <= 720
+
+    # Resolution scaling check: 1920x1080 video with 1280x720 fx2 scales proportionally by 1.5x
+    sx1, sy1, sx2, sy2, ssrc = mod.compute_athlete_pair_crop_box(fx2, 5.0, 1920, 1080)
+    assert ssrc == "fx2_ath_box"
+    assert abs(sx1 - 171) <= 1 and abs(sy1 - 45) <= 1
+    assert abs(sx2 - 1659) <= 1 and abs(sy2 - 1005) <= 1
+
+    # Tiny limb box at corner must expand to >= 25% of frame width/height and stay strictly inside bounds
+    tiny_fx2 = {
+        "t": np.array([0.0, 1.0]),
+        "frame_hw": np.array([720.0, 1280.0]),
+        "ath_box": np.array(
+            [
+                [[5.0, 5.0, 35.0, 35.0], [np.nan, np.nan, np.nan, np.nan]],
+                [[5.0, 5.0, 35.0, 35.0], [np.nan, np.nan, np.nan, np.nan]],
+            ],
+            dtype=np.float32,
+        ),
+    }
+    cx1, cy1, cx2, cy2, csrc = mod.compute_athlete_pair_crop_box(tiny_fx2, 0.0, 1280, 720)
+    assert csrc == "fx2_ath_box"
+    assert cx1 == 0 and cy1 == 0
+    assert (cx2 - cx1) >= int(0.25 * 1280)
+    assert (cy2 - cy1) >= int(0.25 * 720)
+    assert cx2 <= 1280 and cy2 <= 720
+
+    # Missing ath_box + missing ath_kp falls back cleanly to center 70% crop
+    fx1, fy1, fx2_x, fy2_y, fsrc = mod.compute_athlete_pair_crop_box(None, 10.0, 1280, 720)
+    assert fsrc == "center_fallback"
+    assert abs((fx2_x - fx1) - round(0.70 * 1280)) <= 2
+    assert abs((fy2_y - fy1) - round(0.70 * 720)) <= 2
+    assert 0 <= fx1 < fx2_x <= 1280 and 0 <= fy1 < fy2_y <= 720
+
+
+def test_classify_keyframes_decision1_split_start_crop_and_budget_guard() -> None:
     fake_api = _FakeDecisionsAPI(input_tokens_per_call=320)
     fake_client = SimpleNamespace(decisions=fake_api)
     frames = [
-        {"t_sec": 6.0, "reason": "match_start", "jpeg_bytes": b"\xff\xd8fake0"},
-        {"t_sec": 45.0, "reason": "at_score", "jpeg_bytes": b"\xff\xd8fake1"},
-        {"t_sec": 90.0, "reason": "fx2_change_point", "jpeg_bytes": b"\xff\xd8fake2"},
+        {
+            "t_sec": 6.0,
+            "reason": "match_start",
+            "crop_source": "fx2_ath_box",
+            "jpeg_bytes": b"\xff\xd8crop0",
+            "full_jpeg_bytes": b"\xff\xd8full0",
+        },
+        {
+            "t_sec": 45.0,
+            "reason": "at_score",
+            "crop_source": "fx2_ath_box",
+            "jpeg_bytes": b"\xff\xd8crop1",
+        },
+        {
+            "t_sec": 90.0,
+            "reason": "fx2_change_point",
+            "crop_source": "fx2_ath_box",
+            "jpeg_bytes": b"\xff\xd8crop2",
+        },
     ]
     guard = BudgetGuard(max_budget_usd=0.05)
     out = mod.classify_keyframes_decision1(
@@ -452,14 +513,19 @@ def test_classify_keyframes_decision1_and_budget_guard() -> None:
         duration_sec=180.0,
         budget_guard=guard,
         concurrency=2,
+        crop_athletes=True,
     )
-    assert out["api_calls"] == 3
-    assert out["total_input_tokens"] == 960
-    assert out["total_cost_usd"] == pytest.approx(0.000096, abs=1e-6)
+    # 2 calls at t_start (full-frame camera angle + tight crop outfits/pos/top) + 2 subsequent = 4 calls
+    assert out["api_calls"] == 4
+    assert out["total_input_tokens"] == 1280
+    assert out["total_cost_usd"] == pytest.approx(0.000128, abs=1e-6)
     assert out["camera_angle_bucket"] == "elevated_wide"
     assert out["left_outfit"] == "white_gi"
     assert out["right_outfit"] == "blue_gi"
     assert len(out["frame_observations"]) == 3
+    q_sets = [set(c["q_keys"]) for c in fake_api.calls]
+    assert {"camera_angle_bucket"} in q_sets
+    assert {"left_athlete_outfit", "right_athlete_outfit", "position", "top_control_side"} in q_sets
 
     # Verify BudgetGuard blocks when cap is exhausted
     tiny_guard = BudgetGuard(max_budget_usd=0.0001)
@@ -483,18 +549,26 @@ def test_extract_masked_keyframes_and_cleanup(tmp_path: Path) -> None:
         writer.write(frame)
     writer.release()
 
+    fx2 = _make_synthetic_fx2(duration_sec=4.0, fps=6.0)
+    fx2["frame_hw"] = np.asarray([720.0, 1280.0], dtype=np.float64)
+
     extracted, meta = mod.extract_masked_keyframes_and_metadata(
         "gs://bucket/m1/masked_v2.mp4",
         "m1",
         [{"t_sec": 0.5, "reason": "match_start"}, {"t_sec": 2.0, "reason": "at_score"}],
+        fx2_features=fx2,
+        crop_athletes=True,
         tmp_root=tmp_path / "rm_tmp",
         target_width=768,
         local_video_path=vid_path,
     )
     assert len(extracted) == 2
-    assert extracted[0]["frame_w"] == 768
-    assert extracted[0]["frame_h"] == 432
+    assert extracted[0]["crop_source"] == "fx2_ath_box"
+    assert max(extracted[0]["frame_w"], extracted[0]["frame_h"]) <= 768
     assert extracted[0]["jpeg_bytes"][:2] == b"\xff\xd8"
+    assert extracted[0]["full_jpeg_bytes"] is not None
+    assert extracted[0]["full_jpeg_bytes"][:2] == b"\xff\xd8"
+    assert extracted[1]["full_jpeg_bytes"] is None
     assert len(meta["masked_video_sha256"]) == 64
     assert meta["frame_count"] == 30
     assert meta["fps"] == pytest.approx(10.0, abs=0.5)

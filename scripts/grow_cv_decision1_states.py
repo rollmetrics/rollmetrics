@@ -61,12 +61,13 @@ from rollmetrics.video.cv_neon_hybrid import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DATASET = (
+DEFAULT_DATASETS: tuple[Path, ...] = (
     REPO_ROOT
-    / "knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl"
+    / "knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl",
 )
-DEFAULT_EVENT_LABELS = (
-    REPO_ROOT / "knowledge_base/evals/scoreboard_v2/event_labels_v1.jsonl"
+DEFAULT_EVENT_LABELS: tuple[Path, ...] = (
+    REPO_ROOT / "knowledge_base/evals/scoreboard_v2/event_labels_v1.jsonl",
+    REPO_ROOT / "knowledge_base/evals/scoreboard_v2/train_v1/event_labels_train_v1.jsonl",
 )
 DEFAULT_OUT_JSONL = (
     REPO_ROOT / "knowledge_base/evals/scoreboard_v2/cv_decision1_states.jsonl"
@@ -270,7 +271,7 @@ def find_fx2_npz_path(
 
 
 def load_fx2_features(npz_path: Path | None) -> dict[str, np.ndarray] | None:
-    """Loads needed arrays from an fx2 features.npz cache file."""
+    """Loads needed arrays and source frame_hw from an fx2 features.npz cache file."""
     if npz_path is None or not npz_path.is_file():
         return None
     wanted = ("t", "cut_score", "thumb", "ath_box", "ath_kp", "ath_sc", "ath_has_pose")
@@ -279,6 +280,14 @@ def load_fx2_features(npz_path: Path | None) -> dict[str, np.ndarray] | None:
         for k in wanted:
             if k in data.files:
                 out[k] = np.asarray(data[k])
+        if "meta_json" in data.files:
+            try:
+                meta = json.loads(bytes(data["meta_json"]).decode("utf-8"))
+                fhw = meta.get("frame_hw")
+                if isinstance(fhw, list) and len(fhw) == 2:
+                    out["frame_hw"] = np.asarray([float(fhw[0]), float(fhw[1])], dtype=np.float64)
+            except (ValueError, TypeError, UnicodeDecodeError):
+                pass
     return out if "t" in out and len(out["t"]) > 0 else None
 
 
@@ -725,17 +734,175 @@ def _resize_to_width(frame: np.ndarray, target_width: int = 768) -> np.ndarray:
     return cv2.resize(frame, (int(target_width), new_h), interpolation=interp)
 
 
+def _resize_max_dim(frame: np.ndarray, max_dim: int = 768) -> np.ndarray:
+    """Resizes a BGR crop proportionally so max(width, height) <= max_dim."""
+    h, w = frame.shape[:2]
+    cur_max = max(h, w)
+    if cur_max <= 0 or cur_max <= max_dim:
+        return frame
+    scale = float(max_dim) / float(cur_max)
+    new_w = max(2, round(w * scale))
+    new_h = max(2, round(h * scale))
+    return cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+
+def compute_athlete_pair_crop_box(
+    fx2_features: dict[str, np.ndarray] | None,
+    t_sec: float,
+    frame_w: int,
+    frame_h: int,
+    *,
+    pad_frac: float = 0.30,
+    min_frac: float = 0.25,
+    fallback_center_frac: float = 0.70,
+) -> tuple[int, int, int, int, str]:
+    """Computes a tight padded union box around both grappling athletes clamped strictly to frame bounds.
+
+    Uses nearest 6fps fx2 ath_box (checking +-2 frames if an athlete box is transiently missing),
+    falling back to valid ath_kp points, and finally to a center 70% crop if athlete detections
+    are absent. Always enforces >= 25% of frame width/height and strict [0, frame_w] x [0, frame_h]
+    clamping.
+    """
+    fw = max(2, int(frame_w))
+    fh = max(2, int(frame_h))
+
+    sx, sy = 1.0, 1.0
+    if fx2_features is not None and "frame_hw" in fx2_features:
+        fhw = np.asarray(fx2_features["frame_hw"], dtype=np.float64).ravel()
+        if fhw.size == 2 and fhw[0] > 1.0 and fhw[1] > 1.0:
+            sy = float(fh) / float(fhw[0])
+            sx = float(fw) / float(fhw[1])
+
+    union_box: tuple[float, float, float, float] | None = None
+    crop_source = "center_fallback"
+
+    if fx2_features is not None and "t" in fx2_features and len(fx2_features["t"]) > 0:
+        t_arr = np.asarray(fx2_features["t"], dtype=np.float64)
+        i0 = int(np.argmin(np.abs(t_arr - float(t_sec))))
+        n_t = len(t_arr)
+        probe_idxs = [i for i in (i0, i0 - 1, i0 + 1, i0 - 2, i0 + 2) if 0 <= i < n_t and abs(float(t_arr[i]) - float(t_sec)) <= 0.75]
+
+        # 1. Try fx2 ath_box (preferring frames with both athletes detected)
+        if "ath_box" in fx2_features and np.asarray(fx2_features["ath_box"]).ndim == 3:
+            boxes = np.asarray(fx2_features["ath_box"], dtype=np.float64)
+            if boxes.shape[0] == n_t and boxes.shape[2] >= 4:
+                best_boxes: list[tuple[float, float, float, float]] = []
+                for idx in probe_idxs:
+                    cur: list[tuple[float, float, float, float]] = []
+                    for a_i in range(boxes.shape[1]):
+                        b = boxes[idx, a_i, :4]
+                        if np.all(np.isfinite(b)) and b[2] > b[0] and b[3] > b[1]:
+                            cur.append((float(b[0]) * sx, float(b[1]) * sy, float(b[2]) * sx, float(b[3]) * sy))
+                    if len(cur) >= 2:
+                        best_boxes = cur
+                        break
+                    if len(cur) > len(best_boxes):
+                        best_boxes = cur
+                if best_boxes:
+                    union_box = (
+                        min(b[0] for b in best_boxes),
+                        min(b[1] for b in best_boxes),
+                        max(b[2] for b in best_boxes),
+                        max(b[3] for b in best_boxes),
+                    )
+                    crop_source = "fx2_ath_box"
+
+        # 2. Fallback to valid ath_kp pose coordinates if ath_box unavailable
+        if (
+            union_box is None
+            and "ath_kp" in fx2_features
+            and "ath_sc" in fx2_features
+            and np.asarray(fx2_features["ath_kp"]).shape[0] == n_t
+        ):
+            kp = np.asarray(fx2_features["ath_kp"], dtype=np.float64)
+            sc = np.asarray(fx2_features["ath_sc"], dtype=np.float64)
+            for idx in probe_idxs:
+                pts = kp[idx][sc[idx] > 0.25]
+                if pts.size >= 4:
+                    xs = pts[:, 0] * sx
+                    ys = pts[:, 1] * sy
+                    valid_m = np.isfinite(xs) & np.isfinite(ys)
+                    if np.sum(valid_m) >= 2:
+                        xs_v, ys_v = xs[valid_m], ys[valid_m]
+                        if float(np.max(xs_v)) > float(np.min(xs_v)) and float(np.max(ys_v)) > float(np.min(ys_v)):
+                            union_box = (
+                                float(np.min(xs_v)),
+                                float(np.min(ys_v)),
+                                float(np.max(xs_v)),
+                                float(np.max(ys_v)),
+                            )
+                            crop_source = "fx2_ath_kp"
+                            break
+
+    if union_box is not None:
+        ux1 = max(0.0, min(float(fw), union_box[0]))
+        uy1 = max(0.0, min(float(fh), union_box[1]))
+        ux2 = max(0.0, min(float(fw), union_box[2]))
+        uy2 = max(0.0, min(float(fh), union_box[3]))
+        bw = max(1.0, ux2 - ux1)
+        bh = max(1.0, uy2 - uy1)
+
+        px = float(pad_frac) * bw
+        py = float(pad_frac) * bh
+        x1 = ux1 - px
+        x2 = ux2 + px
+        y1 = uy1 - py
+        y2 = uy2 + py
+
+        min_w = float(min_frac) * float(fw)
+        min_h = float(min_frac) * float(fh)
+        if (x2 - x1) < min_w:
+            cx = 0.5 * (x1 + x2)
+            x1 = cx - 0.5 * min_w
+            x2 = cx + 0.5 * min_w
+        if (y2 - y1) < min_h:
+            cy = 0.5 * (y1 + y2)
+            y1 = cy - 0.5 * min_h
+            y2 = cy + 0.5 * min_h
+
+        # Shift back inside frame bounds before final strict clamping
+        if x1 < 0.0:
+            x2 = min(float(fw), x2 - x1)
+            x1 = 0.0
+        if x2 > float(fw):
+            x1 = max(0.0, x1 - (x2 - float(fw)))
+            x2 = float(fw)
+        if y1 < 0.0:
+            y2 = min(float(fh), y2 - y1)
+            y1 = 0.0
+        if y2 > float(fh):
+            y1 = max(0.0, y1 - (y2 - float(fh)))
+            y2 = float(fh)
+
+        ix1 = max(0, min(fw - 2, math.floor(x1)))
+        iy1 = max(0, min(fh - 2, math.floor(y1)))
+        ix2 = max(ix1 + 2, min(fw, math.ceil(x2)))
+        iy2 = max(iy1 + 2, min(fh, math.ceil(y2)))
+        return ix1, iy1, ix2, iy2, crop_source
+
+    # Fallback: center 70% crop when athlete detections are absent
+    cw = max(2, round(float(fallback_center_frac) * float(fw)))
+    ch = max(2, round(float(fallback_center_frac) * float(fh)))
+    ix1 = max(0, (fw - cw) // 2)
+    iy1 = max(0, (fh - ch) // 2)
+    ix2 = min(fw, ix1 + cw)
+    iy2 = min(fh, iy1 + ch)
+    return ix1, iy1, ix2, iy2, "center_fallback"
+
+
 def extract_masked_keyframes_and_metadata(
     gcs_masked_uri: str,
     match_id: str,
     keyframes: list[dict[str, Any]],
     *,
+    fx2_features: dict[str, np.ndarray] | None = None,
+    crop_athletes: bool = True,
     tmp_root: Path = DEFAULT_TMP_ROOT,
     target_width: int = 768,
     jpeg_quality: int = 88,
     local_video_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Downloads masked video, hashes it, grabs 768px JPEG keyframes in memory, and cleans up in finally:."""
+    """Downloads masked video, hashes it, grabs 768px JPEG keyframes (and athlete crops), and cleans up in finally:."""
     safe_uri = assert_masked_video_uri(gcs_masked_uri)
     match_dir = tmp_root / match_id
     cleanup_dir = local_video_path is None
@@ -765,7 +932,7 @@ def extract_masked_keyframes_and_metadata(
             video_dur = round(frame_count / fps, 3) if fps > 0.0 and frame_count > 0 else 0.0
 
             extracted: list[dict[str, Any]] = []
-            for kf in keyframes:
+            for kf_idx, kf in enumerate(keyframes):
                 t_sec = float(kf["t_sec"])
                 if fps > 0.0 and frame_count > 0:
                     f_idx = max(0, min(frame_count - 1, round(t_sec * fps)))
@@ -775,7 +942,6 @@ def extract_masked_keyframes_and_metadata(
 
                 ok, frame = cap.read()
                 if (not ok or frame is None) and fps > 0.0 and frame_count > 5:
-                    # Fallback step-back near EOF
                     fallback_idx = max(0, frame_count - 5)
                     cap.set(cv2.CAP_PROP_POS_FRAMES, fallback_idx)
                     ok, frame = cap.read()
@@ -783,20 +949,52 @@ def extract_masked_keyframes_and_metadata(
                     logger.warning("Failed to decode frame at t=%.2fs for %s", t_sec, match_id)
                     continue
 
-                resized = _resize_to_width(frame, target_width=target_width)
-                enc_ok, buf = cv2.imencode(
-                    ".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), int(jpeg_quality)]
-                )
-                if not enc_ok:
-                    logger.warning("Failed to encode JPEG at t=%.2fs for %s", t_sec, match_id)
-                    continue
+                fh, fw = frame.shape[:2]
+                full_jpeg_bytes: bytes | None = None
+                if crop_athletes:
+                    x1, y1, x2, y2, crop_src = compute_athlete_pair_crop_box(
+                        fx2_features, t_sec, fw, fh
+                    )
+                    cropped = frame[y1:y2, x1:x2]
+                    resized_crop = _resize_max_dim(cropped, max_dim=target_width)
+                    enc_ok, buf = cv2.imencode(
+                        ".jpg", resized_crop, [int(cv2.IMWRITE_JPEG_QUALITY), int(jpeg_quality)]
+                    )
+                    if not enc_ok:
+                        logger.warning("Failed to encode crop JPEG at t=%.2fs for %s", t_sec, match_id)
+                        continue
+                    out_w, out_h = int(resized_crop.shape[1]), int(resized_crop.shape[0])
+                    crop_box = [x1, y1, x2, y2]
+
+                    # Keep full masked frame on t_start (kf_idx == 0) for camera_angle_bucket
+                    if kf_idx == 0:
+                        resized_full = _resize_to_width(frame, target_width=target_width)
+                        f_ok, f_buf = cv2.imencode(
+                            ".jpg", resized_full, [int(cv2.IMWRITE_JPEG_QUALITY), int(jpeg_quality)]
+                        )
+                        if f_ok:
+                            full_jpeg_bytes = f_buf.tobytes()
+                else:
+                    resized = _resize_to_width(frame, target_width=target_width)
+                    enc_ok, buf = cv2.imencode(
+                        ".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), int(jpeg_quality)]
+                    )
+                    if not enc_ok:
+                        logger.warning("Failed to encode JPEG at t=%.2fs for %s", t_sec, match_id)
+                        continue
+                    out_w, out_h = int(resized.shape[1]), int(resized.shape[0])
+                    crop_box = [0, 0, fw, fh]
+                    crop_src = "full_frame"
 
                 extracted.append(
                     {
                         **kf,
                         "jpeg_bytes": buf.tobytes(),
-                        "frame_w": int(resized.shape[1]),
-                        "frame_h": int(resized.shape[0]),
+                        "full_jpeg_bytes": full_jpeg_bytes,
+                        "frame_w": out_w,
+                        "frame_h": out_h,
+                        "crop_box": crop_box,
+                        "crop_source": crop_src,
                     }
                 )
         finally:
@@ -865,15 +1063,8 @@ def _top_control_question(*, left_outfit: str | None = None, right_outfit: str |
     }
 
 
-def build_start_frame_questions() -> dict[str, Any]:
-    """Builds 5 calibrated System-1 questions on one shared t_start keyframe prefill."""
-    outfit_criteria = {
-        "white_gi": "White BJJ gi kimono.",
-        "blue_gi": "Blue BJJ gi kimono.",
-        "black_gi": "Black BJJ gi kimono.",
-        "other_gi": "Other-color BJJ gi kimono.",
-        "nogi_rashguard": "No-gi rashguard/t-shirt and shorts/spats.",
-    }
+def build_camera_angle_question() -> dict[str, Any]:
+    """Builds camera_angle_bucket question intended for the full masked frame at t_start."""
     return {
         "camera_angle_bucket": {
             "type": "choice",
@@ -883,7 +1074,20 @@ def build_start_frame_questions() -> dict[str, Any]:
                 "elevated_wide": "Elevated stands/tripod angled down over mat.",
                 "overhead": "Mounted almost straight overhead looking down.",
             },
-        },
+        }
+    }
+
+
+def build_start_crop_questions() -> dict[str, Any]:
+    """Builds 4 calibrated System-1 questions on the tight athlete-pair crop at t_start."""
+    outfit_criteria = {
+        "white_gi": "White BJJ gi kimono.",
+        "blue_gi": "Blue BJJ gi kimono.",
+        "black_gi": "Black BJJ gi kimono.",
+        "other_gi": "Other-color BJJ gi kimono.",
+        "nogi_rashguard": "No-gi rashguard/t-shirt and shorts/spats.",
+    }
+    return {
         "left_athlete_outfit": {
             "type": "choice",
             "instructions": "Outfit of the foreground athlete on the LEFT side?",
@@ -896,6 +1100,14 @@ def build_start_frame_questions() -> dict[str, Any]:
         },
         "position": _position_question(),
         "top_control_side": _top_control_question(),
+    }
+
+
+def build_start_frame_questions() -> dict[str, Any]:
+    """Builds 5 calibrated System-1 questions on one shared full t_start keyframe prefill."""
+    return {
+        **build_camera_angle_question(),
+        **build_start_crop_questions(),
     }
 
 
@@ -1028,6 +1240,7 @@ def classify_keyframes_decision1(
     budget_guard: BudgetGuard | None = None,
     concurrency: int = 6,
     resolution: str | None = None,
+    crop_athletes: bool = True,
 ) -> dict[str, Any]:
     """Runs calibrated System-1 gemini-decision-1 classification on all keyframes of a match."""
     if not extracted_frames:
@@ -1038,52 +1251,125 @@ def classify_keyframes_decision1(
     api_calls = 0
     blocked_calls = 0
 
-    # 1. Start frame (index 0): 5 questions on 1 shared image prefill
+    # 1. Start frame (index 0):
+    # When crop_athletes=True and full_jpeg_bytes is present, query camera_angle_bucket on the
+    # full masked frame and query outfits + position + top_control_side on the tight athlete crop.
     f0 = extracted_frames[0]
-    ctx0 = (
-        f"Masked IBJJF BJJ match start frame at t={float(f0['t_sec']):.1f}s of {duration_sec:.1f}s "
-        "(broadcast scoreboard overlays are masked black). Focus only on the two foreground competing athletes.\n"
-    )
-    res0 = call_decision1_frame(
-        client,
-        f0["jpeg_bytes"],
-        context_text=ctx0,
-        questions=build_start_frame_questions(),
-        budget_guard=budget_guard,
-        resolution=resolution,
-    )
-    api_calls += 1
-    total_input_tokens += int(res0["input_tokens"])
-    total_cost_usd = round(total_cost_usd + float(res0["cost_usd"]), 6)
+    full_f0 = f0.get("full_jpeg_bytes")
+    split_start = bool(crop_athletes and full_f0)
 
-    if res0["blocked"] or res0["answers"] is None:
-        blocked_calls += 1
-        camera_angle = "elevated_wide"
-        camera_probs = _uniform_dict(CAMERA_ANGLE_BUCKETS)
-        left_outfit = "other_gi"
-        left_probs = _uniform_dict(OUTFIT_CHOICES)
-        right_outfit = "other_gi"
-        right_probs = _uniform_dict(OUTFIT_CHOICES)
-        pos0, pos0_probs = "standing", _uniform_dict(CANONICAL_POSITIONS)
-        top0, top0_probs = "neutral_or_standing", _uniform_dict(TOP_CONTROL_CHOICES)
+    if split_start:
+        ctx_cam = (
+            f"Full masked IBJJF BJJ broadcast frame at t={float(f0['t_sec']):.1f}s "
+            "(scoreboard areas masked black). Classify overall mat camera angle.\n"
+        )
+        ctx_crop0 = (
+            f"Tight masked athlete-pair crop at match start t={float(f0['t_sec']):.1f}s of {duration_sec:.1f}s "
+            "(scoreboard masked black). Focus on the two foreground competing athletes.\n"
+        )
+        with ThreadPoolExecutor(max_workers=2) as start_pool:
+            fut_cam = start_pool.submit(
+                call_decision1_frame,
+                client,
+                full_f0,
+                context_text=ctx_cam,
+                questions=build_camera_angle_question(),
+                budget_guard=budget_guard,
+                resolution=resolution,
+            )
+            fut_crop = start_pool.submit(
+                call_decision1_frame,
+                client,
+                f0["jpeg_bytes"],
+                context_text=ctx_crop0,
+                questions=build_start_crop_questions(),
+                budget_guard=budget_guard,
+                resolution=resolution,
+            )
+            res_cam = fut_cam.result()
+            res0 = fut_crop.result()
+
+        api_calls += 2
+        total_input_tokens += int(res_cam["input_tokens"]) + int(res0["input_tokens"])
+        total_cost_usd = round(
+            total_cost_usd + float(res_cam["cost_usd"]) + float(res0["cost_usd"]), 6
+        )
+
+        if res_cam["blocked"] or res_cam["answers"] is None:
+            blocked_calls += 1
+            camera_angle = "elevated_wide"
+            camera_probs = _uniform_dict(CAMERA_ANGLE_BUCKETS)
+        else:
+            camera_angle, camera_probs = _extract_choice_answer(
+                res_cam["answers"]["camera_angle_bucket"], CAMERA_ANGLE_BUCKETS
+            )
+
+        if res0["blocked"] or res0["answers"] is None:
+            blocked_calls += 1
+            left_outfit, left_probs = "other_gi", _uniform_dict(OUTFIT_CHOICES)
+            right_outfit, right_probs = "other_gi", _uniform_dict(OUTFIT_CHOICES)
+            pos0, pos0_probs = "standing", _uniform_dict(CANONICAL_POSITIONS)
+            top0, top0_probs = "neutral_or_standing", _uniform_dict(TOP_CONTROL_CHOICES)
+        else:
+            ans0 = res0["answers"]
+            left_outfit, left_probs = _extract_choice_answer(
+                ans0["left_athlete_outfit"], OUTFIT_CHOICES
+            )
+            right_outfit, right_probs = _extract_choice_answer(
+                ans0["right_athlete_outfit"], OUTFIT_CHOICES
+            )
+            pos0, pos0_probs = _extract_choice_answer(ans0["position"], CANONICAL_POSITIONS)
+            top0, top0_probs = _extract_choice_answer(
+                ans0["top_control_side"], TOP_CONTROL_CHOICES
+            )
     else:
-        ans0 = res0["answers"]
-        camera_angle, camera_probs = _extract_choice_answer(
-            ans0["camera_angle_bucket"], CAMERA_ANGLE_BUCKETS
+        ctx0 = (
+            f"Masked IBJJF BJJ match start frame at t={float(f0['t_sec']):.1f}s of {duration_sec:.1f}s "
+            "(broadcast scoreboard overlays are masked black). Focus only on the two foreground competing athletes.\n"
         )
-        left_outfit, left_probs = _extract_choice_answer(
-            ans0["left_athlete_outfit"], OUTFIT_CHOICES
+        res0 = call_decision1_frame(
+            client,
+            f0["jpeg_bytes"],
+            context_text=ctx0,
+            questions=build_start_frame_questions(),
+            budget_guard=budget_guard,
+            resolution=resolution,
         )
-        right_outfit, right_probs = _extract_choice_answer(
-            ans0["right_athlete_outfit"], OUTFIT_CHOICES
-        )
-        pos0, pos0_probs = _extract_choice_answer(ans0["position"], CANONICAL_POSITIONS)
-        top0, top0_probs = _extract_choice_answer(ans0["top_control_side"], TOP_CONTROL_CHOICES)
+        api_calls += 1
+        total_input_tokens += int(res0["input_tokens"])
+        total_cost_usd = round(total_cost_usd + float(res0["cost_usd"]), 6)
+
+        if res0["blocked"] or res0["answers"] is None:
+            blocked_calls += 1
+            camera_angle = "elevated_wide"
+            camera_probs = _uniform_dict(CAMERA_ANGLE_BUCKETS)
+            left_outfit = "other_gi"
+            left_probs = _uniform_dict(OUTFIT_CHOICES)
+            right_outfit = "other_gi"
+            right_probs = _uniform_dict(OUTFIT_CHOICES)
+            pos0, pos0_probs = "standing", _uniform_dict(CANONICAL_POSITIONS)
+            top0, top0_probs = "neutral_or_standing", _uniform_dict(TOP_CONTROL_CHOICES)
+        else:
+            ans0 = res0["answers"]
+            camera_angle, camera_probs = _extract_choice_answer(
+                ans0["camera_angle_bucket"], CAMERA_ANGLE_BUCKETS
+            )
+            left_outfit, left_probs = _extract_choice_answer(
+                ans0["left_athlete_outfit"], OUTFIT_CHOICES
+            )
+            right_outfit, right_probs = _extract_choice_answer(
+                ans0["right_athlete_outfit"], OUTFIT_CHOICES
+            )
+            pos0, pos0_probs = _extract_choice_answer(ans0["position"], CANONICAL_POSITIONS)
+            top0, top0_probs = _extract_choice_answer(
+                ans0["top_control_side"], TOP_CONTROL_CHOICES
+            )
 
     observations: list[dict[str, Any]] = [
         {
             "t_sec": round(float(f0["t_sec"]), 2),
             "reason": str(f0.get("reason") or "match_start"),
+            "crop_source": str(f0.get("crop_source") or "full_frame"),
             "position_choice": pos0,
             "position_probs": pos0_probs,
             "top_control_choice": top0,
@@ -1106,11 +1392,14 @@ def classify_keyframes_decision1(
         if left_outfit != right_outfit
         else f" Both athletes wore {left_outfit} at match start."
     )
+    crop_prefix = (
+        "Tight masked athlete-pair crop" if crop_athletes else "Masked IBJJF BJJ match frame"
+    )
 
     def _run_sub(idx: int, kf: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         ctx = (
-            f"Masked IBJJF BJJ match frame at t={float(kf['t_sec']):.1f}s of {duration_sec:.1f}s "
-            f"(scoreboard areas masked black).{outfit_note} Focus only on the two foreground competing athletes.\n"
+            f"{crop_prefix} at t={float(kf['t_sec']):.1f}s of {duration_sec:.1f}s "
+            f"(scoreboard areas masked black).{outfit_note} Focus on the two foreground competing athletes.\n"
         )
         r = call_decision1_frame(
             client,
@@ -1133,6 +1422,7 @@ def classify_keyframes_decision1(
         obs = {
             "t_sec": round(float(kf["t_sec"]), 2),
             "reason": str(kf.get("reason") or "keyframe"),
+            "crop_source": str(kf.get("crop_source") or "full_frame"),
             "position_choice": pos_c,
             "position_probs": pos_p,
             "top_control_choice": top_c,
@@ -1542,45 +1832,61 @@ def append_jsonl_atomic(jsonl_path: Path, row: dict[str, Any]) -> None:
         os.fsync(fh.fileno())
 
 
-def load_event_labels_by_match(path: Path | None) -> dict[str, list[dict[str, Any]]]:
-    """Loads optional event_labels_v1.jsonl grouped by match_id."""
+def load_event_labels_by_match(
+    paths: Path | list[Path] | tuple[Path, ...] | None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Loads optional event_labels JSONL files grouped by match_id."""
     grouped: dict[str, list[dict[str, Any]]] = {}
-    if path is None or not path.is_file():
+    if paths is None:
         return grouped
-    with path.open("r", encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            row = json.loads(line)
-            mid = str(row.get("match_id") or "").strip()
-            if mid:
-                grouped.setdefault(mid, []).append(row)
+    path_list = [paths] if isinstance(paths, Path) else list(paths)
+    for path in path_list:
+        if not path.is_file():
+            continue
+        with path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                row = json.loads(line)
+                mid = str(row.get("match_id") or "").strip()
+                if mid:
+                    grouped.setdefault(mid, []).append(row)
     return grouped
 
 
 def load_dataset_records(
-    dataset_path: Path,
+    dataset_paths: Path | list[Path] | tuple[Path, ...],
     *,
     clean_only: bool = True,
+    gold_only: bool = True,
     allow_heldout: bool = False,
 ) -> list[dict[str, Any]]:
-    """Loads dataset rows and enforces masked-video and split safety guards."""
+    """Loads dataset rows across one or more JSONL files and enforces masked-video and split safety guards."""
+    path_list = [dataset_paths] if isinstance(dataset_paths, Path) else list(dataset_paths)
     rows: list[dict[str, Any]] = []
-    with dataset_path.open("r", encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            row = json.loads(line)
-            if (
-                clean_only
-                and row.get("gold_hd_singlecam_ocr_clean") is not True
-                and row.get("ocr_verified_clean") is not True
-            ):
-                continue
-            assert_allowed_record(row, allow_heldout=allow_heldout)
-            rows.append(row)
+    seen_ids: set[str] = set()
+    for dataset_path in path_list:
+        with dataset_path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                row = json.loads(line)
+                if clean_only:
+                    if gold_only:
+                        if row.get("gold_hd_singlecam_ocr_clean") is not True:
+                            continue
+                    elif (
+                        row.get("gold_hd_singlecam_ocr_clean") is not True
+                        and row.get("ocr_verified_clean") is not True
+                    ):
+                        continue
+                assert_allowed_record(row, allow_heldout=allow_heldout)
+                mid = str(row.get("match_id") or "").strip()
+                if mid and mid not in seen_ids:
+                    seen_ids.add(mid)
+                    rows.append(row)
     return rows
 
 
@@ -1655,7 +1961,8 @@ def process_one_match(
     max_keyframes: int = 14,
     frame_concurrency: int = 6,
     budget_guard: BudgetGuard | None = None,
-    resolution: str | None = None,
+    resolution: str | None = "low",
+    crop_athletes: bool = True,
     allow_heldout: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
@@ -1686,6 +1993,7 @@ def process_one_match(
             "uniform_label": str(record.get("uniform") or ""),
             "gcs_masked_uri": gcs_masked_uri,
             "fx2_cache_found": fx2_path is not None,
+            "crop_athletes": bool(crop_athletes),
             "n_scoring_moments": len(scoring_moments),
             "n_keyframes": len(keyframes),
             "keyframes": keyframes,
@@ -1697,6 +2005,8 @@ def process_one_match(
         gcs_masked_uri,
         match_id,
         keyframes,
+        fx2_features=fx2_features,
+        crop_athletes=crop_athletes,
         tmp_root=tmp_root,
     )
     download_extract_sec = round(time.perf_counter() - t_dl0, 2)
@@ -1710,6 +2020,7 @@ def process_one_match(
         budget_guard=budget_guard,
         concurrency=frame_concurrency,
         resolution=resolution,
+        crop_athletes=crop_athletes,
     )
     api_sec = round(time.perf_counter() - t_api0, 2)
 
@@ -1726,6 +2037,9 @@ def process_one_match(
     wall_sec = round(time.perf_counter() - t_wall0, 2)
     pts_a = int(record.get("in_clip_verified_points_a", record.get("final_points_a", 0)) or 0)
     pts_b = int(record.get("in_clip_verified_points_b", record.get("final_points_b", 0)) or 0)
+    n_fx2_cropped = sum(
+        1 for f in extracted_frames if str(f.get("crop_source") or "").startswith("fx2_")
+    )
 
     return {
         "schema_version": "cv_decision1_states_v1",
@@ -1745,6 +2059,8 @@ def process_one_match(
         "video_width": video_meta["width"],
         "video_height": video_meta["height"],
         "fx2_cache_found": fx2_path is not None,
+        "crop_athletes": bool(crop_athletes),
+        "n_fx2_cropped_frames": n_fx2_cropped,
         "camera_angle_bucket": d1_out["camera_angle_bucket"],
         "camera_angle_confidence": d1_out["camera_angle_confidence"],
         "camera_angle_probs": d1_out["camera_angle_probs"],
@@ -1789,8 +2105,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Grow IBJJF positional state_changes, outfits, and camera angles with CV + gemini-decision-1."
     )
-    p.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
-    p.add_argument("--event-labels", type=Path, default=DEFAULT_EVENT_LABELS)
+    p.add_argument("--dataset", type=Path, nargs="+", default=list(DEFAULT_DATASETS))
+    p.add_argument("--event-labels", type=Path, nargs="*", default=list(DEFAULT_EVENT_LABELS))
     p.add_argument(
         "--feature-cache-roots",
         type=Path,
@@ -1813,10 +2129,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional comma-separated subset of match_ids to process.",
     )
     p.add_argument("--max-keyframes", type=int, default=14)
+    p.add_argument("--workers", type=int, default=1, help="Parallel match workers (e.g. 4 to 6).")
     p.add_argument("--frame-concurrency", type=int, default=6)
     p.add_argument("--max-budget-usd", type=float, default=0.10)
     p.add_argument("--image-resolution", type=str, default="low")
-    p.add_argument("--all-rows", action="store_true", help="Include non-clean rows in dataset.")
+    p.add_argument(
+        "--crop-athletes",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Crop keyframes tightly around the two athletes using fx2 boxes (camera_angle stays full-frame).",
+    )
+    p.add_argument("--all-rows", action="store_true", help="Include non-gold rows in dataset.")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--verbose", action="store_true")
     return p
@@ -1832,6 +2155,7 @@ def main(argv: list[str] | None = None) -> int:
     records = load_dataset_records(
         args.dataset,
         clean_only=not args.all_rows,
+        gold_only=not args.all_rows,
         allow_heldout=False,
     )
     if args.match_ids.strip():
@@ -1848,57 +2172,115 @@ def main(argv: list[str] | None = None) -> int:
             pending = pending[: args.limit]
 
     logger.info(
-        "Loaded %d eligible matches (%d already in %s, %d queued for this run).",
+        "Loaded %d eligible matches (%d already in %s, %d queued; workers=%d crop_athletes=%s).",
         len(records),
         len(completed),
         args.out_jsonl,
         len(pending),
+        max(1, int(args.workers)),
+        bool(args.crop_athletes),
     )
     if not pending:
         return 0
 
     event_labels = load_event_labels_by_match(args.event_labels)
-    client = None if args.dry_run else _build_client()
     budget_guard = BudgetGuard(max_budget_usd=float(args.max_budget_usd))
+    match_workers = max(1, int(args.workers))
+    # Cap per-match frame threads when running multiple match workers to stay gentle on API rate limits
+    eff_frame_conc = (
+        max(1, int(args.frame_concurrency))
+        if match_workers == 1
+        else max(2, min(int(args.frame_concurrency), 4))
+    )
 
     t_run0 = time.perf_counter()
     results: list[dict[str, Any]] = []
-    for idx, rec in enumerate(pending, start=1):
-        mid = str(rec["match_id"])
-        logger.info("[%d/%d] Processing %s (%s)", idx, len(pending), mid, rec.get("hud_template"))
-        try:
-            row = process_one_match(
-                rec,
-                client=client,
-                extra_events=event_labels.get(mid),
-                feature_cache_roots=args.feature_cache_roots,
-                tmp_root=args.tmp_root,
-                max_keyframes=args.max_keyframes,
-                frame_concurrency=args.frame_concurrency,
-                budget_guard=budget_guard,
-                resolution=args.image_resolution,
-                allow_heldout=False,
-                dry_run=args.dry_run,
-            )
-        except BudgetExceededError as exc:
-            logger.error("Budget cap reached ($%.4f): %s", args.max_budget_usd, exc)
-            break
+    failed_ids: list[tuple[str, str]] = []
+    budget_stop = threading.Event()
+    progress_lock = threading.Lock()
+    done_counter = [0]
+    total_queued = len(pending)
 
-        if not args.dry_run:
-            append_jsonl_atomic(args.out_jsonl, row)
-        results.append(row)
-        logger.info(
-            "  Done %s: keyframes=%d transitions=%d angle=%s outfits=(%s,%s) tokens=%d cost=$%.6f wall=%.2fs",
-            mid,
-            row.get("n_keyframes", 0),
-            row.get("n_state_changes", 0),
-            row.get("camera_angle_bucket", "n/a"),
-            row.get("left_outfit", "n/a"),
-            row.get("right_outfit", "n/a"),
-            row.get("total_input_tokens", 0),
-            float(row.get("cost_usd", 0.0)),
-            float(row.get("wall_sec", 0.0)),
-        )
+    def _run_match_worker(rec: dict[str, Any]) -> dict[str, Any] | None:
+        if budget_stop.is_set():
+            return None
+        mid = str(rec["match_id"])
+        local_client = None if args.dry_run else _build_client()
+        last_err = ""
+        for attempt in range(3):
+            if budget_stop.is_set():
+                return None
+            try:
+                row = process_one_match(
+                    rec,
+                    client=local_client,
+                    extra_events=event_labels.get(mid),
+                    feature_cache_roots=args.feature_cache_roots,
+                    tmp_root=args.tmp_root,
+                    max_keyframes=args.max_keyframes,
+                    frame_concurrency=eff_frame_conc,
+                    budget_guard=budget_guard,
+                    resolution=args.image_resolution,
+                    crop_athletes=bool(args.crop_athletes),
+                    allow_heldout=False,
+                    dry_run=args.dry_run,
+                )
+                if not args.dry_run:
+                    append_jsonl_atomic(args.out_jsonl, row)
+                with progress_lock:
+                    done_counter[0] += 1
+                    n_now = done_counter[0]
+                    results.append(row)
+                logger.info(
+                    "[%d/%d] Done %s (%s): kfs=%d fx2_crops=%d chg=%d angle=%s outfits=(%s,%s) tok=%d cost=$%.6f wall=%.2fs",
+                    n_now,
+                    total_queued,
+                    mid,
+                    rec.get("hud_template"),
+                    row.get("n_keyframes", 0),
+                    row.get("n_fx2_cropped_frames", 0),
+                    row.get("n_state_changes", 0),
+                    row.get("camera_angle_bucket", "n/a"),
+                    row.get("left_outfit", "n/a"),
+                    row.get("right_outfit", "n/a"),
+                    row.get("total_input_tokens", 0),
+                    float(row.get("cost_usd", 0.0)),
+                    float(row.get("wall_sec", 0.0)),
+                )
+                return row
+            except BudgetExceededError as exc:
+                budget_stop.set()
+                logger.error("Budget cap reached ($%.4f) on %s: %s", args.max_budget_usd, mid, exc)
+                return None
+            except Exception as exc:  # noqa: BLE001
+                last_err = f"{type(exc).__name__}: {exc}"
+                if attempt + 1 < 3:
+                    wait_s = 2.0 * (attempt + 1)
+                    logger.warning(
+                        "Retry %d/3 for %s after error (%s); sleeping %.1fs",
+                        attempt + 1,
+                        mid,
+                        last_err[:200],
+                        wait_s,
+                    )
+                    time.sleep(wait_s)
+                else:
+                    logger.error("Failed %s after 3 attempts: %s", mid, last_err[:300])
+                    with progress_lock:
+                        failed_ids.append((mid, last_err[:300]))
+                    return None
+        return None
+
+    if match_workers == 1:
+        for rec in pending:
+            _run_match_worker(rec)
+            if budget_stop.is_set():
+                break
+    else:
+        with ThreadPoolExecutor(max_workers=match_workers) as pool:
+            futs = [pool.submit(_run_match_worker, rec) for rec in pending]
+            for fut in as_completed(futs):
+                fut.result()
 
     total_wall = round(time.perf_counter() - t_run0, 2)
     n_done = len(results)
@@ -1914,9 +2296,13 @@ def main(argv: list[str] | None = None) -> int:
         "model_id": DECISION1_MODEL_ID,
         "usd_per_m_input_tokens": DECISION1_USD_PER_M_INPUT,
         "generated_at_utc": datetime.now(UTC).isoformat(),
-        "dataset": str(args.dataset),
+        "datasets": [str(p) for p in args.dataset],
         "out_jsonl": str(args.out_jsonl),
+        "crop_athletes": bool(args.crop_athletes),
+        "workers": match_workers,
         "n_matches_processed": n_done,
+        "n_matches_failed": len(failed_ids),
+        "failed_matches": failed_ids,
         "total_wall_sec": total_wall,
         "avg_wall_sec_per_match": avg_wall,
         "avg_keyframes_per_match": avg_kf,
@@ -1924,24 +2310,18 @@ def main(argv: list[str] | None = None) -> int:
         "avg_input_tokens_per_match": avg_tokens,
         "total_cost_usd": tot_cost,
         "avg_cost_usd_per_match": avg_cost,
-        "projected_545_matches": {
-            "projected_cost_usd": round(avg_cost * 545, 4),
-            "projected_wall_sec_serial": round(avg_wall * 545, 1),
-            "projected_wall_min_serial": round((avg_wall * 545) / 60.0, 2),
-            "projected_wall_min_4workers": round((avg_wall * 545) / (60.0 * 4.0), 2),
-        },
         "matches": results,
     }
     logger.info(
-        "Run complete: %d matches, total_tokens=%d, total_cost=$%.6f ($%.6f/match), "
-        "total_wall=%.2fs (%.2fs/match), proj_545=$%.4f",
+        "Run complete: %d done (%d failed), total_tokens=%d, total_cost=$%.6f ($%.6f/match), "
+        "total_wall=%.2fs (%.2fs/match)",
         n_done,
+        len(failed_ids),
         tot_tokens,
         tot_cost,
         avg_cost,
         total_wall,
         avg_wall,
-        summary["projected_545_matches"]["projected_cost_usd"],
     )
 
     if args.report_json is not None:
@@ -1950,7 +2330,7 @@ def main(argv: list[str] | None = None) -> int:
         tmp_rep.write_text(json.dumps(summary, indent=2), encoding="utf-8")
         tmp_rep.replace(args.report_json)
 
-    return 0
+    return 1 if failed_ids else 0
 
 
 if __name__ == "__main__":
