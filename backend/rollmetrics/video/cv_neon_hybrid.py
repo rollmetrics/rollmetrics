@@ -3954,6 +3954,71 @@ def compute_chunked_var_priority(
     return round(score, 4), reasons
 
 
+def compute_tier4_causal_risk_score(
+    cv_ev: CVMatchEvidence,
+    precall_features: PreCallCVFeatures,
+    neon_sanitized_events: list[dict[str, Any]],
+    t3_pts: tuple[int, int],
+    trajectory: Any | None = None,
+) -> tuple[float, list[str]]:
+    """Unified zero-leakage Causal Tier-4 Risk Score for 2fps Chunked VAR routing.
+
+    Combines observable pre-Tier-4 signals targeting BOTH major remaining error buckets
+    (15+ point blowouts AND off-camera/occluded referees on active bouts):
+    predicted score complexity, cross-model side disagreement, winner flip, unmatched
+    active grappling windows, referee occlusion duration, low referee visibility, ground
+    grappling density, rapid scoring pace, CV raise episode density, Pillar 4 positional
+    transitions, and bout duration. Never reads ground truth.
+    """
+    reasons: list[str] = []
+    v5_a, v5_b = cv_ev.cv_pts_a, cv_ev.cv_pts_b
+    na, nb = sum_event_points(neon_sanitized_events)
+    t3_a, t3_b = int(t3_pts[0]), int(t3_pts[1])
+    max_pred = max(v5_a + v5_b, na + nb, t3_a + t3_b)
+    side_dis = 0.5 * (abs(v5_a - na) + abs(v5_b - nb))
+    winner_flip = int((v5_a > v5_b and na < nb) or (v5_a < v5_b and na > nb))
+
+    p4_trans = 0
+    if trajectory is not None and hasattr(trajectory, "position") and trajectory.position is not None:
+        pos = np.asarray(trajectory.position)[::6]
+        if len(pos) > 1:
+            st = np.argmax(pos, axis=1) if pos.ndim == 2 else pos
+            p4_trans = int(np.sum(st[1:] != st[:-1]))
+
+    dur_min = max(float(cv_ev.duration_sec) / 60.0, 1.0)
+    ppm = float(max_pred) / dur_min
+
+    risk = (
+        1.25 * float(max_pred)
+        + 3.20 * float(side_dis)
+        + 5.50 * float(winner_flip)
+        + 1.35 * float(min(precall_features.n_unmatched_active_windows, 8.0))
+        + 0.08 * float(min(precall_features.longest_ref_occlusion_sec, 120.0))
+        + (4.5 if (cv_ev.ref_visible_pct < 75.0 and max_pred >= 4) else 0.0)
+        + 4.00 * float(precall_features.ground_grappling_frac if max_pred >= 4 else 0.0)
+        + (2.5 * min(ppm - 2.0, 4.0) if (ppm >= 2.0 and max_pred >= 6) else 0.0)
+        + (0.20 * float(min(cv_ev.n_episodes - 15, 45)) if (cv_ev.n_episodes >= 15 and max_pred >= 4) else 0.0)
+        + 0.15 * float(min(p4_trans, 40))
+        + 0.01 * float(min(float(cv_ev.duration_sec), 600.0))
+    )
+
+    if max_pred >= 12:
+        reasons.append(f"blowout_risk(max={max_pred})")
+    if side_dis >= 1.5:
+        reasons.append(f"side_disagree({side_dis:.1f})")
+    if winner_flip:
+        reasons.append("winner_flip")
+    if cv_ev.ref_visible_pct < 75.0 and max_pred >= 4:
+        reasons.append(f"low_ref_vis({cv_ev.ref_visible_pct:.0f}%)")
+    if precall_features.longest_ref_occlusion_sec >= 30.0:
+        reasons.append(f"ref_occ({precall_features.longest_ref_occlusion_sec:.0f}s)")
+    if precall_features.n_unmatched_active_windows >= 3.0:
+        reasons.append(f"unmatched_act({int(precall_features.n_unmatched_active_windows)})")
+    if p4_trans >= 12:
+        reasons.append(f"p4_trans({p4_trans})")
+    return round(risk, 4), reasons
+
+
 def build_overlapping_chunk_schedule(
     duration_sec: float,
     *,
@@ -4284,6 +4349,15 @@ def fuse_chunked_var_with_stack(
     - `chunked_blowout_leader_union`: same as `chunked_union_with_t3`, restricted to `confidence >= 0.90`
       events on an athlete who already has active blowout scoring (`t3_pts[athlete] >= 9`), preventing
       inter-chunk identity-swap hallucinations on trailing athletes.
+    - `chunked_leader_or_cv_corroborated_union`: combines `chunked_blowout_leader_union` with
+      combo-aware 2-way multimodal corroboration (appending a referee-confirmed chunked event with
+      `confidence >= 0.85` when `v5` CV independently detected the exact same point value on the
+      same arm within 6.0s, preserving distinct rapid `+2 -> +4` / `+3 -> +4` combos separated by >2s).
+    - `chunked_leader_or_occluded_union`: extends `chunked_blowout_leader_union` to also append
+      high-confidence (`>= 0.92`) referee-confirmed chunked events on active athletes (`t3_pts[athlete] >= 2`)
+      when referee visibility is degraded (`ref_visible_pct < 75%` or `longest_ref_occlusion_sec >= 40s`).
+    - `chunked_hi_conf_union_95`: appends ultra-high-confidence (`>= 0.95`) referee-confirmed chunked
+      events on any active athlete (`t3_pts[athlete] >= 2`) or occluded match (`ref_visible_pct < 85%`).
     """
     if mode == "noop_keep_t3":
         return (int(t3_pts[0]), int(t3_pts[1])), list(t3_events), {"noop": 1}
@@ -4314,26 +4388,68 @@ def fuse_chunked_var_with_stack(
                 return (int(t3_pts[0]), int(t3_pts[1])), list(t3_events), {"kept_t3_not_blowout_upgrade": 1}
         return (pa, pb), clean, {**st_a, **sup}
 
-    if mode in ("chunked_union_with_t3", "chunked_blowout_leader_union"):
+    if mode in (
+        "chunked_union_with_t3",
+        "chunked_blowout_leader_union",
+        "chunked_leader_or_cv_corroborated_union",
+        "chunked_leader_or_occluded_union",
+        "chunked_hi_conf_union_95",
+    ):
         merged = [{**e, "arb_source": str(e.get("arb_source") or "t3_base")} for e in t3_events]
+        v5_tr = [
+            tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+        ]
         added = 0
-        min_c = max(union_min_conf, 0.90) if mode == "chunked_blowout_leader_union" else union_min_conf
+        is_occluded = cv_ev.ref_visible_pct < 75.0
         for ce in chunked_events:
-            if not bool(ce.get("referee_confirmed")) or float(ce.get("confidence", 0.0)) < min_c:
+            if not bool(ce.get("referee_confirmed")):
                 continue
+            conf = float(ce.get("confidence", 0.0))
             ts = float(ce["timestamp_sec"])
             ath = str(ce["athlete"])
-            if mode == "chunked_blowout_leader_union":
-                side_base = int(t3_pts[0]) if ath == "A" else int(t3_pts[1])
-                if side_base < 9:
+            arm = "right" if ath == "A" else "left"
+            c_pts = int(ce["points"])
+            side_base = int(t3_pts[0]) if ath == "A" else int(t3_pts[1])
+            cv_corrob = False
+
+            if mode == "chunked_union_with_t3":
+                if conf < union_min_conf:
                     continue
+            elif mode == "chunked_blowout_leader_union":
+                if conf < max(union_min_conf, 0.90) or side_base < 9:
+                    continue
+            elif mode == "chunked_leader_or_cv_corroborated_union":
+                leader_ok = conf >= max(union_min_conf, 0.90) and side_base >= 9
+                cv_corrob = conf >= 0.85 and any(
+                    str(tr.get("arm") or "").lower() == arm
+                    and int(tr.get("pts") or 0) == c_pts
+                    and abs(float(tr.get("t_sec") or 0.0) - ts) <= 6.0
+                    for tr in v5_tr
+                )
+                if not (leader_ok or cv_corrob):
+                    continue
+            elif mode == "chunked_leader_or_occluded_union":
+                leader_ok = conf >= max(union_min_conf, 0.90) and side_base >= 9
+                occ_ok = is_occluded and conf >= 0.92 and side_base >= 2
+                if not (leader_ok or occ_ok):
+                    continue
+            elif mode == "chunked_hi_conf_union_95" and not (
+                conf >= 0.95 and (side_base >= 2 or cv_ev.ref_visible_pct < 85.0)
+            ):
+                continue
+
             already = any(
                 str(me.get("athlete")) == ath
                 and abs(float(me.get("timestamp_sec", 0.0)) - ts) <= union_window_sec
+                and (
+                    int(me.get("points", 0) or 0) == c_pts
+                    or abs(float(me.get("timestamp_sec", 0.0)) - ts) <= 2.0
+                    or not cv_corrob
+                )
                 for me in t3_events
             )
             if not already:
-                merged.append({**ce, "arb_source": "chunked_added"})
+                merged.append({**ce, "arb_source": "agreed" if cv_corrob else "chunked_added"})
                 added += 1
         merged.sort(key=lambda e: float(e.get("timestamp_sec", 0.0)))
         (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(merged, cv_ev, trajectory)

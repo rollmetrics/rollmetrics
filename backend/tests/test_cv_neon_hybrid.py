@@ -38,6 +38,7 @@ from rollmetrics.video.cv_neon_hybrid import (
     compute_match_score_metrics,
     compute_precall_rule_priority,
     compute_tier3_escalation_priority,
+    compute_tier4_causal_risk_score,
     convolve_ibjjf_bernoulli_l1_median,
     deduplicate_chunked_seam_events,
     estimate_decision1_cost_usd,
@@ -1285,3 +1286,98 @@ def test_run_single_match_chunked_var_mocked_and_cached(
     assert res2["from_cache"] is True
     assert len(create_calls) == 2
     assert guard.call_count == 2
+
+
+def test_tier4_causal_risk_score_and_occluded_union() -> None:
+    from rollmetrics.video.cv_neon_hybrid import PreCallCVFeatures
+
+    ev_calm = _sample_cv_evidence()
+    pf_calm = PreCallCVFeatures(
+        match_id=ev_calm.match_id,
+        v5_pts_a=3,
+        v5_pts_b=0,
+        v5_tot=3.0,
+        is_zero_zero=0.0,
+        n_events=1.0,
+        post_tot=3.0,
+        post_gap=0.0,
+        p_zero_right=0.05,
+        p_zero_left=0.95,
+        min_event_conf=0.95,
+        mean_event_conf=0.95,
+        event_entropy=0.2,
+        n_uncertain_raises=0.0,
+        n_34_ambig_raises=0.0,
+        n_long_raises=0.0,
+        n_episodes=4.0,
+        ref_vis_frac=0.98,
+        longest_ref_occlusion_sec=0.0,
+        ground_grappling_frac=0.35,
+        n_unmatched_active_windows=0.0,
+        duration_sec=180.0,
+    )
+    r_calm, _ = compute_tier4_causal_risk_score(ev_calm, pf_calm, [], (3, 0))
+
+    ev_occ = CVMatchEvidence(**{**ev_calm.__dict__, "cv_pts_a": 6, "ref_visible_pct": 55.0, "n_episodes": 32, "duration_sec": 360.0})
+    pf_occ = PreCallCVFeatures(
+        **{
+            **pf_calm.__dict__,
+            "ref_vis_frac": 0.55,
+            "longest_ref_occlusion_sec": 55.0,
+            "n_unmatched_active_windows": 5.0,
+            "ground_grappling_frac": 0.80,
+            "duration_sec": 360.0,
+        }
+    )
+    neon_flip = [
+        {"timestamp_sec": 120.0, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.90, "evidence": "4 fingers"},
+        {"timestamp_sec": 200.0, "athlete": "B", "ref_arm": "left", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.90, "evidence": "3 fingers"},
+    ]
+    r_occ, reasons = compute_tier4_causal_risk_score(ev_occ, pf_occ, neon_flip, (6, 0))
+    assert r_occ > r_calm + 20.0
+    assert "winner_flip" in reasons
+    assert any("low_ref_vis" in s for s in reasons)
+    assert any("ref_occ" in s for s in reasons)
+
+    # Occluded-ref union accepts conf>=0.92 on active athlete (t3_a=6) when ref_visible_pct < 75%
+    chunk_evs = [
+        {"timestamp_sec": 210.0, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.94, "evidence": "clear 3 fingers"},
+    ]
+    base_evs = [
+        {"timestamp_sec": 80.0, "athlete": "A", "ref_arm": "right", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.95},
+        {"timestamp_sec": 140.0, "athlete": "A", "ref_arm": "right", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.95},
+    ]
+    (pa_bl, pb_bl), _, st_bl = fuse_chunked_var_with_stack(
+        ev_occ, (6, 0), base_evs, chunk_evs, mode="chunked_blowout_leader_union"
+    )
+    assert st_bl["chunked_union_added"] == 0 and (pa_bl, pb_bl) == (6, 0)
+
+    (pa_oc, pb_oc), _, st_oc = fuse_chunked_var_with_stack(
+        ev_occ, (6, 0), base_evs, chunk_evs, mode="chunked_leader_or_occluded_union"
+    )
+    assert st_oc["chunked_union_added"] == 1 and (pa_oc, pb_oc) == (9, 0)
+
+    # Combo-aware 2-way CV + Chunked corroboration rescues a rapid +2 -> +4 combo 3.4s apart
+    ev_combo = CVMatchEvidence(
+        **{
+            **ev_calm.__dict__,
+            "v4_transitions": [
+                {"t_sec": 176.9, "arm": "left", "pts": 2, "confidence": 0.98},
+                {"t_sec": 179.1, "arm": "left", "pts": 4, "confidence": 0.98},
+            ],
+        }
+    )
+    base_combo = [
+        {"timestamp_sec": 175.6, "athlete": "B", "ref_arm": "left", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.95},
+    ]
+    chunk_combo = [
+        {"timestamp_sec": 176.5, "athlete": "B", "ref_arm": "left", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.96},
+        {"timestamp_sec": 179.0, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.96},
+        # Uncorroborated trailing-athlete hallucination must still be blocked
+        {"timestamp_sec": 210.0, "athlete": "A", "ref_arm": "right", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.92},
+    ]
+    (pa_cc, pb_cc), _, st_cc = fuse_chunked_var_with_stack(
+        ev_combo, (0, 2), base_combo, chunk_combo, mode="chunked_leader_or_cv_corroborated_union"
+    )
+    assert st_cc["chunked_union_added"] == 1
+    assert (pa_cc, pb_cc) == (0, 6)
