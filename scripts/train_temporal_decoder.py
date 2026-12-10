@@ -332,6 +332,8 @@ def load_extra_train_bouts(
     *,
     merge_gap_sec: float = 1.6,
     min_height: int = 720,
+    min_ref_vis: float = 0.0,
+    filter_zero_signal: bool = False,
     workers: int = 1,
 ) -> list[dict[str, Any]]:
     """Loads strictly `split == 'train'` >= 720p rows across one or more manifests with zero calibration venue overlap."""
@@ -362,13 +364,36 @@ def load_extra_train_bouts(
                 rows_to_prep.append(row)
     allowed_extra_mids = {str(r["match_id"]) for r in rows_to_prep}
     refined_extra = load_refined_train_events(allowed_extra_mids)
-    return prepare_bouts_parallel(
+    prepped = prepare_bouts_parallel(
         rows_to_prep,
         cache_dir,
         refined_evs_map=refined_extra,
         merge_gap_sec=merge_gap_sec,
         workers=workers,
     )
+    out: list[dict[str, Any]] = []
+    dropped_vis, dropped_sig = 0, 0
+    for b in prepped:
+        b["is_extra_train"] = True
+        if min_ref_vis > 0.0:
+            rtid = b["bf"].arrays["ref_tid"]
+            vis = float(np.mean(rtid >= 0)) if len(rtid) > 0 else 0.0
+            if vis < min_ref_vis:
+                dropped_vis += 1
+                continue
+        if filter_zero_signal and (int(b["ga"]) + int(b["gb"]) >= 4):
+            has_sig = any(float(ep.p_pts_top3) >= 0.30 for ep in b["episodes"])
+            if not has_sig:
+                dropped_sig += 1
+                continue
+        out.append(b)
+    if dropped_vis or dropped_sig:
+        print(
+            f"[extra_train_filter] kept {len(out)}/{len(prepped)} extra train bouts "
+            f"(dropped low_vis<{min_ref_vis:.2f}: {dropped_vis}, zero_signal: {dropped_sig})",
+            flush=True,
+        )
+    return out
 
 
 def prepare_unlabeled_bout_record(
@@ -968,6 +993,7 @@ class FastTreeDPHelper:
         gt_min: torch.Tensor,
         w_r_is_a: torch.Tensor,
         under_weight: float = 1.0,
+        bout_weights: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         two_b, k_max = cl_slot_idx.shape
         n_bouts = two_b // 2
@@ -1013,15 +1039,20 @@ class FastTreeDPHelper:
             uw = float(under_weight)
             w_u = torch.where(diff_u < 0.0, uw, 1.0)
             w_v = torch.where(diff_v < 0.0, uw, 1.0)
-            exp_l1 = 0.5 * (
+            per_bout_l1 = 0.5 * (
                 (pmf_u * w_u * torch.abs(diff_u)).sum(dim=1)
                 + (pmf_v * w_v * torch.abs(diff_v)).sum(dim=1)
-            ).mean()
+            )
         else:
-            exp_l1 = 0.5 * (
+            per_bout_l1 = 0.5 * (
                 (pmf_u * torch.abs(diff_u)).sum(dim=1)
                 + (pmf_v * torch.abs(diff_v)).sum(dim=1)
-            ).mean()
+            )
+        if bout_weights is not None:
+            bw_sum = torch.clamp(bout_weights.sum(), min=1e-6)
+            exp_l1 = (per_bout_l1 * bout_weights).sum() / bw_sum
+        else:
+            exp_l1 = per_bout_l1.mean()
 
         sl1 = torch.tensor([0.92, 0.0, 0.030, 0.028, 0.022], device=dev, dtype=p4_ep.dtype)
         m5 = self._get_mat(5, 5)
@@ -1037,7 +1068,11 @@ class FastTreeDPHelper:
         like_0 = sl_r[b_idx, ga_c] * sl_l[b_idx, gb_c]
         like_1 = sl_r[b_idx, gb_c] * sl_l[b_idx, ga_c]
         mix_like = w_r_is_a * like_0 + (1.0 - w_r_is_a) * like_1
-        dp_nll = -torch.log(torch.clamp(mix_like, min=1e-6)).mean()
+        per_bout_nll = -torch.log(torch.clamp(mix_like, min=1e-6))
+        if bout_weights is not None:
+            dp_nll = (per_bout_nll * bout_weights).sum() / torch.clamp(bout_weights.sum(), min=1e-6)
+        else:
+            dp_nll = per_bout_nll.mean()
         return exp_l1, dp_nll
 
 
@@ -1913,6 +1948,8 @@ def _fit_neural_members_on_bouts(
     st_emb_weight: float = 0.25,
     st_epochs: int = 25,
     st_val_class_balance: bool = False,
+    extra_train_weight: float = 1.0,
+    norm_on_cal_only: bool = False,
     log_st_stats: bool = False,
 ) -> tuple[dict[str, np.ndarray], dict[str, Any], np.ndarray, list[np.ndarray], dict[str, list[np.ndarray]], list[tuple[int, int]]]:
     """Fits `K` neural members + inner-OOF projections on `tr_bouts` (plus optional Pillar 8 self-training)."""
@@ -1925,8 +1962,13 @@ def _fit_neural_members_on_bouts(
         for ep in tr_eps
     ]
     x_tr_raw = np.stack([f[0] for f in featurized]).astype(np.float32)
-    tab_mu = x_tr_raw.mean(axis=0, keepdims=True)
-    tab_sd = x_tr_raw.std(axis=0, keepdims=True) + 1e-5
+    ep_is_extra = np.array([bool(b.get("is_extra_train", False)) for b in tr_bouts for _ in b["episodes"]], dtype=bool)
+    if norm_on_cal_only and np.any(~ep_is_extra):
+        x_norm_src = x_tr_raw[~ep_is_extra]
+    else:
+        x_norm_src = x_tr_raw
+    tab_mu = x_norm_src.mean(axis=0, keepdims=True)
+    tab_sd = x_norm_src.std(axis=0, keepdims=True) + 1e-5
     tabs = ((x_tr_raw - tab_mu) / tab_sd).astype(np.float32)
     seqs = np.stack([f[1] for f in featurized]).astype(np.float32)
     vals = np.stack([f[2] for f in featurized]).astype(np.float32)
@@ -2021,10 +2063,20 @@ def _fit_neural_members_on_bouts(
     gt_b_t = torch.tensor([int(b["gb"]) for b in tr_bouts], dtype=torch.long, device=device)
     gt_max_t = torch.tensor([float(max(b["ga"], b["gb"])) for b in tr_bouts], dtype=torch.float32, device=device)
     gt_min_t = torch.tensor([float(min(b["ga"], b["gb"])) for b in tr_bouts], dtype=torch.float32, device=device)
+    ep_domain_w = np.where(ep_is_extra, float(extra_train_weight), 1.0).astype(np.float32)
+    bout_w_t: torch.Tensor | None = (
+        torch.tensor(
+            [float(extra_train_weight) if b.get("is_extra_train", False) else 1.0 for b in tr_bouts],
+            dtype=torch.float32,
+            device=device,
+        )
+        if extra_train_weight != 1.0
+        else None
+    )
 
     def _build_supervision_tensors(em_cur: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, float]]):
         g4 = np.concatenate([em_cur[b["match_id"]][0] for b in tr_bouts], axis=0)
-        dw = np.concatenate([em_cur[b["match_id"]][1] for b in tr_bouts], axis=0)
+        dw = np.concatenate([em_cur[b["match_id"]][1] for b in tr_bouts], axis=0) * ep_domain_w
         w0_arr = np.array([em_cur[b["match_id"]][3] for b in tr_bouts], dtype=np.float32)
         arm_slots: list[list[int]] = []
         for bi, b in enumerate(tr_bouts):
@@ -2040,9 +2092,11 @@ def _fit_neural_members_on_bouts(
                 slot_np[ri, ci] = idx_ep
                 mask_np[ri, ci] = True
         val_sum = np.maximum(1e-6, np.sum(g4[:, 1:4], axis=1, keepdims=True))
-        val_w_np = (1.0 - g4[:, 0]).astype(np.float32) if use_em_align else (
-            np.concatenate([(b["y_val"] >= 0).astype(np.float32) for b in tr_bouts])
-        )
+        val_w_np = (
+            (1.0 - g4[:, 0]).astype(np.float32)
+            if use_em_align
+            else np.concatenate([(b["y_val"] >= 0).astype(np.float32) for b in tr_bouts])
+        ) * ep_domain_w
         return (
             torch.from_numpy((1.0 - g4[:, 0]).astype(np.float32)).to(device),
             torch.from_numpy(dw.astype(np.float32)).to(device),
@@ -2204,7 +2258,16 @@ def _fit_neural_members_on_bouts(
             loss = loss_det + 0.45 * loss_val
             if use_bout_loss and ep_num >= 8:
                 exp_l1, dp_nll = tree_dp.forward_loss(
-                    p4, sl_m, mk_m, gt_a_t, gt_b_t, gt_max_t, gt_min_t, w0_m, under_weight=under_count_weight
+                    p4,
+                    sl_m,
+                    mk_m,
+                    gt_a_t,
+                    gt_b_t,
+                    gt_max_t,
+                    gt_min_t,
+                    w0_m,
+                    under_weight=under_count_weight,
+                    bout_weights=bout_w_t,
                 )
                 loss = loss + float(dp_l1_weight) * exp_l1 + 0.08 * dp_nll
             loss.backward()
@@ -2454,6 +2517,7 @@ def _fit_neural_members_on_bouts(
                             gt_min_t,
                             mst["w0_m"],
                             under_weight=under_count_weight,
+                            bout_weights=bout_w_t,
                         )
                         loss = loss + float(dp_l1_weight) * exp_l1 + 0.08 * dp_nll
 
@@ -2634,6 +2698,8 @@ def fit_single_model(
     st_emb_weight: float = 0.25,
     st_epochs: int = 25,
     st_val_class_balance: bool = False,
+    extra_train_weight: float = 1.0,
+    norm_on_cal_only: bool = False,
     log_st_stats: bool = False,
 ) -> NumpyTemporalEpisodeClassifier:
     """Fits single or multi-seed ensemble `TemporalEpisodeNet` + Lattice EM + Differentiable DP strictly on `tr_bouts`."""
@@ -2671,6 +2737,8 @@ def fit_single_model(
         st_emb_weight=st_emb_weight,
         st_epochs=st_epochs,
         st_val_class_balance=st_val_class_balance,
+        extra_train_weight=extra_train_weight,
+        norm_on_cal_only=norm_on_cal_only,
         log_st_stats=log_st_stats,
     )
 
@@ -2811,6 +2879,9 @@ def run_oof_cv(
     clean_train_only: bool = False,
     clean_train_scope: str = "ocr_clean",
     cal_include_extra_broadcast: bool = False,
+    strict_lofo_filter_extra: bool = False,
+    alt_eval_by_mid: dict[str, dict[str, Any]] | None = None,
+    alt_shards_out: list[dict[str, Any]] | None = None,
     use_p6: bool = True,
     use_sg: bool = True,
     use_p4: bool = False,
@@ -2843,10 +2914,13 @@ def run_oof_cv(
     st_emb_weight: float = 0.25,
     st_epochs: int = 25,
     st_val_class_balance: bool = False,
+    extra_train_weight: float = 1.0,
+    norm_on_cal_only: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Runs strict Out-Of-Fold CV grouped by `group_key` and returns `(shard_records, metrics_summary)`."""
     groups = sorted({b[group_key] for b in bouts})
     shard_by_mid: dict[str, dict[str, Any]] = {}
+    alt_shard_by_mid: dict[str, dict[str, Any]] = {}
     ev_agg: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     extra_tr = list(extra_train_bouts or [])
     tree_dp = dp_helper if dp_helper is not None else FastTreeDPHelper(device)
@@ -2856,14 +2930,21 @@ def run_oof_cv(
         if clean_train_scope == "gold_singlecam"
         else ("verified_inclip" if clean_train_scope == "verified_inclip" else "ocr_verified_clean")
     )
-    extra_broadcast = [b for b in extra_tr if str(b.get("row", {}).get("footage_type") or "") == "broadcast_masked"]
 
     for fi, g_val in enumerate(groups):
         cal_fold_bouts = [
             b for b in bouts if b[group_key] != g_val and ((not clean_train_only) or bool(b.get(clean_key, True)))
         ]
-        tr_bouts = cal_fold_bouts + extra_tr
-        cal_for_fit = (cal_fold_bouts + extra_broadcast) if cal_include_extra_broadcast else cal_fold_bouts
+        fold_extra_tr = (
+            [b for b in extra_tr if b.get(group_key) != g_val]
+            if (strict_lofo_filter_extra and group_key == "fam")
+            else extra_tr
+        )
+        fold_extra_bc = [
+            b for b in fold_extra_tr if str(b.get("row", {}).get("footage_type") or "") == "broadcast_masked"
+        ]
+        tr_bouts = cal_fold_bouts + fold_extra_tr
+        cal_for_fit = (cal_fold_bouts + fold_extra_bc) if cal_include_extra_broadcast else cal_fold_bouts
         te_bouts = [b for b in bouts if b[group_key] == g_val]
         tr_mids = {b["match_id"] for b in tr_bouts}
         te_mids = {b["match_id"] for b in te_bouts}
@@ -2911,6 +2992,8 @@ def run_oof_cv(
             st_emb_weight=st_emb_weight,
             st_epochs=st_epochs,
             st_val_class_balance=st_val_class_balance,
+            extra_train_weight=extra_train_weight,
+            norm_on_cal_only=norm_on_cal_only,
             log_st_stats=(fi == 0 and group_key == "vid"),
         )
         settings = TemporalDecoderSettings(
@@ -2963,6 +3046,30 @@ def run_oof_cv(
             }
             shard_by_mid[b["match_id"]] = rec
 
+            if alt_eval_by_mid is not None and b["match_id"] in alt_eval_by_mid:
+                ab = alt_eval_by_mid[b["match_id"]]
+                t_a0 = time.perf_counter()
+                alt_base_eps: list[CandidateRaiseEpisode] = ab["episodes"]
+                if use_p4 and use_p4_occluded and float(clf.meta.get("occ_q_scale", 0.0)) > 0.0 and ab.get("occ_episodes"):
+                    alt_eps = sorted([*alt_base_eps, *ab["occ_episodes"]], key=lambda e: (e.t0, 1 if e.arm == "right" else 0))
+                else:
+                    alt_eps = alt_base_eps
+                alt_p4 = clf.predict_episodes(alt_eps)
+                alt_tally, alt_extras = build_tally_from_episode_posteriors(
+                    ab["bf"], alt_eps, alt_p4, ab["sg"], settings, default_event_threshold=float(clf.meta["event_threshold"])
+                )
+                alt_wall = ab["prep_sec"] + (time.perf_counter() - t_a0)
+                alt_rec = evaluate_bout_result(
+                    ab["row"], alt_tally, wall_sec=alt_wall, target_fps=float(ab["bf"].meta.get("fps", 6.0)), coarse_to_fine=False
+                )
+                alt_rec["temporal_decoder"] = {
+                    "cv_group_key": group_key,
+                    "held_out_group": g_val,
+                    "alt_eval_cache": True,
+                    **alt_extras,
+                }
+                alt_shard_by_mid[b["match_id"]] = alt_rec
+
             cv_evs = [
                 {
                     "t": float(e["t_start"]),
@@ -2990,6 +3097,8 @@ def run_oof_cv(
                 a["side_n"] += side_n
 
     ordered_shards = [shard_by_mid[b["match_id"]] for b in bouts]
+    if alt_shards_out is not None and alt_shard_by_mid:
+        alt_shards_out.extend(alt_shard_by_mid[b["match_id"]] for b in bouts if b["match_id"] in alt_shard_by_mid)
     agg = aggregate_shard_results(ordered_shards)
     a_all = ev_agg["ALL"]
     rec_all = a_all["tp"] / max(1.0, a_all["gt"])
@@ -3043,6 +3152,20 @@ def main() -> int:
     ap.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     ap.add_argument("--ids-from", type=Path, default=DEFAULT_IDS_DIR)
     ap.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    ap.add_argument("--extra-train-cache-dir", type=Path, default=None, help="Optional separate cache dir for --extra-train-dataset")
+    ap.add_argument("--extra-train-min-ref-vis", type=float, default=0.0, help="Drop extra train bouts with referee visibility below this fraction")
+    ap.add_argument("--extra-train-filter-zero-signal", action="store_true", help="Drop extra train bouts with >=4 GT pts and zero p_pts_top3>=0.30 episodes")
+    ap.add_argument("--extra-train-weight", type=float, default=1.0, help="Relative loss weight for extra train bouts vs calibration bouts")
+    ap.add_argument("--norm-on-cal-only", action="store_true", help="Compute tab_mu/tab_sd strictly on calibration fold bouts")
+    ap.add_argument("--self-train-cache-dir", type=Path, default=None, help="Optional separate cache dir for --self-train-dataset")
+    ap.add_argument("--self-train-prep-cache", type=Path, default=None, help="Optional pickle cache for prepared self-train bouts")
+    ap.add_argument("--eval-alt-cache-dir", type=Path, default=None, help="Optional alternate cache dir for strict OOF A/B evaluation")
+    ap.add_argument("--device", choices=("auto", "cpu", "mps", "cuda"), default="auto")
+    ap.add_argument(
+        "--strict-lofo-filter-extra",
+        action="store_true",
+        help="Exclude held-out broadcast family from extra_train during 4-fold LOFO for zero-family-overlap LOFO",
+    )
     ap.add_argument("--run-tag", default="cache_v23_fx2_temporal_v3")
     ap.add_argument("--model-out", type=Path, default=REPO / DEFAULT_TEMPORAL_MODEL_REL)
     ap.add_argument("--epochs", type=int, default=60)
@@ -3097,7 +3220,7 @@ def main() -> int:
     ap.add_argument("--skip-export", action="store_true", help="Skip writing shards/checkpoint during diagnostic runs")
     args = ap.parse_args()
 
-    device = select_train_device()
+    device = select_train_device() if args.device == "auto" else args.device
     dp_helper = FastTreeDPHelper(device)
     t0 = time.perf_counter()
 
@@ -3142,13 +3265,20 @@ def main() -> int:
                     p_et = REPO / p_et
                 extra_train_paths.append(p_et)
 
+    extra_cache_dir = args.extra_train_cache_dir if args.extra_train_cache_dir is not None else args.cache_dir
     extra_train: list[dict[str, Any]] = []
     cal_vids = {str(b["vid"]) for b in bouts}
     if extra_train_paths:
         extra_train = load_extra_train_bouts(
-            extra_train_paths, args.cache_dir, cal_vids, workers=args.prep_workers
+            extra_train_paths,
+            extra_cache_dir,
+            cal_vids,
+            min_ref_vis=args.extra_train_min_ref_vis,
+            filter_zero_signal=args.extra_train_filter_zero_signal,
+            workers=args.prep_workers,
         )
 
+    self_train_cache_dir = args.self_train_cache_dir if args.self_train_cache_dir is not None else args.cache_dir
     self_train_paths: list[Path] = []
     for raw_sp in args.self_train_dataset:
         for tok in str(raw_sp).split(","):
@@ -3160,10 +3290,28 @@ def main() -> int:
                 self_train_paths.append(p_st)
 
     self_train_bouts: list[dict[str, Any]] = []
-    if self_train_paths:
+    if args.self_train_prep_cache is not None and args.self_train_prep_cache.is_file():
+        self_train_bouts = pickle.loads(args.self_train_prep_cache.read_bytes())
+    elif self_train_paths:
         self_train_bouts = load_self_train_bouts(
-            self_train_paths, args.cache_dir, cal_vids, workers=args.prep_workers
+            self_train_paths, self_train_cache_dir, cal_vids, workers=args.prep_workers
         )
+        if args.self_train_prep_cache is not None:
+            args.self_train_prep_cache.parent.mkdir(parents=True, exist_ok=True)
+            args.self_train_prep_cache.write_bytes(pickle.dumps(self_train_bouts))
+
+    alt_eval_by_mid: dict[str, dict[str, Any]] | None = None
+    if args.eval_alt_cache_dir is not None and args.eval_alt_cache_dir.is_dir():
+        alt_rows = [r for r in rows if resolve_bout_npz_path(r, args.eval_alt_cache_dir).is_file()]
+        if alt_rows:
+            alt_bouts = prepare_bouts_parallel(
+                alt_rows, args.eval_alt_cache_dir, refined_evs_map=refined_evs_map, workers=args.prep_workers
+            )
+            alt_eval_by_mid = {str(ab["match_id"]): ab for ab in alt_bouts}
+            print(
+                f"[temporal_decoder_v5] prepared {len(alt_eval_by_mid)} alternate-cache eval bouts from {args.eval_alt_cache_dir}",
+                flush=True,
+            )
 
     n_eps = sum(len(b["episodes"]) for b in bouts)
     n_occ = sum(len(b.get("occ_episodes") or []) for b in bouts)
@@ -3263,6 +3411,9 @@ def main() -> int:
         for sk in ("lovo_12fold", "lofo_4fold"):
             full_report[sk] = {k: v for k, v in existing.get(sk, {}).items() if k in all_kw_by_name}
     lovo_shards_by_name: dict[str, list[dict[str, Any]]] = {}
+    lofo_shards_by_name: dict[str, list[dict[str, Any]]] = {}
+    alt_lovo_shards_by_name: dict[str, list[dict[str, Any]]] = {}
+    alt_lofo_shards_by_name: dict[str, list[dict[str, Any]]] = {}
     kw_by_name: dict[str, dict[str, Any]] = all_kw_by_name
 
     for scheme_key, scheme_title, group_col in (
@@ -3287,8 +3438,11 @@ def main() -> int:
                 "st_emb_weight": args.self_train_emb_weight,
                 "st_epochs": args.self_train_epochs,
                 "st_val_class_balance": args.self_train_val_class_balance,
+                "extra_train_weight": args.extra_train_weight,
+                "norm_on_cal_only": args.norm_on_cal_only,
                 **kw,
             }
+            alt_shards: list[dict[str, Any]] = []
             shards, summary = run_oof_cv(
                 bouts,
                 group_col,
@@ -3299,6 +3453,9 @@ def main() -> int:
                 clean_train_only=args.clean_train_only,
                 clean_train_scope=args.clean_train_scope,
                 cal_include_extra_broadcast=args.cal_include_extra_broadcast,
+                strict_lofo_filter_extra=args.strict_lofo_filter_extra,
+                alt_eval_by_mid=alt_eval_by_mid,
+                alt_shards_out=alt_shards,
                 epochs=args.epochs,
                 st_cache=_get_st_cache(eff_kw),
                 **eff_kw,
@@ -3309,6 +3466,8 @@ def main() -> int:
             summary["raw_254"] = compute_score_distribution(shards, None)
             if gold_clean_mids:
                 summary["clean_216"] = compute_score_distribution(shards, gold_clean_mids)
+            if alt_shards:
+                summary["alt_clean_216"] = compute_score_distribution(alt_shards, gold_clean_mids or None)
             summary["wall_sec"] = round(time.perf_counter() - t_ab, 1)
             full_report[scheme_key][name] = summary
 
@@ -3320,15 +3479,23 @@ def main() -> int:
                 if c216
                 else ""
             )
+            alt_c = summary.get("alt_clean_216")
+            alt_str = f" | ALT-C216 Mean={alt_c['mean_mae']:.4f} Ex={alt_c['exact_pct']:.1f}%" if alt_c else ""
             print(
                 f"  {name:44s} | R254 MAE {summary['points_mae']:.4f} ({summary['exact_pts_count']:>7s}) "
-                f"[174:{mae_174:.4f}] | {c216_str} | "
+                f"[174:{mae_174:.4f}] | {c216_str}{alt_str} | "
                 f"Rec {100*summary['recall']:4.1f}% Prec {100*summary['precision']:4.1f}% F1 {100*summary['f1']:4.1f}% "
                 f"Val {100*summary['value_acc']:4.1f}% [{summary['wall_sec']:.1f}s]",
                 flush=True,
             )
             if scheme_key == "lovo_12fold":
                 lovo_shards_by_name[name] = shards
+                if alt_shards:
+                    alt_lovo_shards_by_name[name] = alt_shards
+            elif scheme_key == "lofo_4fold":
+                lofo_shards_by_name[name] = shards
+                if alt_shards:
+                    alt_lofo_shards_by_name[name] = alt_shards
 
     if args.skip_export:
         return 0
@@ -3359,6 +3526,21 @@ def main() -> int:
     shard_dir.mkdir(parents=True, exist_ok=True)
     for rec in primary_lovo_shards:
         (shard_dir / f"{rec['match_id']}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    if best_name in lofo_shards_by_name:
+        lofo_shard_dir = out_dir / "shards_lofo"
+        lofo_shard_dir.mkdir(parents=True, exist_ok=True)
+        for rec in lofo_shards_by_name[best_name]:
+            (lofo_shard_dir / f"{rec['match_id']}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    if best_name in alt_lovo_shards_by_name:
+        alt_lovo_dir = out_dir / "shards_alt_lovo"
+        alt_lovo_dir.mkdir(parents=True, exist_ok=True)
+        for rec in alt_lovo_shards_by_name[best_name]:
+            (alt_lovo_dir / f"{rec['match_id']}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    if best_name in alt_lofo_shards_by_name:
+        alt_lofo_dir = out_dir / "shards_alt_lofo"
+        alt_lofo_dir.mkdir(parents=True, exist_ok=True)
+        for rec in alt_lofo_shards_by_name[best_name]:
+            (alt_lofo_dir / f"{rec['match_id']}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
 
     agg_out = aggregate_shard_results(primary_lovo_shards)
     agg_out["evaluation_protocol"] = (
@@ -3404,6 +3586,8 @@ def main() -> int:
         "st_emb_weight": args.self_train_emb_weight,
         "st_epochs": args.self_train_epochs,
         "st_val_class_balance": args.self_train_val_class_balance,
+        "extra_train_weight": args.extra_train_weight,
+        "norm_on_cal_only": args.norm_on_cal_only,
         **kw_by_name[best_name],
     }
     use_bursts_win = bool(win_kw.pop("use_burst_anchors", False))
