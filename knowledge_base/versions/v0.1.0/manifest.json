@@ -1,0 +1,50 @@
+{
+  "artifacts": {
+    "ibjjf_rules.jsonl": {
+      "filename": "ibjjf_rules.jsonl",
+      "record_count": 46,
+      "sha256": "e890d66637b132270391dc19ccff8a982f745cc3ab0e89c560e406e74f2a5696",
+      "size_bytes": 53354
+    },
+    "index.sqlite": {
+      "filename": "index.sqlite",
+      "record_count": 404,
+      "sha256": "d82da7569e57dfed6f964d21d1450596c68a1f4e18924a6a38458d03c906873b",
+      "size_bytes": 4640768
+    },
+    "osjj_roadmap_curriculum.jsonl": {
+      "filename": "osjj_roadmap_curriculum.jsonl",
+      "record_count": 358,
+      "sha256": "2034e4e6bb2107bad22806abfd712152932675c7047da119d2a8ec38190b6f2a",
+      "size_bytes": 844557
+    }
+  },
+  "build_metadata": {
+    "sources": {
+      "cta": {
+        "source": "private_runtime_only",
+        "total_cta_docs": 0
+      },
+      "ibjjf": {
+        "reused_jsonl": true,
+        "total_ibjjf_docs": 46
+      },
+      "osjj_roadmap": {
+        "reused_jsonl": true,
+        "total_osjj_roadmap_docs": 358
+      }
+    }
+  },
+  "counts": {
+    "cta": 358,
+    "cta_academy": 0,
+    "ibjjf": 46,
+    "osjj_roadmap": 358,
+    "total": 404
+  },
+  "created_at": "2026-12-10T15:05:39+00:00",
+  "embedding_backend": "gemini-embedding-2",
+  "embedding_dim": 768,
+  "embedding_model": "gemini-embedding-2",
+  "version": "v0.1.0"
+}

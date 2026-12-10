@@ -1,0 +1,245 @@
+{
+  "version": "v0.1.0",
+  "queries": [
+    {
+      "id": "osjj-q01-positional-hierarchy",
+      "position": "all",
+      "situation": "six core positions positional hierarchy advance position before submission",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-positional-hierarchy"
+      ]
+    },
+    {
+      "id": "osjj-q02-cg-posture-break",
+      "position": "closed_guard",
+      "situation": "breaking posture with collar tie hip pull knees toward chest",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-closed-guard-posture-break"
+      ]
+    },
+    {
+      "id": "osjj-q03-cg-scissor-sweep",
+      "position": "closed_guard",
+      "situation": "classic scissor sweep hip out angle top shin across belt line",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-closed-guard-scissor-sweep"
+      ]
+    },
+    {
+      "id": "osjj-q04-cg-hip-bump-kimura",
+      "position": "closed_guard",
+      "situation": "hip bump sweep to kimura and guillotine chain when opponent postures upright",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-closed-guard-hip-bump-kimura"
+      ]
+    },
+    {
+      "id": "osjj-q05-cg-cross-collar-choke",
+      "position": "closed_guard",
+      "situation": "deep cross collar choke mechanics thumb deep behind neck flare elbows",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-closed-guard-cross-collar-choke"
+      ]
+    },
+    {
+      "id": "osjj-q06-cg-armbar-triangle-dilemma",
+      "position": "closed_guard",
+      "situation": "armbar and triangle choke dilemma isolate one arm across centerline cut angle",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-closed-guard-armbar-triangle"
+      ]
+    },
+    {
+      "id": "osjj-q07-hg-knee-shield-underhook",
+      "position": "half_guard",
+      "situation": "knee shield frame block crossface pummel deep underhook dogfight sweep",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-half-guard-underhook-knee-shield"
+      ]
+    },
+    {
+      "id": "osjj-q08-hg-old-school-sweep",
+      "position": "half_guard",
+      "situation": "old school sweep pass trapped foot to outside hand plan b roll through",
+      "belt": "blue",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-half-guard-old-school-sweep"
+      ]
+    },
+    {
+      "id": "osjj-q09-sc-elbow-knee-escape",
+      "position": "side_control",
+      "situation": "side control escape neck hip frames bridge shrimp insert bottom knee to guard",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-side-control-elbow-knee-escape"
+      ]
+    },
+    {
+      "id": "osjj-q10-sc-underhook-escape",
+      "position": "side_control",
+      "situation": "far side underhook escape turn onto knees single leg when hips crowded",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-side-control-underhook-escape"
+      ]
+    },
+    {
+      "id": "osjj-q11-sc-top-pin-americana-kimura",
+      "position": "side_control",
+      "situation": "side control top crossface pin shoulder pressure americana keylock and kimura",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-side-control-top-pin-submissions"
+      ]
+    },
+    {
+      "id": "osjj-q12-mount-trap-and-roll-upa",
+      "position": "mount",
+      "situation": "mount escape trap and roll upa clamp arm hook same side ankle bridge diagonally",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-mount-trap-and-roll-upa"
+      ]
+    },
+    {
+      "id": "osjj-q13-mount-elbow-knee-escape",
+      "position": "mount",
+      "situation": "elbow knee mount escape flatten bottom leg frame hip shrimp scoop ankle to half guard",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-mount-elbow-knee-escape"
+      ]
+    },
+    {
+      "id": "osjj-q14-mount-high-mount-attacks",
+      "position": "mount",
+      "situation": "climbing to high mount knees into armpits cross choke and s-mount armbar",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-mount-top-high-mount-attacks"
+      ]
+    },
+    {
+      "id": "osjj-q15-back-seatbelt-rnc",
+      "position": "back_control",
+      "situation": "back control seatbelt grip over under side rear naked choke uncrossed hooks",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-back-control-seatbelt-rnc"
+      ]
+    },
+    {
+      "id": "osjj-q16-back-escape-shoulder-to-mat",
+      "position": "back_control",
+      "situation": "back escape two on one hand fight choking wrist peel bottom hook shoulders to mat",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-back-escape-shoulder-to-mat"
+      ]
+    },
+    {
+      "id": "osjj-q17-turtle-granby-sitout",
+      "position": "turtle",
+      "situation": "bottom turtle protect collar space seal elbows to knees sit out and granby roll",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-turtle-defense-granby-and-sitout"
+      ]
+    },
+    {
+      "id": "osjj-q18-turtle-top-chair-sit",
+      "position": "turtle",
+      "situation": "top turtle seatbelt entry wedge knee behind hip chair sit back take",
+      "belt": "blue",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-turtle-top-seatbelt-chair-sit"
+      ]
+    },
+    {
+      "id": "osjj-q19-butterfly-hook-sweep",
+      "position": "butterfly_guard",
+      "situation": "butterfly guard underhook hook sweep shoulder crunch fall onto ear elevate top hook",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-butterfly-guard-hook-sweep"
+      ]
+    },
+    {
+      "id": "osjj-q20-open-guard-points-of-contact",
+      "position": "open_guard",
+      "situation": "open guard three to four points of contact collar sleeve dlr angle retention",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-open-guard-four-points-of-contact"
+      ]
+    },
+    {
+      "id": "osjj-q21-standing-pass-toreando-knee-cut",
+      "position": "standing_pass",
+      "situation": "standing guard passing toreando bullfighter pin knees and knee cut pass",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-standing-pass-toreando-knee-cut"
+      ]
+    },
+    {
+      "id": "osjj-q22-standing-pass-over-under",
+      "position": "standing_pass",
+      "situation": "over under pressure pass hip switch pin trapped leg head pressure far hip",
+      "belt": "blue",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-standing-pass-over-under-pressure"
+      ]
+    },
+    {
+      "id": "osjj-q23-takedowns-collar-drag-ankle-pick",
+      "position": "takedowns",
+      "situation": "low risk gi takedowns collar drag and cross collar ankle pick",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-roadmap-takedowns-collar-drag-ankle-pick"
+      ]
+    },
+    {
+      "id": "osjj-q24-takedowns-single-leg-sprawl",
+      "position": "takedowns",
+      "situation": "head inside single leg takedown ear glued to chest and fundamental sprawl defense",
+      "belt": "white",
+      "academy_id": "osjj-roadmap",
+      "expected_doc_ids": [
+        "osjj-osjj-takedowns-single-leg-and-sprawl"
+      ]
+    }
+  ]
+}
