@@ -1591,3 +1591,38 @@ def test_run_agentic_highfps_var_interactions_and_video_metadata(
     assert res_g["input_tokens"] == 16455
     assert gc_calls[0]["contents"][0].video_metadata.fps == pytest.approx(5.0)
     assert len(deleted_files) == 2
+
+    # 3. Heldout blocked by default; opt-in allow_heldout still enforces masked + leakage_check_passed
+    ho_rec = {**_sample_record(match_id="fac_cbjj_hud_9HbgUSGukyQ_00100"), "video_id": "9HbgUSGukyQ", "split": "heldout"}
+    with pytest.raises(ValueError, match="Blocked Dec10 heldout"):
+        run_agentic_highfps_var(
+            ho_rec, ev, hdr, [], fx_dir=tmp_path, cache_dir=tmp_path / "c3", client=_FakeClient(), budget_guard=guard
+        )
+    with pytest.raises(ValueError, match="Zero-leakage"):
+        run_agentic_highfps_var(
+            {**ho_rec, "leakage_check_passed": False},
+            ev,
+            hdr,
+            [],
+            fx_dir=tmp_path,
+            cache_dir=tmp_path / "c3",
+            client=_FakeClient(),
+            budget_guard=guard,
+            allow_heldout=True,
+        )
+    res_ho = run_agentic_highfps_var(
+        ho_rec,
+        ev,
+        hdr,
+        [],
+        fx_dir=tmp_path,
+        cache_dir=tmp_path / "c3",
+        client=_FakeClient(),
+        fps=5,
+        media_resolution="medium",
+        thinking_level="high",
+        budget_guard=guard,
+        allow_heldout=True,
+    )
+    assert res_ho["input_tokens"] == 16455
+    assert len(deleted_files) == 3

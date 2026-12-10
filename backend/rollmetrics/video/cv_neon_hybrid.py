@@ -5200,10 +5200,20 @@ def run_agentic_highfps_var(
     budget_guard: BudgetGuard | None = None,
     sample_frame_path: Path | None = None,
     force_refresh: bool = False,
+    allow_heldout: bool = False,
 ) -> dict[str, Any]:
     """Runs high-FPS (5fps) composite referee-zoom VAR with `thinking_level="high"` on one masked match."""
-    assert_not_dec10_heldout(record)
-    safe_uri = assert_masked_calibration_record(record)
+    if allow_heldout:
+        if record.get("leakage_check_passed") is not True:
+            raise ValueError(
+                f"Zero-leakage violation: leakage_check_passed is not True for {record.get('match_id')}."
+            )
+        safe_uri = assert_masked_uri(str(record.get("gcs_masked_uri") or ""))
+        if not safe_uri.startswith("gs://"):
+            raise ValueError(f"Expected gs:// masked URI, got {safe_uri!r}.")
+    else:
+        assert_not_dec10_heldout(record)
+        safe_uri = assert_masked_calibration_record(record)
     match_id = str(record["match_id"])
     cache_path = cache_dir / f"{match_id}.json"
 
