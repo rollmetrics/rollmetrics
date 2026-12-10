@@ -44,10 +44,12 @@ import unicodedata
 from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import cv2
 from PIL import Image
+
+T = TypeVar("T")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -70,6 +72,8 @@ from factory_segment_and_label import (
     format_clock,
     is_ibjjf_legal_score,
     load_hud_templates,
+    parse_clock_seconds,
+    parse_hud_ocr_tokens,
     run_vision_ocr_over_crops,
     segment_bouts_from_readings,
 )
@@ -99,10 +103,15 @@ CORE_FAMILIES: tuple[str, ...] = (
 LEGAL_POINT_STEPS: tuple[int, ...] = (2, 3, 4)
 
 STAGED_META_FILENAME = "meta.json"
+GCS_STAGED_META_FILENAME = "stage_meta.json"
+GCS_STAGED_SLICE_FILENAME = "slice.mp4"
+DEFAULT_SHARDS_SUBDIR = "_shards"
 DEFAULT_STAGE_SLICE_DURATION_SEC = 3000
 DEFAULT_STAGE_MIN_FREE_DISK_GB = 25.0
 DEFAULT_STAGE_INTER_STREAM_PAUSE_SEC = 4.0
 DEFAULT_MAX_STAGED_STREAMS = 25
+
+_OCR_THREAD_LOCAL = threading.local()
 
 DEFAULT_QUEUE_PATH = (
     REPO_ROOT / "knowledge_base/evals/scoreboard_v2/factory_staging/stream_queue_wave5_fresh.jsonl"
@@ -604,15 +613,141 @@ def clean_ocr_athlete_name(tokens: list[dict[str, Any]]) -> str:
     return candidates[0][2][:64]
 
 
+def _get_rapidocr_engine() -> Any:
+    """Returns a thread-local RapidOCR ONNXRuntime engine for Linux CPU execution."""
+    engine = getattr(_OCR_THREAD_LOCAL, "rapidocr", None)
+    if engine is not None:
+        return engine
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+    except ImportError as exc:
+        raise RuntimeError(
+            "Linux HUD OCR requires rapidocr-onnxruntime when Apple Vision is unavailable."
+        ) from exc
+    try:
+        engine = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+    except TypeError:
+        engine = RapidOCR()
+    _OCR_THREAD_LOCAL.rapidocr = engine
+    return engine
+
+
+def rapidocr_result_to_vision_tokens(
+    result: Any,
+    img_width: int,
+    img_height: int,
+) -> list[dict[str, Any]]:
+    """Converts RapidOCR detections into Apple Vision bottom-left normalized tokens."""
+    if not result or img_width <= 0 or img_height <= 0:
+        return []
+    tokens: list[dict[str, Any]] = []
+    w_f = float(img_width)
+    h_f = float(img_height)
+    for item in result:
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            continue
+        box_pts = item[0]
+        raw_text = str(item[1] or "").strip()
+        if not raw_text or not box_pts:
+            continue
+        conf = float(item[2]) if len(item) >= 3 and item[2] is not None else 1.0
+        xs = [float(pt[0]) for pt in box_pts]
+        ys = [float(pt[1]) for pt in box_pts]
+        px0, px1 = min(xs), max(xs)
+        py0, py1 = min(ys), max(ys)
+        x = max(0.0, min(1.0, px0 / w_f))
+        w = max(0.0, min(1.0 - x, (px1 - px0) / w_f))
+        h = max(0.0, min(1.0, (py1 - py0) / h_f))
+        y = max(0.0, min(1.0, 1.0 - (py1 / h_f)))
+
+        parts = raw_text.split()
+        if len(parts) > 1 and all(
+            (p.isdigit() and len(p) <= 2 and int(p) <= 40) or (parse_clock_seconds(p) is not None)
+            for p in parts
+        ):
+            total_chars = max(1, len(raw_text))
+            cursor = 0
+            for part in parts:
+                pos = raw_text.find(part, cursor)
+                if pos < 0:
+                    pos = cursor
+                cursor = pos + len(part)
+                sub_x = max(0.0, min(1.0, x + w * (pos / total_chars)))
+                sub_w = max(0.001, min(1.0 - sub_x, w * (len(part) / total_chars)))
+                tokens.append(
+                    {"text": part, "conf": conf, "x": sub_x, "y": y, "w": sub_w, "h": h}
+                )
+            continue
+
+        tokens.append({"text": raw_text, "conf": conf, "x": x, "y": y, "w": w, "h": h})
+        if len(parts) > 1:
+            total_chars = max(1, len(raw_text))
+            cursor = 0
+            for part in parts:
+                pos = raw_text.find(part, cursor)
+                if pos < 0:
+                    pos = cursor
+                cursor = pos + len(part)
+                if parse_clock_seconds(part) is not None:
+                    sub_x = max(0.0, min(1.0, x + w * (pos / total_chars)))
+                    sub_w = max(0.001, min(1.0 - sub_x, w * (len(part) / total_chars)))
+                    tokens.append(
+                        {"text": part, "conf": conf, "x": sub_x, "y": y, "w": sub_w, "h": h}
+                    )
+    return tokens
+
+
+def _run_rapidocr_tokens_for_image(path: Path) -> list[dict[str, Any]]:
+    img = cv2.imread(str(path))
+    if img is None:
+        return []
+    h, w = img.shape[:2]
+    engine = _get_rapidocr_engine()
+    out = engine(img)
+    result = out[0] if isinstance(out, tuple) else out
+    return rapidocr_result_to_vision_tokens(result, w, h)
+
+
+def run_hud_ocr_over_crops(
+    crops: list[tuple[float, Path]],
+    template_cfg: dict[str, Any],
+    *,
+    batch_size: int = 96,
+    workers: int = 4,
+) -> list[HudFrameReading]:
+    """Runs Apple Vision OCR on macOS or RapidOCR ONNXRuntime on Linux over HUD crops."""
+    if not crops:
+        return []
+    if _get_macos_vision_ocr_bin() is not None:
+        return run_vision_ocr_over_crops(crops, template_cfg, batch_size=batch_size, workers=workers)
+
+    def _run_chunk(chunk: list[tuple[float, Path]]) -> list[HudFrameReading]:
+        out: list[HudFrameReading] = []
+        for t_sec, p in chunk:
+            toks = _run_rapidocr_tokens_for_image(p)
+            out.append(parse_hud_ocr_tokens(toks, t_sec=t_sec, template_cfg=template_cfg))
+        return out
+
+    chunk_size = max(1, min(batch_size, (len(crops) + max(1, workers) - 1) // max(1, workers)))
+    chunks = [crops[i : i + chunk_size] for i in range(0, len(crops), chunk_size)]
+    readings: list[HudFrameReading] = []
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(chunks)))) as pool:
+        futs = [pool.submit(_run_chunk, ch) for ch in chunks]
+        for fut in as_completed(futs):
+            readings.extend(fut.result())
+    readings.sort(key=lambda r: r.t_sec)
+    return readings
+
+
 def extract_athlete_names_from_frames(
     raw_cfg: dict[str, Any],
     frames: list[Image.Image],
     work_dir: Path,
 ) -> tuple[str, str]:
-    """Extracts Athlete A and Athlete B names directly from 1080p HUD row boxes via Apple Vision OCR."""
-    vision_bin = _get_macos_vision_ocr_bin()
-    if not vision_bin or not frames:
+    """Extracts Athlete A and Athlete B names directly from 1080p HUD row boxes via Vision or RapidOCR."""
+    if not frames:
         return "Athlete A", "Athlete B"
+    vision_bin = _get_macos_vision_ocr_bin()
     a_raw = raw_cfg.get("athlete_a_row_bbox")
     b_raw = raw_cfg.get("athlete_b_row_bbox")
     if not a_raw or not b_raw:
@@ -637,22 +772,31 @@ def extract_athlete_names_from_frames(
     if not crop_paths:
         return "Athlete A", "Athlete B"
 
+    by_path: dict[str, list[dict[str, Any]]] = {}
     try:
-        proc = subprocess.run(
-            [str(vision_bin), *[str(p) for _, p in crop_paths]],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-        parsed = json.loads(proc.stdout or "[]") if proc.returncode == 0 else []
+        if vision_bin is not None:
+            proc = subprocess.run(
+                [str(vision_bin), *[str(p) for _, p in crop_paths]],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            parsed = json.loads(proc.stdout or "[]") if proc.returncode == 0 else []
+            by_path = {
+                str(item.get("path", "")): item.get("tokens", [])
+                for item in parsed
+                if isinstance(item, dict)
+            }
+        else:
+            for _, p in crop_paths:
+                by_path[str(p)] = _run_rapidocr_tokens_for_image(p)
     except Exception:  # noqa: BLE001
-        parsed = []
+        by_path = {}
     finally:
         for _, p in crop_paths:
             p.unlink(missing_ok=True)
 
-    by_path = {str(item.get("path", "")): item.get("tokens", []) for item in parsed if isinstance(item, dict)}
     best_a = ""
     best_b = ""
     for side, p in crop_paths:
@@ -903,7 +1047,7 @@ def refine_bout_timeline_8fps(
                 files = sorted(sub_dir.glob("c_*.jpg"))
                 crops = [(round(w_t0 + idx / refine_fps, 3), p) for idx, p in enumerate(files)]
                 if crops:
-                    readings_8 = run_vision_ocr_over_crops(crops, template_cfg, workers=max(1, min(4, ocr_workers)))
+                    readings_8 = run_hud_ocr_over_crops(crops, template_cfg, workers=max(1, min(4, ocr_workers)))
             shutil.rmtree(sub_dir, ignore_errors=True)
 
         states = _stable_score_states(readings_8, pts_key, min_run=2 if merged else 3)
@@ -1173,7 +1317,7 @@ def verify_rendered_clip_12frames(
     }
 
 
-def _gcs_cp(gcloud_bin: str, local_path: Path, gcs_uri: str) -> bool:
+def _gcs_cp(gcloud_bin: str, local_path: Path, gcs_uri: str, *, timeout: int = 360) -> bool:
     for attempt in range(2):
         proc = subprocess.run(
             [gcloud_bin, "storage", "cp", str(local_path), gcs_uri, "--quiet"],
@@ -1181,7 +1325,73 @@ def _gcs_cp(gcloud_bin: str, local_path: Path, gcs_uri: str) -> bool:
             capture_output=True,
             text=True,
             check=False,
-            timeout=360,
+            timeout=timeout,
+        )
+        if proc.returncode == 0:
+            return True
+        if attempt == 0:
+            time.sleep(1.5)
+    return False
+
+
+def _gcs_download_file(gcloud_bin: str, gcs_uri: str, local_path: Path, *, timeout: int = 600) -> bool:
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(2):
+        proc = subprocess.run(
+            [gcloud_bin, "storage", "cp", gcs_uri, str(local_path), "--quiet"],
+            env=_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+        if proc.returncode == 0 and local_path.is_file():
+            return True
+        if attempt == 0:
+            time.sleep(1.5)
+    return False
+
+
+def _gcs_ls(gcloud_bin: str, gcs_pattern: str, *, timeout: int = 120) -> list[str]:
+    proc = subprocess.run(
+        [gcloud_bin, "storage", "ls", gcs_pattern],
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        err = f"{proc.stderr or ''}\n{proc.stdout or ''}".lower()
+        if "matched no objects" in err or "not found" in err or "does not exist" in err:
+            return []
+        raise RuntimeError(f"gcloud storage ls {gcs_pattern} failed: {err[-240:].strip()}")
+    return sorted(line.strip() for line in (proc.stdout or "").splitlines() if line.strip().startswith("gs://"))
+
+
+def _gcs_exists(gcloud_bin: str, gcs_uri: str, *, timeout: int = 60) -> bool:
+    proc = subprocess.run(
+        [gcloud_bin, "storage", "ls", gcs_uri],
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    return proc.returncode == 0
+
+
+def _gcs_rm(gcloud_bin: str, gcs_uris: list[str], *, timeout: int = 120) -> bool:
+    if not gcs_uris:
+        return True
+    for attempt in range(2):
+        proc = subprocess.run(
+            [gcloud_bin, "storage", "rm", "--quiet", *gcs_uris],
+            env=_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
         )
         if proc.returncode == 0:
             return True
@@ -1208,6 +1418,7 @@ def build_train_manifest_row(
     gcs_masked_uri: str,
     gcs_hud_card_uri: str | None,
     web_crossval: dict[str, Any] | None = None,
+    ground_truth_source: str = "apple_vision_ocr_8fps_v1",
 ) -> dict[str, Any]:
     """Builds a dataset_train_v1.jsonl record compatible with feature_extractor and score_feature_cache."""
     vid = str(stream["video_id"])
@@ -1252,7 +1463,7 @@ def build_train_manifest_row(
             "method": method,
             "timeline_events": refined_events,
         },
-        "ground_truth_source": "apple_vision_ocr_8fps_v1",
+        "ground_truth_source": ground_truth_source,
         "web_crossval": web_crossval,
         "vlm_cost_usd": 0.0,
         "leakage_check_passed": True,
@@ -1407,7 +1618,7 @@ def process_downloaded_stream(
         fps=fps,
         chunk_workers=min(6, ocr_workers),
     )
-    readings = run_vision_ocr_over_crops(crops, tmpl_cfg, batch_size=96, workers=ocr_workers)
+    readings = run_hud_ocr_over_crops(crops, tmpl_cfg, batch_size=96, workers=ocr_workers)
     shutil.rmtree(crops_dir, ignore_errors=True)
 
     segments = segment_bouts_from_readings(readings, min_duration_sec=60.0, max_duration_sec=700.0)
@@ -1588,6 +1799,11 @@ def process_downloaded_stream(
                 gcs_masked_uri=gcs_masked,
                 gcs_hud_card_uri=gcs_card,
                 web_crossval=matched_crossval,
+                ground_truth_source=(
+                    "apple_vision_ocr_8fps_v1"
+                    if _get_macos_vision_ocr_bin() is not None
+                    else "rapidocr_onnx_8fps_v1"
+                ),
             )
 
             # Stage verified files outside work_dir so stream_mp4 & work_dir can be unlinked immediately!
@@ -1808,6 +2024,192 @@ def plan_staged_downloads(
     return planned
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    with tmp.open("w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    tmp.replace(path)
+
+
+def discover_gcs_staged_streams(gcloud_bin: str, stage_gcs_prefix: str) -> list[dict[str, Any]]:
+    """Lists all staged <stage_gcs_prefix>/<video_id>/stage_meta.json sorted deterministically."""
+    prefix = stage_gcs_prefix.rstrip("/")
+    uris = _gcs_ls(gcloud_bin, f"{prefix}/*/{GCS_STAGED_META_FILENAME}")
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for meta_uri in uris:
+        rel = meta_uri[len(prefix) :].lstrip("/")
+        parts = rel.split("/")
+        if len(parts) != 2 or parts[1] != GCS_STAGED_META_FILENAME:
+            continue
+        vid = parts[0].strip()
+        if not vid or vid.startswith("_") or vid in seen:
+            continue
+        seen.add(vid)
+        items.append(
+            {
+                "video_id": vid,
+                "gcs_meta_uri": meta_uri,
+                "gcs_slice_uri": f"{prefix}/{vid}/{GCS_STAGED_SLICE_FILENAME}",
+            }
+        )
+    items.sort(key=lambda item: item["video_id"])
+    return items
+
+
+def load_gcs_staged_metadata(gcloud_bin: str, stage_gcs_prefix: str) -> list[dict[str, Any]]:
+    """Reads stage_meta.json from GCS to recover video_id and hud_family for Phase 1 resume."""
+    entries = discover_gcs_staged_streams(gcloud_bin, stage_gcs_prefix)
+    if not entries:
+        return []
+    out: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="rm_gcs_meta_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+
+        def _fetch(item: dict[str, Any]) -> dict[str, Any]:
+            vid = item["video_id"]
+            dst = tmp_dir / f"{vid}.json"
+            fam = ""
+            if _gcs_download_file(gcloud_bin, item["gcs_meta_uri"], dst, timeout=60):
+                try:
+                    raw = json.loads(dst.read_text(encoding="utf-8"))
+                    fam = str(raw.get("hud_family") or (raw.get("cand") or {}).get("hud_family") or "")
+                except (OSError, json.JSONDecodeError):
+                    fam = ""
+            return {**item, "hud_family": fam}
+
+        with ThreadPoolExecutor(max_workers=min(8, len(entries))) as pool:
+            out = list(pool.map(_fetch, entries))
+    out.sort(key=lambda item: item["video_id"])
+    return out
+
+
+def shard_items_for_task(
+    items: list[T],
+    *,
+    task_index: int,
+    task_count: int,
+) -> list[T]:
+    """Deterministically partitions items across Cloud Run tasks via idx % task_count == task_index."""
+    if task_count <= 0:
+        raise ValueError(f"task_count must be >= 1, got {task_count}")
+    if not (0 <= task_index < task_count):
+        raise ValueError(f"task_index must satisfy 0 <= {task_index} < {task_count}")
+    return [item for idx, item in enumerate(items) if idx % task_count == task_index]
+
+
+def merge_shard_payloads_into_state(
+    shards: list[dict[str, Any]],
+    state: TrainCorpusState,
+) -> dict[str, Any]:
+    """Atomically merges Cloud Run shard manifests into all 4 train_v1 files with strict deduplication."""
+    ordered_shards = sorted(
+        shards,
+        key=lambda s: (str(s.get("completed_at_utc") or ""), str(s.get("video_id") or "")),
+    )
+    with state.lock:
+        dataset_lines = (
+            [ln for ln in state.dataset_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if state.dataset_path.is_file()
+            else []
+        )
+        event_lines = (
+            [ln for ln in state.events_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if state.events_path.is_file()
+            else []
+        )
+        stream_lines = (
+            [ln for ln in state.streams_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if state.streams_path.is_file()
+            else []
+        )
+        completed_stream_ids = {
+            vid
+            for vid, rec in state.finished_streams.items()
+            if str(rec.get("status") or "") == "completed"
+        }
+
+        new_bouts = 0
+        dup_bouts = 0
+        new_events = 0
+        new_streams = 0
+        dup_streams = 0
+
+        for shard in ordered_shards:
+            added_mids: set[str] = set()
+            for row in shard.get("dataset_rows") or []:
+                if not isinstance(row, dict):
+                    continue
+                mid = str(row.get("match_id") or "").strip()
+                if not mid:
+                    continue
+                if mid in state.match_id_set:
+                    dup_bouts += 1
+                    continue
+                fam = str(row.get("hud_template") or row.get("hud_family") or "").strip()
+                vid = str(row.get("video_id") or "").strip()
+                dataset_lines.append(json.dumps(row, ensure_ascii=True))
+                state.match_ids.append(mid)
+                state.match_id_set.add(mid)
+                if fam:
+                    state.bouts_by_fam[fam] += 1
+                    if vid:
+                        state.video_ids_by_fam[fam].add(vid)
+                added_mids.add(mid)
+                new_bouts += 1
+
+            for ev in shard.get("event_labels") or []:
+                if not isinstance(ev, dict):
+                    continue
+                ev_mid = str(ev.get("match_id") or "").strip()
+                if ev_mid and ev_mid not in added_mids:
+                    continue
+                event_lines.append(json.dumps(ev, ensure_ascii=True))
+                new_events += 1
+
+            srec = shard.get("stream_record")
+            if isinstance(srec, dict) and str(srec.get("video_id") or "").strip():
+                vid = str(srec["video_id"]).strip()
+                if vid in completed_stream_ids:
+                    dup_streams += 1
+                else:
+                    if str(srec.get("status") or "") == "completed":
+                        completed_stream_ids.add(vid)
+                    state.finished_streams[vid] = srec
+                    stream_lines.append(json.dumps(srec, ensure_ascii=True))
+                    new_streams += 1
+
+        _atomic_write_text(
+            state.dataset_path,
+            ("\n".join(dataset_lines) + "\n") if dataset_lines else "",
+        )
+        _atomic_write_text(
+            state.events_path,
+            ("\n".join(event_lines) + "\n") if event_lines else "",
+        )
+        _atomic_write_text(
+            state.streams_path,
+            ("\n".join(stream_lines) + "\n") if stream_lines else "",
+        )
+        state._write_splits_unlocked()
+
+        total_streams = len({v for vs in state.video_ids_by_fam.values() for v in vs})
+        return {
+            "shards_processed": len(ordered_shards),
+            "new_bouts": new_bouts,
+            "duplicate_bouts_skipped": dup_bouts,
+            "new_events": new_events,
+            "new_streams": new_streams,
+            "duplicate_streams_skipped": dup_streams,
+            "total_bouts": len(state.match_ids),
+            "total_streams": total_streams,
+            "by_family": dict(sorted(state.bouts_by_fam.items())),
+        }
+
+
 def run_download_only_phase(
     *,
     staged_dir: Path,
@@ -1822,9 +2224,27 @@ def run_download_only_phase(
     concurrent_fragments: int,
     min_productive_bouts: int,
     plan_only: bool = False,
+    stage_gcs_prefix: str | None = None,
 ) -> int:
-    """Phase 1: downloads bounded afternoon adult slices into <staged_dir>/<video_id>/."""
-    existing_staged = discover_staged_streams(staged_dir)
+    """Phase 1: downloads bounded afternoon adult slices locally or streams directly to GCS."""
+    norm_stage_gcs = stage_gcs_prefix.rstrip("/") if stage_gcs_prefix else None
+    gcloud_bin: str | None = None
+    if norm_stage_gcs:
+        if plan_only:
+            try:
+                gcloud_bin = _find_tool("gcloud")
+            except RuntimeError:
+                gcloud_bin = None
+        else:
+            gcloud_bin = _find_tool("gcloud")
+
+    existing_local = discover_staged_streams(staged_dir)
+    existing_by_vid: dict[str, dict[str, Any]] = {str(item["video_id"]): item for item in existing_local}
+    if norm_stage_gcs and gcloud_bin:
+        for g_item in load_gcs_staged_metadata(gcloud_bin, norm_stage_gcs):
+            existing_by_vid.setdefault(str(g_item["video_id"]), g_item)
+    existing_staged = list(existing_by_vid.values())
+
     productive_streams: dict[str, int] = defaultdict(int)
     for srec in state.finished_streams.values():
         if int(srec.get("bouts_uploaded") or 0) >= min_productive_bouts:
@@ -1839,8 +2259,9 @@ def run_download_only_phase(
         productive_streams=productive_streams,
         bouts_by_fam=state.bouts_by_fam,
     )
+    gcs_note = f" stage_gcs={norm_stage_gcs}" if norm_stage_gcs else ""
     print(
-        f"[STAGE_PLAN] dir={staged_dir} already_staged={len(existing_staged)} "
+        f"[STAGE_PLAN] dir={staged_dir}{gcs_note} already_staged={len(existing_staged)} "
         f"target={max_staged_streams} planned_new={len(planned)} "
         f"slice_sec={slice_duration_sec} min_free_gb={min_free_disk_gb:.1f}",
         flush=True,
@@ -1872,7 +2293,8 @@ def run_download_only_phase(
     staged_by_fam: dict[str, int] = defaultdict(int)
     for item in existing_staged:
         excluded_ids.add(str(item["video_id"]))
-        staged_by_fam[str(item["hud_family"])] += 1
+        if item.get("hud_family"):
+            staged_by_fam[str(item["hud_family"])] += 1
 
     family_counts: dict[str, int] = defaultdict(int)
     bouts: dict[str, int] = defaultdict(int)
@@ -1882,6 +2304,7 @@ def run_download_only_phase(
 
     cursors: dict[str, int] = {fam: 0 for fam in families}
     newly_staged = 0
+    gcs_upload_failures = 0
     first_dl = True
 
     while len(existing_staged) + newly_staged < max_staged_streams:
@@ -1972,6 +2395,53 @@ def run_download_only_phase(
             section_spec=section_spec,
             stream_filename=stream_mp4.name,
         )
+
+        if norm_stage_gcs and gcloud_bin:
+            gcs_slice_uri = f"{norm_stage_gcs}/{vid}/{GCS_STAGED_SLICE_FILENAME}"
+            gcs_meta_uri = f"{norm_stage_gcs}/{vid}/{GCS_STAGED_META_FILENAME}"
+            gcs_meta_payload = {
+                **meta_payload,
+                "stream_filename": GCS_STAGED_SLICE_FILENAME,
+                "gcs_slice_uri": gcs_slice_uri,
+                "gcs_meta_uri": gcs_meta_uri,
+            }
+            stage_meta_local = stage_item_dir / GCS_STAGED_META_FILENAME
+            write_staged_meta(stage_meta_local, gcs_meta_payload)
+            t_up = time.perf_counter()
+            slice_ok = _gcs_cp(gcloud_bin, stream_mp4, gcs_slice_uri, timeout=900)
+            meta_ok = slice_ok and _gcs_cp(gcloud_bin, stage_meta_local, gcs_meta_uri, timeout=120)
+            up_sec = round(time.perf_counter() - t_up, 1)
+            if slice_ok and meta_ok:
+                shutil.rmtree(stage_item_dir, ignore_errors=True)
+                family_counts[fam] += 1
+                staged_by_fam[fam] += 1
+                newly_staged += 1
+                print(
+                    f"[STAGE_GCS_OK] {vid} ({fam}) [{len(existing_staged) + newly_staged}/{max_staged_streams}]: "
+                    f"{dl_info['raw_height']}p@{dl_info['native_fps']:.0f}fps "
+                    f"{dl_info['bytes'] / 1e9:.2f} GB dl={dl_info['download_sec']:.0f}s up={up_sec:.0f}s "
+                    f"-> {gcs_slice_uri} (local slice deleted)",
+                    flush=True,
+                )
+            else:
+                # Retain local slice and write meta.json so zero downloaded data is lost.
+                write_staged_meta(stage_item_dir / STAGED_META_FILENAME, meta_payload)
+                gcs_upload_failures += 1
+                print(
+                    f"[STAGE_GCS_ERR] {vid} ({fam}): upload failed (slice_ok={slice_ok}, meta_ok={meta_ok}); "
+                    f"retained local slice at {stage_item_dir}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                if gcs_upload_failures >= 3:
+                    print(
+                        "[STAGE_GCS_STOP] 3 consecutive/total GCS staging upload failures; stopping safely.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    return 1
+            continue
+
         write_staged_meta(stage_item_dir / STAGED_META_FILENAME, meta_payload)
         family_counts[fam] += 1
         staged_by_fam[fam] += 1
@@ -1983,9 +2453,311 @@ def run_download_only_phase(
             flush=True,
         )
 
+    dst_label = norm_stage_gcs if norm_stage_gcs else str(staged_dir)
     print(
         f"[STAGE_COMPLETE] newly_staged={newly_staged} total_staged={len(existing_staged) + newly_staged} "
-        f"staged_by_family={json.dumps(dict(sorted(staged_by_fam.items())), sort_keys=True)} -> {staged_dir}",
+        f"staged_by_family={json.dumps(dict(sorted(staged_by_fam.items())), sort_keys=True)} -> {dst_label}",
+        flush=True,
+    )
+    return 1 if gcs_upload_failures > 0 else 0
+
+
+def run_process_gcs_staged_phase(
+    *,
+    staged_gcs_prefix: str,
+    args: argparse.Namespace,
+    families: tuple[str, ...],
+) -> int:
+    """Cloud Run Phase 2: sharded offline processing of GCS-staged slices into per-stream shard JSONs."""
+    task_index = (
+        args.task_index
+        if args.task_index is not None
+        else int(os.environ.get("CLOUD_RUN_TASK_INDEX", "0"))
+    )
+    task_count = (
+        args.task_count
+        if args.task_count is not None
+        else int(os.environ.get("CLOUD_RUN_TASK_COUNT", "1"))
+    )
+    prefix = staged_gcs_prefix.rstrip("/")
+    shard_out_prefix = (
+        args.shard_out_gcs_prefix.rstrip("/")
+        if args.shard_out_gcs_prefix
+        else f"{prefix}/{DEFAULT_SHARDS_SUBDIR}"
+    )
+
+    gcloud_bin = _find_tool("gcloud")
+    all_staged = discover_gcs_staged_streams(gcloud_bin, prefix)
+    my_items = shard_items_for_task(all_staged, task_index=task_index, task_count=task_count)
+    print(
+        f"[CLOUD_SHARD] task={task_index}/{task_count} total_staged={len(all_staged)} "
+        f"assigned={len(my_items)} staged_prefix={prefix} shard_out={shard_out_prefix}",
+        flush=True,
+    )
+    if args.plan_only:
+        for idx, item in enumerate(my_items, 1):
+            print(f"  {idx:2d}. {item['video_id']} -> {item['gcs_slice_uri']}", flush=True)
+        return 0
+
+    if not my_items:
+        print(f"[CLOUD_SHARD] task={task_index}/{task_count}: no assigned slices; exiting 0.", flush=True)
+        return 0
+
+    raw_templates = json.loads(args.templates.read_text(encoding="utf-8"))["templates"]
+    register_presets(raw_templates, "v1")
+    register_presets(raw_templates, "v2", suffix_version=True)
+    parsed_templates = load_hud_templates(args.templates, mask_version="v2")
+    crossval_index = load_offline_crossval_index(args.crossval_cache)
+
+    ffmpeg_bin = _find_tool("ffmpeg")
+    ffprobe_bin = _find_tool("ffprobe")
+    allowed_fams = set(families)
+
+    existing_shard_vids = {
+        Path(uri).stem for uri in _gcs_ls(gcloud_bin, f"{shard_out_prefix}/*.json")
+    }
+    failed_vids: list[str] = []
+    completed_count = 0
+    skipped_count = 0
+
+    with (
+        tempfile.TemporaryDirectory(prefix=f"rm_cloud_p2_t{task_index}_") as tmp_root_str,
+        ThreadPoolExecutor(max_workers=max(1, args.upload_workers)) as upload_pool,
+    ):
+        tmp_root = Path(tmp_root_str)
+        upload_stage_root = tmp_root / "_upload_stage"
+        upload_stage_root.mkdir(parents=True, exist_ok=True)
+        upload_slots = threading.Semaphore(max(10, args.upload_workers * 3))
+
+        for idx, item in enumerate(my_items, 1):
+            vid = str(item["video_id"])
+            shard_uri = f"{shard_out_prefix}/{vid}.json"
+            if vid in existing_shard_vids or _gcs_exists(gcloud_bin, shard_uri):
+                print(
+                    f"[SHARD_SKIP] task={task_index}/{task_count} ({idx}/{len(my_items)}) "
+                    f"{vid}: shard already exists at {shard_uri}",
+                    flush=True,
+                )
+                skipped_count += 1
+                continue
+
+            item_tmp = tmp_root / vid
+            item_tmp.mkdir(parents=True, exist_ok=True)
+            try:
+                meta_local = item_tmp / GCS_STAGED_META_FILENAME
+                if not _gcs_download_file(gcloud_bin, item["gcs_meta_uri"], meta_local, timeout=120):
+                    raise RuntimeError(f"Failed downloading {item['gcs_meta_uri']}")
+                meta = json.loads(meta_local.read_text(encoding="utf-8"))
+                cand = dict(meta.get("cand") or {})
+                dl_info = dict(meta.get("dl_info") or {})
+                fam = str(meta.get("hud_family") or cand.get("hud_family") or "").strip()
+                raw_offset = meta.get("slice_offset_sec")
+                slice_offset = int(
+                    raw_offset if raw_offset is not None else (dl_info.get("slice_offset_sec") or 0)
+                )
+                cand.setdefault("video_id", vid)
+                cand.setdefault("hud_family", fam)
+                dl_info["slice_offset_sec"] = slice_offset
+
+                if fam not in allowed_fams or fam not in parsed_templates:
+                    print(
+                        f"[SHARD_SKIP] task={task_index}/{task_count} {vid}: family '{fam}' not active",
+                        flush=True,
+                    )
+                    skipped_count += 1
+                    continue
+
+                slice_uri = str(meta.get("gcs_slice_uri") or item["gcs_slice_uri"])
+                slice_local = item_tmp / GCS_STAGED_SLICE_FILENAME
+                t_dl = time.perf_counter()
+                if not _gcs_download_file(gcloud_bin, slice_uri, slice_local, timeout=600):
+                    raise RuntimeError(f"Failed downloading {slice_uri}")
+                dl_sec = round(time.perf_counter() - t_dl, 1)
+                print(
+                    f"[SHARD_START] task={task_index}/{task_count} ({idx}/{len(my_items)}) "
+                    f"{vid} ({fam}) [offset={slice_offset}s, {slice_local.stat().st_size / 1e9:.2f} GB in {dl_sec}s]",
+                    flush=True,
+                )
+
+                proc_work_dir = item_tmp / "work"
+                proc_work_dir.mkdir(parents=True, exist_ok=True)
+                shard_state_dir = item_tmp / "state"
+                shard_state = TrainCorpusState(shard_state_dir)
+
+                srec, upload_futs = process_downloaded_stream(
+                    stream=cand,
+                    stream_mp4=slice_local,
+                    dl_info=dl_info,
+                    work_dir=proc_work_dir,
+                    upload_stage_root=upload_stage_root,
+                    upload_pool=upload_pool,
+                    upload_slots=upload_slots,
+                    raw_templates=raw_templates,
+                    parsed_templates=parsed_templates,
+                    crossval_index=crossval_index,
+                    state=shard_state,
+                    ffmpeg_bin=ffmpeg_bin,
+                    ffprobe_bin=ffprobe_bin,
+                    gcloud_bin=None if args.no_upload else gcloud_bin,
+                    gcs_prefix=args.gcs_prefix,
+                    fps=args.fps,
+                    refine_fps=args.refine_fps,
+                    max_clip_fps=args.max_clip_fps,
+                    verify_frames=args.verify_frames,
+                    ocr_workers=args.ocr_workers,
+                    encode_workers=args.encode_workers,
+                    max_bouts_this_stream=args.max_bouts_per_stream,
+                    upload=not args.no_upload,
+                )
+                # Free /tmp slice and scratch directory immediately before awaiting remaining clip uploads.
+                slice_local.unlink(missing_ok=True)
+                shutil.rmtree(proc_work_dir, ignore_errors=True)
+
+                n_up = sum(1 for fut in upload_futs if fut.result())
+                completed_at = dt.datetime.now(dt.UTC).isoformat()
+                srec["bouts_uploaded"] = n_up
+                srec["completed_at_utc"] = completed_at
+
+                dataset_rows = (
+                    [
+                        json.loads(ln)
+                        for ln in shard_state.dataset_path.read_text(encoding="utf-8").splitlines()
+                        if ln.strip()
+                    ]
+                    if shard_state.dataset_path.is_file()
+                    else []
+                )
+                event_labels = (
+                    [
+                        json.loads(ln)
+                        for ln in shard_state.events_path.read_text(encoding="utf-8").splitlines()
+                        if ln.strip()
+                    ]
+                    if shard_state.events_path.is_file()
+                    else []
+                )
+                shard_payload = {
+                    "schema_version": "harvest_shard_v1",
+                    "video_id": vid,
+                    "hud_family": fam,
+                    "task_index": task_index,
+                    "task_count": task_count,
+                    "completed_at_utc": completed_at,
+                    "stream_record": srec,
+                    "dataset_rows": dataset_rows,
+                    "event_labels": event_labels,
+                }
+                shard_local = item_tmp / f"{vid}.json"
+                write_staged_meta(shard_local, shard_payload)
+                if not _gcs_cp(gcloud_bin, shard_local, shard_uri, timeout=120):
+                    raise RuntimeError(f"Failed uploading shard manifest to {shard_uri}")
+
+                if args.delete_staged_after_shard:
+                    _gcs_rm(gcloud_bin, [slice_uri, item["gcs_meta_uri"]])
+
+                completed_count += 1
+                print(
+                    f"[SHARD_OK] task={task_index}/{task_count} {vid} ({fam}): "
+                    f"+{n_up}/{srec['bouts_encoded']} bouts uploaded -> {shard_uri}",
+                    flush=True,
+                )
+            except Exception as exc:  # noqa: BLE001
+                failed_vids.append(vid)
+                print(
+                    f"[SHARD_ERR] task={task_index}/{task_count} {vid}: "
+                    f"{type(exc).__name__}: {str(exc)[:300]}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            finally:
+                shutil.rmtree(item_tmp, ignore_errors=True)
+
+    print(
+        f"[CLOUD_SHARD_DONE] task={task_index}/{task_count} completed={completed_count} "
+        f"skipped={skipped_count} failed={len(failed_vids)}",
+        flush=True,
+    )
+    return 1 if failed_vids else 0
+
+
+def run_merge_gcs_shards(
+    *,
+    shards_gcs_prefix: str,
+    out_dir: Path,
+) -> int:
+    """Downloads all _shards/*.json from GCS and atomically merges them into the 4 train_v1 manifests."""
+    gcloud_bin = _find_tool("gcloud")
+    prefix = shards_gcs_prefix.rstrip("/")
+    uris = [
+        u
+        for u in _gcs_ls(gcloud_bin, f"{prefix}/*.json")
+        if not u.endswith(f"/{GCS_STAGED_META_FILENAME}")
+    ]
+    if not uris and not prefix.endswith(f"/{DEFAULT_SHARDS_SUBDIR}"):
+        uris = _gcs_ls(gcloud_bin, f"{prefix}/{DEFAULT_SHARDS_SUBDIR}/*.json")
+
+    if not uris:
+        print(f"[MERGE_COMPLETE] shards=0 (no shard JSONs found under {prefix})", flush=True)
+        return 0
+
+    shards: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="rm_merge_shards_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+
+        def _fetch_shard(uri: str) -> dict[str, Any]:
+            local = tmp_dir / Path(uri).name
+            if not _gcs_download_file(gcloud_bin, uri, local, timeout=120):
+                raise RuntimeError(f"Failed downloading shard {uri}")
+            return json.loads(local.read_text(encoding="utf-8"))
+
+        with ThreadPoolExecutor(max_workers=min(8, len(uris))) as pool:
+            for payload in pool.map(_fetch_shard, uris):
+                if isinstance(payload, dict):
+                    shards.append(payload)
+
+    state = TrainCorpusState(out_dir)
+    summary = merge_shard_payloads_into_state(shards, state)
+    print(
+        f"[MERGE_COMPLETE] shards={summary['shards_processed']} "
+        f"new_bouts={summary['new_bouts']} dup_bouts_skipped={summary['duplicate_bouts_skipped']} "
+        f"new_events={summary['new_events']} new_streams={summary['new_streams']} "
+        f"dup_streams_skipped={summary['duplicate_streams_skipped']} "
+        f"total_bouts={summary['total_bouts']} total_streams={summary['total_streams']} "
+        f"by_family={json.dumps(summary['by_family'], sort_keys=True)} -> {out_dir}",
+        flush=True,
+    )
+    return 0
+
+
+def run_cloud_smoke_test(args: argparse.Namespace) -> int:
+    """Verifies OCR engine, OpenCV, ffmpeg/ffprobe, hud_templates, and GCS access in one fast step."""
+    from PIL import ImageDraw
+
+    ffmpeg_bin = _find_tool("ffmpeg")
+    ffprobe_bin = _find_tool("ffprobe")
+    gcloud_bin = _find_tool("gcloud")
+
+    raw_templates = json.loads(args.templates.read_text(encoding="utf-8"))["templates"]
+    register_presets(raw_templates, "v1")
+    register_presets(raw_templates, "v2", suffix_version=True)
+    parsed_templates = load_hud_templates(args.templates, mask_version="v2")
+
+    ocr_backend = "apple_vision" if _get_macos_vision_ocr_bin() is not None else "rapidocr_onnxruntime"
+    with tempfile.TemporaryDirectory(prefix="rm_smoke_") as tmp_str:
+        img = Image.new("RGB", (640, 180), (16, 24, 36))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((10, 10, 630, 170), fill=(255, 255, 255))
+        draw.text((40, 60), "5:00  2  0  0", fill=(0, 0, 0))
+        crop_path = Path(tmp_str) / "smoke_hud.jpg"
+        img.save(crop_path, format="JPEG", quality=95)
+        readings = run_hud_ocr_over_crops([(0.0, crop_path)], parsed_templates["ibjjf_hud"], workers=1)
+
+    bucket_prefix = args.gcs_prefix.rstrip("/")
+    gcs_entries = _gcs_ls(gcloud_bin, f"{bucket_prefix}/")
+    print(
+        f"[SMOKE_OK] platform={sys.platform} cpu={os.cpu_count()} cv2={cv2.__version__} "
+        f"ocr={ocr_backend} templates={len(parsed_templates)} smoke_readings={len(readings)} "
+        f"ffmpeg={ffmpeg_bin} ffprobe={ffprobe_bin} gcs_probe_entries={len(gcs_entries)}",
         flush=True,
     )
     return 0
@@ -2186,6 +2958,52 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Phase 2 (offline, zero cookies): process staged slices in <DIR> and delete each slice once queued",
     )
+    mode_group.add_argument(
+        "--process-gcs-staged-prefix",
+        type=str,
+        default=None,
+        help="Cloud Run Phase 2: process sharded <gs://...>/<video_id>/stage_meta.json slices into shard manifests",
+    )
+    mode_group.add_argument(
+        "--merge-gcs-shards",
+        type=str,
+        default=None,
+        help="Merge all Cloud Run _shards/*.json manifests under <gs://...> into local train_v1 manifests",
+    )
+    mode_group.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="Verify OCR backend, OpenCV, ffmpeg/ffprobe, hud_templates, and GCS access then exit 0",
+    )
+    ap.add_argument(
+        "--stage-gcs-prefix",
+        type=str,
+        default=None,
+        help="Optional GCS prefix for Phase 1 stream-to-GCS: uploads slice.mp4 + stage_meta.json and deletes local slice immediately",
+    )
+    ap.add_argument(
+        "--task-index",
+        type=int,
+        default=None,
+        help="Cloud Run shard task index (defaults to CLOUD_RUN_TASK_INDEX or 0)",
+    )
+    ap.add_argument(
+        "--task-count",
+        type=int,
+        default=None,
+        help="Cloud Run shard task count (defaults to CLOUD_RUN_TASK_COUNT or 1)",
+    )
+    ap.add_argument(
+        "--shard-out-gcs-prefix",
+        type=str,
+        default=None,
+        help="Output GCS prefix for per-stream shard JSONs (default: <process_gcs_staged_prefix>/_shards)",
+    )
+    ap.add_argument(
+        "--delete-staged-after-shard",
+        action="store_true",
+        help="Delete staged raw GCS slice.mp4 and stage_meta.json after shard manifest upload succeeds",
+    )
     ap.add_argument(
         "--max-staged-streams",
         type=int,
@@ -2229,10 +3047,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan-only", action="store_true", help="Print disjoint wave plan without downloading")
     args = ap.parse_args(argv)
 
+    if args.smoke_test:
+        return run_cloud_smoke_test(args)
+
+    if args.merge_gcs_shards is not None:
+        return run_merge_gcs_shards(
+            shards_gcs_prefix=args.merge_gcs_shards,
+            out_dir=args.out_dir,
+        )
+
     families = tuple(f.strip() for f in args.families.split(",") if f.strip())
     for f in families:
         if f not in CORE_FAMILIES:
             raise SystemExit(f"Unsupported family '{f}'. Core families: {CORE_FAMILIES}")
+
+    if args.process_gcs_staged_prefix is not None:
+        return run_process_gcs_staged_phase(
+            staged_gcs_prefix=args.process_gcs_staged_prefix,
+            args=args,
+            families=families,
+        )
 
     # Phase 2: 100% offline processing of staged slices (requires zero YouTube cookies or yt-dlp).
     if args.process_staged_dir is not None:
@@ -2242,7 +3076,7 @@ def main(argv: list[str] | None = None) -> int:
             families=families,
         )
 
-    is_download_only = args.download_only_dir is not None
+    is_download_only = args.download_only_dir is not None or args.stage_gcs_prefix is not None
     slice_duration_sec = (
         args.slice_duration_sec
         if args.slice_duration_sec is not None
@@ -2277,23 +3111,41 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
 
-    # Phase 1: Download-only staging mode (bounded afternoon slices, zero OCR/encoding during cookie TTL).
-    if args.download_only_dir is not None:
+    # Phase 1: Download-only staging mode (local or zero-disk-peak stream-to-GCS).
+    if is_download_only:
         state = TrainCorpusState(args.out_dir)
-        return run_download_only_phase(
-            staged_dir=args.download_only_dir,
-            ranked_by_family=ranked,
-            families=families,
-            state=state,
-            master_cookies_path=args.master_cookies,
-            max_staged_streams=args.max_staged_streams,
-            slice_duration_sec=slice_duration_sec,
-            min_free_disk_gb=min_free_disk_gb,
-            inter_stream_pause_sec=inter_stream_pause_sec,
-            concurrent_fragments=args.concurrent_fragments,
-            min_productive_bouts=args.min_productive_bouts,
-            plan_only=args.plan_only,
-        )
+        if args.download_only_dir is not None:
+            return run_download_only_phase(
+                staged_dir=args.download_only_dir,
+                ranked_by_family=ranked,
+                families=families,
+                state=state,
+                master_cookies_path=args.master_cookies,
+                max_staged_streams=args.max_staged_streams,
+                slice_duration_sec=slice_duration_sec,
+                min_free_disk_gb=min_free_disk_gb,
+                inter_stream_pause_sec=inter_stream_pause_sec,
+                concurrent_fragments=args.concurrent_fragments,
+                min_productive_bouts=args.min_productive_bouts,
+                plan_only=args.plan_only,
+                stage_gcs_prefix=args.stage_gcs_prefix,
+            )
+        with tempfile.TemporaryDirectory(prefix="rm_stage_gcs_") as stage_tmp_str:
+            return run_download_only_phase(
+                staged_dir=Path(stage_tmp_str),
+                ranked_by_family=ranked,
+                families=families,
+                state=state,
+                master_cookies_path=args.master_cookies,
+                max_staged_streams=args.max_staged_streams,
+                slice_duration_sec=slice_duration_sec,
+                min_free_disk_gb=min_free_disk_gb,
+                inter_stream_pause_sec=inter_stream_pause_sec,
+                concurrent_fragments=args.concurrent_fragments,
+                min_productive_bouts=args.min_productive_bouts,
+                plan_only=args.plan_only,
+                stage_gcs_prefix=args.stage_gcs_prefix,
+            )
 
     for fam in families:
         cands = ranked[fam]
