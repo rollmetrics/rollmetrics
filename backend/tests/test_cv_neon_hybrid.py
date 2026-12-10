@@ -25,6 +25,8 @@ from rollmetrics.video.cv_neon_hybrid import (
     arbitrate_v5_and_neon_events,
     assert_masked_calibration_record,
     assert_masked_uri,
+    assert_not_dec10_heldout,
+    build_agentic_highfps_var_prompt,
     build_chunked_var_prompt,
     build_decision1_dispute_questions,
     build_mode_b_prompt,
@@ -37,6 +39,7 @@ from rollmetrics.video.cv_neon_hybrid import (
     compute_cv_uncertainty_score,
     compute_match_score_metrics,
     compute_precall_rule_priority,
+    compute_smooth_referee_crop_box,
     compute_tier3_escalation_priority,
     compute_tier4_causal_risk_score,
     convolve_ibjjf_bernoulli_l1_median,
@@ -51,10 +54,13 @@ from rollmetrics.video.cv_neon_hybrid import (
     fit_predict_oof_ridge,
     fuse_chunked_var_with_stack,
     fuse_cv_and_neon,
+    fuse_highfps_var_with_stack,
     fuse_three_way_cv_neon_carbon,
     fuse_v5_and_neon_l1_marginal,
     load_cv_evidence,
     normalize_chunk_events_to_global,
+    propose_agentic_candidate_windows,
+    run_agentic_highfps_var,
     run_neon_agentic_video_call,
     run_single_match_chunked_var,
     run_single_match_tier3_carbon,
@@ -1381,3 +1387,207 @@ def test_tier4_causal_risk_score_and_occluded_union() -> None:
     )
     assert st_cc["chunked_union_added"] == 1
     assert (pa_cc, pb_cc) == (0, 6)
+
+
+def test_agentic_highfps_windows_crop_prompt_and_fusion() -> None:
+    # Hard Dec10 heldout lock guard
+    with pytest.raises(ValueError, match="Blocked Dec10 heldout"):
+        assert_not_dec10_heldout({"match_id": "fac_cbjj_hud_9HbgUSGukyQ_00100", "video_id": "9HbgUSGukyQ", "split": "calibration"})
+    with pytest.raises(ValueError, match="Blocked Dec10 heldout"):
+        assert_not_dec10_heldout({"match_id": "fac_test", "video_id": "abc", "split": "heldout"})
+
+    ev = _sample_cv_evidence()
+    neon_evs = [
+        {"timestamp_sec": 122.0, "athlete": "A", "points": 3, "confidence": 0.92},
+        {"timestamp_sec": 240.0, "athlete": "B", "points": 4, "confidence": 0.95},
+    ]
+    state_changes = [
+        {"t_sec": 124.0, "transition_type": "guard_pass", "to_state": "side_control", "confidence": 0.6},
+        {"t_sec": 241.0, "transition_type": "mount_entry", "to_state": "mount", "confidence": 0.7},
+    ]
+    wins = propose_agentic_candidate_windows(
+        ev, neon_evs, state_changes=state_changes, max_windows=6, max_total_sec=72.0
+    )
+    assert 1 <= len(wins) <= 6
+    assert sum(w["t1"] - w["t0"] for w in wins) <= 72.0 + 1e-6
+    for w_prev, w_cur in itertools.pairwise(wins):
+        assert w_cur["t0"] >= w_prev["t1"] - 1e-6
+
+    # Upward-biased smooth referee crop preserves top frame border for raised fingers
+    box, ema = compute_smooth_referee_crop_box(1280, 720, np.array([400.0, 40.0, 560.0, 420.0], dtype=np.float32), None)
+    x0, y0, x1, y1 = box
+    assert 0 <= x0 < x1 <= 1280
+    assert y0 == 0  # reaches top of frame so raised hands are never clipped
+    assert (x1 - x0) == (y1 - y0)
+    assert ema is not None
+
+    reel_map = [{"window_idx": w["window_idx"], "global_t0": w["t0"], "global_t1": w["t1"], "reel_t0": 0.0, "reel_t1": 12.0} for w in wins]
+    prompt = build_agentic_highfps_var_prompt(ev, wins, reel_map, extract_identity_header_from_cache(None), neon_evs, fps=5)
+    assert "5 fps" in prompt
+    assert "LEFT PANEL" in prompt and "RIGHT PANEL" in prompt
+    assert "MANDATORY 4-STEP VERIFICATION" in prompt
+
+    # High-FPS rapid +3 -> +4 pass-to-mount combo rescue (3.0s apart)
+    base_evs = [{"timestamp_sec": 240.6, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.95}]
+    hf_evs = [
+        {"timestamp_sec": 237.6, "athlete": "B", "ref_arm": "left", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.94},
+        {"timestamp_sec": 240.6, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.97},
+    ]
+    (pa_hf, pb_hf), _, st_hf = fuse_highfps_var_with_stack(
+        ev, (0, 9), base_evs, hf_evs, mode="highfps_leader_or_cv_combo_union"
+    )
+    assert st_hf["highfps_union_added"] == 1
+    assert (pa_hf, pb_hf) == (0, 7)
+    assert pa_hf != 1 and pb_hf != 1
+
+    # Dual-VAR combo rescue: rescues +3 -> +4 rapid combo when BOTH 2fps and 5fps see 2 distinct events
+    ch_evs = [
+        {"timestamp_sec": 238.0, "athlete": "B", "ref_arm": "left", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.90},
+        {"timestamp_sec": 241.0, "athlete": "B", "ref_arm": "left", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.96},
+    ]
+    (pa_dv, pb_dv), _, st_dv = fuse_highfps_var_with_stack(
+        ev, (0, 4), base_evs, hf_evs, mode="highfps_dual_var_combo_rescue", chunked_events=ch_evs
+    )
+    assert st_dv["dual_var_combo_added"] == 1
+    assert (pa_dv, pb_dv) == (0, 7)
+
+    # Without 2fps corroboration of a 2nd distinct event in the band, dual-VAR rescue adds 0
+    (pa_no2, pb_no2), _, st_no2 = fuse_highfps_var_with_stack(
+        ev, (0, 4), base_evs, hf_evs, mode="highfps_dual_var_combo_rescue", chunked_events=[ch_evs[1]]
+    )
+    assert st_no2["dual_var_combo_added"] == 0
+    assert (pa_no2, pb_no2) == (0, 4)
+
+
+def test_run_agentic_highfps_var_interactions_and_video_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import rollmetrics.video.cv_neon_hybrid as mod
+
+    deleted_files: list[str] = []
+    inter_calls: list[dict[str, Any]] = []
+    gc_calls: list[dict[str, Any]] = []
+
+    def _fake_dl(_uri: str, dest: Path) -> Path:
+        dest.write_bytes(b"fake-masked-mp4")
+        return dest
+
+    def _fake_reel(_src: Path, dest: Path, windows: list[dict[str, Any]], _rt: Any, **_kw: Any) -> dict[str, Any]:
+        dest.write_bytes(b"fake-5fps-reel")
+        return {
+            "fps": 5,
+            "width": 1280,
+            "height": 512,
+            "total_frames": 60,
+            "reel_duration_sec": 12.0,
+            "reel_bytes": 15,
+            "window_reel_map": [
+                {"window_idx": w["window_idx"], "global_t0": w["t0"], "global_t1": w["t1"], "reel_t0": 0.0, "reel_t1": 12.0, "n_frames": 60}
+                for w in windows
+            ],
+        }
+
+    class _FakeFiles:
+        def upload(self, file: str) -> dict[str, Any]:
+            assert Path(file).exists()
+            return {"name": "files/hf5_1", "uri": "https://example.invalid/files/hf5_1", "state": "ACTIVE"}
+
+        def get(self, name: str) -> dict[str, Any]:
+            return {"name": name, "uri": "https://example.invalid/files/hf5_1", "state": "ACTIVE"}
+
+        def delete(self, name: str) -> None:
+            deleted_files.append(name)
+
+    payload_json = json.dumps(
+        {
+            "events": [
+                {
+                    "window_idx": 0,
+                    "timestamp_sec": 120.2,
+                    "athlete": "A",
+                    "ref_arm": "right",
+                    "event_type": "guard_pass",
+                    "points": 3,
+                    "position_transition": "half_guard->side_control",
+                    "fingers_seen": "3 fingers right arm",
+                    "referee_confirmed": True,
+                    "is_resignal_reminder": False,
+                    "confidence": 0.96,
+                    "evidence": "Clear 3 fingers at 5fps.",
+                }
+            ],
+            "points_a": 3,
+            "points_b": 0,
+            "audit_notes": "Verified at 5fps.",
+        }
+    )
+
+    class _FakeInteractions:
+        def create(self, **kwargs: Any) -> dict[str, Any]:
+            inter_calls.append(kwargs)
+            return {
+                "id": "int_hf5_1",
+                "status": "completed",
+                "usage": {"total_input_tokens": 16455, "total_output_tokens": 2000, "total_thought_tokens": 1700},
+                "outputs": [{"type": "text", "text": payload_json}],
+            }
+
+    class _FakeModels:
+        def generate_content(self, **kwargs: Any) -> Any:
+            gc_calls.append(kwargs)
+            um = type("_U", (), {"prompt_token_count": 16455, "candidates_token_count": 300, "thoughts_token_count": 1700})()
+            return type("_R", (), {"text": payload_json, "usage_metadata": um})()
+
+    class _FakeClient:
+        files = _FakeFiles()
+        interactions = _FakeInteractions()
+        models = _FakeModels()
+
+    monkeypatch.setattr(mod, "download_masked_gcs_video", _fake_dl)
+    monkeypatch.setattr(mod, "render_composite_refzoom_reel_5fps", _fake_reel)
+
+    rec = _sample_record(match_id="fac_hf5_mock_01")
+    ev = _sample_cv_evidence()
+    hdr = extract_identity_header_from_cache(None)
+    guard = BudgetGuard(max_budget_usd=10.0)
+
+    # 1. Interactions static fps=5 + resolution=high + thinking_level=high
+    res_i = run_agentic_highfps_var(
+        rec,
+        ev,
+        hdr,
+        [],
+        fx_dir=tmp_path,
+        cache_dir=tmp_path / "c1",
+        client=_FakeClient(),
+        fps=5,
+        media_resolution="high",
+        thinking_level="high",
+        api_mode="interactions_static_fps",
+        budget_guard=guard,
+    )
+    assert res_i["input_tokens"] == 16455
+    assert inter_calls[0]["input"][0]["processing"] == {"fps": 5.0, "content_layers": ["frames"]}
+    assert inter_calls[0]["input"][0]["resolution"] == "high"
+    assert inter_calls[0]["generation_config"]["thinking_level"] == "high"
+    assert sum_event_points(res_i["sanitized_events"]) == (3, 0)
+    assert deleted_files == ["files/hf5_1"]
+
+    # 2. generate_content with explicit types.VideoMetadata(fps=5.0)
+    res_g = run_agentic_highfps_var(
+        rec,
+        ev,
+        hdr,
+        [],
+        fx_dir=tmp_path,
+        cache_dir=tmp_path / "c2",
+        client=_FakeClient(),
+        fps=5,
+        media_resolution="high",
+        thinking_level="high",
+        api_mode="generate_content_video_metadata",
+        budget_guard=guard,
+    )
+    assert res_g["input_tokens"] == 16455
+    assert gc_calls[0]["contents"][0].video_metadata.fps == pytest.approx(5.0)
+    assert len(deleted_files) == 2

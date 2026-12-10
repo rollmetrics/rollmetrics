@@ -4662,3 +4662,904 @@ def run_single_match_chunked_var(
                 with contextlib.suppress(OSError):
                     if p.exists():
                         p.unlink()
+
+
+# =============================================================================
+# Dec10 v7 Agentic High-FPS (5 fps) + High-Thinking Composite Referee-Zoom VAR
+# =============================================================================
+
+LOCKED_DEC10_HELDOUT_VIDEO_IDS: frozenset[str] = frozenset(
+    {
+        "9HbgUSGukyQ",
+        "LJaD3OXjecM",
+        "htAqXZc6p_E",
+        "rUXoseEaeuk",
+        "sbbnwGeUhfI",
+        "yKYIlLbQMvk",
+    }
+)
+
+_SCORING_STATE_TRANSITIONS: frozenset[str] = frozenset(
+    {
+        "takedown",
+        "sweep",
+        "guard_pass",
+        "mount_entry",
+        "back_take",
+        "mount",
+        "back_control",
+        "knee_on_belly",
+    }
+)
+
+_SCORING_TO_STATES: frozenset[str] = frozenset(
+    {
+        "mount",
+        "back_control",
+        "back_mount",
+        "side_control",
+        "knee_on_belly",
+    }
+)
+
+HIGHFPS_VAR_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "events": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "window_idx": {"type": "integer"},
+                    "timestamp_sec": {"type": "number"},
+                    "athlete": {"type": "string", "enum": ["A", "B"]},
+                    "ref_arm": {"type": "string", "enum": ["right", "left", "unclear"]},
+                    "event_type": {
+                        "type": "string",
+                        "enum": [
+                            "takedown",
+                            "sweep",
+                            "knee_on_belly",
+                            "guard_pass",
+                            "mount",
+                            "back_control",
+                            "back_mount",
+                        ],
+                    },
+                    "points": {"type": "integer", "enum": [2, 3, 4]},
+                    "position_transition": {"type": "string"},
+                    "fingers_seen": {"type": "string"},
+                    "referee_confirmed": {"type": "boolean"},
+                    "is_resignal_reminder": {"type": "boolean"},
+                    "confidence": {"type": "number"},
+                    "evidence": {"type": "string"},
+                },
+                "required": [
+                    "window_idx",
+                    "timestamp_sec",
+                    "athlete",
+                    "ref_arm",
+                    "event_type",
+                    "points",
+                    "position_transition",
+                    "fingers_seen",
+                    "referee_confirmed",
+                    "is_resignal_reminder",
+                    "confidence",
+                    "evidence",
+                ],
+            },
+        },
+        "points_a": {"type": "integer"},
+        "points_b": {"type": "integer"},
+        "audit_notes": {"type": "string"},
+    },
+    "required": ["events", "points_a", "points_b", "audit_notes"],
+}
+
+
+def assert_not_dec10_heldout(record: dict[str, Any]) -> None:
+    """Hard safety gate rejecting any Dec10_Data_Pin heldout record or locked heldout stream."""
+    split = str(record.get("split") or "").strip().lower()
+    vid = str(record.get("video_id") or "").strip()
+    mid = str(record.get("match_id") or "").strip()
+    if split == "heldout" or vid in LOCKED_DEC10_HELDOUT_VIDEO_IDS or any(
+        h in mid for h in LOCKED_DEC10_HELDOUT_VIDEO_IDS
+    ):
+        raise ValueError(f"Blocked Dec10 heldout access: match_id={mid!r}, video_id={vid!r}, split={split!r}")
+
+
+def propose_agentic_candidate_windows(
+    cv_ev: CVMatchEvidence,
+    neon_events: list[dict[str, Any]],
+    carbon_events: list[dict[str, Any]] | None = None,
+    state_changes: list[dict[str, Any]] | None = None,
+    *,
+    max_windows: int = 6,
+    max_total_sec: float = 72.0,
+    pre_sec: float = 5.0,
+    post_sec: float = 6.0,
+    merge_gap_sec: float = 3.0,
+    max_window_sec: float = 18.0,
+) -> list[dict[str, Any]]:
+    """Proposes merged, non-overlapping candidate scoring windows from causal CV + state + VLM cues.
+
+    Zero ground-truth access. Merges overlapping or adjacent windows up to `max_window_sec`,
+    ranks by accumulated multi-source priority, caps total stitched duration at `max_total_sec`,
+    and sorts chronologically with strict non-overlapping bounds (`t0 >= prev_t1`).
+    """
+    dur = max(1.0, float(cv_ev.duration_sec))
+    cands: list[tuple[float, float, str]] = []
+
+    for tr in cv_ev.v4_transitions:
+        if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES:
+            cands.append((3.0 + float(tr.get("confidence", 0.5)), float(tr["t_sec"]), "v5"))
+    for ne in neon_events:
+        cands.append((3.2 + float(ne.get("confidence", 0.5)), float(ne["timestamp_sec"]), "neon"))
+    for ce in carbon_events or []:
+        cands.append((3.4 + float(ce.get("confidence", 0.5)), float(ce["timestamp_sec"]), "carbon"))
+    for cl in cv_ev.candidate_raises:
+        if cl.p_points_max >= 0.25:
+            t_mid = 0.5 * (cl.t_start + cl.t_end)
+            cands.append((1.8 + 2.0 * float(cl.p_points_max), t_mid, "fx2"))
+    for sc in state_changes or []:
+        tt = str(sc.get("transition_type") or "").strip().lower()
+        to_st = str(sc.get("to_state") or "").strip().lower()
+        if tt in _SCORING_STATE_TRANSITIONS:
+            cands.append((1.6 + float(sc.get("confidence", 0.3)), float(sc.get("t_sec", 0.0)), f"state:{tt}"))
+        elif to_st in _SCORING_TO_STATES and float(sc.get("confidence", 0.0)) >= 0.35:
+            cands.append((1.0 + float(sc.get("confidence", 0.3)), float(sc.get("t_sec", 0.0)), f"to:{to_st}"))
+
+    if not cands:
+        return [{"window_idx": 0, "t0": 0.0, "t1": round(min(dur, 24.0), 1), "priority": 0.0, "sources": ["fallback"]}]
+
+    raw_ivs: list[list[Any]] = []
+    for pr, tc, src in cands:
+        a = max(0.0, tc - pre_sec)
+        b = min(dur, tc + post_sec)
+        if b - a >= 1.0:
+            raw_ivs.append([a, b, pr, [src]])
+    raw_ivs.sort(key=lambda x: x[0])
+
+    merged: list[list[Any]] = []
+    for a, b, pr, srcs in raw_ivs:
+        if merged and a <= merged[-1][1] + merge_gap_sec and (max(merged[-1][1], b) - merged[-1][0]) <= max_window_sec:
+            merged[-1][1] = max(merged[-1][1], b)
+            merged[-1][2] += pr
+            merged[-1][3].extend(srcs)
+        else:
+            merged.append([a, b, pr, list(srcs)])
+
+    # Rank by accumulated priority and pack within max_windows and max_total_sec
+    merged.sort(key=lambda x: (-float(x[2]), float(x[0])))
+    chosen: list[list[Any]] = []
+    acc_sec = 0.0
+    for iv in merged:
+        if len(chosen) >= max_windows:
+            break
+        span = float(iv[1]) - float(iv[0])
+        if chosen and acc_sec + span > max_total_sec:
+            continue
+        chosen.append(iv)
+        acc_sec += span
+
+    chosen.sort(key=lambda x: float(x[0]))
+    out: list[dict[str, Any]] = []
+    prev_end = 0.0
+    for iv in chosen:
+        t0 = max(prev_end, float(iv[0]))
+        t1 = float(iv[1])
+        if t1 - t0 < 1.5:
+            continue
+        uniq_src = sorted(set(iv[3]))[:6]
+        out.append(
+            {
+                "window_idx": len(out),
+                "t0": round(t0, 1),
+                "t1": round(t1, 1),
+                "priority": round(float(iv[2]), 2),
+                "sources": uniq_src,
+            }
+        )
+        prev_end = t1
+    return out or [{"window_idx": 0, "t0": 0.0, "t1": round(min(dur, 24.0), 1), "priority": 0.0, "sources": ["fallback"]}]
+
+
+def load_fx2_referee_boxes(match_id: str, fx_dir: Path) -> tuple[np.ndarray, np.ndarray] | None:
+    """Loads `(t, ref_box)` arrays from `fx2-student-v2-6fps/hudmask_v{1,2}/{match_id}/features.npz`."""
+    for sub in ("hudmask_v2", "hudmask_v1", ""):
+        cand = (fx_dir / sub / match_id / "features.npz") if sub else (fx_dir / match_id / "features.npz")
+        if cand.is_file():
+            try:
+                z = np.load(cand, allow_pickle=True)
+                if "t" in z.files and "ref_box" in z.files:
+                    return np.asarray(z["t"], dtype=np.float64), np.asarray(z["ref_box"], dtype=np.float32)
+            except (OSError, ValueError, KeyError) as exc:
+                logger.warning("Failed reading fx2 ref_box for %s: %s", match_id, exc)
+    return None
+
+
+def compute_smooth_referee_crop_box(
+    frame_w: int,
+    frame_h: int,
+    ref_box: np.ndarray | None,
+    ema_state: tuple[float, float, float] | None,
+    *,
+    alpha: float = 0.30,
+) -> tuple[tuple[int, int, int, int], tuple[float, float, float]]:
+    """Computes a smooth square crop biased upward to capture raised referee hands without clipping top border."""
+    if ema_state is None:
+        ema_cx, ema_cy, ema_sz = frame_w * 0.5, frame_h * 0.38, min(frame_w, frame_h) * 0.55
+        step_alpha = 1.0
+    else:
+        ema_cx, ema_cy, ema_sz = ema_state
+        step_alpha = alpha
+
+    if ref_box is not None and len(ref_box) >= 4:
+        x1, y1, x2, y2 = [float(v) for v in ref_box[:4]]
+        bw = x2 - x1
+        bh = y2 - y1
+        if bw > 10.0 and bh > 10.0:
+            cx = 0.5 * (x1 + x2)
+            # Bias crop top upward by 35% of referee height so overhead raised fingers stay inside frame
+            top_target = max(0.0, y1 - 0.35 * bh)
+            sz = max(bh * 1.55, bw * 2.4, frame_h * 0.42)
+            sz = min(sz, float(min(frame_w, frame_h)) * 0.88)
+            cy = top_target + 0.5 * sz
+            ema_cx = step_alpha * cx + (1.0 - step_alpha) * ema_cx
+            ema_cy = step_alpha * cy + (1.0 - step_alpha) * ema_cy
+            ema_sz = step_alpha * sz + (1.0 - step_alpha) * ema_sz
+
+    side = int(max(64, min(frame_w, frame_h, round(ema_sz))))
+    x0 = int(max(0, min(frame_w - side, round(ema_cx - 0.5 * side))))
+    y0 = int(max(0, min(frame_h - side, round(ema_cy - 0.5 * side))))
+    return (x0, y0, x0 + side, y0 + side), (ema_cx, ema_cy, ema_sz)
+
+
+def render_composite_refzoom_reel_5fps(
+    src_mp4: Path,
+    dest_mp4: Path,
+    windows: list[dict[str, Any]],
+    ref_tracks: tuple[np.ndarray, np.ndarray] | None,
+    *,
+    fps: int = 5,
+    left_size: int = 512,
+    right_width: int = 768,
+    divider_sec: float = 0.4,
+    save_sample_frame_path: Path | None = None,
+) -> dict[str, Any]:
+    """Renders one stitched 5fps split-screen composite MP4 (Left: ref zoom; Right: full masked mat, `-an`)."""
+    out_w = int(left_size) + int(right_width)
+    out_h = int(left_size)
+    div_frames = max(1, round(float(divider_sec) * float(fps)))
+    fx_t, fx_rb = ref_tracks if ref_tracks is not None else (None, None)
+
+    proc = subprocess.Popen(
+        [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s",
+            f"{out_w}x{out_h}",
+            "-r",
+            str(int(fps)),
+            "-i",
+            "-",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            str(dest_mp4),
+        ],
+        stdin=subprocess.PIPE,
+    )
+    assert proc.stdin is not None
+
+    total_frames = 0
+    window_reel_map: list[dict[str, Any]] = []
+    sample_saved = False
+    tmp_seg_dir = dest_mp4.parent
+
+    try:
+        for w_i, win in enumerate(windows):
+            t0 = float(win["t0"])
+            t1 = float(win["t1"])
+            seg_dur = max(1.0, t1 - t0)
+            seg_path = tmp_seg_dir / f"_seg5_{w_i:02d}.mp4"
+            try:
+                res = subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-y",
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-ss",
+                        f"{t0:.2f}",
+                        "-i",
+                        str(src_mp4),
+                        "-t",
+                        f"{seg_dur:.2f}",
+                        "-an",
+                        "-vf",
+                        f"fps={int(fps)}",
+                        "-c:v",
+                        "libx264",
+                        "-preset",
+                        "ultrafast",
+                        "-crf",
+                        "18",
+                        str(seg_path),
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                if res.returncode != 0 or not seg_path.is_file():
+                    raise RuntimeError(f"ffmpeg 5fps segment failed [{t0:.1f},{t1:.1f}]: {res.stderr.strip()}")
+
+                # Emit short dark chapter divider between windows
+                if w_i > 0:
+                    div = np.zeros((out_h, out_w, 3), dtype=np.uint8)
+                    cv2.putText(
+                        div,
+                        f"WINDOW {w_i} | GLOBAL {t0:.1f}s - {t1:.1f}s ({format_mmss(t0)} - {format_mmss(t1)})",
+                        (80, out_h // 2),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        1.05,
+                        (240, 240, 240),
+                        2,
+                    )
+                    for _ in range(div_frames):
+                        proc.stdin.write(div.tobytes())
+                        total_frames += 1
+
+                reel_t0 = total_frames / float(fps)
+                cap = cv2.VideoCapture(str(seg_path))
+                fw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                fh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                ema_state: tuple[float, float, float] | None = None
+                f_idx = 0
+                while True:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    cur_t = t0 + f_idx / float(fps)
+                    rb_cur: np.ndarray | None = None
+                    if fx_t is not None and fx_rb is not None and len(fx_t) > 0:
+                        j = int(np.argmin(np.abs(fx_t - cur_t)))
+                        if abs(float(fx_t[j]) - cur_t) <= 1.0:
+                            rb_cur = fx_rb[j]
+                    (x0, y0, x1, y1), ema_state = compute_smooth_referee_crop_box(fw, fh, rb_cur, ema_state)
+                    crop = frame[y0:y1, x0:x1]
+                    left = cv2.resize(crop, (left_size, out_h), interpolation=cv2.INTER_CUBIC)
+                    right = cv2.resize(frame, (right_width, out_h), interpolation=cv2.INTER_AREA)
+                    comp = np.hstack([left, right])
+                    cv2.putText(
+                        comp,
+                        f"W{w_i} t={cur_t:.1f}s | REF ZOOM",
+                        (10, 24),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.62,
+                        (0, 255, 255),
+                        2,
+                    )
+                    cv2.putText(
+                        comp,
+                        f"FULL MASKED MAT ({fps}fps)",
+                        (left_size + 12, 24),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.62,
+                        (0, 255, 255),
+                        2,
+                    )
+                    if save_sample_frame_path is not None and not sample_saved and f_idx >= max(1, int(fps * 2)):
+                        save_sample_frame_path.parent.mkdir(parents=True, exist_ok=True)
+                        cv2.imwrite(str(save_sample_frame_path), comp)
+                        sample_saved = True
+                    proc.stdin.write(comp.tobytes())
+                    total_frames += 1
+                    f_idx += 1
+                cap.release()
+                reel_t1 = total_frames / float(fps)
+                window_reel_map.append(
+                    {
+                        "window_idx": w_i,
+                        "global_t0": round(t0, 2),
+                        "global_t1": round(t1, 2),
+                        "reel_t0": round(reel_t0, 2),
+                        "reel_t1": round(reel_t1, 2),
+                        "n_frames": f_idx,
+                    }
+                )
+            finally:
+                with contextlib.suppress(OSError):
+                    if seg_path.exists():
+                        seg_path.unlink()
+    finally:
+        proc.stdin.close()
+        rc = proc.wait()
+        if rc != 0:
+            raise RuntimeError(f"ffmpeg composite reel encode failed (rc={rc})")
+
+    return {
+        "fps": int(fps),
+        "width": out_w,
+        "height": out_h,
+        "total_frames": total_frames,
+        "reel_duration_sec": round(total_frames / float(fps), 2),
+        "reel_bytes": int(dest_mp4.stat().st_size) if dest_mp4.is_file() else 0,
+        "window_reel_map": window_reel_map,
+    }
+
+
+def build_agentic_highfps_var_prompt(
+    cv_ev: CVMatchEvidence,
+    windows: list[dict[str, Any]],
+    window_reel_map: list[dict[str, Any]],
+    identity_header: dict[str, str],
+    neon_events: list[dict[str, Any]],
+    carbon_events: list[dict[str, Any]] | None = None,
+    *,
+    fps: int = 5,
+) -> str:
+    """Builds the 4-step high-thinking forensic VAR prompt for a stitched 5fps referee-zoom reel."""
+    a_attire = identity_header.get("athlete_a_attire") or "Athlete A (referee right arm / wristband side)"
+    b_attire = identity_header.get("athlete_b_attire") or "Athlete B (referee left arm / bare wrist side)"
+    wb_arm = identity_header.get("wristband_arm") or "right"
+
+    map_lines: list[str] = []
+    for wm, win in zip(window_reel_map, windows, strict=False):
+        wi = wm["window_idx"]
+        gt0, gt1 = float(wm["global_t0"]), float(wm["global_t1"])
+        rt0, rt1 = float(wm["reel_t0"]), float(wm["reel_t1"])
+        cues: list[str] = []
+        for tr in cv_ev.v4_transitions:
+            pts = int(tr.get("pts", 0) or 0)
+            ts = float(tr.get("t_sec", 0.0) or 0.0)
+            if pts in VALID_POINT_VALUES and (gt0 - 2.0) <= ts <= (gt1 + 2.0):
+                arm = str(tr.get("arm") or "right").lower()
+                cues.append(f"v5 Ath {'A' if arm == 'right' else 'B'} +{pts}@{ts:.1f}s")
+        for ne in neon_events:
+            ts = float(ne["timestamp_sec"])
+            if (gt0 - 2.0) <= ts <= (gt1 + 2.0):
+                cues.append(f"Neon Ath {ne['athlete']} +{ne['points']}@{ts:.1f}s")
+        for ce in carbon_events or []:
+            ts = float(ce["timestamp_sec"])
+            if (gt0 - 2.0) <= ts <= (gt1 + 2.0):
+                cues.append(f"Carbon Ath {ce['athlete']} +{ce['points']}@{ts:.1f}s")
+        cue_s = "; ".join(cues[:6]) if cues else f"sources={win.get('sources', [])}"
+        map_lines.append(
+            f"  * Window W{wi}: reel {rt0:4.1f}s-{rt1:4.1f}s -> GLOBAL {gt0:5.1f}s-{gt1:5.1f}s "
+            f"({format_mmss(gt0)}-{format_mmss(gt1)}) | cues: {cue_s}"
+        )
+
+    return (
+        f"You are the Chief IBJJF Black-Belt Video Assistant Referee (VAR) conducting a HIGH-FPS ({fps} fps, "
+        f"200ms frame spacing) forensic split-screen review of {len(windows)} candidate scoring windows from "
+        f"a masked {cv_ev.uniform} bout (full bout duration {cv_ev.duration_sec:.1f}s).\n\n"
+        "SPLIT-SCREEN LAYOUT:\n"
+        "- LEFT PANEL: Zoomed tracking view centered on the foreground referee's upper body and raised hands.\n"
+        "- RIGHT PANEL: Full masked mat showing both athletes' grappling positions and 3.0s stabilizations.\n"
+        "- The yellow banner at the top-left displays `W{k} t=XXX.Xs` (the exact GLOBAL match timestamp in seconds).\n\n"
+        "LOCKED ATHLETE IDENTITY (MANDATORY ACROSS ALL WINDOWS):\n"
+        f"- Athlete A: {a_attire}\n"
+        f"- Athlete B: {b_attire}\n"
+        f"- Referee arm mapping: Athlete A = foreground referee's ANATOMICAL RIGHT ARM (wristband arm: {wb_arm}); "
+        "Athlete B = foreground referee's ANATOMICAL LEFT ARM (bare wrist).\n\n"
+        "MANDATORY 4-STEP VERIFICATION PER WINDOW:\n"
+        "1. RIGHT PANEL POSITION CHECK: Identify the exact IBJJF scoring transition (+2 takedown/sweep/knee_on_belly, "
+        "+3 guard_pass, +4 mount/back_control/back_mount) and confirm 3.0s stabilization.\n"
+        "2. LEFT PANEL 5-FPS FINGER AUDIT: Inspect every 200ms frame of the referee's raised hand. Count the exact "
+        "fingers displayed (2, 3, or 4). Watch closely for brief 0.2s-0.6s arm drops or ascending finger shifts "
+        "inside rapid combos (such as +3 guard_pass followed immediately by +4 mount = +7, or +2 sweep -> +4 mount = +6, "
+        "or +4 mount -> +4 back_control = +8). Emit EACH distinct score as its own chronological event!\n"
+        "3. ARM / ATHLETE CHECK: Confirm anatomical right (A) vs anatomical left (B) matching the grappling top athlete.\n"
+        "4. DUPLICATE / NON-SCORING EXCLUSION: Reject horizontal open-palm advantages, closed-fist penalties, "
+        "Parou/reset gestures, background-mat referees, winner hand-raises, and repeat re-signal reminders "
+        "(mark repeat reminders `is_resignal_reminder=true`).\n\n"
+        "CANDIDATE WINDOWS IN THIS REEL:\n"
+        + "\n".join(map_lines)
+        + "\n\nReturn strict JSON matching the schema. Use exact GLOBAL match seconds from the `t=XXX.Xs` overlay "
+        "for `timestamp_sec`, and sum only non-reminder valid IBJJF point events ({2, 3, 4}) into `points_a` and `points_b`."
+    )
+
+
+def run_agentic_highfps_var(
+    record: dict[str, Any],
+    cv_ev: CVMatchEvidence,
+    identity_header: dict[str, str],
+    neon_events: list[dict[str, Any]],
+    *,
+    fx_dir: Path,
+    cache_dir: Path,
+    client: Any,
+    carbon_events: list[dict[str, Any]] | None = None,
+    state_changes: list[dict[str, Any]] | None = None,
+    model: str = "gemini-4-neon",
+    fps: int = 5,
+    media_resolution: str = "high",
+    thinking_level: str = "high",
+    service_tier: str = "standard",
+    api_mode: str = "interactions_static_fps",
+    max_windows: int = 6,
+    max_total_sec: float = 72.0,
+    budget_guard: BudgetGuard | None = None,
+    sample_frame_path: Path | None = None,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """Runs high-FPS (5fps) composite referee-zoom VAR with `thinking_level="high"` on one masked match."""
+    assert_not_dec10_heldout(record)
+    safe_uri = assert_masked_calibration_record(record)
+    match_id = str(record["match_id"])
+    cache_path = cache_dir / f"{match_id}.json"
+
+    if cache_path.is_file() and not force_refresh:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        cached["from_cache"] = True
+        return cached
+
+    windows = propose_agentic_candidate_windows(
+        cv_ev,
+        neon_events,
+        carbon_events=carbon_events,
+        state_changes=state_changes,
+        max_windows=max_windows,
+        max_total_sec=max_total_sec,
+    )
+    if budget_guard is not None:
+        reserve = 0.16 if (service_tier or "").strip().lower() == "flex" else 0.28
+        budget_guard.check_can_spend(reserve_usd=reserve)
+
+    ref_tracks = load_fx2_referee_boxes(match_id, fx_dir)
+    t_match0 = time.perf_counter()
+
+    with tempfile.TemporaryDirectory(prefix=f"rm_hfvar_{match_id[:12]}_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        raw_dl_path = tmp_dir / "masked_src.mp4"
+        reel_path = tmp_dir / "composite_5fps_noaudio.mp4"
+        up_name = ""
+        try:
+            download_masked_gcs_video(safe_uri, raw_dl_path)
+            reel_meta = render_composite_refzoom_reel_5fps(
+                raw_dl_path,
+                reel_path,
+                windows,
+                ref_tracks,
+                fps=fps,
+                save_sample_frame_path=sample_frame_path,
+            )
+            with contextlib.suppress(OSError):
+                raw_dl_path.unlink()
+
+            prompt = build_agentic_highfps_var_prompt(
+                cv_ev,
+                windows,
+                reel_meta["window_reel_map"],
+                identity_header,
+                neon_events,
+                carbon_events=carbon_events,
+                fps=fps,
+            )
+
+            t_api0 = time.perf_counter()
+            uploaded = _upload_wait_active(client, reel_path)
+            up_name = uploaded.get("name") if isinstance(uploaded, dict) else getattr(uploaded, "name", "")
+            up_uri = uploaded.get("uri") if isinstance(uploaded, dict) else getattr(uploaded, "uri", "")
+
+            req_tier = (service_tier or "standard").strip().lower()
+            actual_tier = req_tier if req_tier in ("flex", "priority") else "standard"
+
+            if api_mode == "generate_content_video_metadata":
+                from google.genai import types as gtypes
+
+                res_enum = getattr(
+                    gtypes.MediaResolution,
+                    f"MEDIA_RESOLUTION_{(media_resolution or 'high').strip().upper()}",
+                    gtypes.MediaResolution.MEDIA_RESOLUTION_HIGH,
+                )
+                resp = _call_with_retries(
+                    lambda: client.models.generate_content(
+                        model=model,
+                        contents=[
+                            gtypes.Part(
+                                file_data=gtypes.FileData(file_uri=up_uri, mime_type="video/mp4"),
+                                video_metadata=gtypes.VideoMetadata(fps=float(fps)),
+                            ),
+                            prompt,
+                        ],
+                        config=gtypes.GenerateContentConfig(
+                            temperature=0.1,
+                            response_mime_type="application/json",
+                            response_schema=HIGHFPS_VAR_RESPONSE_SCHEMA,
+                            media_resolution=res_enum,
+                            thinking_config=gtypes.ThinkingConfig(
+                                thinking_level=(thinking_level or "high").strip().upper()
+                            ),
+                        ),
+                    )
+                )
+                actual_tier = "standard"
+                raw_text = resp.text or ""
+                um = resp.usage_metadata
+                in_tok = int(getattr(um, "prompt_token_count", 0) or 0)
+                cand_tok = int(getattr(um, "candidates_token_count", 0) or 0)
+                th_tok = int(getattr(um, "thoughts_token_count", 0) or 0)
+                out_tok = cand_tok + th_tok
+            else:
+                # Default: Interactions API with explicit StaticMediaProcessingParam(fps=5.0) + resolution + thinking_level=high
+                video_input: dict[str, Any] = {
+                    "type": "video",
+                    "uri": up_uri,
+                    "mime_type": "video/mp4",
+                    "processing": {"fps": float(fps), "content_layers": ["frames"]},
+                    "resolution": (media_resolution or "high").strip().lower(),
+                }
+                gen_cfg: dict[str, Any] = {
+                    "temperature": 0.1,
+                    "thinking_level": (thinking_level or "high").strip().lower(),
+                }
+                kwargs: dict[str, Any] = {
+                    "model": model,
+                    "input": [video_input, {"type": "text", "text": prompt}],
+                    "generation_config": gen_cfg,
+                    "response_format": {
+                        "type": "text",
+                        "mime_type": "application/json",
+                        "schema": HIGHFPS_VAR_RESPONSE_SCHEMA,
+                    },
+                    "background": True,
+                }
+                if actual_tier in ("flex", "priority"):
+                    kwargs["service_tier"] = actual_tier
+
+                def _submit_and_poll(call_kw: dict[str, Any], poll_timeout_s: float) -> Any:
+                    inter = _call_with_retries(lambda: client.interactions.create(**call_kw))
+                    st = str(_interaction_field(inter, "status") or "").strip().lower()
+                    cur_id = str(_interaction_field(inter, "id") or "").strip()
+                    dl = time.monotonic() + poll_timeout_s
+                    while st and st != "completed" and cur_id:
+                        if st in _TERMINAL_POLL_STATUSES:
+                            raise RuntimeError(f"High-FPS VAR interaction {cur_id} terminated status={st}")
+                        if time.monotonic() >= dl:
+                            raise TimeoutError(f"High-FPS VAR interaction {cur_id} timed out")
+                        time.sleep(3.0)
+                        inter = _call_with_retries(lambda _id=cur_id: client.interactions.get(id=_id))
+                        st = str(_interaction_field(inter, "status") or "").strip().lower()
+                    return inter
+
+                try:
+                    poll_s = 240.0 if actual_tier == "flex" else 600.0
+                    interaction = _submit_and_poll(kwargs, poll_s)
+                except Exception as exc:
+                    if actual_tier == "flex":
+                        logger.warning(
+                            "High-FPS VAR flex tier failed/timed out on %s (%s); retrying on standard.",
+                            match_id,
+                            exc,
+                        )
+                        std_kwargs = {k: v for k, v in kwargs.items() if k != "service_tier"}
+                        actual_tier = "standard"
+                        interaction = _submit_and_poll(std_kwargs, 600.0)
+                    else:
+                        raise
+
+                raw_text = extract_interaction_text(interaction)
+                in_tok, out_tok, th_tok = extract_interaction_usage(interaction)
+
+            api_latency_ms = round((time.perf_counter() - t_api0) * 1000.0, 2)
+            parsed = parse_json_lenient(raw_text)
+            sanitized = sanitize_carbon_events(parsed, cv_ev.duration_sec)
+
+            if budget_guard is not None:
+                costs = budget_guard.record_usage(model, in_tok, out_tok, th_tok, service_tier=actual_tier)
+            else:
+                pr = get_model_pricing(model)
+                mult = 0.5 if actual_tier in ("flex", "deferred") else 1.0
+                costs = {
+                    "estimated_cost_usd": estimate_gemini_cost_usd(model, in_tok, out_tok, actual_tier),
+                    "pricing_table_cost_usd": round(
+                        mult
+                        * (
+                            (in_tok / 1_000_000.0) * pr.input_usd_per_1m_tokens
+                            + (out_tok / 1_000_000.0) * pr.output_usd_per_1m_tokens
+                        ),
+                        6,
+                    ),
+                }
+
+            result = {
+                "match_id": match_id,
+                "mode": "agentic_highfps_refzoom_var",
+                "api_mode": api_mode,
+                "gcs_masked_uri": safe_uri,
+                "model": model,
+                "fps": int(fps),
+                "media_resolution": (media_resolution or "high").strip().lower(),
+                "thinking_level": (thinking_level or "high").strip().lower(),
+                "service_tier": actual_tier,
+                "windows": windows,
+                "reel_meta": reel_meta,
+                "identity_header": identity_header,
+                "latency_ms": round((time.perf_counter() - t_match0) * 1000.0, 2),
+                "api_latency_ms": api_latency_ms,
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "thought_tokens": th_tok,
+                "estimated_cost_usd": costs["estimated_cost_usd"],
+                "pricing_table_cost_usd": costs["pricing_table_cost_usd"],
+                "raw_parsed": parsed,
+                "sanitized_events": sanitized,
+                "from_cache": False,
+            }
+            _atomic_write_json(cache_path, result)
+            return result
+        finally:
+            if up_name:
+                with contextlib.suppress(Exception):
+                    client.files.delete(name=up_name)
+            for p in (raw_dl_path, reel_path):
+                with contextlib.suppress(OSError):
+                    if p.exists():
+                        p.unlink()
+
+
+def fuse_highfps_var_with_stack(
+    cv_ev: CVMatchEvidence,
+    base_pts: tuple[int, int],
+    base_events: list[dict[str, Any]],
+    highfps_events: list[dict[str, Any]],
+    trajectory: Any | None = None,
+    *,
+    mode: str = "highfps_leader_or_cv_combo_union",
+    chunked_events: list[dict[str, Any]] | None = None,
+    arb_config: EventArbitrationConfig | None = None,
+    union_window_sec: float = 8.0,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Fuses 5fps composite referee-zoom VAR events onto a base stack under strict IBJJF legality (`S != 1`).
+
+    Modes:
+    - `noop_keep_base`: preserves the base stack prediction unchanged.
+    - `highfps_dual_var_combo_rescue`: rescues missed rapid scoring combos (+3 -> +4, +2 -> +4)
+      inside an 8s band around an existing base event when BOTH 5fps Referee-Zoom VAR (`conf >= 0.90`)
+      and 2fps Chunked VAR (`conf >= 0.85`) independently detect strictly more referee-confirmed
+      events in that band than the base stack, without ever overriding standalone Decision-1 vetoes.
+    - `highfps_direct`: sanitized high-FPS events + whole-match IBJJF state constraints.
+    - `highfps_layer2a_sg`: high-FPS events arbitrated with v5 CV + whole-match state constraints.
+    - `highfps_leader_or_cv_combo_union`: appends referee-confirmed high-FPS events (and rapid combo
+      events >2s apart with distinct point value) when either (a) athlete is an active scorer
+      (`base_pts[ath] >= 9`, `conf >= 0.88`) or (b) corroborated by v5 CV within 6s (`conf >= 0.85`).
+    - `highfps_union_combo_all_active`: appends high-confidence (`>= 0.90`) referee-confirmed high-FPS
+      events (preserving rapid distinct-value combos >2s apart) for any active athlete (`base_pts[ath] >= 2`)
+      or low-visibility bout (`ref_visible_pct < 80%`).
+    - `highfps_blowout_upgrade_or_veto`: adopts `highfps_layer2a_sg` when high-FPS VAR resolves a
+      blowout under-count (`hf_tot > base_tot` and `hf_tot >= 10`) or high-confidence false positive
+      on low-ref-visibility bouts (`ref_visible_pct < 65%`), else preserves base.
+    """
+    if mode == "noop_keep_base":
+        return (int(base_pts[0]), int(base_pts[1])), list(base_events), {"noop": 1}
+
+    if mode == "highfps_dual_var_combo_rescue":
+        ch_evs = list(chunked_events or [])
+        if not ch_evs:
+            return (int(base_pts[0]), int(base_pts[1])), list(base_events), {"dual_var_combo_added": 0}
+        merged = [{**e, "arb_source": str(e.get("arb_source") or "base")} for e in base_events]
+        added = 0
+        for he in highfps_events:
+            if not bool(he.get("referee_confirmed")) or float(he.get("confidence", 0.0)) < 0.90:
+                continue
+            ts = float(he["timestamp_sec"])
+            ath = str(he["athlete"])
+            h_pts = int(he["points"])
+            near_base = [
+                me
+                for me in base_events
+                if str(me.get("athlete")) == ath and abs(float(me.get("timestamp_sec", 0.0)) - ts) <= union_window_sec
+            ]
+            if not near_base:
+                continue
+            ch_match = [
+                ce
+                for ce in ch_evs
+                if str(ce["athlete"]) == ath
+                and bool(ce.get("referee_confirmed"))
+                and float(ce.get("confidence", 0.0)) >= 0.85
+                and abs(float(ce["timestamp_sec"]) - ts) <= 3.5
+            ]
+            if not ch_match:
+                continue
+            n_ch_band = sum(
+                1 for ce in ch_evs if str(ce["athlete"]) == ath and abs(float(ce["timestamp_sec"]) - ts) <= union_window_sec
+            )
+            n_hf_band = sum(
+                1 for x in highfps_events if str(x["athlete"]) == ath and abs(float(x["timestamp_sec"]) - ts) <= union_window_sec
+            )
+            same_pts_near = any(
+                int(me.get("points", 0) or 0) == h_pts and abs(float(me.get("timestamp_sec", 0.0)) - ts) <= 4.0
+                for me in near_base
+            )
+            if same_pts_near or not (n_ch_band > len(near_base) and n_hf_band > len(near_base)):
+                continue
+            merged.append({**he, "arb_source": "agreed"})
+            added += 1
+        merged.sort(key=lambda e: float(e.get("timestamp_sec", 0.0)))
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(merged, cv_ev, trajectory)
+        return (pa, pb), clean, {"dual_var_combo_added": added, **sup}
+
+    cfg = arb_config or EventArbitrationConfig()
+    if mode == "highfps_direct":
+        tagged = [{**e, "arb_source": "highfps_direct"} for e in highfps_events]
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(tagged, cv_ev, trajectory)
+        return (pa, pb), clean, {"highfps_events": len(clean), **sup}
+
+    if mode in ("highfps_layer2a_sg", "highfps_blowout_upgrade_or_veto"):
+        synth = {"wristband_arm": "right", "events": list(highfps_events)}
+        _, k0, st_a = arbitrate_v5_and_neon_events(cv_ev, synth, config=cfg)
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(k0, cv_ev, trajectory)
+        if mode == "highfps_blowout_upgrade_or_veto":
+            base_tot = int(base_pts[0]) + int(base_pts[1])
+            hf_tot = pa + pb
+            is_upgrade = hf_tot > base_tot and hf_tot >= 10
+            is_low_vis_fix = cv_ev.ref_visible_pct < 65.0 and hf_tot < base_tot
+            if not (is_upgrade or is_low_vis_fix):
+                return (int(base_pts[0]), int(base_pts[1])), list(base_events), {"kept_base": 1}
+        return (pa, pb), clean, {**st_a, **sup}
+
+    if mode in ("highfps_leader_or_cv_combo_union", "highfps_union_combo_all_active"):
+        merged = [{**e, "arb_source": str(e.get("arb_source") or "base")} for e in base_events]
+        v5_tr = [tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES]
+        added = 0
+        for he in highfps_events:
+            if not bool(he.get("referee_confirmed")):
+                continue
+            conf = float(he.get("confidence", 0.0))
+            ts = float(he["timestamp_sec"])
+            ath = str(he["athlete"])
+            arm = "right" if ath == "A" else "left"
+            h_pts = int(he["points"])
+            side_base = int(base_pts[0]) if ath == "A" else int(base_pts[1])
+            cv_corrob = conf >= 0.85 and any(
+                str(tr.get("arm") or "").lower() == arm
+                and int(tr.get("pts") or 0) == h_pts
+                and abs(float(tr.get("t_sec") or 0.0) - ts) <= 6.0
+                for tr in v5_tr
+            )
+
+            if mode == "highfps_leader_or_cv_combo_union":
+                leader_ok = conf >= 0.88 and side_base >= 9
+                if not (leader_ok or cv_corrob):
+                    continue
+            elif not (cv_corrob or (conf >= 0.90 and (side_base >= 2 or cv_ev.ref_visible_pct < 80.0))):
+                continue
+
+            # Preserve distinct rapid combos (>2s apart, different point value) while deduplicating echoes
+            already = any(
+                str(me.get("athlete")) == ath
+                and abs(float(me.get("timestamp_sec", 0.0)) - ts) <= union_window_sec
+                and (
+                    int(me.get("points", 0) or 0) == h_pts
+                    or abs(float(me.get("timestamp_sec", 0.0)) - ts) <= 2.0
+                )
+                for me in base_events
+            )
+            if not already:
+                merged.append({**he, "arb_source": "agreed" if cv_corrob else "highfps_added"})
+                added += 1
+        merged.sort(key=lambda e: float(e.get("timestamp_sec", 0.0)))
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(merged, cv_ev, trajectory)
+        return (pa, pb), clean, {"highfps_union_added": added, **sup}
+
+    raise ValueError(f"Unknown high-FPS VAR fusion mode: {mode}")
