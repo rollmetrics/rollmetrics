@@ -6,15 +6,16 @@ a clean two-split (`train_cal` ~80% / `heldout` ~20%) stream-level stratified da
 `knowledge_base/evals/pins/Dec10_Data_Pin/`:
   - Full audit tables (all supervised rows, gold + excluded with explicit `exclude_reason`):
       `matches.parquet`, `matches.csv`, `matches.jsonl`
-  - Gold-only convenience tables (`included_in_gold_pin == True` rows only):
+  - Gold-only convenience tables (`included_in_gold_pin == True` rows only, including clean HD
+    single-camera OCR-verified adult/master and kids matches, tagged by `age_group`):
       `matches_gold.parquet`, `matches_gold.csv`, `matches_gold.jsonl`
   - Linked human hand-burst labels sibling tables:
       `hand_burst_labels.parquet`, `hand_burst_labels.csv`, `hand_burst_labels.jsonl`
-  - `SUMMARY.md`: Tufte-style reconciliation, kids exclusion breakdown, and 80/20 distribution
-    overlap and balance check across HUD family, scoring-point buckets, resolution tier, and
-    submission vs points-decision rate.
+  - `SUMMARY.md`: Tufte-style reconciliation, Adult/Master vs Kids gold breakdown, hard-case slice
+    telemetry, and 80/20 distribution overlap and balance check across HUD family, scoring-point
+    buckets, resolution tier, finish type, and age group.
   - `manifest.json`: schema version, creation timestamp, git commit, split counts, balance metrics,
-    invariants, and SHA256 hashes of every artifact.
+    invariants, enrichment sources, and SHA256 hashes of every artifact.
 
 Zero-leakage guarantee: every stream (`video_id`) assigned to `split == "heldout"` comes strictly
 from `legacy_split == "heldout_v22"` (streams never seen during training, prompt design, or
@@ -48,13 +49,15 @@ DEFAULT_FEATURE_CACHE_DIR = REPO_ROOT / "data" / "runtime" / "feature_cache"
 DEFAULT_SMOOTHCOMP_URL_MAP = (
     REPO_ROOT / "data" / "runtime" / "smoothcomp_exports" / "dec10_smoothcomp_url_map.json"
 )
+DEFAULT_STATE_ENRICHMENT = DEFAULT_KB_DIR / "cv_decision1_states.jsonl"
 DEFAULT_OUT_DIR = REPO_ROOT / "knowledge_base" / "evals" / "pins" / "Dec10_Data_Pin"
 DEFAULT_GCS_FEATURE_PREFIX = "gs://rollmetrics-ibjjf-vault/feature_cache"
 
 PIN_VERSION = "Dec10_Data_Pin"
-SCHEMA_VERSION = "2.0"
+SCHEMA_VERSION = "2.1"
 FEATURE_PIPELINE_NAME = "a518b42_scaleaug_6fps"
 STATE_CHANGES_PLACEHOLDER = "not_labeled_v1"
+VALID_STATE_STATUSES: frozenset[str] = frozenset({STATE_CHANGES_PLACEHOLDER, "cv_decision1_v1"})
 
 SPLIT_ORDER: tuple[str, ...] = ("train_cal", "heldout")
 LEGACY_SPLIT_ORDER: tuple[str, ...] = ("train_v1", "calibration_v24", "heldout_v22")
@@ -65,6 +68,8 @@ HELDOUT_SHARE_MAX = 0.22
 POINT_BUCKETS: tuple[str, ...] = ("0", "2-4", "5-9", "10-14", "15+")
 FINISH_BUCKETS: tuple[str, ...] = ("submission", "points_decision")
 HD_TIERS: tuple[str, ...] = ("1080p", "720p")
+AGE_GROUPS_BALANCE: tuple[str, ...] = ("adult_master", "kids")
+STANDARD_CLOCK_DURATIONS: tuple[int, ...] = (180, 240, 300, 360, 420, 480, 600)
 
 PIN_COLUMNS: tuple[str, ...] = (
     # Identity and split
@@ -74,23 +79,34 @@ PIN_COLUMNS: tuple[str, ...] = (
     "legacy_split",
     "included_in_gold_pin",
     "exclude_reason",
-    # Source and video
+    # Source, video, reconstitution, and bit integrity
     "tournament_name",
+    "venue_city_country",
     "event_id",
     "video_id",
     "video_url",
+    "youtube_start_url",
+    "stream_publish_date",
     "hud_template",
     "hud_family",
     "resolution_height",
     "resolution_tier",
+    "fps",
+    "frame_count",
+    "masked_video_sha256",
     "single_fixed_camera",
+    "camera_angle_bucket",
     "duration_sec",
     "start_sec",
     "end_sec",
     "age_group",
     "belt",
     "uniform",
-    # Signals, hygiene, and human hand-burst linkage
+    # Athlete visual identity (hydrated via --state-enrichment-path)
+    "athlete_a_gi_color",
+    "athlete_b_gi_color",
+    "starting_side_lr",
+    # Signals, hygiene, timing telemetry, and human hand-burst linkage
     "has_hud",
     "has_ocr",
     "ocr_audit_status",
@@ -100,8 +116,16 @@ PIN_COLUMNS: tuple[str, ...] = (
     "has_ref",
     "ref_visible_pct",
     "ref_switches",
+    "match_clock_duration_sec",
+    "time_of_finish_sec",
+    "mean_ref_to_hud_lag_sec",
     "n_human_hand_labels",
     "human_annotators",
+    # Hard-case slice tags
+    "is_blowout_15plus",
+    "has_operator_batch_dump",
+    "is_ref_offscreen_heavy",
+    "decided_by_adv_pen_tiebreak",
     # Features and GCS assets
     "features_calculated",
     "feature_pipeline",
@@ -133,14 +157,14 @@ PIN_COLUMNS: tuple[str, ...] = (
     "n_pen_changes",
     "n_refined_events",
     "scoring_moments",
-    # Positional state changes (honest placeholder)
+    # Positional state changes (honest placeholder or cv_decision1_v1 enrichment)
     "state_changes_status",
     "n_state_changes",
     "state_changes",
 )
 
 JSON_ENCODED_COLUMNS: frozenset[str] = frozenset(
-    {"ocr_flags", "human_annotators", "reference_urls", "scoring_moments"}
+    {"ocr_flags", "human_annotators", "reference_urls", "scoring_moments", "state_changes"}
 )
 
 HAND_LABEL_COLUMNS: tuple[str, ...] = (
@@ -172,6 +196,96 @@ HAND_LABEL_COLUMNS: tuple[str, ...] = (
 
 HAND_LABEL_JSON_COLUMNS: frozenset[str] = frozenset({"annotators", "frames"})
 
+# Exact deterministic geography table covering all 46 corpus events (100% coverage).
+EVENT_VENUE_CITY_COUNTRY: dict[str, str] = {
+    "atlanta fall io 2026": "Atlanta, USA",
+    "balneário camboriú io 2026": "Balneario Camboriu, Brazil",
+    "balneario camboriu io 2026": "Balneario Camboriu, Brazil",
+    "brasília io 2026": "Brasilia, Brazil",
+    "brasilia io 2026": "Brasilia, Brazil",
+    "charlotte fall io 2026": "Charlotte, USA",
+    "chicago summer io 2026": "Chicago, USA",
+    "european kids no-gi 2026": "Europe",
+    "lisbon international open 2026": "Lisbon, Portugal",
+    "lutando series - vaughan toronto 2026": "Vaughan, Canada",
+    "madre de deus io 2026": "Madre de Deus, Brazil",
+    "master international europe 2026": "Europe",
+    "montreal io 2026": "Montreal, Canada",
+    "nashville fall io 2026": "Nashville, USA",
+    "new york summer io 2026": "New York, USA",
+    "orange county fall io 2026": "Orange County, USA",
+    "pbjjf atlanta fall international open 2025": "Atlanta, USA",
+    "pbjjf bilbao spring international open": "Bilbao, Spain",
+    "pbjjf baltimore winter international open 2026": "Baltimore, USA",
+    "pbjjf centro brasileiro jiu-jitsu championship 2025": "Central Brazil, Brazil",
+    "pbjjf european jiu-jitsu championship 2025": "Europe",
+    "pbjjf grand slam brasília international championship 2026": "Brasilia, Brazil",
+    "pbjjf grand slam brasilia international championship 2026": "Brasilia, Brazil",
+    "pbjjf orlando fall international open 2025": "Orlando, USA",
+    "pbjjf portugal national jiu-jitsu championship 2026": "Portugal",
+    "pbjjf pittsburgh fall international open 2025": "Pittsburgh, USA",
+    "pbjjf sul americano jiu-jitsu championship 2025": "South America, Brazil",
+    "pbjjf uberlandia winter international open": "Uberlandia, Brazil",
+    "pbjjf virginia fall international open 2025": "Virginia, USA",
+    "pan pacific 2026": "Melbourne, Australia",
+    "recife spring io 2026": "Recife, Brazil",
+    "rio fall 2026": "Rio de Janeiro, Brazil",
+    "submission arts united- sau vaughan": "Vaughan, Canada",
+    "submission arts united: canadian eastern championships ottawa 2025": "Ottawa, Canada",
+    "submission arts united: canadian eastern championships ottawa 2026": "Ottawa, Canada",
+    "submission arts united: championnats d'ete de montreal 2025": "Montreal, Canada",
+    "submission arts united: championnats provinciaux du quebec, 4 octobre 2025": "Quebec City, Canada",
+    "submission arts united: montreal, championnats d'hiver 2026": "Montreal, Canada",
+    "submission arts united: montreal, championnats d'été 2026": "Montreal, Canada",
+    "submission arts united: ottawa spring championships 2025": "Ottawa, Canada",
+    "submission arts united: ottawa, spring jiu jitsu championship 2026": "Ottawa, Canada",
+    "seoul international open 2026": "Seoul, South Korea",
+    "submission arts atlantic halifax winter open 2026": "Halifax, Canada",
+    "submission arts atlantic: halifax july 5 2025": "Halifax, Canada",
+    "submission arts atlantic: maritimes championships halifax: october 11, 2025": "Halifax, Canada",
+    "são paulo bjj pro / international kids 2026": "Sao Paulo, Brazil",
+    "sao paulo bjj pro / international kids 2026": "Sao Paulo, Brazil",
+    "são paulo io 2026": "Sao Paulo, Brazil",
+    "sao paulo io 2026": "Sao Paulo, Brazil",
+    "toronto io 2026": "Toronto, Canada",
+    "virginia io 2026": "Virginia, USA",
+}
+
+VENUE_FALLBACK_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("atlanta", "Atlanta, USA"),
+    ("baltimore", "Baltimore, USA"),
+    ("bilbao", "Bilbao, Spain"),
+    ("brasília", "Brasilia, Brazil"),
+    ("brasilia", "Brasilia, Brazil"),
+    ("balneário", "Balneario Camboriu, Brazil"),
+    ("camboriu", "Balneario Camboriu, Brazil"),
+    ("charlotte", "Charlotte, USA"),
+    ("chicago", "Chicago, USA"),
+    ("halifax", "Halifax, Canada"),
+    ("lisbon", "Lisbon, Portugal"),
+    ("madre de deus", "Madre de Deus, Brazil"),
+    ("montreal", "Montreal, Canada"),
+    ("nashville", "Nashville, USA"),
+    ("new york", "New York, USA"),
+    ("orange county", "Orange County, USA"),
+    ("orlando", "Orlando, USA"),
+    ("ottawa", "Ottawa, Canada"),
+    ("pan pacific", "Melbourne, Australia"),
+    ("pittsburgh", "Pittsburgh, USA"),
+    ("quebec", "Quebec City, Canada"),
+    ("recife", "Recife, Brazil"),
+    ("rio", "Rio de Janeiro, Brazil"),
+    ("são paulo", "Sao Paulo, Brazil"),
+    ("sao paulo", "Sao Paulo, Brazil"),
+    ("seoul", "Seoul, South Korea"),
+    ("toronto", "Toronto, Canada"),
+    ("uberlandia", "Uberlandia, Brazil"),
+    ("vaughan", "Vaughan, Canada"),
+    ("virginia", "Virginia, USA"),
+    ("portugal", "Portugal"),
+    ("europe", "Europe"),
+)
+
 # Kids detection patterns (belt colors checked only on belt/division paths, never city names).
 KIDS_BELT_TOKENS = re.compile(
     r"\b(gray|grey|yellow|orange|green|cinza|amarela|amarelo|amaerla|laranja|verde|grise|jaune|verte)\b",
@@ -195,6 +309,46 @@ ADULT_MASTER_RE = re.compile(
     re.IGNORECASE,
 )
 ADULT_BELTS: frozenset[str] = frozenset({"blue", "purple", "brown", "black"})
+
+MONTH_NAME_MAP: dict[str, int] = {
+    "january": 1,
+    "janvier": 1,
+    "february": 2,
+    "fevrier": 2,
+    "février": 2,
+    "march": 3,
+    "mars": 3,
+    "april": 4,
+    "avril": 4,
+    "may": 5,
+    "mai": 5,
+    "june": 6,
+    "juin": 6,
+    "july": 7,
+    "juillet": 7,
+    "august": 8,
+    "aout": 8,
+    "août": 8,
+    "september": 9,
+    "septembre": 9,
+    "october": 10,
+    "octobre": 10,
+    "november": 11,
+    "novembre": 11,
+    "december": 12,
+    "decembre": 12,
+    "décembre": 12,
+}
+DATE_DMY_RE = re.compile(
+    r"\b(\d{1,2})\s+(" + "|".join(MONTH_NAME_MAP) + r")\s+(\d{4})\b",
+    re.IGNORECASE,
+)
+DATE_MDY_RE = re.compile(
+    r"\b(" + "|".join(MONTH_NAME_MAP) + r")\s+(\d{1,2}),?\s+(\d{4})\b",
+    re.IGNORECASE,
+)
+DATE_ISO_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+CLOCK_MMSS_RE = re.compile(r"^(\d{1,2}):(\d{2})$")
 
 
 class PinValidationError(ValueError):
@@ -347,6 +501,29 @@ def _load_segmented_bouts_index(kb_dir: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _load_stream_manifest_index(kb_dir: Path) -> dict[str, dict[str, Any]]:
+    sm_path = kb_dir / "train_v1" / "stream_manifest_train_v1.jsonl"
+    if not sm_path.is_file():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in load_jsonl(sm_path):
+        vid = row.get("video_id")
+        if vid:
+            out[str(vid)] = row
+    return out
+
+
+def _load_state_enrichment_index(path: Path | None) -> dict[str, dict[str, Any]]:
+    if path is None or not path.is_file():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in load_jsonl(path):
+        mid = row.get("match_id")
+        if mid:
+            out[str(mid)] = row
+    return out
+
+
 def _load_smoothcomp_url_map(
     path: Path | None,
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
@@ -378,11 +555,103 @@ def _load_smoothcomp_url_map(
     return by_vid, by_event
 
 
+def resolve_venue_city_country(event_name: str) -> str | None:
+    """Deterministically resolves tournament/event name to 'City, Country' (or region)."""
+    cleaned = str(event_name or "").strip().lower()
+    if not cleaned:
+        return None
+    if cleaned in EVENT_VENUE_CITY_COUNTRY:
+        return EVENT_VENUE_CITY_COUNTRY[cleaned]
+    for token, loc in VENUE_FALLBACK_PATTERNS:
+        if token in cleaned:
+            return loc
+    return None
+
+
+def extract_stream_publish_date(
+    raw: dict[str, Any],
+    stream_meta: dict[str, Any] | None = None,
+) -> str | None:
+    """Extracts ISO YYYY-MM-DD publish/event date when explicitly present."""
+    sm = stream_meta or {}
+    for cand in (
+        raw.get("stream_publish_date"),
+        raw.get("upload_date"),
+        sm.get("stream_publish_date"),
+        sm.get("upload_date"),
+        sm.get("publish_date"),
+    ):
+        if isinstance(cand, str) and cand.strip():
+            s = cand.strip()
+            if len(s) == 8 and s.isdigit():
+                return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+            m_iso = DATE_ISO_RE.search(s)
+            if m_iso:
+                return m_iso.group(1)
+
+    ev = str(raw.get("event_name") or raw.get("tournament_name") or "")
+    m_dmy = DATE_DMY_RE.search(ev)
+    if m_dmy:
+        day, mon_s, yr = int(m_dmy.group(1)), m_dmy.group(2).lower(), int(m_dmy.group(3))
+        mon = MONTH_NAME_MAP.get(mon_s)
+        if mon and 1 <= day <= 31:
+            return f"{yr:04d}-{mon:02d}-{day:02d}"
+    m_mdy = DATE_MDY_RE.search(ev)
+    if m_mdy:
+        mon_s, day, yr = m_mdy.group(1).lower(), int(m_mdy.group(2)), int(m_mdy.group(3))
+        mon = MONTH_NAME_MAP.get(mon_s)
+        if mon and 1 <= day <= 31:
+            return f"{yr:04d}-{mon:02d}-{day:02d}"
+    return None
+
+
+def _extract_raise_burst_peaks(z: Any) -> list[float]:
+    """Extracts sorted referee raise burst peak timestamps (seconds) from a features.npz archive."""
+    if "t" not in z or "r_frame" not in z:
+        return []
+    t_arr = np.asarray(z["t"], dtype=np.float64)
+    r_frame = np.asarray(z["r_frame"], dtype=np.int64)
+    if t_arr.size == 0 or r_frame.size == 0:
+        return []
+    valid_mask = (r_frame >= 0) & (r_frame < t_arr.shape[0])
+    if not bool(valid_mask.any()):
+        return []
+    r_times = t_arr[r_frame[valid_mask]]
+
+    scores: np.ndarray
+    if "r_ps" in z:
+        r_ps = np.asarray(z["r_ps"], dtype=np.float32)
+        if r_ps.ndim == 2 and r_ps.shape[0] == r_frame.shape[0] and r_ps.shape[1] >= 2:
+            # Probability of non-background scoring/signal class (columns 1..end).
+            scores = np.sum(r_ps[valid_mask, 1:], axis=1)
+        else:
+            scores = np.ones(r_times.shape[0], dtype=np.float32)
+    else:
+        scores = np.ones(r_times.shape[0], dtype=np.float32)
+
+    order = np.argsort(r_times)
+    r_times = r_times[order]
+    scores = scores[order]
+
+    # Group consecutive raise frames (gap <= 1.0s) into bursts and take peak timestamp per burst.
+    peaks: list[float] = []
+    start = 0
+    n = int(r_times.shape[0])
+    for i in range(1, n + 1):
+        if i == n or float(r_times[i] - r_times[i - 1]) > 1.0:
+            seg_t = r_times[start:i]
+            seg_s = scores[start:i]
+            best_idx = int(np.argmax(seg_s))
+            peaks.append(round(float(seg_t[best_idx]), 3))
+            start = i
+    return peaks
+
+
 def scan_feature_cache_dir(
     cache_dir: Path,
     gcs_cache_prefix: str,
 ) -> dict[str, dict[str, Any]]:
-    """Extracts per-match referee visibility, track switches, and URI from features.npz files."""
+    """Extracts per-match ref visibility, switches, fps, frame_count, and raise peaks from npz."""
     if not cache_dir.is_dir():
         return {}
     stats: dict[str, dict[str, Any]] = {}
@@ -398,6 +667,23 @@ def scan_feature_cache_dir(
                 ref_visible_pct = round(100.0 * vis_frames / n_frames, 2) if n_frames > 0 else 0.0
                 v_rt = rt[vis]
                 ref_switches = int(np.sum(v_rt[1:] != v_rt[:-1])) if v_rt.shape[0] > 1 else 0
+
+                native_fps: float | None = None
+                meta_frames: int | None = None
+                if "meta_json" in z:
+                    try:
+                        meta = json.loads(bytes(z["meta_json"]).decode("utf-8"))
+                        if meta.get("native_fps") is not None:
+                            native_fps = round(float(meta["native_fps"]), 3)
+                        elif meta.get("fps") is not None:
+                            native_fps = round(float(meta["fps"]), 3)
+                        if meta.get("n_frames") is not None:
+                            meta_frames = int(meta["n_frames"])
+                    except Exception as meta_exc:  # noqa: BLE001
+                        print(f"  [WARN] failed reading meta_json in {npz_path}: {meta_exc}", file=sys.stderr)
+
+                raise_peaks = _extract_raise_burst_peaks(z)
+
             stats[mid] = {
                 "features_calculated": True,
                 "feature_pipeline": FEATURE_PIPELINE_NAME,
@@ -405,11 +691,102 @@ def scan_feature_cache_dir(
                 "has_ref": bool(vis_frames > 0),
                 "ref_visible_pct": ref_visible_pct,
                 "ref_switches": ref_switches,
-                "n_frames": n_frames,
+                "fps": native_fps,
+                "frame_count": meta_frames if meta_frames is not None else n_frames,
+                "raise_peaks": raise_peaks,
             }
         except Exception as exc:  # noqa: BLE001
             print(f"  [WARN] failed reading feature npz {npz_path}: {exc}", file=sys.stderr)
     return stats
+
+
+def attach_ref_to_hud_lags(
+    moments: list[dict[str, Any]],
+    raise_peaks: list[float] | None,
+) -> float | None:
+    """Matches each moment's `t_sec` against nearest prior ref raise peak in `[t-15s, t+2s]`."""
+    if not raise_peaks:
+        for m in moments:
+            m["ref_to_hud_lag_sec"] = None
+        return None
+
+    lags: list[float] = []
+    for m in moments:
+        hud_t = float(m["t_sec"])
+        prior = [p for p in raise_peaks if (hud_t - 15.0) <= p <= hud_t]
+        if prior:
+            peak = max(prior)
+            lag = round(hud_t - peak, 3)
+            m["ref_to_hud_lag_sec"] = lag
+            lags.append(lag)
+            continue
+        after = [p for p in raise_peaks if hud_t < p <= (hud_t + 2.0)]
+        if after:
+            peak = min(after)
+            lag = round(hud_t - peak, 3)
+            m["ref_to_hud_lag_sec"] = lag
+            lags.append(lag)
+            continue
+        m["ref_to_hud_lag_sec"] = None
+
+    return round(sum(lags) / len(lags), 3) if lags else None
+
+
+def estimate_match_clock_duration_sec(
+    raw: dict[str, Any],
+    *,
+    age_group: str,
+    is_juvenile: bool,
+    segmented_rec: dict[str, Any] | None = None,
+) -> float | None:
+    """Estimates regulation match clock duration from timeline clocks or IBJJF division standard."""
+    gt = raw.get("ground_truth") or {}
+    start_sec = float(raw.get("start_sec") or 0.0)
+    estimates: list[float] = []
+    for ev in gt.get("timeline_events") or []:
+        if not isinstance(ev, dict):
+            continue
+        clk = str(ev.get("match_clock_str") or "").strip()
+        m = CLOCK_MMSS_RE.match(clk)
+        if not m:
+            continue
+        rem_sec = int(m.group(1)) * 60 + int(m.group(2))
+        if ev.get("match_elapsed_sec") is not None:
+            elapsed = float(ev["match_elapsed_sec"])
+        elif ev.get("video_sec") is not None:
+            elapsed = max(0.0, float(ev["video_sec"]) - start_sec)
+        else:
+            continue
+        tot = rem_sec + elapsed
+        if 120.0 <= tot <= 720.0:
+            estimates.append(tot)
+
+    if estimates:
+        med = float(np.median(estimates))
+        nearest = min(STANDARD_CLOCK_DURATIONS, key=lambda d: abs(d - med))
+        if abs(nearest - med) <= 30.0:
+            return float(nearest)
+        return round(med, 1)
+
+    # Fallback to IBJJF standard regulation clock by age_group / division / belt.
+    if age_group == "kids":
+        return 240.0
+    seg = segmented_rec or {}
+    div_text = (
+        f"{raw.get('age_division') or ''} {raw.get('division') or ''} "
+        f"{seg.get('age_division') or ''} {seg.get('division') or ''}"
+    ).lower()
+    if "master" in div_text or is_juvenile:
+        return 300.0
+    belt = str(_coalesce(raw.get("belt"), seg.get("belt")) or "").strip().lower()
+    belt_clocks = {
+        "black": 600.0,
+        "brown": 480.0,
+        "purple": 420.0,
+        "blue": 360.0,
+        "white": 300.0,
+    }
+    return belt_clocks.get(belt, 300.0)
 
 
 def resolution_tier_for(height: int | None) -> str:
@@ -544,6 +921,7 @@ def extract_scoring_moments(
                     "merged": bool(ev.get("merged") is True),
                     "split_from": ev.get("split_from"),
                     "ocr_support": ev.get("ocr_support"),
+                    "ref_to_hud_lag_sec": None,
                 }
             )
     else:
@@ -575,6 +953,7 @@ def extract_scoring_moments(
                             "value": delta,
                             "refined": False,
                             "clock_str": clock_str,
+                            "ref_to_hud_lag_sec": None,
                         }
                     )
         moments.sort(key=lambda m: (m["t_sec"], m["kind"], m["side"]))
@@ -592,15 +971,15 @@ def compute_gold_gate(
     single_fixed_camera: bool | None,
     ocr_verified_clean: bool | None,
     ocr_audit_bucket: str | None,
-    age_group: str,
     has_hud: bool,
     has_ocr: bool,
     explicit_exclude_reason: str | None,
 ) -> tuple[bool, str | None]:
-    """Determines `included_in_gold_pin` and explicit `exclude_reason`."""
+    """Determines `included_in_gold_pin` and explicit `exclude_reason`.
+
+    Clean HD single-camera OCR-verified Kids matches are included in gold (tagged via `age_group`).
+    """
     reasons: list[str] = []
-    if age_group == "kids":
-        reasons.append("kids_division")
 
     if resolution_height is None:
         reasons.append("pending_hd")
@@ -638,6 +1017,8 @@ def compile_match_row(
     split: str = "train_cal",
     audit_rec: dict[str, Any] | None,
     segmented_rec: dict[str, Any] | None = None,
+    stream_meta: dict[str, Any] | None = None,
+    state_enrichment: dict[str, Any] | None = None,
     refined_events: list[dict[str, Any]] | None,
     feat_rec: dict[str, Any] | None,
     hud_family_map: dict[str, str],
@@ -648,9 +1029,12 @@ def compile_match_row(
 ) -> dict[str, Any]:
     """Compiles one supervised source record into the canonical Dec10_Data_Pin row."""
     audit = audit_rec or {}
+    st_enr = state_enrichment or {}
+    sm = stream_meta or {}
     gt = raw.get("ground_truth") or {}
     mid = str(raw["match_id"])
     vid = str(raw["video_id"])
+    tournament_name = str(raw.get("event_name") or raw.get("tournament_name") or "")
     hud_template = str(raw.get("hud_template") or "")
     hud_family = str(raw.get("hud_family") or hud_family_map.get(hud_template) or hud_template)
 
@@ -666,7 +1050,7 @@ def compile_match_row(
         if mc is not None:
             single_cam = not mc
 
-    age_group, _ = classify_age_group(raw, audit, segmented_rec)
+    age_group, is_juvenile = classify_age_group(raw, audit, segmented_rec)
 
     has_hud = bool(hud_template) and str(raw.get("footage_type") or "") != "matside_unlabeled"
     has_ocr = bool(gt) and (gt.get("points_a") is not None and gt.get("points_b") is not None)
@@ -686,7 +1070,6 @@ def compile_match_row(
         single_fixed_camera=single_cam,
         ocr_verified_clean=ocr_clean,
         ocr_audit_bucket=str(ocr_bucket) if ocr_bucket is not None else None,
-        age_group=age_group,
         has_hud=has_hud,
         has_ocr=has_ocr,
         explicit_exclude_reason=raw.get("exclude_reason"),
@@ -699,6 +1082,13 @@ def compile_match_row(
     has_ref = bool(feat.get("has_ref", False))
     ref_visible_pct = float(feat["ref_visible_pct"]) if feat.get("ref_visible_pct") is not None else None
     ref_switches = int(feat["ref_switches"]) if feat.get("ref_switches") is not None else None
+
+    fps = _opt_float(_coalesce(feat.get("fps"), raw.get("clip_fps"), sm.get("native_fps")))
+    if fps is not None:
+        fps = round(fps, 3)
+    frame_count = _opt_int(feat.get("frame_count"))
+    masked_video_sha256 = _coalesce(st_enr.get("masked_video_sha256"), raw.get("masked_video_sha256"))
+    stream_publish_date = extract_stream_publish_date(raw, sm)
 
     winner_side = gt.get("winner")
     end_method = _coalesce(gt.get("method"), raw.get("end_reason"))
@@ -748,10 +1138,48 @@ def compile_match_row(
     final_pen_b = _opt_int(gt.get("pen_b"))
 
     moments, n_pts, n_adv, n_pen, n_ref = extract_scoring_moments(raw, refined_events)
+    mean_lag_sec = attach_ref_to_hud_lags(moments, feat.get("raise_peaks"))
 
     start_sec = float(raw.get("start_sec") or 0.0)
     end_sec = float(raw.get("end_sec") or 0.0)
     duration_sec = float(raw.get("duration_sec") or max(0.0, end_sec - start_sec))
+    youtube_start_url = f"https://www.youtube.com/watch?v={vid}&t={max(0, round(start_sec))}s"
+    match_clock_dur = estimate_match_clock_duration_sec(
+        raw, age_group=age_group, is_juvenile=is_juvenile, segmented_rec=segmented_rec
+    )
+    time_of_finish_sec = round(duration_sec, 3) if duration_sec > 0 else None
+
+    # Hard-case slice tags.
+    total_pts = (final_pts_a or 0) + (final_pts_b or 0)
+    is_blowout_15plus = bool(total_pts >= 15)
+    has_operator_batch_dump = bool(ocr_bucket == "B_operator_batch_dump")
+    is_ref_offscreen_heavy = bool(ref_visible_pct < 85.0) if ref_visible_pct is not None else None
+    is_sub = "sub" in str(end_method or "").strip().lower()
+    decided_by_adv_pen_tiebreak = bool(
+        not is_sub
+        and final_pts_a is not None
+        and final_pts_b is not None
+        and final_pts_a == final_pts_b
+        and (
+            (final_adv_a is not None and final_adv_b is not None and final_adv_a != final_adv_b)
+            or (final_pen_a is not None and final_pen_b is not None and final_pen_a != final_pen_b)
+        )
+    )
+
+    # State enrichment hydration (honest placeholder when not enriched).
+    if st_enr and st_enr.get("state_changes") is not None:
+        state_changes_list = list(st_enr["state_changes"])
+        state_changes_status = str(st_enr.get("state_changes_status") or "cv_decision1_v1")
+        n_state_changes: int | None = (
+            int(st_enr["n_state_changes"])
+            if st_enr.get("n_state_changes") is not None
+            else len(state_changes_list)
+        )
+        state_changes: list[dict[str, Any]] | None = state_changes_list
+    else:
+        state_changes_status = STATE_CHANGES_PLACEHOLDER
+        n_state_changes = None
+        state_changes = None
 
     return {
         "pin_version": PIN_VERSION,
@@ -760,21 +1188,39 @@ def compile_match_row(
         "legacy_split": legacy_split,
         "included_in_gold_pin": included_gold,
         "exclude_reason": exclude_reason,
-        "tournament_name": str(raw.get("event_name") or raw.get("tournament_name") or ""),
+        "tournament_name": tournament_name,
+        "venue_city_country": resolve_venue_city_country(tournament_name),
         "event_id": str(raw.get("event_id") or vid),
         "video_id": vid,
         "video_url": str(raw.get("video_url") or f"https://www.youtube.com/watch?v={vid}"),
+        "youtube_start_url": youtube_start_url,
+        "stream_publish_date": stream_publish_date,
         "hud_template": hud_template,
         "hud_family": hud_family,
         "resolution_height": res_h,
         "resolution_tier": res_tier,
+        "fps": fps,
+        "frame_count": frame_count,
+        "masked_video_sha256": str(masked_video_sha256) if masked_video_sha256 else None,
         "single_fixed_camera": single_cam,
+        "camera_angle_bucket": (
+            str(st_enr["camera_angle_bucket"]) if st_enr.get("camera_angle_bucket") else None
+        ),
         "duration_sec": round(duration_sec, 3),
         "start_sec": round(start_sec, 3),
         "end_sec": round(end_sec, 3),
         "age_group": age_group,
         "belt": raw.get("belt"),
         "uniform": raw.get("uniform"),
+        "athlete_a_gi_color": (
+            str(st_enr["athlete_a_gi_color"]) if st_enr.get("athlete_a_gi_color") else None
+        ),
+        "athlete_b_gi_color": (
+            str(st_enr["athlete_b_gi_color"]) if st_enr.get("athlete_b_gi_color") else None
+        ),
+        "starting_side_lr": (
+            str(st_enr["starting_side_lr"]) if st_enr.get("starting_side_lr") else None
+        ),
         "has_hud": has_hud,
         "has_ocr": has_ocr,
         "ocr_audit_status": ocr_status,
@@ -784,8 +1230,15 @@ def compile_match_row(
         "has_ref": has_ref,
         "ref_visible_pct": ref_visible_pct,
         "ref_switches": ref_switches,
+        "match_clock_duration_sec": match_clock_dur,
+        "time_of_finish_sec": time_of_finish_sec,
+        "mean_ref_to_hud_lag_sec": mean_lag_sec,
         "n_human_hand_labels": int(n_human_hand_labels),
         "human_annotators": sorted(set(human_annotators or [])),
+        "is_blowout_15plus": is_blowout_15plus,
+        "has_operator_batch_dump": has_operator_batch_dump,
+        "is_ref_offscreen_heavy": is_ref_offscreen_heavy,
+        "decided_by_adv_pen_tiebreak": decided_by_adv_pen_tiebreak,
         "features_calculated": features_calculated,
         "feature_pipeline": feature_pipeline,
         "feature_cache_uri": feature_cache_uri,
@@ -813,9 +1266,9 @@ def compile_match_row(
         "n_pen_changes": n_pen,
         "n_refined_events": n_ref,
         "scoring_moments": moments,
-        "state_changes_status": STATE_CHANGES_PLACEHOLDER,
-        "n_state_changes": None,
-        "state_changes": None,
+        "state_changes_status": state_changes_status,
+        "n_state_changes": n_state_changes,
+        "state_changes": state_changes,
     }
 
 
@@ -885,7 +1338,7 @@ def compute_balance_report(
     selected_streams: list[str],
     within_target_band: bool,
 ) -> dict[str, Any]:
-    """Computes distribution overlap and balance metrics across all 4 stratification dimensions."""
+    """Computes distribution overlap and balance metrics across all 5 stratification dimensions."""
     all_fams = sorted({str(r["hud_family"]) for r in [*train_cal_rows, *heldout_rows] if r.get("hud_family")})
     n_tc = len(train_cal_rows)
     n_h = len(heldout_rows)
@@ -912,6 +1365,11 @@ def compute_balance_report(
             Counter(finish_bucket_for(r) for r in train_cal_rows),
             Counter(finish_bucket_for(r) for r in heldout_rows),
             list(FINISH_BUCKETS),
+        ),
+        "age_group": _dist_metrics(
+            Counter(str(r["age_group"]) for r in train_cal_rows if r["age_group"] in AGE_GROUPS_BALANCE),
+            Counter(str(r["age_group"]) for r in heldout_rows if r["age_group"] in AGE_GROUPS_BALANCE),
+            list(AGE_GROUPS_BALANCE),
         ),
     }
 
@@ -951,12 +1409,9 @@ def select_stratified_heldout_streams(
 ) -> tuple[set[str], dict[str, Any]]:
     """Deterministically selects an untouched `heldout_v22` stream subset for the ~20% heldout split.
 
-    Zero-leakage invariant: candidate streams come strictly from `legacy_split == "heldout_v22"`.
-    When `heldout_v22` has gold-eligible rows, optimization runs strictly on `included_in_gold_pin`
-    rows (`basis="gold_only"`). If `heldout_v22` still has 0 gold rows (pending HD/audit), it
-    evaluates provisional non-kids rows (`basis="provisional_non_kids_pending_heldout_audit"`) so
-    the split remains deterministic and automatically promotes to `gold_only` once heldout HD/OCR
-    artifacts land.
+    Balances 5 dimensions: HUD family, scoring-point buckets, resolution tier, finish type, and
+    age_group (`adult_master` vs `kids`). Zero-leakage invariant: candidate streams come strictly
+    from `legacy_split == "heldout_v22"`.
     """
     gold_heldout_v22 = [
         r for r in rows if r["legacy_split"] == "heldout_v22" and r["included_in_gold_pin"] is True
@@ -965,8 +1420,28 @@ def select_stratified_heldout_streams(
         basis = "gold_only"
         eval_rows = [r for r in rows if r["included_in_gold_pin"] is True]
     else:
-        basis = "provisional_non_kids_pending_heldout_audit"
-        eval_rows = [r for r in rows if r["age_group"] != "kids"]
+        audited_clean_heldout = [
+            r
+            for r in rows
+            if r["legacy_split"] == "heldout_v22"
+            and r["ocr_verified_clean"] is True
+            and r["single_fixed_camera"] is True
+        ]
+        if audited_clean_heldout:
+            basis = "provisional_audited_clean_pending_heldout_hd"
+            eval_rows = [
+                r
+                for r in rows
+                if r["included_in_gold_pin"] is True
+                or (
+                    r["legacy_split"] == "heldout_v22"
+                    and r["ocr_verified_clean"] is True
+                    and r["single_fixed_camera"] is True
+                )
+            ]
+        else:
+            basis = "provisional_all_pending_heldout_audit"
+            eval_rows = list(rows)
 
     cand_by_vid: dict[str, list[dict[str, Any]]] = defaultdict(list)
     fixed_train_cal: list[dict[str, Any]] = []
@@ -991,12 +1466,12 @@ def select_stratified_heldout_streams(
     total_eval = len(eval_rows)
     all_fams = sorted({str(r["hud_family"]) for r in eval_rows if r.get("hud_family")})
 
-    # Precompute per-stream stats for fast exact exhaustive enumeration.
     vid_fams: dict[str, set[str]] = {}
     vid_fam_cnt: dict[str, Counter[str]] = {}
     vid_pts_cnt: dict[str, Counter[str]] = {}
     vid_res_cnt: dict[str, Counter[str]] = {}
     vid_fin_cnt: dict[str, Counter[str]] = {}
+    vid_age_cnt: dict[str, Counter[str]] = {}
     vid_n: dict[str, int] = {}
 
     for vid in cand_vids:
@@ -1007,11 +1482,17 @@ def select_stratified_heldout_streams(
         vid_pts_cnt[vid] = Counter(point_bucket_for(r) for r in rs)
         vid_res_cnt[vid] = Counter(str(r["resolution_tier"]) for r in rs if r["resolution_tier"] in HD_TIERS)
         vid_fin_cnt[vid] = Counter(finish_bucket_for(r) for r in rs)
+        vid_age_cnt[vid] = Counter(
+            str(r["age_group"]) for r in rs if r["age_group"] in AGE_GROUPS_BALANCE
+        )
 
     tot_fam_cnt = Counter(str(r["hud_family"]) for r in eval_rows)
     tot_pts_cnt = Counter(point_bucket_for(r) for r in eval_rows)
     tot_res_cnt = Counter(str(r["resolution_tier"]) for r in eval_rows if r["resolution_tier"] in HD_TIERS)
     tot_fin_cnt = Counter(finish_bucket_for(r) for r in eval_rows)
+    tot_age_cnt = Counter(
+        str(r["age_group"]) for r in eval_rows if r["age_group"] in AGE_GROUPS_BALANCE
+    )
 
     def _tvd(c_h: Counter[str], c_tot: Counter[str], cats: list[str]) -> float | None:
         nh = sum(c_h.get(k, 0) for k in cats)
@@ -1025,7 +1506,6 @@ def select_stratified_heldout_streams(
     best_in_band: tuple[tuple[float, float, tuple[str, ...]], set[str]] | None = None
     best_fallback: tuple[tuple[float, float, tuple[str, ...]], set[str]] | None = None
 
-    # Exact deterministic search over all non-empty subsets of cand_vids.
     for size in range(1, len(cand_vids) + 1):
         for combo in itertools.combinations(cand_vids, size):
             covered: set[str] = set()
@@ -1045,11 +1525,13 @@ def select_stratified_heldout_streams(
             c_pts: Counter[str] = Counter()
             c_res: Counter[str] = Counter()
             c_fin: Counter[str] = Counter()
+            c_age: Counter[str] = Counter()
             for v in combo:
                 c_fam += vid_fam_cnt[v]
                 c_pts += vid_pts_cnt[v]
                 c_res += vid_res_cnt[v]
                 c_fin += vid_fin_cnt[v]
+                c_age += vid_age_cnt[v]
 
             tvds = [
                 x
@@ -1058,6 +1540,7 @@ def select_stratified_heldout_streams(
                     _tvd(c_pts, tot_pts_cnt, list(POINT_BUCKETS)),
                     _tvd(c_res, tot_res_cnt, list(HD_TIERS)),
                     _tvd(c_fin, tot_fin_cnt, list(FINISH_BUCKETS)),
+                    _tvd(c_age, tot_age_cnt, list(AGE_GROUPS_BALANCE)),
                 )
                 if x is not None
             ]
@@ -1250,8 +1733,6 @@ def validate_pin_rows(rows: list[dict[str, Any]]) -> dict[str, int]:
                 raise PinValidationError(
                     f"Gold pin violation on {mid}: resolution_height={rh}, tier={r['resolution_tier']}"
                 )
-            if r["age_group"] == "kids":
-                raise PinValidationError(f"Gold pin violation on {mid}: kids_division cannot be in gold pin")
             if r["has_hud"] is not True:
                 raise PinValidationError(f"Gold pin violation on {mid}: has_hud is not True")
             if r["has_ocr"] is not True:
@@ -1270,21 +1751,22 @@ def validate_pin_rows(rows: list[dict[str, Any]]) -> dict[str, int]:
             raise PinValidationError(
                 f"scoring_moments len mismatch on {mid}: {len(r['scoring_moments'])} != {expected_total}"
             )
-        if r["state_changes_status"] != STATE_CHANGES_PLACEHOLDER:
-            raise PinValidationError(
-                f"Unexpected state_changes_status on {mid}: {r['state_changes_status']}"
-            )
-        if r["n_state_changes"] is not None or r["state_changes"] is not None:
-            raise PinValidationError(f"state_changes placeholders must be None on {mid}")
+        st_status = str(r["state_changes_status"])
+        if st_status not in VALID_STATE_STATUSES:
+            raise PinValidationError(f"Unexpected state_changes_status on {mid}: {st_status}")
+        if st_status == STATE_CHANGES_PLACEHOLDER:
+            if r["n_state_changes"] is not None or r["state_changes"] is not None:
+                raise PinValidationError(f"state_changes placeholders must be None on {mid}")
+        else:
+            if not isinstance(r["state_changes"], list) or r["n_state_changes"] != len(r["state_changes"]):
+                raise PinValidationError(f"Invalid enriched state_changes on {mid}")
 
-    # Zero stream overlap between train_cal and heldout.
     split_overlap = vids_by_split["train_cal"] & vids_by_split["heldout"]
     if split_overlap:
         raise PinValidationError(
             f"video_id overlap between 'train_cal' and 'heldout': {sorted(split_overlap)}"
         )
 
-    # Zero stream overlap across legacy splits.
     legacy_present = list(vids_by_legacy.keys())
     for i, s_a in enumerate(legacy_present):
         for s_b in legacy_present[i + 1 :]:
@@ -1300,7 +1782,6 @@ def validate_pin_rows(rows: list[dict[str, Any]]) -> dict[str, int]:
         "video_id_legacy_overlap": 0,
         "heldout_non_v22_leakage_rows": 0,
         "gold_sub_720p_rows": 0,
-        "gold_kids_rows": 0,
         "gold_hygiene_violations": 0,
     }
 
@@ -1314,7 +1795,7 @@ def _row_for_flat_table(
     for col in columns:
         val = row[col]
         if col in json_cols:
-            flat[col] = json.dumps(val, ensure_ascii=False, separators=(",", ":"))
+            flat[col] = None if val is None else json.dumps(val, ensure_ascii=False, separators=(",", ":"))
         else:
             flat[col] = val
     return flat
@@ -1349,20 +1830,30 @@ def _matches_pyarrow_schema(pa: Any) -> Any:
             ("included_in_gold_pin", pa.bool_()),
             ("exclude_reason", pa.string()),
             ("tournament_name", pa.string()),
+            ("venue_city_country", pa.string()),
             ("event_id", pa.string()),
             ("video_id", pa.string()),
             ("video_url", pa.string()),
+            ("youtube_start_url", pa.string()),
+            ("stream_publish_date", pa.string()),
             ("hud_template", pa.string()),
             ("hud_family", pa.string()),
             ("resolution_height", pa.int64()),
             ("resolution_tier", pa.string()),
+            ("fps", pa.float64()),
+            ("frame_count", pa.int64()),
+            ("masked_video_sha256", pa.string()),
             ("single_fixed_camera", pa.bool_()),
+            ("camera_angle_bucket", pa.string()),
             ("duration_sec", pa.float64()),
             ("start_sec", pa.float64()),
             ("end_sec", pa.float64()),
             ("age_group", pa.string()),
             ("belt", pa.string()),
             ("uniform", pa.string()),
+            ("athlete_a_gi_color", pa.string()),
+            ("athlete_b_gi_color", pa.string()),
+            ("starting_side_lr", pa.string()),
             ("has_hud", pa.bool_()),
             ("has_ocr", pa.bool_()),
             ("ocr_audit_status", pa.string()),
@@ -1372,8 +1863,15 @@ def _matches_pyarrow_schema(pa: Any) -> Any:
             ("has_ref", pa.bool_()),
             ("ref_visible_pct", pa.float64()),
             ("ref_switches", pa.int64()),
+            ("match_clock_duration_sec", pa.float64()),
+            ("time_of_finish_sec", pa.float64()),
+            ("mean_ref_to_hud_lag_sec", pa.float64()),
             ("n_human_hand_labels", pa.int64()),
             ("human_annotators", pa.string()),
+            ("is_blowout_15plus", pa.bool_()),
+            ("has_operator_batch_dump", pa.bool_()),
+            ("is_ref_offscreen_heavy", pa.bool_()),
+            ("decided_by_adv_pen_tiebreak", pa.bool_()),
             ("features_calculated", pa.bool_()),
             ("feature_pipeline", pa.string()),
             ("feature_cache_uri", pa.string()),
@@ -1481,11 +1979,13 @@ def _summarize_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
     tiers = Counter(r["resolution_tier"] for r in rows)
     fams = Counter(r["hud_family"] for r in rows)
     ages = Counter(r["age_group"] for r in rows)
+    gold_ages = Counter(r["age_group"] for r in gold)
     excl_reasons = Counter(r["exclude_reason"] for r in excl if r["exclude_reason"])
 
     feat_rows = [r for r in rows if r["features_calculated"]]
     ref_pcts = [float(r["ref_visible_pct"]) for r in rows if r["ref_visible_pct"] is not None]
     ref_sws = [int(r["ref_switches"]) for r in rows if r["ref_switches"] is not None]
+    lags = [float(r["mean_ref_to_hud_lag_sec"]) for r in rows if r["mean_ref_to_hud_lag_sec"] is not None]
     has_ref_n = sum(1 for r in rows if r["has_ref"])
     online_win_n = sum(1 for r in rows if r["confirmed_online_winner"])
     smoothcomp_score_n = sum(1 for r in rows if r["confirmed_smoothcomp_score"])
@@ -1502,6 +2002,8 @@ def _summarize_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "total_rows": n,
         "gold_rows": len(gold),
         "gold_pct": round(100.0 * len(gold) / n, 1) if n else 0.0,
+        "gold_adult_master": gold_ages.get("adult_master", 0),
+        "gold_kids": gold_ages.get("kids", 0),
         "excluded_rows": len(excl),
         "exclude_reasons": dict(sorted(excl_reasons.items())),
         "age_groups": {
@@ -1517,12 +2019,24 @@ def _summarize_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "unique_tournaments": len({r["tournament_name"] for r in rows if r["tournament_name"]}),
         "unique_streams": len({r["video_id"] for r in rows}),
+        "venue_city_country_populated": sum(1 for r in rows if r["venue_city_country"]),
         "hud_families": dict(sorted(fams.items())),
         "features_calculated": len(feat_rows),
         "features_calculated_pct": round(100.0 * len(feat_rows) / n, 1) if n else 0.0,
         "has_ref_count": has_ref_n,
         "mean_ref_visible_pct": round(sum(ref_pcts) / len(ref_pcts), 2) if ref_pcts else None,
         "mean_ref_switches": round(sum(ref_sws) / len(ref_sws), 2) if ref_sws else None,
+        "matches_with_ref_to_hud_lag": len(lags),
+        "mean_ref_to_hud_lag_sec": round(sum(lags) / len(lags), 3) if lags else None,
+        "hard_cases": {
+            "is_blowout_15plus": sum(1 for r in rows if r["is_blowout_15plus"]),
+            "has_operator_batch_dump": sum(1 for r in rows if r["has_operator_batch_dump"]),
+            "is_ref_offscreen_heavy": sum(1 for r in rows if r["is_ref_offscreen_heavy"] is True),
+            "decided_by_adv_pen_tiebreak": sum(1 for r in rows if r["decided_by_adv_pen_tiebreak"]),
+        },
+        "state_enriched_matches": sum(
+            1 for r in rows if r["state_changes_status"] != STATE_CHANGES_PLACEHOLDER
+        ),
         "hand_labeled_matches": hand_labeled_matches,
         "human_hand_labels_total": hand_labels_total,
         "confirmed_online_winner": online_win_n,
@@ -1571,27 +2085,33 @@ def render_summary_md(
         (
             "- **Zero-leakage and hygiene invariants**: `0` match_id overlaps, `0` video_id "
             "overlaps between `train_cal` and `heldout`, `100%` of `heldout` streams come from "
-            "untouched `legacy_split == \"heldout_v22\"`, `0` sub-720p rows in gold, `0` kids rows in gold."
+            "untouched `legacy_split == \"heldout_v22\"`, `0` sub-720p rows in gold, and clean HD "
+            "Kids matches are included in gold with explicit `age_group` tags."
         ),
         "",
         "## Two-Split Reconciliation (`train_cal` ~80% / `heldout` ~20%)",
         "",
         (
-            "| Split | Total | Gold HD | Excluded | Kids | 1080p | 720p | 480p Drop | Pending HD | "
-            "Tournaments | Streams | Features % | Mean Ref Vis % | Hand Lbl Matches | Online Winner |"
+            "| Split | Total | Gold HD (Adult / Kids) | Excluded | 1080p | 720p | 480p Drop | "
+            "Pending HD | Streams | Features % | Mean Ref Vis % | Mean Lag (s) | Online Winner |"
         ),
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
     for label, s in [*[(sp, split_summaries[sp]) for sp in SPLIT_ORDER], ("**TOTAL**", total_summary)]:
         rt = s["resolution_tiers"]
         ref_str = f"{s['mean_ref_visible_pct']:.1f}%" if s["mean_ref_visible_pct"] is not None else "n/a"
+        lag_str = (
+            f"{s['mean_ref_to_hud_lag_sec']:.2f}"
+            if s["mean_ref_to_hud_lag_sec"] is not None
+            else "n/a"
+        )
         lines.append(
-            f"| {label} | {s['total_rows']} | {s['gold_rows']} ({s['gold_pct']:.1f}%) | "
-            f"{s['excluded_rows']} | {s['age_groups']['kids']} | {rt['1080p']} | {rt['720p']} | "
-            f"{rt['480p_dropped']} | {rt['pending_hd']} | {s['unique_tournaments']} | "
-            f"{s['unique_streams']} | {s['features_calculated_pct']:.1f}% | {ref_str} | "
-            f"{s['hand_labeled_matches']} | {s['confirmed_online_winner']} |"
+            f"| {label} | {s['total_rows']} | "
+            f"{s['gold_rows']} ({s['gold_adult_master']} / {s['gold_kids']}) | "
+            f"{s['excluded_rows']} | {rt['1080p']} | {rt['720p']} | {rt['480p_dropped']} | "
+            f"{rt['pending_hd']} | {s['unique_streams']} | {s['features_calculated_pct']:.1f}% | "
+            f"{ref_str} | {lag_str} | {s['confirmed_online_winner']} |"
         )
 
     lines.extend(
@@ -1600,8 +2120,8 @@ def render_summary_md(
             "## Legacy Provenance Pools (`legacy_split`)",
             "",
             (
-                "| Legacy Split | Total | Gold HD | Excluded | Adult/Master | Kids | Unknown | "
-                "Juvenile (kept in Adult/Master) | Streams | Features % |"
+                "| Legacy Split | Total | Gold HD (Adult / Kids) | Excluded | Adult/Master | Kids | "
+                "Unknown | Juvenile (in Adult/Master) | Streams | Features % |"
             ),
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
@@ -1610,7 +2130,8 @@ def render_summary_md(
         s = legacy_summaries[lsp]
         ag = s["age_groups"]
         lines.append(
-            f"| {lsp} | {s['total_rows']} | {s['gold_rows']} ({s['gold_pct']:.1f}%) | "
+            f"| {lsp} | {s['total_rows']} | "
+            f"{s['gold_rows']} ({s['gold_adult_master']} / {s['gold_kids']}) | "
             f"{s['excluded_rows']} | {ag['adult_master']} | {ag['kids']} | {ag['unknown']} | "
             f"{juvenile_counts.get(lsp, 0)} | {s['unique_streams']} | {s['features_calculated_pct']:.1f}% |"
         )
@@ -1663,8 +2184,32 @@ def render_summary_md(
             )
             first = False
 
+    hc = total_summary["hard_cases"]
     lines.extend(
         [
+            "",
+            "## Metadata Coverage & Hard-Case Slice Tags",
+            "",
+            (
+                f"- **Geography (`venue_city_country`)**: "
+                f"`{total_summary['venue_city_country_populated']}/{total_summary['total_rows']}` "
+                f"({100.0 * total_summary['venue_city_country_populated'] / max(1, total_summary['total_rows']):.1f}%)"
+            ),
+            (
+                f"- **Referee-to-HUD lag (`mean_ref_to_hud_lag_sec`)**: "
+                f"`{total_summary['matches_with_ref_to_hud_lag']}/{total_summary['features_calculated']}` "
+                f"featurized matches matched (mean: `{total_summary['mean_ref_to_hud_lag_sec']}`s)"
+            ),
+            (
+                f"- **Hard-case slices**: `is_blowout_15plus`={hc['is_blowout_15plus']}, "
+                f"`has_operator_batch_dump`={hc['has_operator_batch_dump']}, "
+                f"`is_ref_offscreen_heavy`={hc['is_ref_offscreen_heavy']}, "
+                f"`decided_by_adv_pen_tiebreak`={hc['decided_by_adv_pen_tiebreak']}"
+            ),
+            (
+                f"- **State enrichment (`cv_decision1_v1`)**: "
+                f"`{total_summary['state_enriched_matches']}/{total_summary['total_rows']}` matches enriched"
+            ),
             "",
             "## Scoring Moments by Split",
             "",
@@ -1732,9 +2277,9 @@ def render_summary_md(
             "## Explicit Scope & Placeholder Notes",
             "",
             (
-                "- **Positional state changes (`state_changes`)**: Every row carries "
-                "`state_changes_status = \"not_labeled_v1\"`, `n_state_changes = null`, and "
-                "`state_changes = null` until positional transition labeling is completed."
+                "- **Positional state changes (`state_changes`)**: Rows without "
+                "`--state-enrichment-path` hydration carry `state_changes_status = \"not_labeled_v1\"`, "
+                "`n_state_changes = null`, and `state_changes = null`."
             ),
             (
                 f"- **Unlabeled matside pool**: Excluded by design from `{PIN_VERSION}` "
@@ -1775,13 +2320,22 @@ def compile_pin(
     gcs_feature_prefix: str = DEFAULT_GCS_FEATURE_PREFIX,
     cloud_labels_path: Path | None = None,
     smoothcomp_url_map_path: Path | None = DEFAULT_SMOOTHCOMP_URL_MAP,
+    state_enrichment_path: Path | None = None,
     mirror_gcs: str | None = None,
 ) -> dict[str, Any]:
     """Discovers inputs, rebalances 80/20 streams, validates invariants, writes artifacts, returns manifest."""
     hud_family_map = _load_hud_family_map(kb_dir)
     ref_urls_index = _load_reference_urls_index(kb_dir / "reference_urls.jsonl")
     segmented_index = _load_segmented_bouts_index(kb_dir)
+    stream_manifest_index = _load_stream_manifest_index(kb_dir)
     sc_urls_by_vid, sc_urls_by_event = _load_smoothcomp_url_map(smoothcomp_url_map_path)
+
+    resolved_state_path = state_enrichment_path
+    if resolved_state_path is None:
+        cand = kb_dir / "cv_decision1_states.jsonl"
+        if cand.is_file():
+            resolved_state_path = cand
+    state_enrichment_index = _load_state_enrichment_index(resolved_state_path)
 
     legacy_configs: dict[str, dict[str, Any]] = {
         "train_v1": {
@@ -1879,6 +2433,8 @@ def compile_pin(
                     split="train_cal",
                     audit_rec=audit_rec,
                     segmented_rec=seg_rec,
+                    stream_meta=stream_manifest_index.get(vid),
+                    state_enrichment=state_enrichment_index.get(mid),
                     refined_events=event_index.get(mid),
                     feat_rec=feat_index.get(mid),
                     hud_family_map=hud_family_map,
@@ -2043,6 +2599,12 @@ def compile_pin(
             "smoothcomp_matches_with_reference_urls": sum(
                 1 for r in all_rows if "smoothcomp" in str(r["hud_family"]).lower() and r["reference_urls"]
             ),
+            "state_enrichment_path": (
+                _display_path(resolved_state_path)
+                if resolved_state_path is not None and resolved_state_path.is_file()
+                else None
+            ),
+            "state_enriched_matches": total_summary["state_enriched_matches"],
         },
         "counts": {
             "total": total_summary,
@@ -2086,6 +2648,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional Smoothcomp event results/matchlist URL map JSON",
     )
     ap.add_argument(
+        "--state-enrichment-path",
+        type=Path,
+        default=None,
+        help="Optional cv_decision1_states.jsonl to hydrate state_changes and visual identity columns",
+    )
+    ap.add_argument(
         "--mirror-gcs",
         default="",
         help="Optional GCS destination prefix (e.g. gs://rollmetrics-ibjjf-vault/pins/Dec10_Data_Pin/)",
@@ -2099,14 +2667,15 @@ def main(argv: list[str] | None = None) -> int:
         gcs_feature_prefix=args.gcs_feature_prefix,
         cloud_labels_path=args.cloud_labels_path,
         smoothcomp_url_map_path=args.smoothcomp_url_map,
+        state_enrichment_path=args.state_enrichment_path,
         mirror_gcs=args.mirror_gcs.strip() or None,
     )
     tot = manifest["counts"]["total"]
     bal = manifest["rebalance_80_20"]
     print(
         f"[{PIN_VERSION}] compiled {tot['total_rows']} supervised matches "
-        f"(gold_hd={tot['gold_rows']}, excluded={tot['excluded_rows']}, "
-        f"kids={tot['age_groups']['kids']}, parquet={manifest['parquet_status']}) -> {args.out_dir}",
+        f"(gold_hd={tot['gold_rows']} [adult={tot['gold_adult_master']}, kids={tot['gold_kids']}], "
+        f"excluded={tot['excluded_rows']}, parquet={manifest['parquet_status']}) -> {args.out_dir}",
         flush=True,
     )
     print(
@@ -2120,8 +2689,8 @@ def main(argv: list[str] | None = None) -> int:
         s = manifest["counts"]["by_split"][sp]
         print(
             f"  {sp:<12s} total={s['total_rows']:3d} gold={s['gold_rows']:3d} "
-            f"excl={s['excluded_rows']:3d} kids={s['age_groups']['kids']:2d} "
-            f"streams={s['unique_streams']:2d} feat={s['features_calculated']:3d}",
+            f"(adult={s['gold_adult_master']:3d}, kids={s['gold_kids']:3d}) "
+            f"excl={s['excluded_rows']:3d} streams={s['unique_streams']:2d} feat={s['features_calculated']:3d}",
             flush=True,
         )
     return 0

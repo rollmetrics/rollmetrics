@@ -1,0 +1,1049 @@
+{
+  "schema_version": "cv_decision1_state_run_summary_v1",
+  "model_id": "gemini-decision-1",
+  "usd_per_m_input_tokens": 0.1,
+  "generated_at_utc": "2026-12-10T12:21:48.274829+00:00",
+  "dataset": "/Users/redacted/Documents/code/rollmetrics/knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl",
+  "out_jsonl": "/tmp/smoke_cv_decision1_states.jsonl",
+  "n_matches_processed": 5,
+  "total_wall_sec": 36.84,
+  "avg_wall_sec_per_match": 7.37,
+  "avg_keyframes_per_match": 12.6,
+  "total_input_tokens": 51837,
+  "avg_input_tokens_per_match": 10367.4,
+  "total_cost_usd": 0.005176,
+  "avg_cost_usd_per_match": 0.001035,
+  "projected_545_matches": {
+    "projected_cost_usd": 0.5641,
+    "projected_wall_sec_serial": 4016.7,
+    "projected_wall_min_serial": 66.94,
+    "projected_wall_min_4workers": 16.74
+  },
+  "matches": [
+    {
+      "schema_version": "cv_decision1_states_v1",
+      "model_id": "gemini-decision-1",
+      "generated_at_utc": "2026-12-10T12:21:18.935638+00:00",
+      "match_id": "fac_cbjj_hud_KferX2roQCo_00000",
+      "split": "calibration",
+      "hud_template": "cbjj_hud",
+      "uniform_label": "nogi",
+      "gt_points": [
+        5,
+        0
+      ],
+      "duration_sec": 364.0,
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/factory_clips_hd/fac_cbjj_hud_KferX2roQCo_00000/masked_v2.mp4",
+      "masked_video_sha256": "dc453a1ff57fcf65310794af3594f2f17fdcdede55ff4cb520df65c42950ea53",
+      "masked_video_bytes": 50825846,
+      "fps": 30.0,
+      "frame_count": 10920,
+      "video_width": 1920,
+      "video_height": 1080,
+      "fx2_cache_found": true,
+      "camera_angle_bucket": "matside_low",
+      "camera_angle_confidence": 0.6956,
+      "camera_angle_probs": {
+        "matside_low": 0.69565,
+        "elevated_wide": 0.28639,
+        "overhead": 0.01796
+      },
+      "left_outfit": "nogi_rashguard",
+      "left_outfit_confidence": 0.6665,
+      "left_outfit_probs": {
+        "white_gi": 0.14668,
+        "blue_gi": 0.06012,
+        "black_gi": 0.09874,
+        "other_gi": 0.02794,
+        "nogi_rashguard": 0.66652
+      },
+      "right_outfit": "nogi_rashguard",
+      "right_outfit_confidence": 0.9881,
+      "right_outfit_probs": {
+        "white_gi": 0.00282,
+        "blue_gi": 0.00261,
+        "black_gi": 0.00479,
+        "other_gi": 0.00171,
+        "nogi_rashguard": 0.98807
+      },
+      "starting_side_lr": "unknown",
+      "athlete_a_gi_color": "nogi_rashguard",
+      "athlete_b_gi_color": "nogi_rashguard",
+      "state_changes_status": "cv_decision1_v1",
+      "initial_state": "standing",
+      "n_state_changes": 3,
+      "state_changes": [
+        {
+          "t_sec": 130.12,
+          "from_state": "standing",
+          "to_state": "open_guard",
+          "top_side": "right_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.4989
+        },
+        {
+          "t_sec": 133.62,
+          "from_state": "open_guard",
+          "to_state": "side_control",
+          "top_side": "right_athlete",
+          "transition_type": "guard_pass",
+          "confidence": 0.2186
+        },
+        {
+          "t_sec": 275.5,
+          "from_state": "side_control",
+          "to_state": "turtle",
+          "top_side": "right_athlete",
+          "transition_type": "position_shift",
+          "confidence": 0.3255
+        }
+      ],
+      "state_dwell_sec": {
+        "standing": 103.81,
+        "open_guard": 28.06,
+        "side_control": 136.88,
+        "turtle": 79.58
+      },
+      "n_keyframes": 14,
+      "decoded_frames": [
+        {
+          "t_sec": 49.33,
+          "reason": "match_start",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9864,
+          "p_reset": 0.0
+        },
+        {
+          "t_sec": 77.5,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9875,
+          "p_reset": 0.0235
+        },
+        {
+          "t_sec": 130.12,
+          "reason": "pre_score",
+          "state": "open_guard",
+          "raw_top_state": "open_guard",
+          "top_side": "right_athlete",
+          "confidence": 0.4989,
+          "p_reset": 0.0454
+        },
+        {
+          "t_sec": 133.62,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "half_guard",
+          "top_side": "right_athlete",
+          "confidence": 0.2186,
+          "p_reset": 0.2051
+        },
+        {
+          "t_sec": 155.67,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.2946,
+          "p_reset": 0.3695
+        },
+        {
+          "t_sec": 188.67,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3178,
+          "p_reset": 0.1298
+        },
+        {
+          "t_sec": 200.83,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3347,
+          "p_reset": 0.1083
+        },
+        {
+          "t_sec": 212.83,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3257,
+          "p_reset": 0.0755
+        },
+        {
+          "t_sec": 236.0,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3201,
+          "p_reset": 0.0722
+        },
+        {
+          "t_sec": 239.5,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.389,
+          "p_reset": 0.1885
+        },
+        {
+          "t_sec": 262.0,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3548,
+          "p_reset": 0.2817
+        },
+        {
+          "t_sec": 275.5,
+          "reason": "fx2_change_point",
+          "state": "turtle",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.3255,
+          "p_reset": 0.2276
+        },
+        {
+          "t_sec": 290.67,
+          "reason": "fx2_change_point",
+          "state": "turtle",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.331,
+          "p_reset": 0.1345
+        },
+        {
+          "t_sec": 348.33,
+          "reason": "fx2_change_point",
+          "state": "turtle",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.3504,
+          "p_reset": 0.4921
+        }
+      ],
+      "n_scoring_moments": 2,
+      "api_calls": 14,
+      "blocked_calls": 0,
+      "total_input_tokens": 11454,
+      "cost_usd": 0.001142,
+      "download_extract_sec": 4.72,
+      "api_sec": 2.75,
+      "wall_sec": 7.51
+    },
+    {
+      "schema_version": "cv_decision1_states_v1",
+      "model_id": "gemini-decision-1",
+      "generated_at_utc": "2026-12-10T12:21:25.712464+00:00",
+      "match_id": "fac_ibjjf_hud_1TXZKaNWtHE_01472",
+      "split": "calibration",
+      "hud_template": "ibjjf_hud",
+      "uniform_label": "gi",
+      "gt_points": [
+        12,
+        0
+      ],
+      "duration_sec": 326.0,
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/factory_clips_hd/fac_ibjjf_hud_1TXZKaNWtHE_01472/masked_v2.mp4",
+      "masked_video_sha256": "1fa8c0cfb3cdb5b71b07e9994d2768b95b7b42765dc709f700f5e4cd152f4bc8",
+      "masked_video_bytes": 31835081,
+      "fps": 30.0,
+      "frame_count": 9780,
+      "video_width": 1920,
+      "video_height": 1080,
+      "fx2_cache_found": true,
+      "camera_angle_bucket": "matside_low",
+      "camera_angle_confidence": 0.5786,
+      "camera_angle_probs": {
+        "matside_low": 0.57856,
+        "elevated_wide": 0.39338,
+        "overhead": 0.02806
+      },
+      "left_outfit": "white_gi",
+      "left_outfit_confidence": 0.3255,
+      "left_outfit_probs": {
+        "white_gi": 0.32547,
+        "blue_gi": 0.21083,
+        "black_gi": 0.31193,
+        "other_gi": 0.0443,
+        "nogi_rashguard": 0.10748
+      },
+      "right_outfit": "white_gi",
+      "right_outfit_confidence": 0.4058,
+      "right_outfit_probs": {
+        "white_gi": 0.40577,
+        "blue_gi": 0.21382,
+        "black_gi": 0.30131,
+        "other_gi": 0.02533,
+        "nogi_rashguard": 0.05377
+      },
+      "starting_side_lr": "unknown",
+      "athlete_a_gi_color": "white_gi",
+      "athlete_b_gi_color": "white_gi",
+      "state_changes_status": "cv_decision1_v1",
+      "initial_state": "standing",
+      "n_state_changes": 5,
+      "state_changes": [
+        {
+          "t_sec": 172.0,
+          "from_state": "standing",
+          "to_state": "turtle",
+          "top_side": "right_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.5087
+        },
+        {
+          "t_sec": 190.0,
+          "from_state": "turtle",
+          "to_state": "standing",
+          "top_side": "neutral_or_standing",
+          "transition_type": "reset",
+          "confidence": 0.995
+        },
+        {
+          "t_sec": 209.88,
+          "from_state": "standing",
+          "to_state": "side_control",
+          "top_side": "right_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.3372
+        },
+        {
+          "t_sec": 213.38,
+          "from_state": "side_control",
+          "to_state": "standing",
+          "top_side": "neutral_or_standing",
+          "transition_type": "reset",
+          "confidence": 0.2511
+        },
+        {
+          "t_sec": 261.88,
+          "from_state": "standing",
+          "to_state": "side_control",
+          "top_side": "right_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.1919
+        }
+      ],
+      "state_dwell_sec": {
+        "standing": 206.25,
+        "turtle": 28.0,
+        "side_control": 63.92
+      },
+      "n_keyframes": 13,
+      "decoded_frames": [
+        {
+          "t_sec": 46.17,
+          "reason": "match_start",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9046,
+          "p_reset": 0.0
+        },
+        {
+          "t_sec": 66.0,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.6914,
+          "p_reset": 0.8866
+        },
+        {
+          "t_sec": 91.67,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.5723,
+          "p_reset": 0.9142
+        },
+        {
+          "t_sec": 134.0,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.6505,
+          "p_reset": 0.9397
+        },
+        {
+          "t_sec": 172.0,
+          "reason": "fx2_change_point",
+          "state": "turtle",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.5087,
+          "p_reset": 0.3656
+        },
+        {
+          "t_sec": 190.0,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.995,
+          "p_reset": 0.905
+        },
+        {
+          "t_sec": 209.88,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3372,
+          "p_reset": 0.5293
+        },
+        {
+          "t_sec": 213.38,
+          "reason": "at_score",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.2511,
+          "p_reset": 0.824
+        },
+        {
+          "t_sec": 230.0,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.6264,
+          "p_reset": 0.9018
+        },
+        {
+          "t_sec": 261.88,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.1919,
+          "p_reset": 0.6445
+        },
+        {
+          "t_sec": 265.38,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.347,
+          "p_reset": 0.4114
+        },
+        {
+          "t_sec": 284.33,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.5473,
+          "p_reset": 0.1477
+        },
+        {
+          "t_sec": 298.17,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.1934,
+          "p_reset": 0.6146
+        }
+      ],
+      "n_scoring_moments": 4,
+      "api_calls": 13,
+      "blocked_calls": 0,
+      "total_input_tokens": 10626,
+      "cost_usd": 0.001062,
+      "download_extract_sec": 3.92,
+      "api_sec": 2.8,
+      "wall_sec": 6.77
+    },
+    {
+      "schema_version": "cv_decision1_states_v1",
+      "model_id": "gemini-decision-1",
+      "generated_at_utc": "2026-12-10T12:21:31.848947+00:00",
+      "match_id": "fac_smoothcomp_pbjjf_SEQ03RpW5_I_19216",
+      "split": "calibration",
+      "hud_template": "smoothcomp_pbjjf",
+      "uniform_label": "nogi",
+      "gt_points": [
+        3,
+        19
+      ],
+      "duration_sec": 292.0,
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/factory_clips_hd/fac_smoothcomp_pbjjf_SEQ03RpW5_I_19216/masked.mp4",
+      "masked_video_sha256": "2d5ae9e2c7a4a7c7c3edc6c1483188ad60c7c86ca13b0ebb8949ea7db8f2e374",
+      "masked_video_bytes": 36851641,
+      "fps": 30.0,
+      "frame_count": 8760,
+      "video_width": 1280,
+      "video_height": 720,
+      "fx2_cache_found": true,
+      "camera_angle_bucket": "matside_low",
+      "camera_angle_confidence": 0.5718,
+      "camera_angle_probs": {
+        "matside_low": 0.57184,
+        "elevated_wide": 0.4019,
+        "overhead": 0.02626
+      },
+      "left_outfit": "white_gi",
+      "left_outfit_confidence": 0.3679,
+      "left_outfit_probs": {
+        "white_gi": 0.36791,
+        "blue_gi": 0.30195,
+        "black_gi": 0.17835,
+        "other_gi": 0.05341,
+        "nogi_rashguard": 0.09838
+      },
+      "right_outfit": "white_gi",
+      "right_outfit_confidence": 0.3661,
+      "right_outfit_probs": {
+        "white_gi": 0.36611,
+        "blue_gi": 0.27211,
+        "black_gi": 0.24998,
+        "other_gi": 0.06231,
+        "nogi_rashguard": 0.04949
+      },
+      "starting_side_lr": "unknown",
+      "athlete_a_gi_color": "white_gi",
+      "athlete_b_gi_color": "white_gi",
+      "state_changes_status": "cv_decision1_v1",
+      "initial_state": "standing",
+      "n_state_changes": 1,
+      "state_changes": [
+        {
+          "t_sec": 81.33,
+          "from_state": "standing",
+          "to_state": "side_control",
+          "top_side": "left_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.3465
+        }
+      ],
+      "state_dwell_sec": {
+        "standing": 44.66,
+        "side_control": 194.45
+      },
+      "n_keyframes": 12,
+      "decoded_frames": [
+        {
+          "t_sec": 8.0,
+          "reason": "match_start",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.937,
+          "p_reset": 0.0
+        },
+        {
+          "t_sec": 81.33,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.3465,
+          "p_reset": 0.3067
+        },
+        {
+          "t_sec": 117.33,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.4668,
+          "p_reset": 0.1655
+        },
+        {
+          "t_sec": 139.67,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.3045,
+          "p_reset": 0.0905
+        },
+        {
+          "t_sec": 168.0,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3732,
+          "p_reset": 0.1067
+        },
+        {
+          "t_sec": 171.5,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.4336,
+          "p_reset": 0.22
+        },
+        {
+          "t_sec": 175.5,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3135,
+          "p_reset": 0.1736
+        },
+        {
+          "t_sec": 179.0,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3226,
+          "p_reset": 0.1421
+        },
+        {
+          "t_sec": 199.62,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.4975,
+          "p_reset": 0.1292
+        },
+        {
+          "t_sec": 203.12,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.381,
+          "p_reset": 0.3444
+        },
+        {
+          "t_sec": 235.62,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "right_athlete",
+          "confidence": 0.3213,
+          "p_reset": 0.1179
+        },
+        {
+          "t_sec": 239.12,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "half_guard",
+          "top_side": "right_athlete",
+          "confidence": 0.1814,
+          "p_reset": 0.2364
+        }
+      ],
+      "n_scoring_moments": 9,
+      "api_calls": 12,
+      "blocked_calls": 0,
+      "total_input_tokens": 9825,
+      "cost_usd": 0.000982,
+      "download_extract_sec": 3.82,
+      "api_sec": 2.27,
+      "wall_sec": 6.13
+    },
+    {
+      "schema_version": "cv_decision1_states_v1",
+      "model_id": "gemini-decision-1",
+      "generated_at_utc": "2026-12-10T12:21:37.112995+00:00",
+      "match_id": "fac_smoothcomp_sauev_EMwRvVZX3Vg_01770",
+      "split": "calibration",
+      "hud_template": "smoothcomp_sauevents",
+      "uniform_label": "gi",
+      "gt_points": [
+        10,
+        9
+      ],
+      "duration_sec": 210.0,
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/factory_clips_hd/fac_smoothcomp_sauev_EMwRvVZX3Vg_01770/masked.mp4",
+      "masked_video_sha256": "634cabdbff01228323eb715b1793acd984f46e3828574488ca79819e11bd7174",
+      "masked_video_bytes": 25613442,
+      "fps": 30.0,
+      "frame_count": 6300,
+      "video_width": 1280,
+      "video_height": 720,
+      "fx2_cache_found": true,
+      "camera_angle_bucket": "matside_low",
+      "camera_angle_confidence": 0.6024,
+      "camera_angle_probs": {
+        "matside_low": 0.60236,
+        "elevated_wide": 0.37868,
+        "overhead": 0.01896
+      },
+      "left_outfit": "white_gi",
+      "left_outfit_confidence": 0.623,
+      "left_outfit_probs": {
+        "white_gi": 0.62305,
+        "blue_gi": 0.11669,
+        "black_gi": 0.11449,
+        "other_gi": 0.03871,
+        "nogi_rashguard": 0.10706
+      },
+      "right_outfit": "white_gi",
+      "right_outfit_confidence": 0.5937,
+      "right_outfit_probs": {
+        "white_gi": 0.59374,
+        "blue_gi": 0.11949,
+        "black_gi": 0.16759,
+        "other_gi": 0.02957,
+        "nogi_rashguard": 0.08961
+      },
+      "starting_side_lr": "unknown",
+      "athlete_a_gi_color": "white_gi",
+      "athlete_b_gi_color": "white_gi",
+      "state_changes_status": "cv_decision1_v1",
+      "initial_state": "standing",
+      "n_state_changes": 2,
+      "state_changes": [
+        {
+          "t_sec": 34.0,
+          "from_state": "standing",
+          "to_state": "side_control",
+          "top_side": "left_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.1738
+        },
+        {
+          "t_sec": 207.5,
+          "from_state": "side_control",
+          "to_state": "standing",
+          "top_side": "neutral_or_standing",
+          "transition_type": "reset",
+          "confidence": 0.3026
+        }
+      ],
+      "state_dwell_sec": {
+        "standing": 30.5,
+        "side_control": 176.99
+      },
+      "n_keyframes": 10,
+      "decoded_frames": [
+        {
+          "t_sec": 8.0,
+          "reason": "match_start",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.5044,
+          "p_reset": 0.0
+        },
+        {
+          "t_sec": 34.0,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "open_guard",
+          "top_side": "left_athlete",
+          "confidence": 0.1738,
+          "p_reset": 0.4227
+        },
+        {
+          "t_sec": 37.5,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.3656,
+          "p_reset": 0.2675
+        },
+        {
+          "t_sec": 116.83,
+          "reason": "fx2_change_point",
+          "state": "side_control",
+          "raw_top_state": "open_guard",
+          "top_side": "left_athlete",
+          "confidence": 0.1553,
+          "p_reset": 0.4428
+        },
+        {
+          "t_sec": 146.88,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.2552,
+          "p_reset": 0.2477
+        },
+        {
+          "t_sec": 150.38,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.2273,
+          "p_reset": 0.6914
+        },
+        {
+          "t_sec": 155.0,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "turtle",
+          "top_side": "left_athlete",
+          "confidence": 0.1408,
+          "p_reset": 0.505
+        },
+        {
+          "t_sec": 185.0,
+          "reason": "pre_score",
+          "state": "side_control",
+          "raw_top_state": "side_control",
+          "top_side": "left_athlete",
+          "confidence": 0.2714,
+          "p_reset": 0.3533
+        },
+        {
+          "t_sec": 188.5,
+          "reason": "at_score",
+          "state": "side_control",
+          "raw_top_state": "open_guard",
+          "top_side": "left_athlete",
+          "confidence": 0.2359,
+          "p_reset": 0.4416
+        },
+        {
+          "t_sec": 207.5,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.3026,
+          "p_reset": 0.8088
+        }
+      ],
+      "n_scoring_moments": 9,
+      "api_calls": 10,
+      "blocked_calls": 0,
+      "total_input_tokens": 8222,
+      "cost_usd": 0.000822,
+      "download_extract_sec": 3.24,
+      "api_sec": 1.99,
+      "wall_sec": 5.26
+    },
+    {
+      "schema_version": "cv_decision1_states_v1",
+      "model_id": "gemini-decision-1",
+      "generated_at_utc": "2026-12-10T12:21:48.272920+00:00",
+      "match_id": "fac_cbjj_hud_KferX2roQCo_00854",
+      "split": "calibration",
+      "hud_template": "cbjj_hud",
+      "uniform_label": "nogi",
+      "gt_points": [
+        0,
+        0
+      ],
+      "duration_sec": 550.0,
+      "gcs_masked_uri": "gs://rollmetrics-ibjjf-vault/factory_clips_hd/fac_cbjj_hud_KferX2roQCo_00854/masked_v2.mp4",
+      "masked_video_sha256": "b8080409725b1169d9d5ea98d4802681f4a715975d9aaf909ceea07cedc8baf2",
+      "masked_video_bytes": 80105683,
+      "fps": 30.0,
+      "frame_count": 16500,
+      "video_width": 1920,
+      "video_height": 1080,
+      "fx2_cache_found": true,
+      "camera_angle_bucket": "matside_low",
+      "camera_angle_confidence": 0.7552,
+      "camera_angle_probs": {
+        "matside_low": 0.75522,
+        "elevated_wide": 0.20706,
+        "overhead": 0.03772
+      },
+      "left_outfit": "white_gi",
+      "left_outfit_confidence": 0.3041,
+      "left_outfit_probs": {
+        "white_gi": 0.30413,
+        "blue_gi": 0.21214,
+        "black_gi": 0.23884,
+        "other_gi": 0.06258,
+        "nogi_rashguard": 0.18231
+      },
+      "right_outfit": "nogi_rashguard",
+      "right_outfit_confidence": 0.6118,
+      "right_outfit_probs": {
+        "white_gi": 0.12683,
+        "blue_gi": 0.07342,
+        "black_gi": 0.16282,
+        "other_gi": 0.02511,
+        "nogi_rashguard": 0.61182
+      },
+      "starting_side_lr": "unknown",
+      "athlete_a_gi_color": "unknown",
+      "athlete_b_gi_color": "unknown",
+      "state_changes_status": "cv_decision1_v1",
+      "initial_state": "standing",
+      "n_state_changes": 2,
+      "state_changes": [
+        {
+          "t_sec": 479.83,
+          "from_state": "standing",
+          "to_state": "turtle",
+          "top_side": "right_athlete",
+          "transition_type": "takedown",
+          "confidence": 0.3706
+        },
+        {
+          "t_sec": 525.5,
+          "from_state": "turtle",
+          "to_state": "open_guard",
+          "top_side": "right_athlete",
+          "transition_type": "escape",
+          "confidence": 0.3123
+        }
+      ],
+      "state_dwell_sec": {
+        "standing": 395.09,
+        "turtle": 107.58,
+        "open_guard": 22.84
+      },
+      "n_keyframes": 14,
+      "decoded_frames": [
+        {
+          "t_sec": 8.0,
+          "reason": "match_start",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.7583,
+          "p_reset": 0.0
+        },
+        {
+          "t_sec": 50.5,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.6905,
+          "p_reset": 0.4985
+        },
+        {
+          "t_sec": 73.67,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.2318,
+          "p_reset": 0.3816
+        },
+        {
+          "t_sec": 86.0,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.5232,
+          "p_reset": 0.7753
+        },
+        {
+          "t_sec": 98.67,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "side_control",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.0994,
+          "p_reset": 0.1759
+        },
+        {
+          "t_sec": 112.17,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.507,
+          "p_reset": 0.8948
+        },
+        {
+          "t_sec": 139.0,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.5914,
+          "p_reset": 0.9214
+        },
+        {
+          "t_sec": 178.17,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.3588,
+          "p_reset": 0.5199
+        },
+        {
+          "t_sec": 248.83,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9904,
+          "p_reset": 0.0498
+        },
+        {
+          "t_sec": 282.0,
+          "reason": "pre_score",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9946,
+          "p_reset": 0.774
+        },
+        {
+          "t_sec": 285.5,
+          "reason": "at_score",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9949,
+          "p_reset": 0.8277
+        },
+        {
+          "t_sec": 310.33,
+          "reason": "fx2_change_point",
+          "state": "standing",
+          "raw_top_state": "standing",
+          "top_side": "neutral_or_standing",
+          "confidence": 0.9668,
+          "p_reset": 0.7573
+        },
+        {
+          "t_sec": 479.83,
+          "reason": "fx2_change_point",
+          "state": "turtle",
+          "raw_top_state": "turtle",
+          "top_side": "right_athlete",
+          "confidence": 0.3706,
+          "p_reset": 0.7173
+        },
+        {
+          "t_sec": 525.5,
+          "reason": "fx2_change_point",
+          "state": "open_guard",
+          "raw_top_state": "open_guard",
+          "top_side": "right_athlete",
+          "confidence": 0.3123,
+          "p_reset": 0.722
+        }
+      ],
+      "n_scoring_moments": 3,
+      "api_calls": 14,
+      "blocked_calls": 0,
+      "total_input_tokens": 11710,
+      "cost_usd": 0.001168,
+      "download_extract_sec": 6.55,
+      "api_sec": 4.54,
+      "wall_sec": 11.16
+    }
+  ]
+}
