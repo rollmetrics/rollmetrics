@@ -100,6 +100,35 @@ ADV_PEN_FEATURE_NAMES: tuple[str, ...] = (
     "r_strict_frac",
 )
 
+ADV_PEN_V2_EXTRA_FEATURE_NAMES: tuple[str, ...] = (
+    "consec_p05",
+    "consec_p065",
+    "dr_top3_p",
+    "opp_arm_max_p",
+    "bout_dur_norm",
+    "bout_n_cands_norm",
+    "rel_p_to_bout_max",
+    "ref_vis_frac",
+)
+
+ADV_PEN_EMB_FEATURE_NAMES: tuple[str, ...] = (
+    "emb_adv_score",
+    "emb_pen_score",
+    "emb_pts_score",
+    "emb_valid",
+)
+
+DECISION1_BLOCK_FEATURE_NAMES: tuple[str, ...] = (
+    "d1_has_verdict",
+    "d1_target_choice_logit",
+    "d1_target_noul_logit",
+    "d1_choice_margin",
+    "d1_is_top1",
+    "d1_pts_prob",
+    "d1_other_unusable_prob",
+    "d1_double_pen_noul",
+)
+
 DECISION1_ADV_PEN_QUESTIONS: dict[str, Any] = {
     "signal_class": {
         "type": "choice",
@@ -175,6 +204,8 @@ class AdvPenCandidate:
     features: np.ndarray
     hand_anchors: list[tuple[float, float, float, float]] = field(default_factory=list)
     burst_key: str = ""
+    extra_features: np.ndarray | None = None
+    emb: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         if not self.burst_key:
@@ -635,6 +666,254 @@ def extract_adv_pen_candidates(
     return adv_cands, pen_cands
 
 
+def _max_consecutive_true(mask: np.ndarray) -> int:
+    best = 0
+    cur = 0
+    for val in mask:
+        if bool(val):
+            cur += 1
+            best = max(best, cur)
+        else:
+            cur = 0
+    return best
+
+
+def enrich_candidates_v2(
+    bf: BoutFeatures,
+    adv_cands: list[AdvPenCandidate],
+    pen_cands: list[AdvPenCandidate],
+) -> None:
+    """Attaches v2 temporal/streak/bout-context features and 768-d DINOv2 hand embeddings in-place."""
+    arr = bf.arrays
+    t = arr["t"]
+    t_max = float(t[-1]) if len(t) > 0 else 1.0
+    rf = arr["r_frame"]
+    rt = t[rf] if len(rf) > 0 else np.zeros(0, dtype=np.float64)
+    r_arm = arr["r_arm"]
+    r_ok = arr["r_tile_ok"]
+    r_ps = arr["r_ps"]
+    r_emb = arr.get("r_emb")
+
+    dr_t = arr.get("dr_t", np.zeros(0, dtype=np.float64))
+    dr_arm = arr.get("dr_arm", np.zeros(0, dtype=np.int8))
+    dr_ok = arr.get("dr_tile_ok", np.zeros(0, dtype=bool))
+    dr_ps = arr.get("dr_ps", np.zeros((0, 5), dtype=np.float32))
+    dr_emb = arr.get("dr_emb")
+
+    ref_has = arr.get("ref_has_kp", np.zeros(0, dtype=bool))
+    ref_vis = float(np.mean(ref_has)) if len(ref_has) > 0 else 0.0
+
+    for col, clist in ((SIGNAL_COL_ADVANTAGE, adv_cands), (SIGNAL_COL_PENALTY, pen_cands)):
+        bout_max_p = max((c.max_p for c in clist), default=1e-4)
+        bout_n = len(clist)
+        for c in clist:
+            consec05 = 0.0
+            consec065 = 0.0
+            dr_top3 = 0.0
+            opp_max_p = 0.0
+            emb_vec: np.ndarray | None = None
+
+            if len(rf) > 0:
+                m = (r_arm == c.arm_id) & r_ok & (rt >= c.t_start - 0.2) & (rt <= c.t_end + 0.2)
+                if np.any(m):
+                    ps_sub = r_ps[m, col]
+                    consec05 = math.log1p(_max_consecutive_true(ps_sub >= 0.50))
+                    consec065 = math.log1p(_max_consecutive_true(ps_sub >= 0.65))
+                    if r_emb is not None:
+                        w_e = np.maximum(0.05, ps_sub).astype(np.float32)[:, None]
+                        em = (r_emb[m].astype(np.float32) * w_e).sum(axis=0)
+                        nrm = float(np.linalg.norm(em))
+                        if nrm > 1e-6:
+                            emb_vec = (em / nrm).astype(np.float32)
+                mo = (r_arm == (1 - c.arm_id)) & r_ok & (rt >= c.t_start - 2.0) & (rt <= c.t_end + 2.0)
+                if np.any(mo):
+                    opp_max_p = float(np.max(r_ps[mo, col]))
+
+            if len(dr_t) > 0:
+                md = (dr_arm == c.arm_id) & dr_ok & (dr_t >= c.t_start - 0.2) & (dr_t <= c.t_end + 0.2)
+                if np.any(md):
+                    dp = dr_ps[md, col]
+                    dr_top3 = float(np.mean(np.sort(dp)[-min(3, len(dp)) :]))
+                    if emb_vec is None and dr_emb is not None:
+                        w_e = np.maximum(0.05, dp).astype(np.float32)[:, None]
+                        em = (dr_emb[md].astype(np.float32) * w_e).sum(axis=0)
+                        nrm = float(np.linalg.norm(em))
+                        if nrm > 1e-6:
+                            emb_vec = (em / nrm).astype(np.float32)
+
+            c.extra_features = np.array(
+                [
+                    consec05,
+                    consec065,
+                    dr_top3,
+                    opp_max_p,
+                    min(t_max, 600.0) / 360.0,
+                    math.log1p(bout_n) / 3.0,
+                    float(c.max_p / max(0.05, bout_max_p)),
+                    ref_vis,
+                ],
+                dtype=np.float64,
+            )
+            c.emb = emb_vec
+
+
+def fit_multiclass_embedding_probes(
+    adv_pos_embs: list[np.ndarray],
+    adv_neg_embs: list[np.ndarray],
+    pen_pos_embs: list[np.ndarray],
+    pen_neg_embs: list[np.ndarray],
+    pts_embs: list[np.ndarray],
+    *,
+    ridge: float = 20.0,
+) -> dict[str, np.ndarray | None]:
+    """Fits class-balanced unit-norm 768-d Ridge probes (`adv`, `pen`, `pts`) on training-fold embeddings."""
+
+    def _solve_probe(pos_list: list[np.ndarray], neg_list: list[np.ndarray]) -> np.ndarray | None:
+        if len(pos_list) < 3 or len(neg_list) < 5:
+            return None
+        x_mat = np.stack(pos_list + neg_list).astype(np.float64)
+        n_pos = len(pos_list)
+        n_neg = len(neg_list)
+        n_tot = n_pos + n_neg
+        y = np.array([1.0] * n_pos + [0.0] * n_neg, dtype=np.float64)
+        w_bal = np.array([0.5 / n_pos] * n_pos + [0.5 / n_neg] * n_neg, dtype=np.float64) * n_tot
+        sw = np.sqrt(w_bal)
+        xw = x_mat * sw[:, None]
+        yw = (y - 0.5) * sw
+        gram = xw @ xw.T + float(ridge) * np.eye(n_tot, dtype=np.float64)
+        alpha = np.linalg.solve(gram, yw)
+        w = xw.T @ alpha
+        nrm = float(np.linalg.norm(w))
+        return (w / nrm) if nrm > 1e-6 else None
+
+    return {
+        "adv": _solve_probe(adv_pos_embs, adv_neg_embs),
+        "pen": _solve_probe(pen_pos_embs, pen_neg_embs),
+        "pts": _solve_probe(pts_embs, adv_pos_embs + pen_pos_embs + adv_neg_embs[:200]),
+    }
+
+
+def build_v2_cv_features(
+    cand: AdvPenCandidate,
+    probes: dict[str, np.ndarray | None] | None = None,
+) -> np.ndarray:
+    """Builds the 48-dim v2 Pure-CV episode feature vector (base 36 + extra 8 + multi-emb probes 4)."""
+    extra = (
+        cand.extra_features
+        if cand.extra_features is not None
+        else np.zeros(len(ADV_PEN_V2_EXTRA_FEATURE_NAMES), dtype=np.float64)
+    )
+    if probes is None or cand.emb is None:
+        emb_feats = np.array([0.0, 0.0, 0.0, 1.0 if cand.emb is not None else 0.0], dtype=np.float64)
+    else:
+        e = cand.emb.astype(np.float64)
+        sa = float(np.dot(e, probes["adv"])) if probes.get("adv") is not None else 0.0
+        sp = float(np.dot(e, probes["pen"])) if probes.get("pen") is not None else 0.0
+        st = float(np.dot(e, probes["pts"])) if probes.get("pts") is not None else 0.0
+        emb_feats = np.array([sa, sp, st, 1.0], dtype=np.float64)
+    return np.concatenate([cand.features, extra, emb_feats])
+
+
+def build_decision1_feature_block(
+    verdict: dict[str, Any] | None,
+    *,
+    kind: str,
+) -> np.ndarray:
+    """Builds the 8-dim calibrated `gemini-decision-1` feature block for single-stage joint fusion."""
+    if verdict is None:
+        return np.zeros(len(DECISION1_BLOCK_FEATURE_NAMES), dtype=np.float64)
+    sp = verdict.get("sig_probs") or {}
+    p_adv = float(sp.get("advantage", 0.0))
+    p_pen = float(sp.get("penalty", 0.0))
+    p_pts = float(sp.get("points", 0.0))
+    p_other = float(sp.get("other", 0.0))
+    p_un = float(sp.get("unusable", 0.0))
+    p_oth_tot = p_other + p_un
+    if kind == "advantage":
+        p_t = p_adv
+        p_nl = float(verdict.get("p_adv_noul", 0.0))
+        best_non = max(p_pts, p_pen, p_other, p_un, 0.01)
+    else:
+        p_t = p_pen
+        p_nl = float(verdict.get("p_pen_noul", 0.0))
+        best_non = max(p_pts, p_adv, p_other, p_un, 0.01)
+    return np.array(
+        [
+            1.0,
+            _safe_logit(p_t, eps=0.02),
+            _safe_logit(p_nl, eps=0.02),
+            math.log(max(0.01, p_t) / best_non),
+            1.0 if str(verdict.get("sig_choice") or "") == kind else 0.0,
+            p_pts,
+            p_oth_tot,
+            float(verdict.get("p_double_pen_noul", 0.0)),
+        ],
+        dtype=np.float64,
+    )
+
+
+def blend_pmfs(pmf_a: np.ndarray, pmf_b: np.ndarray, weight_a: float = 0.60) -> np.ndarray:
+    """Blends two discrete count PMFs with convex weights `(weight_a, 1 - weight_a)`."""
+    wa = float(np.clip(weight_a, 0.0, 1.0))
+    n_len = max(len(pmf_a), len(pmf_b), 1)
+    out = np.zeros(n_len, dtype=np.float64)
+    out[: len(pmf_a)] += wa * np.asarray(pmf_a, dtype=np.float64)
+    out[: len(pmf_b)] += (1.0 - wa) * np.asarray(pmf_b, dtype=np.float64)
+    tot = float(out.sum())
+    if tot > 0.0:
+        out /= tot
+    return out
+
+
+def decode_bayes_l1_from_pmf(pmf: np.ndarray, quantile: float = 0.50) -> int:
+    """Returns exact Bayes-L1 integer median directly from a discrete count PMF."""
+    if len(pmf) == 0:
+        return 0
+    return int(np.searchsorted(np.cumsum(pmf), float(np.clip(quantile, 0.01, 0.99))))
+
+
+def pmf_pair_win_probs(pmf_a: np.ndarray, pmf_b: np.ndarray) -> tuple[float, float]:
+    """Returns exact `(P(C_a > C_b), P(C_b > C_a))` directly from two discrete count PMFs."""
+    joint = np.outer(np.asarray(pmf_a, dtype=np.float64), np.asarray(pmf_b, dtype=np.float64))
+    ia, ib = np.indices(joint.shape)
+    return float(joint[ia > ib].sum()), float(joint[ib > ia].sum())
+
+
+def ibjjf_pmf_tiebreak_winner(
+    pts_a: int,
+    pts_b: int,
+    pmf_adv_a: np.ndarray,
+    pmf_adv_b: np.ndarray,
+    pmf_pen_a: np.ndarray,
+    pmf_pen_b: np.ndarray,
+    *,
+    margin: float = 0.01,
+) -> str:
+    """Bayesian IBJJF tie-break winner directly from discrete Advantage & Penalty count PMFs."""
+    if int(pts_a) != int(pts_b):
+        return "A" if int(pts_a) > int(pts_b) else "B"
+
+    da = decode_bayes_l1_from_pmf(pmf_adv_a)
+    db = decode_bayes_l1_from_pmf(pmf_adv_b)
+    if da != db:
+        return "A" if da > db else "B"
+
+    pa_gt_b, pb_gt_a = pmf_pair_win_probs(pmf_adv_a, pmf_adv_b)
+    if abs(pa_gt_b - pb_gt_a) > margin:
+        return "A" if pa_gt_b > pb_gt_a else "B"
+
+    qa = decode_bayes_l1_from_pmf(pmf_pen_a)
+    qb = decode_bayes_l1_from_pmf(pmf_pen_b)
+    if qa != qb:
+        return "A" if qa < qb else "B"
+
+    pb_more_pen, pa_more_pen = pmf_pair_win_probs(pmf_pen_b, pmf_pen_a)
+    if abs(pb_more_pen - pa_more_pen) > margin:
+        return "A" if pb_more_pen > pa_more_pen else "B"
+
+    return "tie"
+
+
 # ---------------------------------------------------------------------------
 # Exact Poisson-Binomial NLL Episode Model + Bayes-L1 Median Count Decoder
 # ---------------------------------------------------------------------------
@@ -777,6 +1056,133 @@ class PoissonBinomialCountModel:
             feat_mean=mu,
             feat_std=sd,
             l2=l2,
+            quantile=quantile,
+        )
+
+    @classmethod
+    def fit_multi_domain(
+        cls,
+        cal_bags: list[tuple[np.ndarray, int]],
+        train_bags: list[tuple[np.ndarray, int]],
+        *,
+        d_cv: int,
+        l2_cv: float = 16.0,
+        l2_d1: float = 6.0,
+        tr_weight: float = 1.0,
+        delta_l2: float = 2.0,
+        quantile: float = 0.50,
+        maxiter: int = 160,
+    ) -> PoissonBinomialCountModel:
+        """Single-stage joint Poisson-Binomial fit across `cal` + `train_v1` with domain intercept `delta_train`.
+
+        Shares CV feature weights `w[:d_cv]` across both corpora, learns Decision-1 weights
+        `w[d_cv:]` cleanly on `cal` (zero-padded on `train_v1`), and absorbs base-rate differences
+        between `train_v1` and `cal` via a single regularized scalar shift `delta_train` so
+        inference on `cal` stays calibrated to `b_cal`.
+        """
+        cal_ne = [(np.asarray(x, dtype=np.float64), int(y)) for x, y in cal_bags if len(x) > 0]
+        tr_ne = [(np.asarray(x, dtype=np.float64), int(y)) for x, y in train_bags if len(x) > 0]
+        if not cal_ne:
+            raise ValueError("Cannot fit multi-domain model with empty cal_bags.")
+
+        x_all_cv = np.concatenate([x[:, :d_cv] for x, _ in (cal_ne + tr_ne)], axis=0)
+        mu_cv = x_all_cv.mean(axis=0)
+        sd_cv = np.maximum(1e-3, x_all_cv.std(axis=0))
+        dim = cal_ne[0][0].shape[1]
+        d_d1 = dim - d_cv
+        if d_d1 > 0:
+            x_cal_d1 = np.concatenate([x[:, d_cv:] for x, _ in cal_ne], axis=0)
+            mu = np.concatenate([mu_cv, np.zeros(d_d1, dtype=np.float64)])
+            sd = np.concatenate([sd_cv, np.maximum(1e-3, x_cal_d1.std(axis=0))])
+            l2_vec = np.concatenate([np.full(d_cv, float(l2_cv)), np.full(d_d1, float(l2_d1))])
+        else:
+            mu, sd = mu_cv, sd_cv
+            l2_vec = np.full(dim, float(l2_cv))
+
+        cal_n = [((x - mu) / sd, y) for x, y in cal_ne]
+        tr_n = [((x - mu) / sd, y) for x, y in tr_ne]
+        has_tr = len(tr_n) > 0 and tr_weight > 0.0
+
+        def _bag_nll_grad(
+            x_bag: np.ndarray, y: int, w: np.ndarray, b_eff: float
+        ) -> tuple[float, np.ndarray, float]:
+            z = np.clip(x_bag @ w + b_eff, -20.0, 20.0)
+            p = 1.0 / (1.0 + np.exp(-z))
+            k_len = len(p)
+            pmf = poisson_binomial_pmf(p)
+            if y <= k_len:
+                py = max(1e-12, float(pmf[y]))
+                loss = -math.log(py)
+                pref = [np.array([1.0], dtype=np.float64)]
+                for i in range(k_len - 1):
+                    prev = pref[-1]
+                    nxt = np.zeros(len(prev) + 1, dtype=np.float64)
+                    nxt[:-1] += prev * (1.0 - p[i])
+                    nxt[1:] += prev * p[i]
+                    pref.append(nxt)
+                suff: list[np.ndarray] = [np.array([1.0], dtype=np.float64)] * k_len
+                for i in range(k_len - 2, -1, -1):
+                    prev = suff[i + 1]
+                    nxt = np.zeros(len(prev) + 1, dtype=np.float64)
+                    nxt[:-1] += prev * (1.0 - p[i + 1])
+                    nxt[1:] += prev * p[i + 1]
+                    suff[i] = nxt
+                dz = np.zeros(k_len, dtype=np.float64)
+                for i in range(k_len):
+                    a_arr, c_arr = pref[i], suff[i]
+                    max_idx = len(a_arr) + len(c_arr) - 2
+
+                    def _conv_at(
+                        idx: int,
+                        _a: np.ndarray = a_arr,
+                        _c: np.ndarray = c_arr,
+                        _max: int = max_idx,
+                    ) -> float:
+                        if idx < 0 or idx > _max:
+                            return 0.0
+                        lo = max(0, idx - len(_c) + 1)
+                        hi = min(len(_a) - 1, idx)
+                        stop = idx - hi - 1 if idx - hi > 0 else None
+                        return float(np.dot(_a[lo : hi + 1], _c[idx - lo : stop : -1]))
+
+                    dz[i] = -(_conv_at(y - 1) - _conv_at(y)) / py * p[i] * (1.0 - p[i])
+                return loss, x_bag.T @ dz, float(np.sum(dz))
+            loss = -float(np.sum(np.log(np.maximum(1e-12, p))))
+            dz = -(1.0 - p)
+            return loss, x_bag.T @ dz, float(np.sum(dz))
+
+        def _loss_and_grad(theta: np.ndarray) -> tuple[float, np.ndarray]:
+            w = theta[:dim]
+            b_cal = float(theta[dim])
+            d_tr = float(theta[dim + 1]) if has_tr else 0.0
+            nll = 0.5 * float(np.sum(l2_vec * w * w)) + (0.5 * delta_l2 * d_tr * d_tr if has_tr else 0.0)
+            gw = l2_vec * w
+            gb = 0.0
+            gd = delta_l2 * d_tr if has_tr else 0.0
+            for xb, y in cal_n:
+                ls, g_w, g_b = _bag_nll_grad(xb, y, w, b_cal)
+                nll += ls
+                gw += g_w
+                gb += g_b
+            if has_tr:
+                for xb, y in tr_n:
+                    ls, g_w, g_b = _bag_nll_grad(xb, y, w, b_cal + d_tr)
+                    nll += tr_weight * ls
+                    gw += tr_weight * g_w
+                    gb += tr_weight * g_b
+                    gd += tr_weight * g_b
+                return nll, np.concatenate([gw, [gb, gd]])
+            return nll, np.append(gw, gb)
+
+        theta0 = np.zeros(dim + (2 if has_tr else 1), dtype=np.float64)
+        theta0[dim] = -2.0
+        res = minimize(_loss_and_grad, theta0, jac=True, method="L-BFGS-B", options={"maxiter": maxiter})
+        return cls(
+            weights=res.x[:dim].copy(),
+            bias=float(res.x[dim]),
+            feat_mean=mu,
+            feat_std=sd,
+            l2=l2_cv,
             quantile=quantile,
         )
 
@@ -1401,12 +1807,14 @@ def evaluate_ibjjf_tiebreak_winners(
     *,
     adv_probs_by_id: dict[str, tuple[list[float], list[float]]] | None = None,
     pen_probs_by_id: dict[str, tuple[list[float], list[float]]] | None = None,
+    adv_pmfs_by_id: dict[str, tuple[np.ndarray, np.ndarray]] | None = None,
+    pen_pmfs_by_id: dict[str, tuple[np.ndarray, np.ndarray]] | None = None,
 ) -> dict[str, Any]:
     """Evaluates deterministic IBJJF tie-break winner accuracy across clean calibration cohorts.
 
-    When `adv_probs_by_id` and `pen_probs_by_id` are provided, also computes Bayesian
-    Poisson-Binomial posterior tie-breaking (`ibjjf_probabilistic_tiebreak_winner`) on
-    integer-tied scorecards without altering integer MAE.
+    When `adv_pmfs_by_id`/`pen_pmfs_by_id` or `adv_probs_by_id`/`pen_probs_by_id` are provided,
+    computes Bayesian Poisson-Binomial posterior tie-breaking on integer-tied scorecards without
+    altering integer MAE.
 
     Cohorts:
       - `non_sub_score_decided`: All non-submission matches decided by points, advantages, or penalties (84).
@@ -1420,6 +1828,8 @@ def evaluate_ibjjf_tiebreak_winners(
         "points_tied_decided_non_sub": [],
         "all_scoreboard_leader": [],
     }
+    use_pmfs = adv_pmfs_by_id is not None and pen_pmfs_by_id is not None
+    use_probs = adv_probs_by_id is not None and pen_probs_by_id is not None
 
     for rec in records:
         mid = str(rec["match_id"])
@@ -1435,7 +1845,12 @@ def evaluate_ibjjf_tiebreak_winners(
         p_aa, p_ab = pred_adv_by_id.get(mid, (0, 0))
         p_na, p_nb = pred_pen_by_id.get(mid, (0, 0))
 
-        if adv_probs_by_id is not None and pen_probs_by_id is not None:
+        if use_pmfs:
+            z1 = np.array([1.0], dtype=np.float64)
+            am_a, am_b = adv_pmfs_by_id.get(mid, (z1, z1))
+            pm_a, pm_b = pen_pmfs_by_id.get(mid, (z1, z1))
+            pred_exact = ibjjf_pmf_tiebreak_winner(p_pa, p_pb, am_a, am_b, pm_a, pm_b)
+        elif use_probs:
             ap_a, ap_b = adv_probs_by_id.get(mid, ([], []))
             pp_a, pp_b = pen_probs_by_id.get(mid, ([], []))
             pred_exact = ibjjf_probabilistic_tiebreak_winner(p_pa, p_pb, ap_a, ap_b, pp_a, pp_b)
@@ -1446,7 +1861,12 @@ def evaluate_ibjjf_tiebreak_winners(
         l1_same = abs(g_pa - p_pa) + abs(g_pb - p_pb) + abs(g_aa - p_aa) + abs(g_ab - p_ab) + abs(g_na - p_na) + abs(g_nb - p_nb)
         l1_swap = abs(g_pa - p_pb) + abs(g_pb - p_pa) + abs(g_aa - p_ab) + abs(g_ab - p_aa) + abs(g_na - p_nb) + abs(g_nb - p_na)
         if l1_swap < l1_same:
-            if adv_probs_by_id is not None and pen_probs_by_id is not None:
+            if use_pmfs:
+                z1 = np.array([1.0], dtype=np.float64)
+                am_a, am_b = adv_pmfs_by_id.get(mid, (z1, z1))
+                pm_a, pm_b = pen_pmfs_by_id.get(mid, (z1, z1))
+                pred_best = ibjjf_pmf_tiebreak_winner(p_pb, p_pa, am_b, am_a, pm_b, pm_a)
+            elif use_probs:
                 ap_a, ap_b = adv_probs_by_id.get(mid, ([], []))
                 pp_a, pp_b = pen_probs_by_id.get(mid, ([], []))
                 pred_best = ibjjf_probabilistic_tiebreak_winner(p_pb, p_pa, ap_b, ap_a, pp_b, pp_a)

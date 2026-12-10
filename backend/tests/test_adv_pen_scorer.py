@@ -8,7 +8,10 @@ from typing import Any
 import numpy as np
 import pytest
 from rollmetrics.video.adv_pen_scorer import (
+    ADV_PEN_EMB_FEATURE_NAMES,
     ADV_PEN_FEATURE_NAMES,
+    ADV_PEN_V2_EXTRA_FEATURE_NAMES,
+    DECISION1_BLOCK_FEATURE_NAMES,
     SIGNAL_COL_ADVANTAGE,
     SIGNAL_COL_PENALTY,
     SIGNAL_COL_POINTS,
@@ -16,16 +19,24 @@ from rollmetrics.video.adv_pen_scorer import (
     PoissonBinomialCountModel,
     VerificationBurst,
     apply_ibjjf_penalty_cascade,
+    blend_pmfs,
+    build_decision1_feature_block,
     build_hybrid_episode_features,
+    build_v2_cv_features,
     call_decision1_adv_pen_burst,
     decode_bayes_l1_count,
+    decode_bayes_l1_from_pmf,
+    enrich_candidates_v2,
     evaluate_ibjjf_tiebreak_winners,
     evaluate_score_dimension,
     extract_adv_pen_candidates,
+    fit_multiclass_embedding_probes,
+    ibjjf_pmf_tiebreak_winner,
     ibjjf_probabilistic_tiebreak_winner,
     ibjjf_scoreboard_winner,
     make_pair_row,
     match_verdict_to_candidate,
+    pmf_pair_win_probs,
     poisson_binomial_pmf,
     poisson_binomial_win_probs,
     select_verification_bursts,
@@ -389,3 +400,109 @@ def test_hybrid_features_penalty_cascade_and_tiebreak_winner() -> None:
     assert dim["n"] == 2
     assert dim["mean_mae_best"] == pytest.approx(0.25)
     assert dim["exact_match_pct"] == pytest.approx(50.0)
+
+
+def test_v2_enrichment_embedding_probes_multi_domain_and_pmf_blend() -> None:
+    bf = _make_synthetic_bout_features(
+        adv_right_frames=[30, 31, 32, 33],
+        pen_left_frames=[90, 91, 92, 93],
+    )
+    rng = np.random.default_rng(19)
+    n_r = len(bf.arrays["r_frame"])
+    emb = rng.normal(size=(n_r, 32)).astype(np.float32)
+    emb[:4, 0] += 4.0  # adv signature
+    emb[4:, 1] += 4.0  # pen signature
+    bf.arrays["r_emb"] = emb
+
+    adv_c, pen_c = extract_adv_pen_candidates(bf, "test_v2")
+    enrich_candidates_v2(bf, adv_c, pen_c)
+    assert len(adv_c) == 1 and len(pen_c) == 1
+    assert adv_c[0].extra_features is not None
+    assert adv_c[0].extra_features.shape == (len(ADV_PEN_V2_EXTRA_FEATURE_NAMES),)
+    assert adv_c[0].emb is not None and np.linalg.norm(adv_c[0].emb) == pytest.approx(1.0, abs=1e-4)
+
+    # Fit class-balanced multi-class Ridge embedding probes
+    adv_pos = [np.eye(32, dtype=np.float32)[0] + 0.05 * rng.normal(size=32).astype(np.float32) for _ in range(8)]
+    adv_neg = [np.eye(32, dtype=np.float32)[2] + 0.05 * rng.normal(size=32).astype(np.float32) for _ in range(12)]
+    pen_pos = [np.eye(32, dtype=np.float32)[1] + 0.05 * rng.normal(size=32).astype(np.float32) for _ in range(6)]
+    pen_neg = [np.eye(32, dtype=np.float32)[2] + 0.05 * rng.normal(size=32).astype(np.float32) for _ in range(12)]
+    pts_pos = [np.eye(32, dtype=np.float32)[3] + 0.05 * rng.normal(size=32).astype(np.float32) for _ in range(10)]
+    probes = fit_multiclass_embedding_probes(adv_pos, adv_neg, pen_pos, pen_neg, pts_pos, ridge=5.0)
+    assert probes["adv"] is not None and probes["pen"] is not None and probes["pts"] is not None
+
+    fv_adv = build_v2_cv_features(adv_c[0], probes)
+    fv_pen = build_v2_cv_features(pen_c[0], probes)
+    expected_dim = len(ADV_PEN_FEATURE_NAMES) + len(ADV_PEN_V2_EXTRA_FEATURE_NAMES) + len(ADV_PEN_EMB_FEATURE_NAMES)
+    assert fv_adv.shape == (expected_dim,)
+    # Advantage candidate aligns stronger with adv probe than penalty probe
+    assert fv_adv[-4] > fv_adv[-3]
+    assert fv_pen[-3] > fv_pen[-4]
+
+    # Decision-1 8-dim block
+    d1_none = build_decision1_feature_block(None, kind="advantage")
+    assert d1_none.shape == (len(DECISION1_BLOCK_FEATURE_NAMES),) and np.all(d1_none == 0.0)
+    d1_v = build_decision1_feature_block(
+        {
+            "sig_choice": "advantage",
+            "sig_probs": {"advantage": 0.80, "penalty": 0.05, "points": 0.05, "other": 0.07, "unusable": 0.03},
+            "p_adv_noul": 0.86,
+            "p_pen_noul": 0.04,
+            "p_double_pen_noul": 0.02,
+        },
+        kind="advantage",
+    )
+    assert d1_v[0] == 1.0 and d1_v[4] == 1.0 and d1_v[3] > 2.0
+
+    # Multi-domain fit absorbs train_v1 base-rate shift while preserving cal slope + calibration
+    cal_bags: list[tuple[np.ndarray, int]] = []
+    tr_bags: list[tuple[np.ndarray, int]] = []
+    for _ in range(50):
+        x_pos = np.concatenate([rng.normal(2.0, 0.3, size=(1, 3)), np.array([[1.0, 2.0]])], axis=1)
+        x_neg = np.concatenate([rng.normal(-2.0, 0.3, size=(2, 3)), np.array([[1.0, -2.0], [1.0, -2.0]])], axis=1)
+        cal_bags.append((np.concatenate([x_pos, x_neg], axis=0), 1))
+        # Train domain has zero-padded D1 cols and lower base rate (0 events on same negative features)
+        tr_bags.append((np.concatenate([rng.normal(-1.5, 0.3, size=(2, 3)), np.zeros((2, 2))], axis=1), 0))
+    m_md = PoissonBinomialCountModel.fit_multi_domain(cal_bags, tr_bags, d_cv=3, l2_cv=2.0, l2_d1=2.0, tr_weight=0.5)
+    p_hi = m_md.predict_probs(np.array([[2.2, 2.0, 2.1, 1.0, 2.0]]))[0]
+    p_lo = m_md.predict_probs(np.array([[-2.2, -2.0, -2.1, 1.0, -2.0]]))[0]
+    assert p_hi > 0.80 and p_lo < 0.20
+
+    # PMF blending & PMF-based Bayesian IBJJF tie-break winner
+    blended = blend_pmfs(np.array([0.6, 0.4]), np.array([0.4, 0.5, 0.1]), weight_a=0.5)
+    assert float(blended.sum()) == pytest.approx(1.0)
+    assert decode_bayes_l1_from_pmf(blended) == 0
+    pa_gt, pb_gt = pmf_pair_win_probs(np.array([0.55, 0.45]), np.array([0.95, 0.05]))
+    assert pa_gt > pb_gt
+    assert ibjjf_pmf_tiebreak_winner(
+        2, 2, np.array([0.55, 0.45]), np.array([0.95, 0.05]), np.array([1.0]), np.array([1.0])
+    ) == "A"
+    recs_pmf = [
+        {
+            "match_id": "m1",
+            "video_id": "v1",
+            "hud_template": "cbjj_hud",
+            "ground_truth": {"points_a": 2, "points_b": 2, "adv_a": 1, "adv_b": 0, "pen_a": 0, "pen_b": 0, "method": "advantages", "winner": "A"},
+        },
+        {
+            "match_id": "m2",
+            "video_id": "v1",
+            "hud_template": "cbjj_hud",
+            "ground_truth": {"points_a": 4, "points_b": 0, "adv_a": 0, "adv_b": 0, "pen_a": 0, "pen_b": 0, "method": "points", "winner": "A"},
+        },
+    ]
+    res_pmf = evaluate_ibjjf_tiebreak_winners(
+        recs_pmf,
+        pred_pts_by_id={"m1": (2, 2), "m2": (4, 0)},
+        pred_adv_by_id={"m1": (0, 0), "m2": (0, 0)},
+        pred_pen_by_id={"m1": (0, 0), "m2": (0, 0)},
+        adv_pmfs_by_id={
+            "m1": (np.array([0.55, 0.45]), np.array([0.95, 0.05])),
+            "m2": (np.array([1.0]), np.array([1.0])),
+        },
+        pen_pmfs_by_id={
+            "m1": (np.array([1.0]), np.array([1.0])),
+            "m2": (np.array([1.0]), np.array([1.0])),
+        },
+    )
+    assert res_pmf["non_sub_score_decided"]["exact_side_acc_pct"] == 100.0
+
