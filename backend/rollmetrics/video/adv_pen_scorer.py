@@ -23,6 +23,8 @@ from __future__ import annotations
 import base64
 import contextlib
 import io
+import itertools
+import json
 import logging
 import math
 import subprocess
@@ -129,6 +131,42 @@ DECISION1_BLOCK_FEATURE_NAMES: tuple[str, ...] = (
     "d1_double_pen_noul",
 )
 
+ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES: tuple[str, ...] = (
+    "state_n_escapes_norm",
+    "state_n_resets_norm",
+    "state_n_guard_pulls_norm",
+    "state_n_pos_shifts_norm",
+    "ctx_is_720p",
+    "ctx_is_kids",
+    "ctx_is_elevated_wide",
+    "near_blind_escape",
+    "near_blind_reset",
+    "near_blind_guard_pull",
+    "near_blind_pos_shift",
+    "near_blind_scoring_trans",
+)
+
+# Strictly blind keyframe reasons from cv_decision1_states.jsonl (excludes GT-sampled pre_score/at_score)
+BLIND_STATE_KEYFRAME_REASONS: frozenset[str] = frozenset(
+    {"match_start", "fx2_change_point", "quiet_interval_fill", "periodic", "uniform"}
+)
+
+# Locked Dec10_Data_Pin heldout streams (must never enter training, tuning, or calibration)
+DEC10_LOCKED_HELDOUT_STREAMS: frozenset[str] = frozenset(
+    {
+        "9HbgUSGukyQ",
+        "LJaD3OXjecM",
+        "htAqXZc6p_E",
+        "rUXoseEaeuk",
+        "sbbnwGeUhfI",
+        "yKYIlLbQMvk",
+    }
+)
+
+_PIN_STATES: frozenset[str] = frozenset({"side_control", "mount", "back_control", "knee_on_belly"})
+_GUARD_STATES: frozenset[str] = frozenset({"open_guard", "closed_guard", "half_guard"})
+_GROUND_STATES: frozenset[str] = _PIN_STATES | _GUARD_STATES | frozenset({"turtle"})
+
 DECISION1_ADV_PEN_QUESTIONS: dict[str, Any] = {
     "signal_class": {
         "type": "choice",
@@ -231,6 +269,150 @@ class VerificationBurst:
     pen_cand_idx: int | None = None
     priority_score: float = 0.0
     reason: str = ""
+
+
+@dataclass
+class BlindStateContext:
+    """Zero-leakage positional state transition & match-context summary for one bout (v7)."""
+
+    n_escapes: int = 0
+    n_resets: int = 0
+    n_guard_pulls: int = 0
+    n_position_shifts: int = 0
+    is_720p: float = 0.0
+    is_kids: float = 0.0
+    is_elevated_wide: float = 0.0
+    escape_times: list[float] = field(default_factory=list)
+    reset_times: list[float] = field(default_factory=list)
+    guard_pull_times: list[float] = field(default_factory=list)
+    position_shift_times: list[float] = field(default_factory=list)
+    scoring_trans_times: list[float] = field(default_factory=list)
+
+
+def assert_no_dec10_heldout_leakage(records: list[dict[str, Any]]) -> None:
+    """Raises ValueError if any record belongs to Dec10_Data_Pin locked heldout split or streams."""
+    for rec in records:
+        if str(rec.get("split") or "") == "heldout":
+            raise ValueError(f"Heldout leakage detected: match {rec.get('match_id')} has split=heldout")
+        vid = str(rec.get("video_id") or "")
+        if vid in DEC10_LOCKED_HELDOUT_STREAMS:
+            raise ValueError(f"Heldout stream leakage detected: video_id={vid} is locked")
+
+
+def _classify_blind_transition(prev_state: str, curr_state: str, prev_top: str, curr_top: str) -> str | None:
+    """Classifies a state transition between two consecutive blind CV keyframes."""
+    if not prev_state or not curr_state or prev_state == curr_state:
+        return None
+    if curr_state == "standing" and prev_state in _GROUND_STATES:
+        return "reset"
+    if prev_state == "standing" and curr_state in _GUARD_STATES:
+        return "guard_pull"
+    if prev_state == "standing" and curr_state in (_PIN_STATES | {"turtle"}):
+        return "takedown"
+    if prev_state in _PIN_STATES and curr_state in (_GUARD_STATES | {"turtle"}):
+        return "escape"
+    if prev_state in _GUARD_STATES and curr_state in _PIN_STATES:
+        return "guard_pass"
+    if curr_state == "mount" and prev_state != "mount":
+        return "mount_entry"
+    if curr_state == "back_control" and prev_state != "back_control":
+        return "back_take"
+    if (
+        prev_state in _GUARD_STATES
+        and curr_state in _GUARD_STATES
+        and prev_top in ("left_athlete", "right_athlete")
+        and curr_top in ("left_athlete", "right_athlete")
+        and prev_top != curr_top
+    ):
+        return "sweep"
+    return "position_shift"
+
+
+def extract_blind_state_context(
+    state_rec: dict[str, Any] | None,
+    match_rec: dict[str, Any] | None = None,
+) -> BlindStateContext:
+    """Extracts zero-leakage v7 state-transition & match-context features.
+
+    Strictly filters `decoded_frames` to blind CV keyframe reasons (`match_start`,
+    `fx2_change_point`, `quiet_interval_fill`, `periodic`, `uniform`) and ignores
+    GT-sampled `pre_score`/`at_score` keyframes so inference matches blind deployment.
+    """
+    m = match_rec or {}
+    s = state_rec or {}
+
+    res_h = m.get("resolution_height") or s.get("video_height") or 1080
+    res_tier = str(m.get("resolution_tier") or "").lower()
+    is_720p = 1.0 if (res_tier == "720p" or int(res_h) <= 720) else 0.0
+
+    age_grp = str(m.get("age_group") or "").lower()
+    is_kids = 1.0 if ("kid" in age_grp or bool(m.get("is_kids", False))) else 0.0
+
+    cam_bucket = str(s.get("camera_angle_bucket") or m.get("camera_angle_bucket") or "").lower()
+    is_elevated_wide = 1.0 if cam_bucket in ("elevated_wide", "overhead") else 0.0
+
+    esc_t: list[float] = []
+    rst_t: list[float] = []
+    gp_t: list[float] = []
+    ps_t: list[float] = []
+    sc_t: list[float] = []
+
+    decoded = s.get("decoded_frames") or []
+    if decoded:
+        blind_frames = [
+            f for f in decoded if str(f.get("reason") or "") in BLIND_STATE_KEYFRAME_REASONS
+        ]
+        blind_frames.sort(key=lambda f: float(f.get("t_sec", 0.0)))
+        for prev_f, curr_f in itertools.pairwise(blind_frames):
+            tr_kind = _classify_blind_transition(
+                str(prev_f.get("state") or "").lower(),
+                str(curr_f.get("state") or "").lower(),
+                str(prev_f.get("top_side") or "").lower(),
+                str(curr_f.get("top_side") or "").lower(),
+            )
+            if tr_kind is None:
+                continue
+            ts = float(curr_f.get("t_sec", 0.0))
+            if tr_kind == "escape":
+                esc_t.append(ts)
+            elif tr_kind == "reset":
+                rst_t.append(ts)
+            elif tr_kind == "guard_pull":
+                gp_t.append(ts)
+            elif tr_kind == "position_shift":
+                ps_t.append(ts)
+            else:
+                sc_t.append(ts)
+    elif s.get("state_changes"):
+        # Fallback when a blind state_changes list is passed directly without decoded_frames
+        for sc in s.get("state_changes") or []:
+            tr_kind = str(sc.get("transition_type") or "").lower()
+            ts = float(sc.get("t_sec", 0.0))
+            if tr_kind == "escape":
+                esc_t.append(ts)
+            elif tr_kind == "reset":
+                rst_t.append(ts)
+            elif tr_kind == "guard_pull":
+                gp_t.append(ts)
+            elif tr_kind == "position_shift":
+                ps_t.append(ts)
+            elif tr_kind in ("takedown", "sweep", "guard_pass", "mount_entry", "back_take"):
+                sc_t.append(ts)
+
+    return BlindStateContext(
+        n_escapes=len(esc_t),
+        n_resets=len(rst_t),
+        n_guard_pulls=len(gp_t),
+        n_position_shifts=len(ps_t),
+        is_720p=is_720p,
+        is_kids=is_kids,
+        is_elevated_wide=is_elevated_wide,
+        escape_times=sorted(esc_t),
+        reset_times=sorted(rst_t),
+        guard_pull_times=sorted(gp_t),
+        position_shift_times=sorted(ps_t),
+        scoring_trans_times=sorted(sc_t),
+    )
 
 
 def _mp_hand_stats(lms: np.ndarray) -> tuple[float, float]:
@@ -812,6 +994,52 @@ def build_v2_cv_features(
         st = float(np.dot(e, probes["pts"])) if probes.get("pts") is not None else 0.0
         emb_feats = np.array([sa, sp, st, 1.0], dtype=np.float64)
     return np.concatenate([cand.features, extra, emb_feats])
+
+
+def build_v7_state_context_features(
+    cand: AdvPenCandidate,
+    state_context: BlindStateContext | None = None,
+) -> np.ndarray:
+    """Builds the 12-dim v7 blind positional-state & match-context feature block for one episode."""
+    if state_context is None:
+        return np.zeros(len(ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES), dtype=np.float64)
+
+    t0, t1 = float(cand.t_start), float(cand.t_end)
+
+    def _near(times: list[float], before: float, after: float) -> float:
+        return 1.0 if any((t0 - before) <= ts <= (t1 + after) for ts in times) else 0.0
+
+    return np.array(
+        [
+            math.log1p(state_context.n_escapes) / 2.5,
+            math.log1p(state_context.n_resets) / 2.5,
+            math.log1p(state_context.n_guard_pulls) / 2.5,
+            math.log1p(state_context.n_position_shifts) / 2.5,
+            float(state_context.is_720p),
+            float(state_context.is_kids),
+            float(state_context.is_elevated_wide),
+            _near(state_context.escape_times, 10.0, 3.0),
+            _near(state_context.reset_times, 8.0, 4.0),
+            _near(state_context.guard_pull_times, 12.0, 3.0),
+            _near(state_context.position_shift_times, 10.0, 3.0),
+            _near(state_context.scoring_trans_times, 10.0, 3.0),
+        ],
+        dtype=np.float64,
+    )
+
+
+def build_v7_cv_features(
+    cand: AdvPenCandidate,
+    probes: dict[str, np.ndarray | None] | None = None,
+    state_context: BlindStateContext | None = None,
+) -> np.ndarray:
+    """Builds the 60-dim v7 Pure-CV episode feature vector (48 v2 dims + 12 blind state/context dims)."""
+    return np.concatenate(
+        [
+            build_v2_cv_features(cand, probes=probes),
+            build_v7_state_context_features(cand, state_context=state_context),
+        ]
+    )
 
 
 def build_decision1_feature_block(
@@ -1833,10 +2061,19 @@ def evaluate_ibjjf_tiebreak_winners(
 
     for rec in records:
         mid = str(rec["match_id"])
-        gt = rec["ground_truth"]
-        g_pa, g_pb = int(gt["points_a"]), int(gt["points_b"])
-        g_aa, g_ab = int(gt["adv_a"]), int(gt["adv_b"])
-        g_na, g_nb = int(gt["pen_a"]), int(gt["pen_b"])
+        gt = rec.get("ground_truth")
+        if isinstance(gt, dict):
+            g_pa, g_pb = int(gt.get("points_a") or 0), int(gt.get("points_b") or 0)
+            g_aa, g_ab = int(gt.get("adv_a") or 0), int(gt.get("adv_b") or 0)
+            g_na, g_nb = int(gt.get("pen_a") or 0), int(gt.get("pen_b") or 0)
+            meth = str(gt.get("method") or "")
+            gt_w = str(gt.get("winner") or "")
+        else:
+            g_pa, g_pb = int(rec.get("final_points_a") or 0), int(rec.get("final_points_b") or 0)
+            g_aa, g_ab = int(rec.get("final_adv_a") or 0), int(rec.get("final_adv_b") or 0)
+            g_na, g_nb = int(rec.get("final_pen_a") or 0), int(rec.get("final_pen_b") or 0)
+            meth = str(rec.get("end_method") or "")
+            gt_w = str(rec.get("winner_side") or "")
         gt_leader = ibjjf_scoreboard_winner(g_pa, g_pb, g_aa, g_ab, g_na, g_nb)
         if gt_leader not in ("A", "B"):
             continue
@@ -1886,8 +2123,6 @@ def evaluate_ibjjf_tiebreak_winners(
         }
         cohorts["all_scoreboard_leader"].append(item)
 
-        meth = str(gt.get("method") or "")
-        gt_w = str(gt.get("winner") or "")
         if meth != "submission" and gt_w in ("A", "B") and gt_w == gt_leader:
             cohorts["non_sub_score_decided"].append(item)
         if g_pa == g_pb:
@@ -1919,3 +2154,133 @@ def evaluate_ibjjf_tiebreak_winners(
             ),
         }
     return out
+
+
+# ---------------------------------------------------------------------------
+# Frozen v7 Model Artifact Serialization (.npz + companion .json metadata)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class V7AdvPenModelArtifact:
+    """Frozen pure-NumPy v7 Adv/Pen Poisson-Binomial artifact with 768-d DINOv2 linear probes."""
+
+    adv_model: PoissonBinomialCountModel
+    pen_model: PoissonBinomialCountModel
+    probes: dict[str, np.ndarray | None]
+    use_state_context: bool = True
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def save_v7_model_artifact(
+    npz_path: Path,
+    artifact: V7AdvPenModelArtifact,
+) -> tuple[Path, Path]:
+    """Saves a frozen `V7AdvPenModelArtifact` atomically as `.npz` + companion `.json` metadata."""
+    npz_path = Path(npz_path)
+    npz_path.parent.mkdir(parents=True, exist_ok=True)
+    meta_path = npz_path.with_suffix(".json")
+
+    arrays: dict[str, np.ndarray] = {
+        "adv_weights": np.asarray(artifact.adv_model.weights, dtype=np.float64),
+        "adv_bias": np.array([float(artifact.adv_model.bias)], dtype=np.float64),
+        "adv_feat_mean": np.asarray(artifact.adv_model.feat_mean, dtype=np.float64),
+        "adv_feat_std": np.asarray(artifact.adv_model.feat_std, dtype=np.float64),
+        "adv_l2": np.array([float(artifact.adv_model.l2)], dtype=np.float64),
+        "pen_weights": np.asarray(artifact.pen_model.weights, dtype=np.float64),
+        "pen_bias": np.array([float(artifact.pen_model.bias)], dtype=np.float64),
+        "pen_feat_mean": np.asarray(artifact.pen_model.feat_mean, dtype=np.float64),
+        "pen_feat_std": np.asarray(artifact.pen_model.feat_std, dtype=np.float64),
+        "pen_l2": np.array([float(artifact.pen_model.l2)], dtype=np.float64),
+        "use_state_context": np.array([1 if artifact.use_state_context else 0], dtype=np.int8),
+    }
+    for key in ("adv", "pen", "pts"):
+        vec = artifact.probes.get(key)
+        if vec is not None:
+            arrays[f"probe_{key}"] = np.asarray(vec, dtype=np.float64)
+
+    tmp_npz = npz_path.with_name(f"{npz_path.stem}.tmp.npz")
+    np.savez_compressed(tmp_npz, **arrays)
+    tmp_npz.replace(npz_path)
+
+    full_meta = {
+        "schema_version": "rollmetrics-adv-pen-v7",
+        "use_state_context": bool(artifact.use_state_context),
+        "adv_feature_dim": len(artifact.adv_model.weights),
+        "pen_feature_dim": len(artifact.pen_model.weights),
+        "probe_keys": sorted(k for k in ("adv", "pen", "pts") if artifact.probes.get(k) is not None),
+        **artifact.metadata,
+    }
+    tmp_meta = meta_path.with_suffix(".json.tmp")
+    tmp_meta.write_text(json.dumps(full_meta, indent=2), encoding="utf-8")
+    tmp_meta.replace(meta_path)
+    return npz_path, meta_path
+
+
+def load_v7_model_artifact(npz_path: Path) -> V7AdvPenModelArtifact:
+    """Loads a frozen `V7AdvPenModelArtifact` from `.npz` + optional companion `.json`."""
+    npz_path = Path(npz_path)
+    meta_path = npz_path.with_suffix(".json")
+    metadata = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    with np.load(npz_path, allow_pickle=False) as d:
+        adv_model = PoissonBinomialCountModel(
+            weights=d["adv_weights"].astype(np.float64),
+            bias=float(d["adv_bias"][0]),
+            feat_mean=d["adv_feat_mean"].astype(np.float64),
+            feat_std=d["adv_feat_std"].astype(np.float64),
+            l2=float(d["adv_l2"][0]),
+        )
+        pen_model = PoissonBinomialCountModel(
+            weights=d["pen_weights"].astype(np.float64),
+            bias=float(d["pen_bias"][0]),
+            feat_mean=d["pen_feat_mean"].astype(np.float64),
+            feat_std=d["pen_feat_std"].astype(np.float64),
+            l2=float(d["pen_l2"][0]),
+        )
+        probes: dict[str, np.ndarray | None] = {
+            k: (d[f"probe_{k}"].astype(np.float64) if f"probe_{k}" in d.files else None)
+            for k in ("adv", "pen", "pts")
+        }
+        use_sc = bool(int(d["use_state_context"][0])) if "use_state_context" in d.files else True
+    return V7AdvPenModelArtifact(
+        adv_model=adv_model,
+        pen_model=pen_model,
+        probes=probes,
+        use_state_context=use_sc,
+        metadata=metadata,
+    )
+
+
+def predict_match_v7(
+    artifact: V7AdvPenModelArtifact,
+    adv_cands: list[AdvPenCandidate],
+    pen_cands: list[AdvPenCandidate],
+    *,
+    state_context: BlindStateContext | None = None,
+) -> tuple[
+    tuple[int, int],
+    tuple[int, int],
+    tuple[np.ndarray, np.ndarray],
+    tuple[np.ndarray, np.ndarray],
+]:
+    """Scores one bout's enriched Adv & Pen candidates with a frozen `V7AdvPenModelArtifact`."""
+
+    def _feat(c: AdvPenCandidate) -> np.ndarray:
+        if artifact.use_state_context:
+            return build_v7_cv_features(c, probes=artifact.probes, state_context=state_context)
+        return build_v2_cv_features(c, probes=artifact.probes)
+
+    def _score(model: PoissonBinomialCountModel, cands: list[AdvPenCandidate]) -> tuple[tuple[int, int], tuple[np.ndarray, np.ndarray]]:
+        pmfs: list[np.ndarray] = []
+        preds: list[int] = []
+        for side_lbl in ("A", "B"):
+            rows = [_feat(c) for c in cands if c.athlete == side_lbl]
+            probs = model.predict_probs(np.stack(rows)) if rows else np.zeros(0, dtype=np.float64)
+            pmf = poisson_binomial_pmf(probs)
+            pmfs.append(pmf)
+            preds.append(decode_bayes_l1_from_pmf(pmf))
+        return (preds[0], preds[1]), (pmfs[0], pmfs[1])
+
+    adv_pred, adv_pmf = _score(artifact.adv_model, adv_cands)
+    pen_pred, pen_pmf = _score(artifact.pen_model, pen_cands)
+    return adv_pred, pen_pred, adv_pmf, pen_pmf

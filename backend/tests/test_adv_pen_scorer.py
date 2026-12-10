@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -11,18 +12,24 @@ from rollmetrics.video.adv_pen_scorer import (
     ADV_PEN_EMB_FEATURE_NAMES,
     ADV_PEN_FEATURE_NAMES,
     ADV_PEN_V2_EXTRA_FEATURE_NAMES,
+    ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES,
+    DEC10_LOCKED_HELDOUT_STREAMS,
     DECISION1_BLOCK_FEATURE_NAMES,
     SIGNAL_COL_ADVANTAGE,
     SIGNAL_COL_PENALTY,
     SIGNAL_COL_POINTS,
     AdvPenCandidate,
     PoissonBinomialCountModel,
+    V7AdvPenModelArtifact,
     VerificationBurst,
     apply_ibjjf_penalty_cascade,
+    assert_no_dec10_heldout_leakage,
     blend_pmfs,
     build_decision1_feature_block,
     build_hybrid_episode_features,
     build_v2_cv_features,
+    build_v7_cv_features,
+    build_v7_state_context_features,
     call_decision1_adv_pen_burst,
     decode_bayes_l1_count,
     decode_bayes_l1_from_pmf,
@@ -30,15 +37,19 @@ from rollmetrics.video.adv_pen_scorer import (
     evaluate_ibjjf_tiebreak_winners,
     evaluate_score_dimension,
     extract_adv_pen_candidates,
+    extract_blind_state_context,
     fit_multiclass_embedding_probes,
     ibjjf_pmf_tiebreak_winner,
     ibjjf_probabilistic_tiebreak_winner,
     ibjjf_scoreboard_winner,
+    load_v7_model_artifact,
     make_pair_row,
     match_verdict_to_candidate,
     pmf_pair_win_probs,
     poisson_binomial_pmf,
     poisson_binomial_win_probs,
+    predict_match_v7,
+    save_v7_model_artifact,
     select_verification_bursts,
 )
 from rollmetrics.video.cv_neon_hybrid import BudgetExceededError, BudgetGuard
@@ -505,4 +516,172 @@ def test_v2_enrichment_embedding_probes_multi_domain_and_pmf_blend() -> None:
         },
     )
     assert res_pmf["non_sub_score_decided"]["exact_side_acc_pct"] == 100.0
+
+
+def test_v7_heldout_leakage_guard_and_blind_state_context() -> None:
+    # Valid train_cal record passes
+    ok_recs = [{"match_id": "m_ok", "video_id": "clean_vid_1", "split": "train_cal"}]
+    assert_no_dec10_heldout_leakage(ok_recs)
+
+    # split == "heldout" raises ValueError
+    with pytest.raises(ValueError, match="split=heldout"):
+        assert_no_dec10_heldout_leakage([{"match_id": "m_bad", "video_id": "clean_vid_1", "split": "heldout"}])
+
+    # Locked heldout stream raises ValueError even if split is omitted
+    locked_vid = next(iter(DEC10_LOCKED_HELDOUT_STREAMS))
+    with pytest.raises(ValueError, match="Heldout stream leakage"):
+        assert_no_dec10_heldout_leakage([{"match_id": "m_bad2", "video_id": locked_vid, "split": "train_cal"}])
+
+    # Blind state extraction MUST ignore GT-sampled pre_score / at_score keyframes
+    state_rec = {
+        "camera_angle_bucket": "elevated_wide",
+        "video_height": 720,
+        "decoded_frames": [
+            {"t_sec": 0.0, "reason": "match_start", "state": "standing", "top_side": "none"},
+            {"t_sec": 12.0, "reason": "fx2_change_point", "state": "open_guard", "top_side": "left_athlete"},
+            # Leaked GT keyframes that MUST be dropped:
+            {"t_sec": 18.0, "reason": "pre_score", "state": "side_control", "top_side": "left_athlete"},
+            {"t_sec": 19.0, "reason": "at_score", "state": "mount", "top_side": "left_athlete"},
+            # Next blind keyframe:
+            {"t_sec": 30.0, "reason": "fx2_change_point", "state": "side_control", "top_side": "left_athlete"},
+            {"t_sec": 45.0, "reason": "quiet_interval_fill", "state": "open_guard", "top_side": "left_athlete"},
+            {"t_sec": 60.0, "reason": "fx2_change_point", "state": "standing", "top_side": "none"},
+        ],
+    }
+    match_rec = {"resolution_tier": "720p", "age_group": "kids"}
+    ctx = extract_blind_state_context(state_rec, match_rec)
+    assert ctx.is_720p == 1.0
+    assert ctx.is_kids == 1.0
+    assert ctx.is_elevated_wide == 1.0
+    assert ctx.n_guard_pulls == 1
+    assert ctx.n_escapes == 1
+    assert ctx.n_resets == 1
+    # Only the blind guard_pass at t=30.0 (not leaked 18.0 / 19.0!)
+    assert ctx.scoring_trans_times == [30.0]
+    assert ctx.guard_pull_times == [12.0]
+    assert ctx.escape_times == [45.0]
+    assert ctx.reset_times == [60.0]
+
+    # v7 feature dimensions & backward compatibility with state_context=None
+    f_zero = np.zeros(len(ADV_PEN_FEATURE_NAMES), dtype=np.float64)
+    cand = AdvPenCandidate(
+        match_id="m_v7", kind="advantage", arm_id=1, arm="right", athlete="A",
+        t_start=44.0, t_end=46.0, t_mid=45.0, duration_sec=2.0, is_student=True,
+        max_p=0.70, top3_p=0.65, n_frames=5, features=f_zero,
+    )
+    sc_none = build_v7_state_context_features(cand, None)
+    assert sc_none.shape == (len(ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES),)
+    assert np.all(sc_none == 0.0)
+
+    sc_vec = build_v7_state_context_features(cand, ctx)
+    assert sc_vec.shape == (len(ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES),)
+    # Candidate t_mid=45.0 sits right on escape at 45.0 -> near_blind_escape == 1.0
+    idx_near_esc = ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES.index("near_blind_escape")
+    assert sc_vec[idx_near_esc] == 1.0
+
+    fv7 = build_v7_cv_features(cand, probes=None, state_context=ctx)
+    expected_v7_dim = (
+        len(ADV_PEN_FEATURE_NAMES)
+        + len(ADV_PEN_V2_EXTRA_FEATURE_NAMES)
+        + len(ADV_PEN_EMB_FEATURE_NAMES)
+        + len(ADV_PEN_V7_STATE_CONTEXT_FEATURE_NAMES)
+    )
+    assert fv7.shape == (expected_v7_dim,)
+    assert expected_v7_dim == 60
+
+
+def test_v7_artifact_roundtrip_and_dec10_flat_schema_tiebreak(tmp_path: Path) -> None:
+    bf = _make_synthetic_bout_features(
+        adv_right_frames=[30, 31, 32, 33],
+        pen_left_frames=[90, 91, 92, 93],
+    )
+    rng = np.random.default_rng(101)
+    bf.arrays["r_emb"] = rng.normal(size=(len(bf.arrays["r_frame"]), 16)).astype(np.float32)
+    adv_c, pen_c = extract_adv_pen_candidates(bf, "m_rt")
+    enrich_candidates_v2(bf, adv_c, pen_c)
+
+    dim = 60
+    adv_model = PoissonBinomialCountModel(
+        weights=rng.normal(scale=0.1, size=dim),
+        bias=-0.5,
+        feat_mean=np.zeros(dim),
+        feat_std=np.ones(dim),
+        l2=4.0,
+    )
+    pen_model = PoissonBinomialCountModel(
+        weights=rng.normal(scale=0.1, size=dim),
+        bias=-1.5,
+        feat_mean=np.zeros(dim),
+        feat_std=np.ones(dim),
+        l2=6.0,
+    )
+    probes = {
+        "adv": rng.normal(scale=0.2, size=16),
+        "pen": rng.normal(scale=0.2, size=16),
+        "pts": rng.normal(scale=0.2, size=16),
+    }
+    art = V7AdvPenModelArtifact(
+        adv_model=adv_model,
+        pen_model=pen_model,
+        probes=probes,
+        use_state_context=True,
+        metadata={"trained_on": "train_cal_410"},
+    )
+    ctx = extract_blind_state_context(None, {"resolution_tier": "1080p", "age_group": "adult"})
+    pred_before = predict_match_v7(art, adv_c, pen_c, state_context=ctx)
+
+    npz_p, meta_p = save_v7_model_artifact(tmp_path / "model_v7.npz", art)
+    assert npz_p.is_file() and meta_p.is_file()
+    loaded = load_v7_model_artifact(npz_p)
+    assert loaded.use_state_context is True
+    assert loaded.metadata["trained_on"] == "train_cal_410"
+    assert loaded.metadata["adv_feature_dim"] == 60
+    pred_after = predict_match_v7(loaded, adv_c, pen_c, state_context=ctx)
+    assert pred_before[0] == pred_after[0]
+    assert pred_before[1] == pred_after[1]
+    for a, b in zip(pred_before[2], pred_after[2], strict=True):
+        assert np.allclose(a, b, atol=1e-12)
+    for a, b in zip(pred_before[3], pred_after[3], strict=True):
+        assert np.allclose(a, b, atol=1e-12)
+
+    # Dec10_Data_Pin flat record schema support in evaluate_ibjjf_tiebreak_winners
+    flat_recs = [
+        {
+            "match_id": "d1",
+            "video_id": "v1",
+            "hud_template": "ibjjf_hud",
+            "final_points_a": 2,
+            "final_points_b": 2,
+            "final_adv_a": 1,
+            "final_adv_b": 0,
+            "final_pen_a": 0,
+            "final_pen_b": 0,
+            "end_method": "advantages",
+            "winner_side": "A",
+        },
+        {
+            "match_id": "d2",
+            "video_id": "v1",
+            "hud_template": "ibjjf_hud",
+            "final_points_a": 0,
+            "final_points_b": 0,
+            "final_adv_a": 0,
+            "final_adv_b": 0,
+            "final_pen_a": 0,
+            "final_pen_b": 1,
+            "end_method": "penalties",
+            "winner_side": "A",
+        },
+    ]
+    res = evaluate_ibjjf_tiebreak_winners(
+        flat_recs,
+        pred_pts_by_id={"d1": (2, 2), "d2": (0, 0)},
+        pred_adv_by_id={"d1": (1, 0), "d2": (0, 0)},
+        pred_pen_by_id={"d1": (0, 0), "d2": (0, 1)},
+    )
+    assert res["non_sub_score_decided"]["n"] == 2
+    assert res["non_sub_score_decided"]["exact_side_acc_pct"] == 100.0
+    assert res["points_tied_decided_all"]["n"] == 2
+    assert res["points_tied_decided_all"]["exact_side_acc_pct"] == 100.0
+
 
