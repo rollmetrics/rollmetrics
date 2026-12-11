@@ -39,3 +39,7 @@ knowledge_base/versions/*/cta_curriculum.jsonl
 knowledge_base/evals/scoreboard_v2/
 knowledge_base/evals/pins/
 benchmarks/scoreboard_v2/overnight_cv_neon_v24/cache/
+
+# Overnight research API caches (never committed to public git)
+benchmarks/scoreboard_v2/overnight_sub030_goal/cache/
+benchmarks/scoreboard_v2/dec10_*/cache/
