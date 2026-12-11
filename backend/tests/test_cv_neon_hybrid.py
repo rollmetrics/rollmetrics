@@ -26,6 +26,7 @@ from rollmetrics.video.cv_neon_hybrid import (
     assert_masked_calibration_record,
     assert_masked_uri,
     assert_not_dec10_heldout,
+    build_adaptive_highfps_var_prompt,
     build_agentic_highfps_var_prompt,
     build_chunked_var_prompt,
     build_decision1_dispute_questions,
@@ -35,6 +36,7 @@ from rollmetrics.video.cv_neon_hybrid import (
     build_tier3_carbon_forensic_prompt,
     call_decision1_dispute_clip,
     collect_disputed_events_for_decision1,
+    compute_adaptive_window_budget,
     compute_chunked_var_priority,
     compute_cv_uncertainty_score,
     compute_match_score_metrics,
@@ -42,6 +44,7 @@ from rollmetrics.video.cv_neon_hybrid import (
     compute_smooth_referee_crop_box,
     compute_tier3_escalation_priority,
     compute_tier4_causal_risk_score,
+    compute_tier5_adaptive_risk_score,
     convolve_ibjjf_bernoulli_l1_median,
     deduplicate_chunked_seam_events,
     estimate_decision1_cost_usd,
@@ -52,20 +55,25 @@ from rollmetrics.video.cv_neon_hybrid import (
     fit_predict_oof_depth2_tree,
     fit_predict_oof_logistic,
     fit_predict_oof_ridge,
+    fuse_adaptive_highfps_var_with_stack,
     fuse_chunked_var_with_stack,
     fuse_cv_and_neon,
     fuse_highfps_var_with_stack,
     fuse_three_way_cv_neon_carbon,
     fuse_v5_and_neon_l1_marginal,
     load_cv_evidence,
+    merge_adaptive_var_events,
     normalize_chunk_events_to_global,
+    plan_adaptive_var_windows,
     propose_agentic_candidate_windows,
+    run_adaptive_highfps_var,
     run_agentic_highfps_var,
     run_neon_agentic_video_call,
     run_single_match_chunked_var,
     run_single_match_tier3_carbon,
     sanitize_carbon_events,
     sanitize_neon_events,
+    select_rapid_combo_windows,
     select_stratified_pilot_36,
     select_targeted_windows,
     sum_event_points,
@@ -1626,3 +1634,359 @@ def test_run_agentic_highfps_var_interactions_and_video_metadata(
     )
     assert res_ho["input_tokens"] == 16455
     assert len(deleted_files) == 3
+
+
+def test_v71_adaptive_budget_8fps_combos_and_widened_router(tmp_path: Path) -> None:
+    # 1. Normal low-scoring bout stays at 6-window / 72s budget
+    ev_norm = _sample_cv_evidence()
+    b_norm = compute_adaptive_window_budget(ev_norm, [{"timestamp_sec": 120.5, "athlete": "A", "points": 3, "confidence": 0.92}])
+    assert b_norm["is_blowout_budget"] is False
+    assert b_norm["max_windows"] == 6
+    assert b_norm["max_total_sec"] == 72.0
+
+    # 2. High-scoring blowout with 10 spread events + 18s prolonged raise expands to 14w / 168s
+    raises = [
+        CandidateRaiseCluster(
+            t_start=float(20 + i * 35),
+            t_end=float(22 + i * 35),
+            arm="left",
+            athlete="B",
+            n_frames=12,
+            strict_frames=8,
+            p_points_mean=0.80,
+            p_points_max=0.92,
+            p_adv_mean=0.02,
+            p_pen_mean=0.01,
+            p_2=0.85,
+            p_3=0.10,
+            p_4=0.05,
+            pred_pts=2,
+            v4_accepted=True,
+            v4_pts=2,
+            v4_confidence=0.95,
+        )
+        for i in range(9)
+    ]
+    # Add an 18.3s continuous prolonged raise (like chfbGb6-kEg_06468)
+    raises.append(
+        CandidateRaiseCluster(
+            t_start=360.0,
+            t_end=378.3,
+            arm="left",
+            athlete="B",
+            n_frames=110,
+            strict_frames=95,
+            p_points_mean=0.88,
+            p_points_max=0.95,
+            p_adv_mean=0.03,
+            p_pen_mean=0.01,
+            p_2=0.70,
+            p_3=0.20,
+            p_4=0.10,
+            pred_pts=2,
+            v4_accepted=True,
+            v4_pts=2,
+            v4_confidence=0.99,
+        )
+    )
+    ev_blow = CVMatchEvidence(
+        match_id="fac_cbjj_hud_blowout_01",
+        hud_template="cbjj_hud",
+        duration_sec=420.0,
+        uniform="gi",
+        cv_pts_a=0,
+        cv_pts_b=10,
+        cv_adv_a=0,
+        cv_adv_b=0,
+        cv_pen_a=0,
+        cv_pen_b=0,
+        posterior_mean_right=0.0,
+        posterior_mean_left=10.5,
+        p_zero_right=0.99,
+        p_zero_left=0.01,
+        ref_visible_pct=94.0,
+        n_episodes=32,
+        v4_transitions=[
+            {"t_sec": 21.0, "arm": "left", "pts": 2, "confidence": 0.99},
+            {"t_sec": 24.5, "arm": "left", "pts": 4, "confidence": 0.99},
+            {"t_sec": 91.0, "arm": "left", "pts": 2, "confidence": 0.98},
+            {"t_sec": 370.0, "arm": "left", "pts": 2, "confidence": 0.99},
+        ],
+        candidate_raises=raises,
+    )
+    neon_blow = [
+        {"timestamp_sec": 20.5, "athlete": "B", "points": 2, "confidence": 0.95, "referee_confirmed": True},
+        {"timestamp_sec": 24.0, "athlete": "B", "points": 4, "confidence": 0.95, "referee_confirmed": True},
+        {"timestamp_sec": 90.5, "athlete": "B", "points": 3, "confidence": 0.92, "referee_confirmed": True},
+        {"timestamp_sec": 369.5, "athlete": "B", "points": 3, "confidence": 0.92, "referee_confirmed": True},
+    ]
+    b_blow = compute_adaptive_window_budget(ev_blow, neon_blow)
+    assert b_blow["is_blowout_budget"] is True
+    assert b_blow["max_windows"] == 14
+    assert b_blow["n_prolonged_raises"] == 1
+    assert len(b_blow["windows"]) >= 9  # exceeds old 6-window cap
+    # Verify prolonged raise [360.0, 378.3] is fully covered without clipping either end
+    assert any(w["t0"] <= 360.0 and w["t1"] >= 367.0 for w in b_blow["windows"])
+    assert any(w["t0"] <= 370.0 and w["t1"] >= 378.0 for w in b_blow["windows"])
+
+    # 3. Rapid combo selection flags both the 3.5s rapid pair (21.0->24.5) and the 18.3s prolonged raise
+    combos = select_rapid_combo_windows(ev_blow, neon_blow, b_blow["windows"])
+    assert len(combos) >= 2
+    assert any(c["combo_reason"] in ("rapid_pair", "pair+prolonged") for c in combos)
+    assert any(c["combo_reason"] in ("prolonged", "pair+prolonged") for c in combos)
+
+    # 4. Widened causal blowout router boosts prolonged raises + value disagreements + long active bouts
+    pf_blow = extract_precall_cv_features(_sample_record(match_id="fac_cbjj_hud_blowout_01"), ev_blow, tmp_path)
+    base_r, _ = compute_tier4_causal_risk_score(ev_blow, pf_blow, neon_blow, (0, 10))
+    wide_r, wide_reasons = compute_tier5_adaptive_risk_score(
+        ev_blow,
+        pf_blow,
+        neon_blow,
+        (0, 10),
+        disputes=[{"dispute_kind": "agreed_val_disagree"}],
+        state_changes=[{"t_sec": 20.0, "transition_type": "sweep"}] * 3,
+    )
+    assert wide_r > base_r + 10.0
+    assert any("prolonged_raise" in r for r in wide_reasons)
+    assert any("val_disagree" in r for r in wide_reasons)
+    assert any("long_active_ep" in r for r in wide_reasons)
+
+    # 5. Merge + adaptive fusion: 8fps supersedes 5fps inside combo windows and rescues rapid chain
+    prior_evs = [{"timestamp_sec": 369.5, "athlete": "B", "points": 2, "referee_confirmed": True, "confidence": 0.90}]
+    new_8fps_evs = [
+        {"timestamp_sec": 362.0, "athlete": "B", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.96},
+        {"timestamp_sec": 368.0, "athlete": "B", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.97},
+        {"timestamp_sec": 374.5, "athlete": "B", "event_type": "back_control", "points": 4, "referee_confirmed": True, "confidence": 0.95},
+    ]
+    merged = merge_adaptive_var_events(
+        prior_evs,
+        new_8fps_evs,
+        [{"window_idx": 0, "t0": 355.0, "t1": 382.0}],
+        new_fps=8,
+        prior_fps=5,
+    )
+    assert sum_event_points(merged) == (0, 11)
+    assert all(e["var_fps"] == 8 for e in merged)
+
+    (pa_f, pb_f), _, st_f = fuse_adaptive_highfps_var_with_stack(
+        ev_blow,
+        (0, 6),
+        [{"timestamp_sec": 20.5, "athlete": "B", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.95},
+         {"timestamp_sec": 24.0, "athlete": "B", "event_type": "mount", "points": 4, "referee_confirmed": True, "confidence": 0.95}],
+        {"sanitized_events": merged, "n_all_windows": 10, "used_8fps": True, "fps": 8},
+        mode="adaptive_uncapped_combo_union",
+    )
+    assert st_f["adaptive_added"] == 3
+    assert (pa_f, pb_f) == (0, 17)
+    assert pa_f != 1 and pb_f != 1
+
+    # 6. Anti-double-count monotonicity guard: when 8fps total <= base total, never append extra points
+    (pa_m, pb_m), _, st_m = fuse_adaptive_highfps_var_with_stack(
+        ev_blow,
+        (0, 13),
+        [{"timestamp_sec": 20.5, "athlete": "B", "event_type": "sweep", "points": 2, "referee_confirmed": True, "confidence": 0.95}],
+        {"sanitized_events": merged, "n_all_windows": 10, "used_8fps": True, "fps": 8},
+        mode="adaptive_uncapped_combo_union",
+    )
+    assert st_m["adaptive_added"] == 0
+    assert (pa_m, pb_m) == (0, 13)
+
+
+def test_run_adaptive_highfps_var_reuse_and_8fps_wiring(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import rollmetrics.video.cv_neon_hybrid as mod
+
+    deleted_files: list[str] = []
+    inter_calls: list[dict[str, Any]] = []
+
+    def _fake_dl(_uri: str, dest: Path) -> Path:
+        dest.write_bytes(b"fake-masked-mp4")
+        return dest
+
+    def _fake_reel(_src: Path, dest: Path, windows: list[dict[str, Any]], _rt: Any, **kw: Any) -> dict[str, Any]:
+        fps = int(kw.get("fps", 5))
+        dest.write_bytes(b"fake-adaptive-reel")
+        return {
+            "fps": fps,
+            "width": 1280,
+            "height": 512,
+            "total_frames": 64,
+            "reel_duration_sec": 8.0,
+            "reel_bytes": 18,
+            "window_reel_map": [
+                {"window_idx": w["window_idx"], "global_t0": w["t0"], "global_t1": w["t1"], "reel_t0": 0.0, "reel_t1": 8.0, "n_frames": 64}
+                for w in windows
+            ],
+        }
+
+    class _FakeFiles:
+        def upload(self, file: str) -> dict[str, Any]:
+            assert Path(file).exists()
+            return {"name": "files/av_8fps", "uri": "https://example.invalid/files/av_8fps", "state": "ACTIVE"}
+
+        def get(self, name: str) -> dict[str, Any]:
+            return {"name": name, "uri": "https://example.invalid/files/av_8fps", "state": "ACTIVE"}
+
+        def delete(self, name: str) -> None:
+            deleted_files.append(name)
+
+    payload_json = json.dumps(
+        {
+            "events": [
+                {
+                    "window_idx": 0,
+                    "timestamp_sec": 120.5,
+                    "athlete": "A",
+                    "ref_arm": "right",
+                    "event_type": "guard_pass",
+                    "points": 3,
+                    "position_transition": "half->side",
+                    "fingers_seen": "3",
+                    "referee_confirmed": True,
+                    "is_resignal_reminder": False,
+                    "confidence": 0.96,
+                    "evidence": "3 fingers at 8fps",
+                },
+                {
+                    "window_idx": 0,
+                    "timestamp_sec": 124.2,
+                    "athlete": "A",
+                    "ref_arm": "right",
+                    "event_type": "mount",
+                    "points": 4,
+                    "position_transition": "side->mount",
+                    "fingers_seen": "4",
+                    "referee_confirmed": True,
+                    "is_resignal_reminder": False,
+                    "confidence": 0.97,
+                    "evidence": "4 fingers at 8fps",
+                },
+            ],
+            "points_a": 7,
+            "points_b": 0,
+            "audit_notes": "8fps combo split",
+        }
+    )
+
+    class _FakeInteractions:
+        def create(self, **kwargs: Any) -> dict[str, Any]:
+            inter_calls.append(kwargs)
+            return {
+                "id": "int_av_8",
+                "status": "completed",
+                "usage": {"total_input_tokens": 6000, "total_output_tokens": 3000, "total_thought_tokens": 2700},
+                "outputs": [{"type": "text", "text": payload_json}],
+            }
+
+    class _FakeClient:
+        files = _FakeFiles()
+        interactions = _FakeInteractions()
+
+    monkeypatch.setattr(mod, "download_masked_gcs_video", _fake_dl)
+    monkeypatch.setattr(mod, "render_composite_refzoom_reel_5fps", _fake_reel)
+
+    rec = _sample_record(match_id="fac_av_combo_01")
+    ev = _sample_cv_evidence()
+    # Add a rapid 3.5s combo on v4_transitions to trigger 8fps micro-zoom
+    ev.v4_transitions.append({"t_sec": 124.0, "arm": "right", "pts": 4, "confidence": 0.95})
+    ev.cv_pts_a = 10
+    hdr = extract_identity_header_from_cache(None)
+    prior_dir = tmp_path / "prior_hf5"
+    prior_dir.mkdir()
+    (prior_dir / "fac_av_combo_01.json").write_text(
+        json.dumps(
+            {
+                "match_id": "fac_av_combo_01",
+                "fps": 5,
+                "windows": [
+                    {"window_idx": 0, "t0": 115.0, "t1": 130.0},
+                    {"window_idx": 1, "t0": 175.0, "t1": 200.0},
+                ],
+                "sanitized_events": [
+                    {"timestamp_sec": 120.5, "athlete": "A", "event_type": "guard_pass", "points": 3, "referee_confirmed": True, "confidence": 0.92}
+                ],
+                "pricing_table_cost_usd": 0.10,
+                "estimated_cost_usd": 0.16,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Plan must select 8fps combo micro-zoom
+    plan = plan_adaptive_var_windows(
+        ev,
+        [{"timestamp_sec": 120.5, "athlete": "A", "points": 3, "confidence": 0.92}],
+        prior_cached=json.loads((prior_dir / "fac_av_combo_01.json").read_text(encoding="utf-8")),
+    )
+    assert plan["needs_api_call"] is True
+    assert plan["chosen_fps"] == 8
+    assert plan["plan_kind"] == "combo_8fps_only"
+
+    prompt = build_adaptive_highfps_var_prompt(
+        ev,
+        plan["target_windows"],
+        [{"window_idx": 0, "global_t0": 115.0, "global_t1": 130.0, "reel_t0": 0.0, "reel_t1": 15.0}],
+        hdr,
+        [],
+        fps=8,
+        combo_window_idxs={0},
+    )
+    assert "8 fps" in prompt and "125ms frame spacing" in prompt
+    assert "HIGH-PRIORITY RAPID-COMBO" in prompt
+
+    guard = BudgetGuard(max_budget_usd=5.0, basis="pricing_table")
+    res = run_adaptive_highfps_var(
+        rec,
+        ev,
+        hdr,
+        [{"timestamp_sec": 120.5, "athlete": "A", "points": 3, "confidence": 0.92}],
+        fx_dir=tmp_path,
+        cache_dir=tmp_path / "v71_cache",
+        prior_hf5_cache_dir=prior_dir,
+        client=_FakeClient(),
+        budget_guard=guard,
+    )
+    assert res["used_8fps"] is True
+    assert res["fps"] == 8
+    assert inter_calls[0]["input"][0]["processing"] == {"fps": 8.0, "content_layers": ["frames"]}
+    assert sum_event_points(res["sanitized_events"]) == (7, 0)
+    assert res["incremental_cost_pricing_table_usd"] > 0.0
+    assert deleted_files == ["files/av_8fps"]
+
+    # Zero-cost cache reuse on a calm match with no delta and no combo
+    ev_calm = _sample_cv_evidence()
+    rec_calm = _sample_record(match_id="fac_av_calm_01")
+    (prior_dir / "fac_av_calm_01.json").write_text(
+        json.dumps(
+            {
+                "match_id": "fac_av_calm_01",
+                "fps": 5,
+                "windows": [{"window_idx": 0, "t0": 115.0, "t1": 126.0}],
+                "sanitized_events": [{"timestamp_sec": 120.5, "athlete": "A", "points": 3, "referee_confirmed": True, "confidence": 0.92}],
+                "pricing_table_cost_usd": 0.10,
+                "estimated_cost_usd": 0.16,
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_reuse = run_adaptive_highfps_var(
+        rec_calm,
+        ev_calm,
+        hdr,
+        [{"timestamp_sec": 120.5, "athlete": "A", "points": 3, "confidence": 0.92}],
+        fx_dir=tmp_path,
+        cache_dir=tmp_path / "v71_cache",
+        prior_hf5_cache_dir=prior_dir,
+        client=_FakeClient(),
+        budget_guard=guard,
+    )
+    assert res_reuse["reused_prior_cache"] is True
+    assert res_reuse["incremental_cost_pricing_table_usd"] == 0.0
+    assert len(inter_calls) == 1  # zero extra API calls!
+
+    # Pricing-table budget circuit breaker blocks when cap is reached
+    tight_guard = BudgetGuard(max_budget_usd=0.05, basis="pricing_table")
+    tight_guard.spent_pricing_table_usd = 0.04
+    with pytest.raises(BudgetExceededError, match="pricing_table"):
+        tight_guard.check_can_spend(reserve_usd=0.02)

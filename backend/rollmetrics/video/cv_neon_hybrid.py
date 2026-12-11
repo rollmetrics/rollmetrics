@@ -253,8 +253,9 @@ class BudgetExceededError(RuntimeError):
 class BudgetGuard:
     """Thread-safe hard USD budget circuit breaker across concurrent workers."""
 
-    def __init__(self, max_budget_usd: float = 25.0) -> None:
+    def __init__(self, max_budget_usd: float = 25.0, *, basis: str = "conservative") -> None:
         self.max_budget_usd = max(0.0, float(max_budget_usd))
+        self.basis = basis if basis in ("conservative", "pricing_table") else "conservative"
         self._lock = threading.Lock()
         self.spent_conservative_usd: float = 0.0
         self.spent_pricing_table_usd: float = 0.0
@@ -265,9 +266,14 @@ class BudgetGuard:
 
     def check_can_spend(self, reserve_usd: float = 0.0) -> None:
         with self._lock:
-            if self.spent_conservative_usd + max(0.0, reserve_usd) >= self.max_budget_usd:
+            spent = (
+                self.spent_pricing_table_usd
+                if self.basis == "pricing_table"
+                else self.spent_conservative_usd
+            )
+            if spent + max(0.0, reserve_usd) >= self.max_budget_usd:
                 raise BudgetExceededError(
-                    f"Budget circuit breaker tripped: spent=${self.spent_conservative_usd:.4f} "
+                    f"Budget circuit breaker tripped ({self.basis}): spent=${spent:.4f} "
                     f"+ reserve=${reserve_usd:.4f} >= cap=${self.max_budget_usd:.2f}"
                 )
 
@@ -4800,8 +4806,23 @@ def propose_agentic_candidate_windows(
         cands.append((3.4 + float(ce.get("confidence", 0.5)), float(ce["timestamp_sec"]), "carbon"))
     for cl in cv_ev.candidate_raises:
         if cl.p_points_max >= 0.25:
-            t_mid = 0.5 * (cl.t_start + cl.t_end)
-            cands.append((1.8 + 2.0 * float(cl.p_points_max), t_mid, "fx2"))
+            span = float(cl.t_end) - float(cl.t_start)
+            if span >= 4.0:
+                # Tile prolonged referee raises (e.g. 6s to 18s continuous multi-move chains)
+                # so neither end of the finger sequence is clipped by a single midpoint window.
+                step = max(8.0, max_window_sec - pre_sec - post_sec + 4.0)
+                t_cur = float(cl.t_start) + 2.0
+                t_last = max(t_cur, float(cl.t_end) - 2.0)
+                sub_anchors = 0
+                while t_cur <= t_last + 1e-6 and sub_anchors < 4:
+                    cands.append((2.4 + 2.2 * float(cl.p_points_max), t_cur, "fx2_prolonged"))
+                    t_cur += step
+                    sub_anchors += 1
+                if sub_anchors == 0 or (t_last - (t_cur - step)) > 3.0:
+                    cands.append((2.4 + 2.2 * float(cl.p_points_max), t_last, "fx2_prolonged"))
+            else:
+                t_mid = 0.5 * (cl.t_start + cl.t_end)
+                cands.append((1.8 + 2.0 * float(cl.p_points_max), t_mid, "fx2"))
     for sc in state_changes or []:
         tt = str(sc.get("transition_type") or "").strip().lower()
         to_st = str(sc.get("to_state") or "").strip().lower()
@@ -5573,3 +5594,850 @@ def fuse_highfps_var_with_stack(
         return (pa, pb), clean, {"highfps_union_added": added, **sup}
 
     raise ValueError(f"Unknown high-FPS VAR fusion mode: {mode}")
+
+
+# =============================================================================
+# Dec10 v7.1 Intelligent Adaptive Sampling VAR (Uncapped 6->14w + 8fps Combos)
+# =============================================================================
+
+
+def compute_adaptive_window_budget(
+    cv_ev: CVMatchEvidence,
+    neon_events: list[dict[str, Any]],
+    carbon_events: list[dict[str, Any]] | None = None,
+    state_changes: list[dict[str, Any]] | None = None,
+    *,
+    normal_max_windows: int = 6,
+    normal_max_total_sec: float = 72.0,
+    blowout_max_windows: int = 14,
+    blowout_max_total_sec: float = 168.0,
+) -> dict[str, Any]:
+    """Determines strictly causal adaptive window budget (normal 6w/72s vs blowout 14w/168s).
+
+    Uses ONLY blind CV + Tier-2 Neon (+ optional cached Carbon/state_changes) signals.
+    Expands dynamically to `blowout_max_windows` when `max(cv_total_pts, l2_total_pts) >= 8`,
+    or `n_candidate_bursts >= 5`, or any prolonged scoring raise (`dur >= 5.0s, p_max >= 0.50`)
+    is observed.
+    """
+    cv_tot = int(cv_ev.cv_pts_a) + int(cv_ev.cv_pts_b)
+    na, nb = sum_event_points(neon_events)
+    l2_tot = na + nb
+    max_cv_l2 = max(cv_tot, l2_tot)
+
+    prolonged_raises = [
+        cl
+        for cl in cv_ev.candidate_raises
+        if (float(cl.t_end) - float(cl.t_start)) >= 5.0 and float(cl.p_points_max) >= 0.50
+    ]
+    probe_windows = propose_agentic_candidate_windows(
+        cv_ev,
+        neon_events,
+        carbon_events=carbon_events,
+        state_changes=state_changes,
+        max_windows=blowout_max_windows,
+        max_total_sec=blowout_max_total_sec,
+    )
+    n_bursts = len(probe_windows)
+    is_blowout = (max_cv_l2 >= 8) or (n_bursts >= 5) or (len(prolonged_raises) >= 1)
+    if is_blowout:
+        windows = probe_windows
+        max_w = blowout_max_windows
+        max_s = blowout_max_total_sec
+    else:
+        windows = propose_agentic_candidate_windows(
+            cv_ev,
+            neon_events,
+            carbon_events=carbon_events,
+            state_changes=state_changes,
+            max_windows=normal_max_windows,
+            max_total_sec=normal_max_total_sec,
+        )
+        max_w = normal_max_windows
+        max_s = normal_max_total_sec
+
+    return {
+        "is_blowout_budget": is_blowout,
+        "max_windows": max_w,
+        "max_total_sec": max_s,
+        "max_cv_l2_pts": max_cv_l2,
+        "n_candidate_bursts": n_bursts,
+        "n_prolonged_raises": len(prolonged_raises),
+        "max_prolonged_raise_sec": round(
+            max(((float(c.t_end) - float(c.t_start)) for c in prolonged_raises), default=0.0), 2
+        ),
+        "windows": windows,
+    }
+
+
+def select_rapid_combo_windows(
+    cv_ev: CVMatchEvidence,
+    neon_events: list[dict[str, Any]],
+    windows: list[dict[str, Any]],
+    carbon_events: list[dict[str, Any]] | None = None,
+    *,
+    min_gap_sec: float = 1.5,
+    max_gap_sec: float = 8.0,
+    prolonged_raise_sec: float = 5.0,
+    max_combo_windows: int = 5,
+) -> list[dict[str, Any]]:
+    """Identifies candidate windows needing 8fps micro-zoom for rapid combos or prolonged raises.
+
+    Strictly causal: triggers when either (a) >= 2 distinct same-source scoring bursts
+    (`v5/v7`, `neon`, `carbon`) are separated by `[min_gap_sec, max_gap_sec]` (`< 8s` apart),
+    or (b) a prolonged scoring raise (`dur >= prolonged_raise_sec`, `p_points_max >= 0.50`)
+    overlaps the window.
+    """
+    src_lists = [
+        sorted(
+            float(tr["t_sec"])
+            for tr in cv_ev.v4_transitions
+            if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES
+        ),
+        sorted(float(ne["timestamp_sec"]) for ne in neon_events),
+        sorted(float(ce["timestamp_sec"]) for ce in (carbon_events or [])),
+    ]
+    rapid_pairs: list[tuple[float, float]] = []
+    for ts_list in src_lists:
+        for i in range(len(ts_list) - 1):
+            dt = ts_list[i + 1] - ts_list[i]
+            if min_gap_sec <= dt <= max_gap_sec:
+                rapid_pairs.append((ts_list[i], ts_list[i + 1]))
+
+    prolonged_spans = [
+        (float(cl.t_start), float(cl.t_end))
+        for cl in cv_ev.candidate_raises
+        if (float(cl.t_end) - float(cl.t_start)) >= prolonged_raise_sec
+        and float(cl.p_points_max) >= 0.50
+    ]
+
+    flagged: list[dict[str, Any]] = []
+    for w in windows:
+        t0, t1 = float(w["t0"]), float(w["t1"])
+        has_pair = any(a <= t1 and b >= t0 for a, b in rapid_pairs)
+        has_prol = any(a <= t1 and b >= t0 for a, b in prolonged_spans)
+        if has_pair or has_prol:
+            reason = "pair+prolonged" if (has_pair and has_prol) else ("prolonged" if has_prol else "rapid_pair")
+            flagged.append({**w, "combo_reason": reason})
+
+    if len(flagged) > max_combo_windows:
+        flagged.sort(key=lambda w: -float(w.get("priority", 0.0)))
+        flagged = sorted(flagged[:max_combo_windows], key=lambda w: float(w["t0"]))
+    return flagged
+
+
+def compute_tier5_adaptive_risk_score(
+    cv_ev: CVMatchEvidence,
+    precall_features: PreCallCVFeatures,
+    neon_sanitized_events: list[dict[str, Any]],
+    t3_pts: tuple[int, int],
+    *,
+    disputes: list[dict[str, Any]] | None = None,
+    trajectory: Any | None = None,
+    state_changes: list[dict[str, Any]] | None = None,
+) -> tuple[float, list[str]]:
+    """Widened strictly causal Tier-5 blowout escalation router (zero ground-truth access).
+
+    Extends `compute_tier4_causal_risk_score` with blind blowout under-count indicators:
+    prolonged continuous referee arm raises (`>= 5s` / `>= 10s`), CV vs L2 agreed point-value
+    disagreements (`+4` vs `+2`), high raise-episode volume on long active matches, unmatched
+    CV raise surplus vs L2 event count, and fast-paced active bouts with scoring state changes.
+    """
+    base_risk, reasons = compute_tier4_causal_risk_score(
+        cv_ev, precall_features, neon_sanitized_events, t3_pts, trajectory
+    )
+    reasons = list(reasons)
+    cv_tot = int(cv_ev.cv_pts_a) + int(cv_ev.cv_pts_b)
+    na, nb = sum_event_points(neon_sanitized_events)
+    max_cv_l2 = max(cv_tot, na + nb)
+
+    prolonged = [
+        cl
+        for cl in cv_ev.candidate_raises
+        if (float(cl.t_end) - float(cl.t_start)) >= 5.0 and float(cl.p_points_max) >= 0.50
+    ]
+    max_prol_dur = max(((float(c.t_end) - float(c.t_start)) for c in prolonged), default=0.0)
+    n_val_dis = sum(1 for d in (disputes or []) if d.get("dispute_kind") == "agreed_val_disagree")
+    n_fx2_25 = sum(1 for c in cv_ev.candidate_raises if float(c.p_points_max) >= 0.25)
+    raise_gap = max(0, n_fx2_25 - len(neon_sanitized_events))
+    dur_min = max(float(cv_ev.duration_sec) / 60.0, 1.0)
+    ppm = float(max_cv_l2) / dur_min
+    n_sc_score = sum(
+        1
+        for s in (state_changes or [])
+        if str(s.get("transition_type") or "").strip().lower() in _SCORING_STATE_TRANSITIONS
+    )
+
+    extra = 0.0
+    if max_cv_l2 >= 6 and max_prol_dur >= 5.0:
+        extra += 2.5
+        reasons.append(f"prolonged_raise({max_prol_dur:.1f}s)")
+    if max_cv_l2 >= 6 and max_prol_dur >= 10.0:
+        extra += 1.5
+        reasons.append("mega_prolonged_raise")
+    if max_cv_l2 >= 6 and n_val_dis >= 1:
+        extra += 2.8
+        reasons.append(f"val_disagree({n_val_dis})")
+    if max_cv_l2 >= 6 and cv_ev.n_episodes >= 25 and float(cv_ev.duration_sec) >= 300.0:
+        extra += 2.0
+        reasons.append(f"long_active_ep({cv_ev.n_episodes})")
+    if max_cv_l2 >= 6 and raise_gap >= 1:
+        extra += 0.75 * float(min(raise_gap, 4))
+        reasons.append(f"raise_surplus({raise_gap})")
+    if max_cv_l2 >= 7 and ppm >= 2.0 and n_sc_score >= 3:
+        extra += 2.0
+        reasons.append(f"fast_pace_states({ppm:.1f}ppm)")
+
+    return round(base_risk + extra, 4), reasons
+
+
+def build_adaptive_highfps_var_prompt(
+    cv_ev: CVMatchEvidence,
+    windows: list[dict[str, Any]],
+    window_reel_map: list[dict[str, Any]],
+    identity_header: dict[str, str],
+    neon_events: list[dict[str, Any]],
+    carbon_events: list[dict[str, Any]] | None = None,
+    *,
+    fps: int = 5,
+    combo_window_idxs: set[int] | None = None,
+) -> str:
+    """Builds the adaptive 5fps/8fps composite referee-zoom prompt with prolonged-raise combo focus."""
+    base_prompt = build_agentic_highfps_var_prompt(
+        cv_ev,
+        windows,
+        window_reel_map,
+        identity_header,
+        neon_events,
+        carbon_events=carbon_events,
+        fps=fps,
+    )
+    frame_ms = round(1000.0 / max(1, int(fps)))
+    combo_note = ""
+    if combo_window_idxs:
+        tags = ", ".join(f"W{i}" for i in sorted(combo_window_idxs))
+        combo_note = (
+            f"\nHIGH-PRIORITY RAPID-COMBO / PROLONGED-RAISE WINDOWS ({tags}, {frame_ms}ms spacing):\n"
+            "- In these flagged windows, the referee holds their arm up for >=5s or flashes consecutive "
+            "scoring signals <8s apart (such as +2 sweep -> +3 pass -> +4 mount -> +4 back_control).\n"
+            "- Inspect EVERY frame across the entire raised-arm duration on the LEFT zoomed panel: if "
+            "the referee's finger count changes (2->3, 2->4, 3->4) or drops briefly for 0.2s-0.6s and "
+            "re-raises for a new stabilized position (e.g. mount to back control +4 -> +4), emit EACH "
+            "distinct scoring transition as its own chronological event!\n"
+        )
+    return base_prompt.replace("200ms frame spacing", f"{frame_ms}ms frame spacing") + combo_note
+
+
+def merge_adaptive_var_events(
+    prior_events: list[dict[str, Any]],
+    new_events: list[dict[str, Any]],
+    new_windows: list[dict[str, Any]],
+    *,
+    new_fps: int = 5,
+    prior_fps: int = 5,
+    dedup_window_sec: float = 3.5,
+) -> list[dict[str, Any]]:
+    """Merges cached 5fps VAR events with incremental uncapped/8fps VAR events cleanly.
+
+    Inside any window re-inspected at strictly higher fps (`new_fps > prior_fps`), the
+    higher-fps micro-zoom events supersede prior lower-fps events for that window so rapid
+    combo splits (`+3` -> `+3, +4`) are preserved without echo duplication. Outside upgraded
+    windows, prior cached events are preserved untouched and newly unlocked delta events are
+    appended with same-athlete identical-point deduplication.
+    """
+    supersede_spans = (
+        [(float(w["t0"]) - 1.0, float(w["t1"]) + 1.0) for w in new_windows]
+        if int(new_fps) > int(prior_fps)
+        else []
+    )
+    kept: list[dict[str, Any]] = []
+    for pe in prior_events:
+        ts = float(pe.get("timestamp_sec", 0.0))
+        if any(a <= ts <= b for a, b in supersede_spans):
+            continue
+        kept.append({**pe, "var_fps": int(pe.get("var_fps") or prior_fps)})
+
+    for ne in new_events:
+        ts = float(ne.get("timestamp_sec", 0.0))
+        ath = str(ne.get("athlete") or "").upper()
+        pts = int(ne.get("points", 0) or 0)
+        dup_idx: int | None = None
+        for i, ke in enumerate(kept):
+            if str(ke.get("athlete") or "").upper() != ath:
+                continue
+            dt = abs(float(ke.get("timestamp_sec", 0.0)) - ts)
+            if dt <= dedup_window_sec and int(ke.get("points", 0) or 0) == pts:
+                dup_idx = i
+                break
+        tagged = {**ne, "var_fps": int(new_fps)}
+        if dup_idx is not None:
+            if float(ne.get("confidence", 0.0)) >= float(kept[dup_idx].get("confidence", 0.0)):
+                kept[dup_idx] = tagged
+        else:
+            kept.append(tagged)
+
+    kept.sort(key=lambda e: (float(e.get("timestamp_sec", 0.0)), -int(e.get("points", 0))))
+    return kept
+
+
+def plan_adaptive_var_windows(
+    cv_ev: CVMatchEvidence,
+    neon_events: list[dict[str, Any]],
+    *,
+    carbon_events: list[dict[str, Any]] | None = None,
+    state_changes: list[dict[str, Any]] | None = None,
+    prior_cached: dict[str, Any] | None = None,
+    base_fps: int = 5,
+    combo_fps: int = 8,
+    max_8fps_total_sec: float = 90.0,
+) -> dict[str, Any]:
+    """Plans zero-waste incremental adaptive windows and target FPS (5fps vs 8fps) for one match."""
+    budget = compute_adaptive_window_budget(
+        cv_ev, neon_events, carbon_events=carbon_events, state_changes=state_changes
+    )
+    all_windows: list[dict[str, Any]] = list(budget["windows"])
+    combo_windows = select_rapid_combo_windows(
+        cv_ev, neon_events, all_windows, carbon_events=carbon_events
+    )
+    combo_orig_idxs = {int(w["window_idx"]) for w in combo_windows}
+    prior_wins = list((prior_cached or {}).get("windows") or [])
+
+    delta_windows = [
+        w
+        for w in all_windows
+        if not any(
+            float(cw["t0"]) - 2.0 <= 0.5 * (float(w["t0"]) + float(w["t1"])) <= float(cw["t1"]) + 2.0
+            for cw in prior_wins
+        )
+    ]
+
+    if prior_cached is None:
+        target_windows = all_windows
+        plan_kind = "new_uncapped" if budget["is_blowout_budget"] else "new_standard"
+    elif (budget["max_cv_l2_pts"] >= 10 or budget["n_prolonged_raises"] >= 1) and (
+        delta_windows or combo_windows
+    ):
+        t_ids = {int(w["window_idx"]) for w in delta_windows} | combo_orig_idxs
+        target_windows = [w for w in all_windows if int(w["window_idx"]) in t_ids]
+        if delta_windows and combo_windows:
+            plan_kind = "delta_plus_8fps"
+        elif combo_windows:
+            plan_kind = "combo_8fps_only"
+        else:
+            plan_kind = "delta_uncapped_only"
+    else:
+        target_windows = []
+        plan_kind = "reuse_prior_cache"
+
+    # Re-index target windows 0..k-1 while tracking which ones are combo windows
+    reindexed: list[dict[str, Any]] = []
+    target_combo_idxs: set[int] = set()
+    for w in target_windows:
+        new_i = len(reindexed)
+        if int(w["window_idx"]) in combo_orig_idxs:
+            target_combo_idxs.add(new_i)
+        reindexed.append({**w, "window_idx": new_i})
+
+    tot_sec = round(sum(float(w["t1"]) - float(w["t0"]) for w in reindexed), 2)
+    chosen_fps = (
+        int(combo_fps)
+        if (target_combo_idxs and tot_sec <= float(max_8fps_total_sec))
+        else int(base_fps)
+    )
+    return {
+        "plan_kind": plan_kind,
+        "budget": budget,
+        "all_windows": all_windows,
+        "target_windows": reindexed,
+        "target_combo_idxs": sorted(target_combo_idxs),
+        "n_delta_windows": len(delta_windows),
+        "n_combo_windows": len(combo_windows),
+        "target_total_sec": tot_sec,
+        "chosen_fps": chosen_fps if reindexed else int((prior_cached or {}).get("fps") or base_fps),
+        "needs_api_call": len(reindexed) > 0,
+    }
+
+
+def run_adaptive_highfps_var(
+    record: dict[str, Any],
+    cv_ev: CVMatchEvidence,
+    identity_header: dict[str, str],
+    neon_events: list[dict[str, Any]],
+    *,
+    fx_dir: Path,
+    cache_dir: Path,
+    client: Any,
+    prior_hf5_cache_dir: Path | None = None,
+    carbon_events: list[dict[str, Any]] | None = None,
+    state_changes: list[dict[str, Any]] | None = None,
+    model: str = "gemini-4-neon",
+    base_fps: int = 5,
+    combo_fps: int = 8,
+    media_resolution: str = "medium",
+    thinking_level: str = "high",
+    service_tier: str = "standard",
+    budget_guard: BudgetGuard | None = None,
+    sample_frame_path: Path | None = None,
+    force_refresh: bool = False,
+    allow_heldout: bool = False,
+) -> dict[str, Any]:
+    """Runs Dec10 v7.1 Intelligent Adaptive Sampling VAR (uncapped 6->14w + 8fps rapid combos).
+
+    Reuses `prior_hf5_cache_dir` so API spend goes strictly to newly unlocked blowout windows
+    and 8fps micro-zoom rapid-combo windows. Enforces strict masked-video zero-leakage and
+    cleanup in `finally:`.
+    """
+    if allow_heldout:
+        if record.get("leakage_check_passed") is not True:
+            raise ValueError(
+                f"Zero-leakage violation: leakage_check_passed is not True for {record.get('match_id')}."
+            )
+        safe_uri = assert_masked_uri(str(record.get("gcs_masked_uri") or ""))
+        if not safe_uri.startswith("gs://"):
+            raise ValueError(f"Expected gs:// masked URI, got {safe_uri!r}.")
+    else:
+        assert_not_dec10_heldout(record)
+        safe_uri = assert_masked_calibration_record(record)
+
+    match_id = str(record["match_id"])
+    cache_path = cache_dir / f"{match_id}.json"
+    if cache_path.is_file() and not force_refresh:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        cached["from_cache"] = True
+        return cached
+
+    prior_cached: dict[str, Any] | None = None
+    if prior_hf5_cache_dir is not None:
+        pp = prior_hf5_cache_dir / f"{match_id}.json"
+        if pp.is_file():
+            prior_cached = json.loads(pp.read_text(encoding="utf-8"))
+
+    plan = plan_adaptive_var_windows(
+        cv_ev,
+        neon_events,
+        carbon_events=carbon_events,
+        state_changes=state_changes,
+        prior_cached=prior_cached,
+        base_fps=base_fps,
+        combo_fps=combo_fps,
+    )
+
+    if not plan["needs_api_call"] and prior_cached is not None:
+        reused = {
+            **prior_cached,
+            "mode": "adaptive_highfps_var_v71",
+            "plan_kind": plan["plan_kind"],
+            "is_blowout_budget": bool(plan["budget"]["is_blowout_budget"]),
+            "n_all_windows": len(plan["all_windows"]),
+            "used_8fps": False,
+            "incremental_cost_pricing_table_usd": 0.0,
+            "incremental_cost_conservative_usd": 0.0,
+            "reused_prior_cache": True,
+            "from_cache": False,
+        }
+        _atomic_write_json(cache_path, reused)
+        return reused
+
+    chosen_fps = int(plan["chosen_fps"])
+    target_windows = list(plan["target_windows"])
+    combo_idxs = set(plan["target_combo_idxs"])
+    if budget_guard is not None:
+        reserve = 0.09 if (service_tier or "").strip().lower() == "flex" else 0.16
+        budget_guard.check_can_spend(reserve_usd=reserve)
+
+    ref_tracks = load_fx2_referee_boxes(match_id, fx_dir)
+    t_match0 = time.perf_counter()
+
+    with tempfile.TemporaryDirectory(prefix=f"rm_avar_{match_id[:12]}_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        raw_dl_path = tmp_dir / "masked_src.mp4"
+        reel_path = tmp_dir / f"composite_{chosen_fps}fps_noaudio.mp4"
+        up_name = ""
+        try:
+            download_masked_gcs_video(safe_uri, raw_dl_path)
+            reel_meta = render_composite_refzoom_reel_5fps(
+                raw_dl_path,
+                reel_path,
+                target_windows,
+                ref_tracks,
+                fps=chosen_fps,
+                save_sample_frame_path=sample_frame_path,
+            )
+            with contextlib.suppress(OSError):
+                raw_dl_path.unlink()
+
+            prompt = build_adaptive_highfps_var_prompt(
+                cv_ev,
+                target_windows,
+                reel_meta["window_reel_map"],
+                identity_header,
+                neon_events,
+                carbon_events=carbon_events,
+                fps=chosen_fps,
+                combo_window_idxs=combo_idxs,
+            )
+
+            t_api0 = time.perf_counter()
+            uploaded = _upload_wait_active(client, reel_path)
+            up_name = uploaded.get("name") if isinstance(uploaded, dict) else getattr(uploaded, "name", "")
+            up_uri = uploaded.get("uri") if isinstance(uploaded, dict) else getattr(uploaded, "uri", "")
+
+            req_tier = (service_tier or "standard").strip().lower()
+            actual_tier = req_tier if req_tier in ("flex", "priority") else "standard"
+
+            video_input: dict[str, Any] = {
+                "type": "video",
+                "uri": up_uri,
+                "mime_type": "video/mp4",
+                "processing": {"fps": float(chosen_fps), "content_layers": ["frames"]},
+                "resolution": (media_resolution or "medium").strip().lower(),
+            }
+            kwargs: dict[str, Any] = {
+                "model": model,
+                "input": [video_input, {"type": "text", "text": prompt}],
+                "generation_config": {
+                    "temperature": 0.1,
+                    "thinking_level": (thinking_level or "high").strip().lower(),
+                },
+                "response_format": {
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": HIGHFPS_VAR_RESPONSE_SCHEMA,
+                },
+                "background": True,
+            }
+            if actual_tier in ("flex", "priority"):
+                kwargs["service_tier"] = actual_tier
+
+            def _submit_and_poll(call_kw: dict[str, Any], poll_timeout_s: float) -> Any:
+                inter = _call_with_retries(lambda: client.interactions.create(**call_kw))
+                st = str(_interaction_field(inter, "status") or "").strip().lower()
+                cur_id = str(_interaction_field(inter, "id") or "").strip()
+                dl = time.monotonic() + poll_timeout_s
+                while st and st != "completed" and cur_id:
+                    if st in _TERMINAL_POLL_STATUSES:
+                        raise RuntimeError(f"Adaptive VAR interaction {cur_id} terminated status={st}")
+                    if time.monotonic() >= dl:
+                        raise TimeoutError(f"Adaptive VAR interaction {cur_id} timed out")
+                    time.sleep(3.0)
+                    inter = _call_with_retries(lambda _id=cur_id: client.interactions.get(id=_id))
+                    st = str(_interaction_field(inter, "status") or "").strip().lower()
+                return inter
+
+            try:
+                poll_s = 150.0 if actual_tier == "flex" else 600.0
+                interaction = _submit_and_poll(kwargs, poll_s)
+            except Exception as exc:
+                if actual_tier == "flex":
+                    logger.warning(
+                        "Adaptive VAR flex tier failed/timed out on %s (%s); retrying on standard.",
+                        match_id,
+                        exc,
+                    )
+                    std_kwargs = {k: v for k, v in kwargs.items() if k != "service_tier"}
+                    actual_tier = "standard"
+                    interaction = _submit_and_poll(std_kwargs, 600.0)
+                else:
+                    raise
+
+            api_latency_ms = round((time.perf_counter() - t_api0) * 1000.0, 2)
+            raw_text = extract_interaction_text(interaction)
+            in_tok, out_tok, th_tok = extract_interaction_usage(interaction)
+            parsed = parse_json_lenient(raw_text)
+            new_sanitized = sanitize_carbon_events(parsed, cv_ev.duration_sec)
+
+            if budget_guard is not None:
+                costs = budget_guard.record_usage(model, in_tok, out_tok, th_tok, service_tier=actual_tier)
+            else:
+                pr = get_model_pricing(model)
+                mult = 0.5 if actual_tier in ("flex", "deferred") else 1.0
+                costs = {
+                    "estimated_cost_usd": estimate_gemini_cost_usd(model, in_tok, out_tok, actual_tier),
+                    "pricing_table_cost_usd": round(
+                        mult
+                        * (
+                            (in_tok / 1_000_000.0) * pr.input_usd_per_1m_tokens
+                            + (out_tok / 1_000_000.0) * pr.output_usd_per_1m_tokens
+                        ),
+                        6,
+                    ),
+                }
+
+            prior_evs = list((prior_cached or {}).get("sanitized_events") or [])
+            prior_fps = int((prior_cached or {}).get("fps") or base_fps)
+            merged_events = (
+                merge_adaptive_var_events(
+                    prior_evs,
+                    new_sanitized,
+                    target_windows,
+                    new_fps=chosen_fps,
+                    prior_fps=prior_fps,
+                )
+                if prior_cached is not None
+                else [{**e, "var_fps": chosen_fps} for e in new_sanitized]
+            )
+
+            prior_tbl = float((prior_cached or {}).get("pricing_table_cost_usd", 0.0))
+            prior_cons = float((prior_cached or {}).get("estimated_cost_usd", 0.0))
+            result = {
+                "match_id": match_id,
+                "mode": "adaptive_highfps_var_v71",
+                "plan_kind": plan["plan_kind"],
+                "gcs_masked_uri": safe_uri,
+                "model": model,
+                "fps": chosen_fps,
+                "used_8fps": chosen_fps >= int(combo_fps),
+                "is_blowout_budget": bool(plan["budget"]["is_blowout_budget"]),
+                "n_all_windows": len(plan["all_windows"]),
+                "n_target_windows": len(target_windows),
+                "target_combo_idxs": sorted(combo_idxs),
+                "media_resolution": (media_resolution or "medium").strip().lower(),
+                "thinking_level": (thinking_level or "high").strip().lower(),
+                "service_tier": actual_tier,
+                "windows": plan["all_windows"],
+                "target_windows": target_windows,
+                "reel_meta": reel_meta,
+                "identity_header": identity_header,
+                "latency_ms": round((time.perf_counter() - t_match0) * 1000.0, 2),
+                "api_latency_ms": api_latency_ms,
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "thought_tokens": th_tok,
+                "incremental_cost_conservative_usd": costs["estimated_cost_usd"],
+                "incremental_cost_pricing_table_usd": costs["pricing_table_cost_usd"],
+                "estimated_cost_usd": round(prior_cons + costs["estimated_cost_usd"], 6),
+                "pricing_table_cost_usd": round(prior_tbl + costs["pricing_table_cost_usd"], 6),
+                "raw_parsed": parsed,
+                "new_sanitized_events": new_sanitized,
+                "sanitized_events": merged_events,
+                "reused_prior_cache": prior_cached is not None,
+                "from_cache": False,
+            }
+            _atomic_write_json(cache_path, result)
+            return result
+        finally:
+            if up_name:
+                with contextlib.suppress(Exception):
+                    client.files.delete(name=up_name)
+            for p in (raw_dl_path, reel_path):
+                with contextlib.suppress(OSError):
+                    if p.exists():
+                        p.unlink()
+
+
+def fuse_adaptive_highfps_var_with_stack(
+    cv_ev: CVMatchEvidence,
+    base_pts: tuple[int, int],
+    base_events: list[dict[str, Any]],
+    adaptive_var_result: dict[str, Any],
+    trajectory: Any | None = None,
+    *,
+    mode: str = "adaptive_uncapped_combo_union",
+    chunked_events: list[dict[str, Any]] | None = None,
+    arb_config: EventArbitrationConfig | None = None,
+    union_window_sec: float = 8.0,
+) -> tuple[tuple[int, int], list[dict[str, Any]], dict[str, int]]:
+    """Fuses Dec10 v7.1 adaptive 5-8fps uncapped VAR events onto a base stack under IBJJF legality.
+
+    Modes:
+    - All modes from `fuse_highfps_var_with_stack` (`noop_keep_base`, `highfps_dual_var_combo_rescue`,
+      `highfps_leader_or_cv_combo_union`, `highfps_layer2a_sg`, `highfps_direct`, etc.).
+    - `adaptive_uncapped_combo_union`: starts from `highfps_dual_var_combo_rescue` and additionally
+      appends high-confidence (`>= 0.92`, `referee_confirmed`) events discovered by `8 fps` micro-zoom
+      or uncapped blowout reels (`n_all_windows >= 7`) on an active scoring athlete (`base_pts[ath] >= 6`),
+      preserving distinct rapid combo chains (`> 1.5s` apart or inside an 8fps prolonged raise).
+    - `adaptive_uncapped_or_new_blowout_union`: extends `adaptive_uncapped_combo_union` to newly
+      escalated matches without 2fps chunks (`not chunked_events`) when `8 fps` or uncapped `5 fps`
+      detects high-confidence (`>= 0.92`) referee-confirmed events on an active scorer (`base_pts[ath] >= 4`).
+    - `adaptive_direct_uncapped_blowout`: adopts `highfps_layer2a_sg` directly on uncapped blowout
+      matches (`n_all_windows >= 7` or `used_8fps`) when adaptive VAR recovers strictly more points
+      (`hf_tot > base_tot` and `hf_tot >= 10`), else falls back to `highfps_dual_var_combo_rescue`.
+    - `adaptive_direct_if_7plus_windows`: directly adopts `highfps_direct` + state graph when
+      `n_all_windows >= 7`, else falls back to `highfps_dual_var_combo_rescue`.
+    """
+    hf_events = list(adaptive_var_result.get("sanitized_events") or [])
+    n_all_w = int(adaptive_var_result.get("n_all_windows") or len(adaptive_var_result.get("windows") or []))
+    used_8fps = bool(adaptive_var_result.get("used_8fps", False))
+
+    if mode in (
+        "noop_keep_base",
+        "highfps_dual_var_combo_rescue",
+        "highfps_leader_or_cv_combo_union",
+        "highfps_union_combo_all_active",
+        "highfps_blowout_upgrade_or_veto",
+        "highfps_layer2a_sg",
+        "highfps_direct",
+    ):
+        return fuse_highfps_var_with_stack(
+            cv_ev,
+            base_pts,
+            base_events,
+            hf_events,
+            trajectory,
+            mode=mode,
+            chunked_events=chunked_events,
+            arb_config=arb_config,
+            union_window_sec=union_window_sec,
+        )
+
+    if mode in ("adaptive_uncapped_combo_union", "adaptive_uncapped_or_new_blowout_union"):
+        # Step 1: Apply proven zero-regression dual-VAR combo rescue first
+        (cur_a, cur_b), cur_evs, st_dual = fuse_highfps_var_with_stack(
+            cv_ev,
+            base_pts,
+            base_events,
+            hf_events,
+            trajectory,
+            mode="highfps_dual_var_combo_rescue",
+            chunked_events=chunked_events,
+            arb_config=arb_config,
+            union_window_sec=union_window_sec,
+        )
+        hf_a, hf_b = sum_event_points(hf_events)
+        merged = [{**e, "arb_source": str(e.get("arb_source") or "base")} for e in cur_evs]
+        added = 0
+        refined = 0
+        has_chunked = bool(chunked_events)
+        cv_tr = [tr for tr in cv_ev.v4_transitions if int(tr.get("pts", 0) or 0) in VALID_POINT_VALUES]
+        prolonged_spans = [
+            (float(cl.t_start) - 2.0, float(cl.t_end) + 2.0)
+            for cl in cv_ev.candidate_raises
+            if (float(cl.t_end) - float(cl.t_start)) >= 5.0 and float(cl.p_points_max) >= 0.50
+        ]
+        for he in hf_events:
+            if not bool(he.get("referee_confirmed")):
+                continue
+            conf = float(he.get("confidence", 0.0))
+            ts = float(he["timestamp_sec"])
+            ath = str(he["athlete"])
+            arm = "right" if ath == "A" else "left"
+            h_pts = int(he["points"])
+            ev_fps = int(he.get("var_fps") or adaptive_var_result.get("fps") or 5)
+            side_base = int(cur_a) if ath == "A" else int(cur_b)
+            side_hf = int(hf_a) if ath == "A" else int(hf_b)
+            # Anti-double-count monotonicity invariant: never add points to a side when
+            # adaptive VAR's own total for that side is already <= current stack total.
+            if side_hf <= side_base:
+                continue
+            side_cv = int(cv_ev.cv_pts_a) if ath == "A" else int(cv_ev.cv_pts_b)
+            in_prolonged = any(a <= ts <= b for a, b in prolonged_spans)
+            cv_corrob = (side_cv > side_base) and conf >= 0.85 and any(
+                str(tr.get("arm") or "").lower() == arm
+                and int(tr.get("pts") or 0) == h_pts
+                and abs(float(tr.get("t_sec") or 0.0) - ts) <= 6.0
+                for tr in cv_tr
+            )
+            cv_corrob_any_pts = (side_cv > side_base) and conf >= 0.90 and any(
+                str(tr.get("arm") or "").lower() == arm
+                and abs(float(tr.get("t_sec") or 0.0) - ts) <= 6.0
+                for tr in cv_tr
+            )
+
+            # Qualification: strictly causal 2-way multimodal or 8fps prolonged-raise evidence.
+            # Never allow a lone uncorroborated 5fps event to override unanimous CV + Neon.
+            qual_8fps_combo = (ev_fps >= 8) and (conf >= 0.92) and (side_base >= 6 or (in_prolonged and side_base >= 4))
+            qual_new_escalated = (
+                mode == "adaptive_uncapped_or_new_blowout_union"
+                and (not has_chunked)
+                and (
+                    cv_corrob
+                    or cv_corrob_any_pts
+                    or ((ev_fps >= 8) and (conf >= 0.92) and (side_base >= 4) and in_prolonged)
+                )
+            )
+            if not (qual_8fps_combo or qual_new_escalated):
+                continue
+
+            # Check if 8fps micro-zoom refines a point value on the NEAREST existing prolonged-raise event
+            if ev_fps >= 8 and in_prolonged and conf >= 0.94:
+                upgraded_idx: int | None = None
+                best_dt = 2.5
+                for idx_m, me in enumerate(merged):
+                    if str(me.get("athlete")) != ath:
+                        continue
+                    dt = abs(float(me.get("timestamp_sec", 0.0)) - ts)
+                    if dt <= best_dt:
+                        best_dt = dt
+                        upgraded_idx = idx_m
+                if upgraded_idx is not None and int(merged[upgraded_idx].get("points", 0) or 0) < h_pts:
+                    merged[upgraded_idx] = {**merged[upgraded_idx], "points": h_pts, "arb_source": "agreed"}
+                    refined += 1
+                    continue
+
+            h_type = str(he.get("event_type") or "").lower()
+            already = any(
+                str(me.get("athlete")) == ath
+                and abs(float(me.get("timestamp_sec", 0.0)) - ts) <= union_window_sec
+                and (
+                    (
+                        int(me.get("points", 0) or 0) == h_pts
+                        and not (
+                            ev_fps >= 8
+                            and abs(float(me.get("timestamp_sec", 0.0)) - ts) >= 3.0
+                            and str(me.get("event_type") or "").lower() != h_type
+                            and h_pts == 4
+                        )
+                    )
+                    or abs(float(me.get("timestamp_sec", 0.0)) - ts) <= 1.8
+                    or (not in_prolonged and ev_fps < 8 and not cv_corrob)
+                )
+                for me in cur_evs
+            )
+            if not already:
+                merged.append({**he, "arb_source": "agreed" if (cv_corrob or (ev_fps >= 8 and in_prolonged)) else "adaptive_added"})
+                added += 1
+
+        if added == 0 and refined == 0:
+            return (cur_a, cur_b), cur_evs, {**st_dual, "adaptive_added": 0, "adaptive_refined": 0}
+        merged.sort(key=lambda e: float(e.get("timestamp_sec", 0.0)))
+        (pa, pb), clean, sup = apply_whole_match_ibjjf_state_constraints(merged, cv_ev, trajectory)
+        return (pa, pb), clean, {**st_dual, "adaptive_added": added, "adaptive_refined": refined, **sup}
+
+    if mode == "adaptive_direct_uncapped_blowout":
+        if n_all_w >= 7 or used_8fps:
+            (pa, pb), clean, st = fuse_highfps_var_with_stack(
+                cv_ev,
+                base_pts,
+                base_events,
+                hf_events,
+                trajectory,
+                mode="highfps_layer2a_sg",
+                arb_config=arb_config,
+            )
+            if (pa + pb) > (int(base_pts[0]) + int(base_pts[1])) and (pa + pb) >= 10:
+                return (pa, pb), clean, {"direct_uncapped_adopted": 1, **st}
+        return fuse_highfps_var_with_stack(
+            cv_ev,
+            base_pts,
+            base_events,
+            hf_events,
+            trajectory,
+            mode="highfps_dual_var_combo_rescue",
+            chunked_events=chunked_events,
+            arb_config=arb_config,
+            union_window_sec=union_window_sec,
+        )
+
+    if mode == "adaptive_direct_if_7plus_windows":
+        if n_all_w >= 7:
+            return fuse_highfps_var_with_stack(
+                cv_ev,
+                base_pts,
+                base_events,
+                hf_events,
+                trajectory,
+                mode="highfps_direct",
+                arb_config=arb_config,
+            )
+        return fuse_highfps_var_with_stack(
+            cv_ev,
+            base_pts,
+            base_events,
+            hf_events,
+            trajectory,
+            mode="highfps_dual_var_combo_rescue",
+            chunked_events=chunked_events,
+            arb_config=arb_config,
+            union_window_sec=union_window_sec,
+        )
+
+    raise ValueError(f"Unknown adaptive high-FPS VAR fusion mode: {mode}")
