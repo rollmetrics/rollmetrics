@@ -3,7 +3,7 @@
   "model_id": "gemini-decision-1",
   "usd_per_m_input_tokens": 0.1,
   "generated_at_utc": "2026-12-10T12:21:48.274829+00:00",
-  "dataset": "/Users/redacted/Documents/code/rollmetrics/knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl",
+  "dataset": "knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl",
   "out_jsonl": "/tmp/smoke_cv_decision1_states.jsonl",
   "n_matches_processed": 5,
   "total_wall_sec": 36.84,

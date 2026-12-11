@@ -249,7 +249,7 @@ def main() -> int:
         "state_graph_adv_mae": round(float(np.mean(gr_adv_errs)), 2),
         "per_clip": rows,
     }
-    out_p = Path("/Users/redacted/.gemini/antigravity-cli/brain/6484d308-7f5d-433b-a17f-3baecdcb2bfd/real_demo/state_graph_mae_bench.json")
+    out_p = Path("/tmp/rollmetrics_state_graph_mae_bench.json")
     out_p.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return 0

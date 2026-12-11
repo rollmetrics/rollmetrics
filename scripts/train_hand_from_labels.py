@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First hand-signal model trained on Kory's trusted burst labels (pure CV at inference, $0.00).
+"""First hand-signal model trained on human trusted burst labels (pure CV at inference, $0.00).
 
 Two tasks, both scored per burst on held-out venues (GroupKFold by venue):
   A. value:  +2 / +3 / +4 among bursts labeled with a readable finger count
@@ -233,7 +233,7 @@ def main() -> int:
     groups = np.array([r["venue"] for r in rows])
     is_h = np.array([r["src"] == "human" for r in rows])
     w = np.where(is_h, 1.0, 0.5)
-    lines = ["# Hand-signal model v1 (trained on Kory's labels)", "",
+    lines = ["# Hand-signal model v1 (trained on human labels)", "",
              f"Human-labeled bursts: {is_h.sum()} from {len(set(groups[is_h]))} venues. Neon rows added: {(~is_h).sum()}.",
              "All scores are per burst on venues held out of training (5-fold, grouped by venue).", ""]
     report: dict[str, Any] = {}

@@ -1,9 +1,9 @@
 # Track C: Cloud Run L4 Re-Extraction (`cb092ca`) Controlled A/B Eval (Clean Calibration n=216)
 
 - **Protocol**: `strict_calibration_only_v24_gold_clean_zero_retraining_ab (zero heldout access, $0.00 API cost)`
-- **Baseline Cache (untouched)**: `/Users/redacted/Documents/code/rollmetrics/data/runtime/feature_cache/fx2-student-v2-6fps`
-- **Fresh `cb092ca` Cache**: `/Users/redacted/Documents/code/rollmetrics/data/runtime/feature_cache/fx2-cb092ca-v2-6fps` (`gs://rollmetrics-ibjjf-vault/feature_cache/fx2-cb092ca-v2-6fps/`)
-- **Pure-CV Checkpoint (zero retraining)**: `/Users/redacted/Documents/code/rollmetrics/data/runtime/models/temporal_decoder_v1/temporal_decoder_v1.npz` (`V5_E3_1_P4ab_hyb5_u115_expcal_cb_w30`)
+- **Baseline Cache (untouched)**: `data/runtime/feature_cache/fx2-student-v2-6fps`
+- **Fresh `cb092ca` Cache**: `data/runtime/feature_cache/fx2-cb092ca-v2-6fps` (`gs://rollmetrics-ibjjf-vault/feature_cache/fx2-cb092ca-v2-6fps/`)
+- **Pure-CV Checkpoint (zero retraining)**: `data/runtime/models/temporal_decoder_v1/temporal_decoder_v1.npz` (`V5_E3_1_P4ab_hyb5_u115_expcal_cb_w30`)
 - **Matches Evaluated**: `216 / 216` (`$0.00` API spend)
 - **Cloud Run L4 Execution**: `rollmetrics-fx2-cb092ca-gpu-pxmp5` + `rollmetrics-rescore-cb092ca-gpu-z4krb` (wall: `20.1 (18.3m extract + 1.8m rescore) min`, estimated GPU cost: `$6.60-$7.75 (15x L4 extract + 12x L4 rescore)`, local disk: `857 MiB (947M on disk, 216/216)`)
 

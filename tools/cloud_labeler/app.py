@@ -66,10 +66,8 @@ CORE_CLASS_MAP: dict[str, str] = {
     "other_mat_ref": "cant_tell",
 }
 
-DEFAULT_GOOGLE_CLIENT_ID = (
-    "REDACTED_OAUTH_CLIENT_ID.apps.googleusercontent.com"
-)
-DEFAULT_ALLOWLIST = "redacted@example.com,annotator@example.com"
+DEFAULT_GOOGLE_CLIENT_ID = ""
+DEFAULT_ALLOWLIST = ""
 DEFAULT_GCS_BUCKET = "rollmetrics-media-store"
 DEFAULT_GCS_PREFIX = "hand_labels/active_queue_v1"
 

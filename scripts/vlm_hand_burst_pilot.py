@@ -493,7 +493,7 @@ V2_SCHEMA: dict[str, Any] = {
     "required": ["referee_tracked", "hand_visible", "signal", "fingers_extended", "wristband_visible", "hand",
                  "confidence", "rationale"],
 }
-# Few-shot examples: Kory-labeled calibration bursts spanning the taxonomy (excluded from few-shot eval).
+# Few-shot examples: human-labeled calibration bursts spanning the taxonomy (excluded from few-shot eval).
 FEWSHOT_IDS = ["HB-0604d016", "HB-c626cff1", "HB-3c571e69", "HB-a6b11af8", "HB-685a7b6e"]
 FEWSHOT_FPS = 2.5
 ROUTE = {"cant_tell", "hand_not_visible", "ref_not_tracked"}
@@ -697,7 +697,7 @@ def v2_norm_human(label: str) -> str:
 
 
 def v2_human_answer(row: dict[str, Any]) -> dict[str, Any]:
-    """Kory's label rendered in the v2 output schema (used as the few-shot reference answer)."""
+    """human label rendered in the v2 output schema (used as the few-shot reference answer)."""
     lab = v2_norm_human(row["label"])
     tracked = lab != "ref_not_tracked"
     visible = tracked and lab != "hand_not_visible"
@@ -866,18 +866,18 @@ def _v2_section(name: str, ok: list[dict[str, Any]], subset: set[str] | None = N
          f"{_pct(sum(h == v for h, v in bpairs), n)}")]
     hp = [(r["human_hand"], r["response"].get("hand", "unknown")) for r in rows
           if r.get("human_hand") in ("armband", "no_armband")]
-    L.append(f"- Hand agreement where Kory marked armband/no_armband: {_pct(sum(h == v for h, v in hp), len(hp))}; "
+    L.append(f"- Hand agreement where Human marked armband/no_armband: {_pct(sum(h == v for h, v in hp), len(hp))}; "
              f"Neon answered unknown on {sum(1 for _, v in hp if v == 'unknown')}")
     hp_known = [(h, v) for h, v in hp if v != "unknown"]
     L.append(f"- Hand agreement when Neon committed to a side: {_pct(sum(h == v for h, v in hp_known), len(hp_known))}")
     hu = [r for r in rows if r.get("human_hand") == "unknown"]
-    L.append(f"- Kory hand=unknown: Neon also unknown on {_pct(sum(1 for r in hu if r['response'].get('hand') == 'unknown'), len(hu))}")
-    L += ["", "| class | Neon says it: correct / total (precision) | Kory says it: Neon found / total (recall) |",
+    L.append(f"- Human hand=unknown: Neon also unknown on {_pct(sum(1 for r in hu if r['response'].get('hand') == 'unknown'), len(hu))}")
+    L += ["", "| class | Neon says it: correct / total (precision) | Human says it: Neon found / total (recall) |",
           "|---|---|---|"]
     for cls in sorted({b for b, _ in bpairs} | {v for _, v in bpairs}):
         tp, npred, ntrue = _prf(bpairs, cls)
         L.append(f"| {cls} | {_pct(tp, npred)} | {_pct(tp, ntrue)} |")
-    L += [""] + _confusion(pairs, "Signal confusion (rows = Kory, cols = Neon):") + [""]
+    L += [""] + _confusion(pairs, "Signal confusion (rows = Human, cols = Neon):") + [""]
     return L
 
 
@@ -914,7 +914,7 @@ def cmd_report2(args: argparse.Namespace) -> int:
                  f"list), mean input {sum(r['input_tokens'] for r in ok) // len(ok)} tok, mean output "
                  f"{sum(r['output_tokens'] for r in ok) // len(ok)} tok, latency mean {sum(lat) / len(lat):.1f}s "
                  f"median {lat[len(lat) // 2]:.1f}s; media {dict(Counter(r.get('media') for r in ok))}")
-    L += ["", "## Agreement with Kory", ""]
+    L += ["", "## Agreement with Human", ""]
     zs_ok, fs_ok = variants["zeroshot"][1], variants["fewshot"][1]
     if zs_ok:
         L += _v2_section("Zero-shot, all labeled bursts", zs_ok)
@@ -934,7 +934,7 @@ def cmd_report2(args: argparse.Namespace) -> int:
         gid = Counter((r["response"].get("gesture_id"), v2_vlm_label(r["response"])) for r in v3_ok)
         L += ["v3 gesture_id usage: " + ", ".join(f"{g}->{s} {c}" for (g, s), c in gid.most_common()), ""]
     best = fs_ok or zs_ok
-    L += ["## Disagreements (best variant)", "", "| sample | Kory | Neon | Kory hand | Neon hand | conf | rationale |",
+    L += ["## Disagreements (best variant)", "", "| sample | Human | Neon | Human hand | Neon hand | conf | rationale |",
           "|---|---|---|---|---|---|---|"]
     for r in sorted(best, key=lambda x: x["sample_id"]):
         h, v = v2_norm_human(r["human_label"]), v2_vlm_label(r["response"])
@@ -953,9 +953,9 @@ def cmd_report2(args: argparse.Namespace) -> int:
 
 def _routing_table(title: str, best: list[dict[str, Any]]) -> list[str]:
     L = ["", f"## Routing simulation (labeled set, {title})", "",
-         ("Auto-accept when Neon's signal is in the accept set and confidence >= threshold; all else goes to Kory. "
-         "Correct = same label as Kory with the route-or-drop bucket collapsed."),
-         "", "| accept set | threshold | auto-accepted | accepted correct | Kory load per 1,000 |", "|---|---|---|---|---|"]
+         ("Auto-accept when Neon's signal is in the accept set and confidence >= threshold; all else goes to Human. "
+         "Correct = same label as Human with the route-or-drop bucket collapsed."),
+         "", "| accept set | threshold | auto-accepted | accepted correct | Human load per 1,000 |", "|---|---|---|---|---|"]
     n = len(best)
     definite = (set(V2_SIGNALS) | set(v3_signals())) - {"unreadable"}
     for name, acc_set in (("two/three/advantage/winner_raise", {"two", "three", "advantage", "winner_raise"}),
@@ -972,7 +972,7 @@ def _routing_table(title: str, best: list[dict[str, Any]]) -> list[str]:
 
 
 # ============================================================================= prelabel queue
-# Pre-label Kory's labeling queue with the recommended setup (v3 catalog prompt + 5 few-shot examples).
+# Pre-label human labeling queue with the recommended setup (v3 catalog prompt + 5 few-shot examples).
 # Writes one compact record per clip to prelabels_v1.jsonl (read live by the labeling server) and a full
 # audit record (tokens, rationale, media) to prelabels_v1_raw.jsonl.
 QUEUE = OUT_DIR / "queue_next300.jsonl"
@@ -1490,7 +1490,7 @@ def stage2_prompt(kind: str) -> str:
 
 
 def stage2_pilot_set(n: int = 40) -> list[dict[str, Any]]:
-    """Kory-labeled bursts that also have a stage-0 Neon prelabel, weighted toward hard cases."""
+    """human-labeled bursts that also have a stage-0 Neon prelabel, weighted toward hard cases."""
     last: dict[str, dict[str, Any]] = {}
     for r in read_jsonl(LABELS):
         last[r["burst_id"]] = r
@@ -1694,7 +1694,7 @@ async def cmd_stage2_async(args: argparse.Namespace) -> int:
 
 
 def cmd_stage2_report(args: argparse.Namespace) -> int:
-    """Neon vs every stage-2 pilot variant on the Kory-labeled pilot bursts (paired tables per coverage)."""
+    """Neon vs every stage-2 pilot variant on the human-labeled pilot bursts (paired tables per coverage)."""
     del args
     variants = [("Hydrogen agentic", "pilot_results.jsonl"), ("Carbon agentic (A)", "pilot_carbon.jsonl"),
                 ("Carbon CV + 24 fps (B)", "pilot_cv.jsonl")]
@@ -1712,11 +1712,11 @@ def cmd_stage2_report(args: argparse.Namespace) -> int:
         rows = [base[b] for b in ids]
         subsets = {
             "hard (Neon disagreed, or cant_tell / points_unclear / review route)": [r for r in rows if r["tier"] == "hard"],
-            "Neon was wrong (vs Kory)": [r for r in rows if neon(r) != hum(r)],
-            "Neon was right (vs Kory)": [r for r in rows if neon(r) == hum(r)],
+            "Neon was wrong (vs Human)": [r for r in rows if neon(r) != hum(r)],
+            "Neon was right (vs Human)": [r for r in rows if neon(r) == hum(r)],
             "control (Neon accept route, agreed)": [r for r in rows if r["tier"] == "control"],
-            "Kory finger count (two/three/four)": [r for r in rows if hum(r) in FINGER_SIGNALS],
-            "Kory unusable (cant_tell / hand_not_visible / ref_not_tracked)": [r for r in rows if hum(r) in ROUTE],
+            "Human finger count (two/three/four)": [r for r in rows if hum(r) in FINGER_SIGNALS],
+            "Human unusable (cant_tell / hand_not_visible / ref_not_tracked)": [r for r in rows if hum(r) in ROUTE],
             "all": rows,
         }
         out = ["| subset | n | Neon | " + " | ".join(n for n, _, _ in cols) + " |", "|---|---|---|" + "---|" * len(cols)]
@@ -1726,7 +1726,7 @@ def cmd_stage2_report(args: argparse.Namespace) -> int:
                        + " | ".join(cells) + " |")
         hh = [r for r in rows if r.get("human_hand") in ("armband", "no_armband")]
         cells = [_pct(sum(ok[r["burst_id"]]["record"]["hand"] == r["human_hand"] for r in hh), len(hh)) for _, ok, _ in cols]
-        out.append(f"| signalling hand (Kory marked a side) | {len(hh)} | "
+        out.append(f"| signalling hand (Human marked a side) | {len(hh)} | "
                    f"{_pct(sum(r['neon']['hand'] == r['human_hand'] for r in hh), len(hh))} | " + " | ".join(cells) + " |")
         cost = [f"${sum(ok[b]['cost_docs'] for b in ids) / max(1, len(ids)):.3f}" for _, ok, _ in cols]
         out.append("| cost per clip (official list) | | $0.026 to $0.054 | " + " | ".join(cost) + " |")
@@ -1735,8 +1735,8 @@ def cmd_stage2_report(args: argparse.Namespace) -> int:
         return out
 
     L = ["# Stage 2 pilots: Neon vs Hydrogen agentic vs Carbon agentic vs Carbon CV + 24 fps", "",
-         ("Kory-labeled pilot bursts (40, weighted toward hard cases: 32 hard, 8 control). Ground truth is Kory's label at "
-         "pilot time. Neon = the stage-0 prelabel Kory saw while labeling, so Neon has a confirmation-bias advantage on "
+         ("human-labeled pilot bursts (40, weighted toward hard cases: 32 hard, 8 control). Ground truth is human label at "
+         "pilot time. Neon = the stage-0 prelabel Human saw while labeling, so Neon has a confirmation-bias advantage on "
          "confirmed clips, and the hard tier was selected from Neon's mistakes. Costs use official list prices from the "
          "API docs (Neon $3/$15, Hydrogen $1.50/$7.50, Carbon $4/$20 per 1M; cached input 5%; agentic tool-use tokens "
          "billed as input). Variants that hit their cost share cover only part of the 40, so each table is paired on "
@@ -1761,7 +1761,7 @@ def cmd_stage2_report(args: argparse.Namespace) -> int:
         L += ["", f"Mean tokens per clip, {name}: " + ", ".join(
             f"{k} {sum(r['usage'].get(k, 0) for r in good) // max(1, len(good))}"
             for k in ("input", "cached", "tool_use", "output", "thought"))]
-    L += ["", "| sample | tier | Kory | Neon | " + " | ".join(n for n, _, _ in loaded) + " |",
+    L += ["", "| sample | tier | Human | Neon | " + " | ".join(n for n, _, _ in loaded) + " |",
           "|---|---|---|---|" + "---|" * len(loaded)]
     for b in sorted(all_ids, key=lambda x: (base[x]["tier"], base[x]["sample_id"])):
         r = base[b]

@@ -89,8 +89,8 @@ def test_refresh_yt_cookies_list_profiles(tmp_path: Path) -> None:
             {
                 "profile": {
                     "info_cache": {
-                        "Default": {"name": "Kory", "user_name": "redacted@example.com"},
-                        "YtExport": {"name": "Your Chrome", "user_name": "redacted@example.com"},
+                        "Default": {"name": "Primary", "user_name": "user@example.com"},
+                        "YtExport": {"name": "Your Chrome", "user_name": "user@example.com"},
                     }
                 }
             }

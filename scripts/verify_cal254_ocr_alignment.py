@@ -56,7 +56,7 @@ DEFAULT_OUT_MD = REPO_ROOT / "knowledge_base/evals/scoreboard_v2/cal254_ocr_and_
 DEFAULT_V24_JSONL = REPO_ROOT / "knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl"
 DEFAULT_TMP_ROOT = Path("/tmp/rm_ocr254")
 DEFAULT_SCRATCH_DIR = Path(
-    "/Users/redacted/.gemini/antigravity-cli/brain/477fa123-cff9-4ab7-938a-6d4baaaff4f2/scratch"
+    os.environ.get("ROLLMETRICS_SCRATCH_DIR", "/tmp/rm_ocr254_scratch")
 )
 
 BUCKET_CLEAN = "CLEAN_ocr_verified"

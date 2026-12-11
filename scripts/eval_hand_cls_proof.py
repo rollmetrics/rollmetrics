@@ -206,7 +206,7 @@ def main() -> int:
         "per_window": results_summary,
     }
     print(json.dumps(report, indent=2))
-    out_p = Path("/Users/redacted/.gemini/antigravity-cli/brain/6484d308-7f5d-433b-a17f-3baecdcb2bfd/real_demo/hand_cls_proof.json")
+    out_p = Path("/tmp/rollmetrics_hand_cls_proof.json")
     out_p.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return 0
 

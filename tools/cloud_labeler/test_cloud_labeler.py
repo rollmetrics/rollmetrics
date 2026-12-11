@@ -98,15 +98,15 @@ def _make_fixture_assets(tmp_path: Path, n_bursts: int = 4) -> tuple[Path, list[
 
 def _fake_verifier(token: str, _request: Any, _audience: str | None) -> dict[str, Any]:
     tokens = {
-        "tok-kory": {
-            "email": "redacted@example.com",
+        "tok-annotator1": {
+            "email": "annotator1@example.com",
             "email_verified": True,
-            "name": "Kory",
+            "name": "Annotator One",
         },
-        "tok-thomas": {
-            "email": "annotator@example.com",
+        "tok-annotator2": {
+            "email": "annotator2@example.com",
             "email_verified": True,
-            "name": "Thomas",
+            "name": "Annotator Two",
         },
         "tok-outsider": {
             "email": "stranger@example.com",
@@ -114,7 +114,7 @@ def _fake_verifier(token: str, _request: Any, _audience: str | None) -> dict[str
             "name": "Stranger",
         },
         "tok-unverified": {
-            "email": "redacted@example.com",
+            "email": "annotator1@example.com",
             "email_verified": False,
             "name": "Unverified",
         },
@@ -134,7 +134,7 @@ def _build_test_client(
     settings = labeler_app.LabelerSettings(
         env=env,
         google_client_id="test-client-id.apps.googleusercontent.com",
-        allowlist_emails=("redacted@example.com", "annotator@example.com"),
+        allowlist_emails=("annotator1@example.com", "annotator2@example.com"),
         local_dev_email=local_dev_email,
         assets_dir=assets_dir,
         gcs_bucket="rollmetrics-media-store",
@@ -153,7 +153,7 @@ def test_google_auth_and_allowlist_enforcement(tmp_path: Path) -> None:
     assets_dir, priority_order = _make_fixture_assets(tmp_path, n_bursts=3)
     store = MockGcsStore()
 
-    with _build_test_client(assets_dir, store, env="cloud", local_dev_email="redacted@example.com") as client:
+    with _build_test_client(assets_dir, store, env="cloud", local_dev_email="annotator1@example.com") as client:
         # Public routes work without auth
         hz = client.get("/healthz")
         assert hz.status_code == 200
@@ -188,18 +188,18 @@ def test_google_auth_and_allowlist_enforcement(tmp_path: Path) -> None:
         assert resp_403.status_code == 403
 
         # Allowlisted Google account -> 200 and exact priority order
-        resp_200 = client.get("/api/next", headers={"Authorization": "Bearer tok-kory"})
+        resp_200 = client.get("/api/next", headers={"Authorization": "Bearer tok-annotator1"})
         assert resp_200.status_code == 200
         payload = resp_200.json()
         assert payload["burst_id"] == priority_order[0]
         assert "hud_value" not in payload  # blind labeling invariant
 
         # Media accessible via ?token= query param for <img> tags
-        gif_ok = client.get(f"{payload['gif_url']}?token=tok-kory")
+        gif_ok = client.get(f"{payload['gif_url']}?token=tok-annotator1")
         assert gif_ok.status_code == 200
         assert gif_ok.headers["content-type"].startswith("image/gif")
 
-        frame_ok = client.get(f"{payload['frame_urls'][0]}?token=tok-kory")
+        frame_ok = client.get(f"{payload['frame_urls'][0]}?token=tok-annotator1")
         assert frame_ok.status_code == 200
         assert frame_ok.headers["content-type"].startswith("image/jpeg")
 
@@ -209,10 +209,10 @@ def test_per_user_isolated_save_undo_and_reload_persistence(tmp_path: Path) -> N
     store = MockGcsStore()
 
     with _build_test_client(assets_dir, store) as client:
-        kory_h = {"Authorization": "Bearer tok-kory"}
-        thomas_h = {"Authorization": "Bearer tok-thomas"}
+        kory_h = {"Authorization": "Bearer tok-annotator1"}
+        thomas_h = {"Authorization": "Bearer tok-annotator2"}
 
-        # Kory labels burst 0 and burst 1
+        # Annotator 1 labels burst 0 and burst 1
         r0 = client.post(
             "/api/label",
             headers=kory_h,
@@ -229,13 +229,13 @@ def test_per_user_isolated_save_undo_and_reload_persistence(tmp_path: Path) -> N
         assert r1.status_code == 200
         assert r1.json()["n_done"] == 2
 
-        # Thomas is completely blind and still starts at priority_order[0]
+        # Annotator 2 is completely blind and still starts at priority_order[0]
         thomas_next = client.get("/api/next", headers=thomas_h)
         assert thomas_next.status_code == 200
         assert thomas_next.json()["burst_id"] == priority_order[0]
         assert thomas_next.json()["n_done"] == 0
 
-        # Thomas labels burst 0 differently
+        # Annotator 2 labels burst 0 differently
         t0 = client.post(
             "/api/label",
             headers=thomas_h,
@@ -244,7 +244,7 @@ def test_per_user_isolated_save_undo_and_reload_persistence(tmp_path: Path) -> N
         assert t0.status_code == 200
         assert t0.json()["n_done"] == 1
 
-        # Kory undoes burst 1 -> next returns burst 1 again; Thomas's label untouched
+        # Annotator 1 undoes burst 1 -> next returns burst 1 again; Annotator 2's label untouched
         undo = client.post("/api/undo", headers=kory_h)
         assert undo.status_code == 200
         assert undo.json()["undone_burst_id"] == priority_order[1]
@@ -255,20 +255,20 @@ def test_per_user_isolated_save_undo_and_reload_persistence(tmp_path: Path) -> N
 
     # Simulate Cloud Run cold restart hydrating from the same mock GCS store
     with _build_test_client(assets_dir, store) as reloaded_client:
-        me_kory = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-kory"}).json()
-        me_thomas = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-thomas"}).json()
+        me_kory = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-annotator1"}).json()
+        me_thomas = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-annotator2"}).json()
         assert me_kory["n_done"] == 1
         assert me_thomas["n_done"] == 1
 
         # Confirm next burst after reload is burst 1 for both
         assert (
-            reloaded_client.get("/api/next", headers={"Authorization": "Bearer tok-kory"}).json()[
+            reloaded_client.get("/api/next", headers={"Authorization": "Bearer tok-annotator1"}).json()[
                 "burst_id"
             ]
             == priority_order[1]
         )
         assert (
-            reloaded_client.get("/api/next", headers={"Authorization": "Bearer tok-thomas"}).json()[
+            reloaded_client.get("/api/next", headers={"Authorization": "Bearer tok-annotator2"}).json()[
                 "burst_id"
             ]
             == priority_order[1]
@@ -279,7 +279,7 @@ def test_storage_write_failure_does_not_corrupt_in_memory_state(tmp_path: Path) 
     assets_dir, priority_order = _make_fixture_assets(tmp_path, n_bursts=2)
     store = MockGcsStore(fail_writes=True)
     with _build_test_client(assets_dir, store) as client:
-        h = {"Authorization": "Bearer tok-kory"}
+        h = {"Authorization": "Bearer tok-annotator1"}
         resp = client.post(
             "/api/label",
             headers=h,
@@ -306,13 +306,13 @@ def test_cohens_kappa_and_multi_annotator_agreement(tmp_path: Path) -> None:
     store = MockGcsStore()
 
     with _build_test_client(assets_dir, store) as client:
-        kh = {"Authorization": "Bearer tok-kory"}
-        th = {"Authorization": "Bearer tok-thomas"}
+        kh = {"Authorization": "Bearer tok-annotator1"}
+        th = {"Authorization": "Bearer tok-annotator2"}
 
         # Burst 0: exact + hand match ("two", "armband")
         # Burst 1: core match only ("penalty" vs "deduction" -> both core "penalty"), hand match
         # Burst 2: full label disagreement ("three" vs "four"), hand differs
-        # Burst 3: only Kory labeled (not overlapping)
+        # Burst 3: only Annotator 1 labeled (not overlapping)
         kory_votes = [
             (priority_order[0], "two", "armband"),
             (priority_order[1], "penalty", "no_armband"),
@@ -348,9 +348,9 @@ def test_cohens_kappa_and_multi_annotator_agreement(tmp_path: Path) -> None:
         # Verify sync script consensus export (unanimous + adjudicated override)
         local_dir = tmp_path / "synced_labels"
         local_store = labeler_app.LocalDirLabelStore(local_dir)
-        local_store.save_user_records("redacted@example.com", store.load_user_records("redacted@example.com"))
+        local_store.save_user_records("annotator1@example.com", store.load_user_records("annotator1@example.com"))
         local_store.save_user_records(
-            "annotator@example.com", store.load_user_records("annotator@example.com")
+            "annotator2@example.com", store.load_user_records("annotator2@example.com")
         )
 
         adj_path = tmp_path / "adjudications.jsonl"
@@ -387,12 +387,12 @@ def test_local_dev_bypass_and_media_path_traversal_guard(tmp_path: Path) -> None
     store = MockGcsStore()
 
     with _build_test_client(
-        assets_dir, store, env="local", local_dev_email="redacted@example.com"
+        assets_dir, store, env="local", local_dev_email="annotator1@example.com"
     ) as client:
         assert client.get("/api/auth/config").json()["local_dev_bypass"] is True
         me = client.get("/api/me")
         assert me.status_code == 200
-        assert me.json()["email"] == "redacted@example.com"
+        assert me.json()["email"] == "annotator1@example.com"
         assert me.json()["auth_mode"] == "local_dev_bypass"
 
         # Path traversal attempts must be rejected

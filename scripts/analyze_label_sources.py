@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Data science on hand-burst label yield: which sources give the most well-labeled clips ($0.00, local).
 
-Joins every burst (both pools) with its best label (Kory's human label, else the Neon teacher label) and the
+Joins every burst (both pools) with its best label (human human label, else the Neon teacher label) and the
 clip tracker flags, then reports per source family and per venue:
   usable share, finger-count yield, confident-teacher share, hand-out-of-frame rate, referee size, bursts per match.
-Also writes a labeling priority list for Kory (most valuable clips first): teacher-unsure finger counts, rare
+Also writes a labeling priority list for Human (most valuable clips first): teacher-unsure finger counts, rare
 classes, and venues with few human labels.
 
 Usage:
@@ -124,7 +124,7 @@ def main() -> int:
     # label mix
     md += ["", "## Label mix (human + teacher)", "", ", ".join(f"{k} {v}" for k, v in Counter(r["label"] for r in rows).most_common()), ""]
 
-    # labeling priority for Kory: unreviewed teacher clips, most valuable first
+    # labeling priority for Human: unreviewed teacher clips, most valuable first
     human_venues = Counter(r["venue"] for r in rows if r["src"] == "human")
 
     def value(r: dict[str, Any]) -> float:

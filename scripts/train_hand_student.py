@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Student hand-signal model: fine-tuned DINOv2-S/14 on clip hand panels + harvest crops (pure CV at inference).
 
-Training labels: Kory's human labels (weight 1.0) plus teacher labels from prelabels_v1.jsonl (Neon / agentic
+Training labels: human human labels (weight 1.0) plus teacher labels from prelabels_v1.jsonl (Neon / agentic
 escalation; weight 0.5 for confident 'accept', 0.25 otherwise). Scoring: human labels only, on venues held out of
 training (GroupKFold by venue), per burst (mean of frame logits). Two heads:
   value  +2 / +3 / +4  (only bursts whose label is a finger count)

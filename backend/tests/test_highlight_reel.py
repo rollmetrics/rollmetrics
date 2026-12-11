@@ -2703,14 +2703,14 @@ def test_match_payload_and_share_link_expose_ready_highlight_reel_and_auto_prere
 
     match_record = {
         "id": "readyMatch1",
-        "title": "Kory vs Keyfer",
+        "title": "Athlete A vs Athlete B",
         "owner_email": "coach@example.com",
         "private_to_owner": True,
         "video_path": str(src_mp4),
         "video_url": "/api/matches/readyMatch1/video",
         "video_duration_sec": 120.0,
-        "athlete_a": {"name": "Kory", "belt": "purple", "gi": "white"},
-        "athlete_b": {"name": "Keyfer", "belt": "purple", "gi": "blue"},
+        "athlete_a": {"name": "Athlete A", "belt": "purple", "gi": "white"},
+        "athlete_b": {"name": "Athlete B", "belt": "purple", "gi": "blue"},
         "events": [
             {
                 "id": "ev1",
@@ -2825,7 +2825,7 @@ def test_match_payload_and_share_link_expose_ready_highlight_reel_and_auto_prere
     oembed_resp = client.get(f"/api/share/{token}/oembed.json?tab=reel")
     assert oembed_resp.status_code == 200
     oembed_data = oembed_resp.json()
-    assert "Kory vs. Keyfer" in oembed_data["title"]
+    assert "Athlete A vs Athlete B" in oembed_data["title"]
     assert "Highlight Reel" in oembed_data["title"]
     assert f"/api/share/{token}/og-card.jpg" in oembed_data["thumbnail_url"]
     assert oembed_data["thumbnail_width"] == 1200
@@ -2846,7 +2846,7 @@ def test_match_payload_and_share_link_expose_ready_highlight_reel_and_auto_prere
     html_resp = client.get(f"/share/{token}?tab=reel")
     if html_resp.status_code == 200:
         body = html_resp.text
-        assert "Kory vs. Keyfer | Highlight Reel" in body
+        assert "Athlete A vs Athlete B | Highlight Reel" in body
         assert f"/api/share/{token}/og-card.jpg" in body
         assert f"/api/share/{token}/oembed.json?tab=reel" in body
 
@@ -3074,8 +3074,8 @@ def test_render_highlight_reel_uses_unique_soundtrack_and_force_remake(
                 "owner_email": "owner@example.com",
                 "video_path": str(matches_dir / "remake1.mp4"),
                 "duration_sec": 4.0,
-                "athlete_a": {"name": "Kory", "belt": "white", "gi": "white"},
-                "athlete_b": {"name": "Keyfer", "belt": "white", "gi": "blue"},
+                "athlete_a": {"name": "Athlete A", "belt": "white", "gi": "white"},
+                "athlete_b": {"name": "Athlete B", "belt": "white", "gi": "blue"},
                 "events": [{"id": "e1", "t": 1.5, "actor": "A", "call": "TAKEDOWN (+2)"}],
             }
         ),
@@ -3087,7 +3087,7 @@ def test_render_highlight_reel_uses_unique_soundtrack_and_force_remake(
             "start_sec": 0.2,
             "end_sec": 2.2,
             "actor": "A",
-            "actor_name": "Kory",
+            "actor_name": "Athlete A",
             "call": "TAKEDOWN (+2)",
             "detail": "",
             "score_label": "2 - 0",

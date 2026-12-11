@@ -1,9 +1,9 @@
 {
   "protocol": "strict_calibration_only_v24_gold_clean_zero_retraining_ab (zero heldout access, $0.00 API cost)",
-  "dataset": "/Users/redacted/Documents/code/rollmetrics/knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl",
-  "old_cache": "/Users/redacted/Documents/code/rollmetrics/data/runtime/feature_cache/fx2-student-v2-6fps",
-  "new_cache": "/Users/redacted/Documents/code/rollmetrics/data/runtime/feature_cache/fx2-cb092ca-v2-6fps",
-  "model_path": "/Users/redacted/Documents/code/rollmetrics/data/runtime/models/temporal_decoder_v1/temporal_decoder_v1.npz",
+  "dataset": "knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl",
+  "old_cache": "data/runtime/feature_cache/fx2-student-v2-6fps",
+  "new_cache": "data/runtime/feature_cache/fx2-cb092ca-v2-6fps",
+  "model_path": "data/runtime/models/temporal_decoder_v1/temporal_decoder_v1.npz",
   "model_ablation": "V5_E3_1_P4ab_hyb5_u115_expcal_cb_w30",
   "eval_wall_sec": 474.89,
   "cloud_run_metadata": {
