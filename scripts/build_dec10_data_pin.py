@@ -49,12 +49,16 @@ DEFAULT_FEATURE_CACHE_DIR = REPO_ROOT / "data" / "runtime" / "feature_cache"
 DEFAULT_SMOOTHCOMP_URL_MAP = (
     REPO_ROOT / "data" / "runtime" / "smoothcomp_exports" / "dec10_smoothcomp_url_map.json"
 )
+DEFAULT_SMOOTHCOMP_VALIDATED_CSVS: tuple[Path, ...] = (
+    REPO_ROOT / "data" / "runtime" / "smoothcomp_exports" / "dec10_smoothcomp_validated_all312.csv",
+    REPO_ROOT / "data" / "runtime" / "smoothcomp_exports" / "dec10_smoothcomp_validated.csv",
+)
 DEFAULT_STATE_ENRICHMENT = DEFAULT_KB_DIR / "cv_decision1_states.jsonl"
 DEFAULT_OUT_DIR = REPO_ROOT / "knowledge_base" / "evals" / "pins" / "Dec10_Data_Pin"
 DEFAULT_GCS_FEATURE_PREFIX = "gs://rollmetrics-ibjjf-vault/feature_cache"
 
 PIN_VERSION = "Dec10_Data_Pin"
-SCHEMA_VERSION = "2.1"
+SCHEMA_VERSION = "2.2"
 FEATURE_PIPELINE_NAME = "a518b42_scaleaug_6fps"
 STATE_CHANGES_PLACEHOLDER = "not_labeled_v1"
 VALID_STATE_STATUSES: frozenset[str] = frozenset({STATE_CHANGES_PLACEHOLDER, "cv_decision1_v1"})
@@ -139,6 +143,11 @@ PIN_COLUMNS: tuple[str, ...] = (
     "confirmed_online_source",
     "confirmed_online_winner",
     "confirmed_smoothcomp_score",
+    "online_official_winner_side",
+    "online_official_method",
+    "online_method_agrees",
+    "online_bracket_url",
+    "online_validation_notes",
     "official_score_text",
     "reference_urls",
     # Final scoreboard ground truth
@@ -553,6 +562,19 @@ def _load_smoothcomp_url_map(
         if urls:
             by_event[str(ev_name).strip().lower()] = urls
     return by_vid, by_event
+
+
+def _load_smoothcomp_validated_csv(path: Path | None) -> dict[str, dict[str, Any]]:
+    """Loads match-level Smoothcomp validation records keyed by match_id."""
+    if path is None or not path.is_file():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    with path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            mid = str(row.get("match_id") or "").strip()
+            if mid:
+                out[mid] = dict(row)
+    return out
 
 
 def resolve_venue_city_country(event_name: str) -> str | None:
@@ -1024,6 +1046,7 @@ def compile_match_row(
     hud_family_map: dict[str, str],
     ref_urls_fallback: list[str],
     smoothcomp_urls: list[str] | None = None,
+    smoothcomp_val_rec: dict[str, Any] | None = None,
     n_human_hand_labels: int = 0,
     human_annotators: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -1098,17 +1121,36 @@ def compile_match_row(
     url_score_agrees = _opt_bool(_coalesce(raw.get("url_score_agrees"), audit.get("url_score_agrees")))
     official_score_text = _coalesce(raw.get("official_score_text"), audit.get("official_score_text"))
     web_cv = raw.get("web_crossval") if isinstance(raw.get("web_crossval"), dict) else None
+    sc_val = smoothcomp_val_rec or {}
+    sc_val_status = str(sc_val.get("sc_status") or "").strip().lower()
+
+    final_pts_a = _opt_int(_coalesce(raw.get("in_clip_verified_points_a"), gt.get("points_a")))
+    final_pts_b = _opt_int(_coalesce(raw.get("in_clip_verified_points_b"), gt.get("points_b")))
+    final_adv_a = _opt_int(gt.get("adv_a"))
+    final_adv_b = _opt_int(gt.get("adv_b"))
+    final_pen_a = _opt_int(gt.get("pen_a"))
+    final_pen_b = _opt_int(gt.get("pen_b"))
 
     confirmed_online_source: str | None = str(url_source) if url_source else None
     if confirmed_online_source is None and web_cv and web_cv.get("found_official_result") is True:
         confirmed_online_source = "web_crossval"
 
+    online_official_winner_side: str | None = None
+    online_official_method: str | None = None
+    online_method_agrees: bool | None = None
+    online_bracket_url: str | None = None
+    online_validation_notes: str | None = None
+
     if url_winner_agrees is True:
         confirmed_online_winner = True
+        if winner_side in ("A", "B"):
+            online_official_winner_side = str(winner_side)
     elif url_winner_agrees is False:
         confirmed_online_winner = False
     elif web_cv and web_cv.get("found_official_result") is True:
         cv_w = web_cv.get("official_winner_side")
+        online_official_winner_side = str(cv_w) if cv_w else None
+        online_official_method = str(web_cv.get("official_method") or "") or None
         confirmed_online_winner = bool(
             cv_w and (winner_side in (None, "", "unknown") or str(cv_w) == str(winner_side))
         )
@@ -1125,17 +1167,44 @@ def compile_match_row(
         )
     )
 
+    extra_sc_urls: list[str] = []
+    if sc_val_status == "verified":
+        confirmed_online_source = "smoothcomp_matchlist_verified"
+        sc_w = str(sc_val.get("sc_winner") or "").strip()
+        sc_m = str(sc_val.get("sc_method") or "").strip().lower()
+        sc_u = str(sc_val.get("sc_match_url") or "").strip()
+        sc_n = str(sc_val.get("sc_notes") or "").strip()
+        online_official_winner_side = sc_w or None
+        online_official_method = sc_m or None
+        online_bracket_url = sc_u or None
+        online_validation_notes = sc_n or None
+        if sc_u:
+            extra_sc_urls.append(sc_u)
+        if sc_w in ("A", "B"):
+            confirmed_online_winner = bool(
+                winner_side in (None, "", "unknown", "draw") or str(winner_side) == sc_w
+            )
+        if sc_m and end_method:
+            em = str(end_method).strip().lower()
+            em_norm = "points" if em in ("advantages", "penalties") else em
+            online_method_agrees = sc_m == em or sc_m == em_norm
+        sc_pa = _opt_int(str(sc_val.get("sc_points_a") or "").strip() or None)
+        sc_pb = _opt_int(str(sc_val.get("sc_points_b") or "").strip() or None)
+        if sc_pa is not None and sc_pb is not None:
+            official_score_text = f"{sc_pa}-{sc_pb}"
+            confirmed_smoothcomp_score = bool(
+                final_pts_a is not None
+                and final_pts_b is not None
+                and sc_pa == final_pts_a
+                and sc_pb == final_pts_b
+            )
+    elif sc_val_status:
+        online_validation_notes = f"sc_status={sc_val_status}"
+
     ref_urls = _normalize_ref_urls(
         _coalesce(raw.get("ground_truth_reference_urls"), audit.get("ground_truth_reference_urls")),
-        [*(smoothcomp_urls or []), *ref_urls_fallback],
+        [*extra_sc_urls, *(smoothcomp_urls or []), *ref_urls_fallback],
     )
-
-    final_pts_a = _opt_int(_coalesce(raw.get("in_clip_verified_points_a"), gt.get("points_a")))
-    final_pts_b = _opt_int(_coalesce(raw.get("in_clip_verified_points_b"), gt.get("points_b")))
-    final_adv_a = _opt_int(gt.get("adv_a"))
-    final_adv_b = _opt_int(gt.get("adv_b"))
-    final_pen_a = _opt_int(gt.get("pen_a"))
-    final_pen_b = _opt_int(gt.get("pen_b"))
 
     moments, n_pts, n_adv, n_pen, n_ref = extract_scoring_moments(raw, refined_events)
     mean_lag_sec = attach_ref_to_hud_lags(moments, feat.get("raise_peaks"))
@@ -1250,6 +1319,11 @@ def compile_match_row(
         "confirmed_online_source": confirmed_online_source,
         "confirmed_online_winner": confirmed_online_winner,
         "confirmed_smoothcomp_score": confirmed_smoothcomp_score,
+        "online_official_winner_side": online_official_winner_side,
+        "online_official_method": online_official_method,
+        "online_method_agrees": online_method_agrees,
+        "online_bracket_url": online_bracket_url,
+        "online_validation_notes": online_validation_notes,
         "official_score_text": str(official_score_text) if official_score_text else None,
         "reference_urls": ref_urls,
         "final_points_a": final_pts_a,
@@ -1883,6 +1957,11 @@ def _matches_pyarrow_schema(pa: Any) -> Any:
             ("confirmed_online_source", pa.string()),
             ("confirmed_online_winner", pa.bool_()),
             ("confirmed_smoothcomp_score", pa.bool_()),
+            ("online_official_winner_side", pa.string()),
+            ("online_official_method", pa.string()),
+            ("online_method_agrees", pa.bool_()),
+            ("online_bracket_url", pa.string()),
+            ("online_validation_notes", pa.string()),
             ("official_score_text", pa.string()),
             ("reference_urls", pa.string()),
             ("final_points_a", pa.int64()),
@@ -2320,6 +2399,7 @@ def compile_pin(
     gcs_feature_prefix: str = DEFAULT_GCS_FEATURE_PREFIX,
     cloud_labels_path: Path | None = None,
     smoothcomp_url_map_path: Path | None = DEFAULT_SMOOTHCOMP_URL_MAP,
+    smoothcomp_validated_csv_path: Path | None = None,
     state_enrichment_path: Path | None = None,
     mirror_gcs: str | None = None,
 ) -> dict[str, Any]:
@@ -2329,6 +2409,10 @@ def compile_pin(
     segmented_index = _load_segmented_bouts_index(kb_dir)
     stream_manifest_index = _load_stream_manifest_index(kb_dir)
     sc_urls_by_vid, sc_urls_by_event = _load_smoothcomp_url_map(smoothcomp_url_map_path)
+    resolved_sc_csv = smoothcomp_validated_csv_path
+    if resolved_sc_csv is None:
+        resolved_sc_csv = _first_existing(list(DEFAULT_SMOOTHCOMP_VALIDATED_CSVS))
+    sc_val_index = _load_smoothcomp_validated_csv(resolved_sc_csv)
 
     resolved_state_path = state_enrichment_path
     if resolved_state_path is None:
@@ -2440,6 +2524,7 @@ def compile_pin(
                     hud_family_map=hud_family_map,
                     ref_urls_fallback=ref_urls_index.get(mid, []),
                     smoothcomp_urls=sc_urls,
+                    smoothcomp_val_rec=sc_val_index.get(mid),
                 )
             )
 
@@ -2599,6 +2684,20 @@ def compile_pin(
             "smoothcomp_matches_with_reference_urls": sum(
                 1 for r in all_rows if "smoothcomp" in str(r["hud_family"]).lower() and r["reference_urls"]
             ),
+            "smoothcomp_validated_csv_path": (
+                _display_path(resolved_sc_csv)
+                if resolved_sc_csv is not None and resolved_sc_csv.is_file()
+                else None
+            ),
+            "smoothcomp_validated_matches_verified": sum(
+                1 for r in all_rows if r["confirmed_online_source"] == "smoothcomp_matchlist_verified"
+            ),
+            "smoothcomp_validated_winner_agrees": sum(
+                1
+                for r in all_rows
+                if r["confirmed_online_source"] == "smoothcomp_matchlist_verified"
+                and r["confirmed_online_winner"]
+            ),
             "state_enrichment_path": (
                 _display_path(resolved_state_path)
                 if resolved_state_path is not None and resolved_state_path.is_file()
@@ -2648,6 +2747,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional Smoothcomp event results/matchlist URL map JSON",
     )
     ap.add_argument(
+        "--smoothcomp-validated-csv",
+        type=Path,
+        default=None,
+        help="Optional match-level Smoothcomp validated CSV (defaults to dec10_smoothcomp_validated_all312.csv)",
+    )
+    ap.add_argument(
         "--state-enrichment-path",
         type=Path,
         default=None,
@@ -2667,6 +2772,7 @@ def main(argv: list[str] | None = None) -> int:
         gcs_feature_prefix=args.gcs_feature_prefix,
         cloud_labels_path=args.cloud_labels_path,
         smoothcomp_url_map_path=args.smoothcomp_url_map,
+        smoothcomp_validated_csv_path=args.smoothcomp_validated_csv,
         state_enrichment_path=args.state_enrichment_path,
         mirror_gcs=args.mirror_gcs.strip() or None,
     )

@@ -876,3 +876,59 @@ def test_heldout_upgrader_cookie_safety_and_sub720p_manifest_row(tmp_path: Path)
     assert up_row["gcs_masked_uri_480p"] == orig["gcs_masked_uri"]
     assert up_row["gcs_masked_uri"].endswith("/masked_v2.mp4")
     assert up_row["verify_frames_checked"] == 12
+
+
+def test_compile_match_row_smoothcomp_validated_csv_hydration() -> None:
+    raw = _sample_raw_match("sc_1", "vid_sc1", split="calibration", hud_template="smoothcomp_pbjjf")
+    raw["ground_truth"]["method"] = "advantages"
+    raw["ground_truth"]["winner"] = "A"
+
+    row = pin_mod.compile_match_row(
+        raw,
+        legacy_split="calibration_v24",
+        audit_rec={"bucket": "CLEAN_ocr_verified"},
+        refined_events=None,
+        feat_rec=None,
+        hud_family_map={"smoothcomp_pbjjf": "smoothcomp_pbjjf"},
+        ref_urls_fallback=[],
+        smoothcomp_val_rec={
+            "match_id": "sc_1",
+            "sc_status": "verified",
+            "sc_winner": "A",
+            "sc_method": "points",
+            "sc_match_url": "https://events.example.com/en/event/1/bracket/42",
+            "sc_notes": "matched_by=name; validation=verified",
+            "sc_points_a": "",
+            "sc_points_b": "",
+        },
+    )
+    assert set(row.keys()) == set(pin_mod.PIN_COLUMNS)
+    assert row["confirmed_online_source"] == "smoothcomp_matchlist_verified"
+    assert row["confirmed_online_winner"] is True
+    assert row["confirmed_smoothcomp_score"] is False
+    assert row["online_official_winner_side"] == "A"
+    assert row["online_official_method"] == "points"
+    assert row["online_method_agrees"] is True
+    assert row["online_bracket_url"] == "https://events.example.com/en/event/1/bracket/42"
+    assert "https://events.example.com/en/event/1/bracket/42" in row["reference_urls"]
+
+    flipped = pin_mod.compile_match_row(
+        raw,
+        legacy_split="calibration_v24",
+        audit_rec={"bucket": "CLEAN_ocr_verified"},
+        refined_events=None,
+        feat_rec=None,
+        hud_family_map={"smoothcomp_pbjjf": "smoothcomp_pbjjf"},
+        ref_urls_fallback=[],
+        smoothcomp_val_rec={
+            "match_id": "sc_1",
+            "sc_status": "verified",
+            "sc_winner": "B",
+            "sc_method": "submission",
+            "sc_match_url": "https://events.example.com/en/event/1/bracket/42",
+            "sc_notes": "matched_by=name; validation=mismatch",
+        },
+    )
+    assert flipped["confirmed_online_winner"] is False
+    assert flipped["online_official_winner_side"] == "B"
+    assert flipped["online_method_agrees"] is False
