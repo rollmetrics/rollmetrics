@@ -23,7 +23,6 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "cloud_labeler"))
 from app import (
     DEFAULT_ALLOWLIST,
     DEFAULT_GCS_BUCKET,
-    DEFAULT_GCS_PREFIX,
     GcsLabelStore,
     LocalDirLabelStore,
     build_bursts,
@@ -250,23 +249,27 @@ def format_agreement_report(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bucket", default=DEFAULT_GCS_BUCKET, help="GCS bucket name")
-    ap.add_argument("--prefix", default=DEFAULT_GCS_PREFIX, help="GCS object prefix")
+    ap.add_argument(
+        "--prefix",
+        default="hand_labels/active_queue_v2",
+        help="GCS object prefix (default: hand_labels/active_queue_v2)",
+    )
     ap.add_argument(
         "--assets-dir",
         type=Path,
-        default=REPO_ROOT / "data/runtime/hand_crops/train_v1_active_queue",
+        default=REPO_ROOT / "data/runtime/hand_crops/dec10_active_queue_v2",
         help="Active queue crops directory",
     )
     ap.add_argument(
         "--out-dir",
         type=Path,
-        default=REPO_ROOT / "data/runtime/hand_crops/train_v1_active_queue/cloud_labels",
+        default=REPO_ROOT / "data/runtime/hand_crops/dec10_active_queue_v2/cloud_labels",
         help="Local directory to mirror per-annotator JSONLs from GCS",
     )
     ap.add_argument(
         "--consensus-out",
         type=Path,
-        default=REPO_ROOT / "data/runtime/hand_crops/train_v1_active_queue/consensus_labels_v1.jsonl",
+        default=REPO_ROOT / "data/runtime/hand_crops/dec10_active_queue_v2/consensus_labels_v2.jsonl",
         help="Output path for consensus JSONL ready for retraining",
     )
     ap.add_argument(

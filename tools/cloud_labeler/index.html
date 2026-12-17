@@ -244,13 +244,18 @@
     font-size: 13px;
     margin-bottom: 6px;
   }
+  .mob-lbl { display: none; }
+  .desk-lbl { display: inline; }
+  .mobile-more-toggle { display: none; }
+  .more-drawer { display: contents; }
+
   #nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 6px;
     margin-bottom: 8px;
   }
-  #nav button {
+  #nav button, #nav a.nav-btn {
     font-size: 13px;
     font-weight: 600;
     padding: 8px 6px;
@@ -258,8 +263,31 @@
     border: 1px solid var(--border);
     background: var(--surface);
     color: #CBD5E1;
+    text-align: center;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
   }
-  #nav button:hover { border-color: #64748B; color: #FFFFFF; }
+  #nav button:hover, #nav a.nav-btn:hover { border-color: #64748B; color: #FFFFFF; }
+  #nav a.nav-btn.ctx-btn {
+    background: #1E3A8A;
+    border-color: #3B82F6;
+    color: #F8FAFC;
+  }
+  #nav a.nav-btn.ctx-btn:hover {
+    background: #2563EB;
+    border-color: #60A5FA;
+    color: #FFFFFF;
+  }
+  #nav a.nav-btn.disabled {
+    background: var(--surface);
+    border-color: var(--border);
+    color: #94A3B8;
+    pointer-events: none;
+  }
   .stage-box {
     background: #05070A;
     border: 1px solid var(--border);
@@ -348,7 +376,8 @@
     text-transform: uppercase;
     margin: 2px 2px -2px;
   }
-  #bar > button {
+  #bar > button,
+  .more-drawer > button {
     grid-column: span 4;
     font-size: 14px;
     font-weight: 700;
@@ -360,7 +389,8 @@
     color: var(--text);
     line-height: 1.1;
   }
-  #bar > button small {
+  #bar > button small,
+  .more-drawer > button small {
     display: block;
     font-size: 12px;
     font-weight: 500;
@@ -369,8 +399,9 @@
   }
   #bar > button.hand,
   #bar > button.pts,
-  #bar > button.warn,
-  #bar > button.canttell {
+  #bar > button.quick,
+  .more-drawer > button.warn,
+  .more-drawer > button.canttell {
     grid-column: span 3;
   }
   #bar > button.pts {
@@ -393,16 +424,19 @@
     border-color: #93C5FD;
     color: #FFFFFF;
   }
-  #bar > button.dim {
+  #bar > button.dim,
+  .more-drawer > button.dim {
     background: #0F172A;
-    color: #94A3B8;
+    color: #CBD5E1;
   }
-  #bar > button.warn {
+  #bar > button.warn,
+  .more-drawer > button.warn {
     background: var(--red-bg);
     border-color: var(--red);
     color: #FEE2E2;
   }
-  #bar > button.saved {
+  #bar > button.saved,
+  .more-drawer > button.saved {
     outline: 3px solid #F8FAFC;
     outline-offset: 1px;
   }
@@ -444,15 +478,96 @@
     #bar > button,
     #bar > button.pts,
     #bar > button.hand,
-    #bar > button.warn,
-    #bar > button.canttell {
+    #bar > button.quick,
+    .more-drawer > button,
+    .more-drawer > button.warn,
+    .more-drawer > button.canttell {
       grid-column: span 2;
     }
   }
-  @media (max-width: 520px) {
+  @media (max-width: 680px) {
+    .desk-lbl { display: none; }
+    .mob-lbl { display: inline; }
+    .topbar { padding: 5px 8px; gap: 6px; }
     .brand-name { display: none; }
-    .user-badge { max-width: 115px; font-size: 12px; padding: 4px 8px; }
+    .user-badge { display: none; }
     .tabs button { padding: 5px 9px; font-size: 12px; }
+    .btn-signout { padding: 5px 8px; font-size: 12px; }
+    #view-label { padding: 6px 8px var(--barh); }
+    .progress-wrap { margin-bottom: 4px; gap: 8px; }
+    .progress-txt { font-size: 12px; }
+    #meta {
+      margin-bottom: 5px;
+      gap: 4px 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .venue-pill { display: none; }
+    .pill { font-size: 11px; padding: 2px 6px; white-space: nowrap; }
+    #nav {
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    #nav button, #nav a.nav-btn {
+      font-size: 12px;
+      padding: 7px 3px;
+      border-radius: 8px;
+    }
+    .stage-box { padding: 4px; }
+    .legend { font-size: 11px; margin: 4px 0 1px; }
+    #ftoggle { margin-top: 4px; padding: 3px 8px; font-size: 11px; }
+    #help { display: none; }
+    #bar {
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      gap: 4px;
+      max-height: 62dvh;
+    }
+    #bar .sec { display: none; }
+    #bar > button small,
+    .more-drawer > button small { display: none; }
+    #bar > button.hand {
+      min-height: 34px;
+      padding: 4px 2px;
+      font-size: 12px;
+    }
+    #bar > button.pts {
+      min-height: 46px;
+      padding: 6px 2px;
+      font-size: 18px;
+    }
+    #bar > button.pts.unclear { font-size: 14px; }
+    #bar > button.quick {
+      min-height: 38px;
+      padding: 5px 2px;
+      font-size: 12px;
+    }
+    .mobile-more-toggle {
+      display: block;
+      grid-column: span 12;
+      min-height: 32px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: #CBD5E1;
+      text-align: center;
+    }
+    .more-drawer { display: none; }
+    .more-drawer.open { display: contents; }
+    .more-drawer > button {
+      grid-column: span 4;
+      min-height: 38px;
+      padding: 5px 3px;
+      font-size: 12px;
+    }
+    .more-drawer > button.warn,
+    .more-drawer > button.canttell {
+      grid-column: span 4;
+    }
+    #comment { padding: 6px 8px; font-size: 14px; }
   }
 
   /* Agreement View */
@@ -639,7 +754,7 @@
       <path fill="#F8FAFC" d="M 64.0 94.38 L 33.62 64.0 L 51.36 46.26 L 61.06 55.96 L 53.02 64.0 L 73.7 84.68 Z"/>
     </svg>
     <h1 class="auth-title">RollMetrics</h1>
-    <p class="auth-sub">Hand-Burst Multi-Annotator Queue (144 clips). Sign in with an authorized Google account to begin blind labeling.</p>
+    <p id="auth-sub-txt" class="auth-sub">Hand-Burst Multi-Annotator Queue (160 clips). Sign in with an authorized Google account to begin blind labeling.</p>
     <div id="gsi-btn-wrap"></div>
     <button id="local-dev-btn" class="btn-primary hidden">Continue in Local Dev Mode</button>
     <div id="auth-error" class="hidden"></div>
@@ -672,66 +787,70 @@
   <main id="view-label">
     <div class="progress-wrap">
       <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
-      <div id="progress-txt" class="progress-txt">0 / 144</div>
+      <div id="progress-txt" class="progress-txt">0 / 160</div>
     </div>
 
     <div id="meta">Loading queue...</div>
     <div id="review-banner"></div>
 
     <div id="nav">
-      <button id="btn-back">&#9664; Back (b)</button>
-      <button id="btn-undo">Undo (Bksp)</button>
-      <button id="btn-replay">Replay GIF</button>
-      <button id="btn-newest">Newest &#9654;</button>
+      <button id="btn-back"><span class="desk-lbl">&#9664; Back (b)</span><span class="mob-lbl">&#9664; Back</span></button>
+      <button id="btn-undo"><span class="desk-lbl">Undo (Bksp)</span><span class="mob-lbl">Undo</span></button>
+      <button id="btn-replay"><span class="desk-lbl">Replay GIF</span><span class="mob-lbl">&#8635; GIF</span></button>
+      <button id="btn-newest"><span class="desk-lbl">Newest &#9654;</span><span class="mob-lbl">New &#9654;</span></button>
+      <a id="btn-match-ctx" class="nav-btn ctx-btn disabled" href="#" target="_blank" rel="noopener" aria-disabled="true"><span class="desk-lbl">Match Context (m) &#8599;</span><span class="mob-lbl">Match &#8599;</span></a>
     </div>
 
     <div class="stage-box">
       <div id="gif-stage"></div>
       <div id="done-card">
         <h2>Queue Complete</h2>
-        <p>You have labeled all 144 clips in this active-learning queue. Open the Agreement tab to inspect multi-annotator alignment.</p>
+        <p id="done-sub-txt">You have labeled all clips in this active-learning queue. Open the Agreement tab to inspect multi-annotator alignment.</p>
         <button id="btn-go-agreement" class="btn-primary">Open Agreement Dashboard</button>
       </div>
-      <div id="legend" class="legend">Left: referee (hand circled) | Right: tracked hand crop (green border = arm held up)</div>
+      <div id="legend" class="legend"><span class="desk-lbl">Left: raw 15fps hand crop | Right: CLAHE glare-recovered crop (green border = strict raise)</span><span class="mob-lbl">Left: raw 15fps | Right: glare-boost</span></div>
       <button id="ftoggle" type="button">Show sharp frames</button>
       <div id="frames"></div>
     </div>
 
     <div id="help">
-      Keys: hand a/z/y/c | points 2 3 4 u | v advantage, p penalty, e deduction, q DQ, w winner, d wave off, g procedural, n not signal | x blurry, h no hand, r wrong ref, o other mat, s skip | Backspace undo, b back
+      Keys: hand a/z/y/c | points 2 3 4 u | v advantage, p penalty, e deduction, q DQ, w winner, d wave off, g procedural, n not signal | x blurry, h no hand, r wrong ref, o other mat, s skip | m match context, Backspace undo, b back
     </div>
 
     <div id="bar">
       <div class="sec">1. Signalling hand (wristband)</div>
-      <button class="hand" data-h="armband">Armband<small>(a)</small></button>
-      <button class="hand" data-h="no_armband">No-armband<small>(z)</small></button>
-      <button class="hand" data-h="both">Both hands<small>(y)</small></button>
-      <button class="hand" data-h="unknown">Can't see<small>(c)</small></button>
+      <button class="hand" data-h="armband"><span class="desk-lbl">Armband</span><span class="mob-lbl">Band</span><small>(a)</small></button>
+      <button class="hand" data-h="no_armband"><span class="desk-lbl">No-armband</span><span class="mob-lbl">No-Band</span><small>(z)</small></button>
+      <button class="hand" data-h="both"><span class="desk-lbl">Both hands</span><span class="mob-lbl">Both</span><small>(y)</small></button>
+      <button class="hand" data-h="unknown"><span class="desk-lbl">Can't see</span><span class="mob-lbl">Hand ?</span><small>(c)</small></button>
 
       <div class="sec">2. Points (fingers up)</div>
       <button class="pts" data-l="two">+2<small>(2)</small></button>
       <button class="pts" data-l="three">+3<small>(3)</small></button>
       <button class="pts" data-l="four">+4<small>(4)</small></button>
-      <button class="pts unclear" data-l="points_unclear">+? Unclear<small>(u)</small></button>
+      <button class="pts unclear" data-l="points_unclear"><span class="desk-lbl">+? Unclear</span><span class="mob-lbl">+?</span><small>(u)</small></button>
 
-      <div class="sec">3. Other IBJJF signals</div>
-      <button data-l="advantage">Advantage<small>(v) palm fwd</small></button>
-      <button data-l="penalty">Penalty<small>(p) fist</small></button>
-      <button data-l="deduction">Deduction<small>(e) shoulder</small></button>
-      <button data-l="winner_raise">Winner<small>(w) arm raise</small></button>
-      <button data-l="dq">DQ<small>(q) crossed</small></button>
-      <button data-l="cancel_score">Wave off<small>(d) side-side</small></button>
-      <button data-l="procedural">Procedural<small>(g) stop/gi</small></button>
-      <button data-l="not_signal">Not a signal<small>(n) hair/other</small></button>
-      <button class="dim" data-l="skip">Skip<small>(s) later</small></button>
+      <div class="sec">3. Common non-point &amp; skip</div>
+      <button class="quick" data-l="advantage"><span class="desk-lbl">Advantage</span><span class="mob-lbl">Adv</span><small>(v) palm fwd</small></button>
+      <button class="quick" data-l="not_signal"><span class="desk-lbl">Not a signal</span><span class="mob-lbl">Not Sig</span><small>(n) hair/other</small></button>
+      <button class="quick warn" data-l="hand_not_visible">No hand<small>(h)</small></button>
+      <button class="quick dim" data-l="skip">Skip<small>(s) later</small></button>
 
-      <div class="sec">4. Unusable crop</div>
-      <button class="canttell dim" data-l="cant_tell">Too blurry<small>(x)</small></button>
-      <button class="warn" data-l="hand_not_visible">No hand<small>(h)</small></button>
-      <button class="warn" data-l="ref_not_tracked">Wrong ref<small>(r)</small></button>
-      <button class="warn" data-l="other_mat_ref">Other mat<small>(o)</small></button>
+      <button id="btn-more-labels" class="mobile-more-toggle" type="button" aria-expanded="false">More labels &amp; note &#9662;</button>
 
-      <input id="comment" type="text" autocomplete="off" placeholder="Optional note (e.g. hand blocked by athlete)">
+      <div id="more-drawer" class="more-drawer">
+        <div class="sec">4. Other IBJJF signals &amp; unusable crops</div>
+        <button data-l="penalty">Penalty<small>(p) fist</small></button>
+        <button data-l="deduction">Deduction<small>(e) shoulder</small></button>
+        <button data-l="winner_raise">Winner<small>(w) arm raise</small></button>
+        <button data-l="dq">DQ<small>(q) crossed</small></button>
+        <button data-l="cancel_score">Wave off<small>(d) side-side</small></button>
+        <button data-l="procedural">Procedural<small>(g) stop/gi</small></button>
+        <button class="canttell dim" data-l="cant_tell">Too blurry<small>(x)</small></button>
+        <button class="warn" data-l="ref_not_tracked">Wrong ref<small>(r)</small></button>
+        <button class="warn" data-l="other_mat_ref">Other mat<small>(o)</small></button>
+        <input id="comment" type="text" autocomplete="off" placeholder="Optional note (e.g. hand blocked by athlete)">
+      </div>
       <div id="flash"></div>
     </div>
   </main>
@@ -836,7 +955,11 @@ const HAND_NAMES = {
 };
 
 let authConfig = null;
-let idToken = sessionStorage.getItem(TOKEN_KEY) || '';
+let idToken = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || '';
+if (idToken) {
+  localStorage.setItem(TOKEN_KEY, idToken);
+  sessionStorage.setItem(TOKEN_KEY, idToken);
+}
 let localDevMode = false;
 let currentUser = null;
 let currentTab = 'label';
@@ -913,6 +1036,7 @@ function signOut(errorMsg = '') {
   currentUser = null;
   cur = null;
   sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('auth-screen').classList.remove('hidden');
   showAuthError(errorMsg);
@@ -942,6 +1066,7 @@ function renderGoogleButton() {
         idToken = response.credential;
         localDevMode = false;
         sessionStorage.setItem(TOKEN_KEY, idToken);
+        localStorage.setItem(TOKEN_KEY, idToken);
         try {
           await enterApp();
         } catch (_) {}
@@ -963,8 +1088,20 @@ function renderGoogleButton() {
 
 async function initAuth() {
   try {
-    const resp = await fetch('/api/auth/config');
-    authConfig = await resp.json();
+    const [cfgResp, hzResp] = await Promise.all([
+      fetch('/api/auth/config'),
+      fetch('/api/health').catch(() => null),
+    ]);
+    authConfig = await cfgResp.json();
+    if (hzResp && hzResp.ok) {
+      const hz = await hzResp.json();
+      if (hz && hz.n_bursts) {
+        const sub = document.getElementById('auth-sub-txt');
+        if (sub) {
+          sub.textContent = `Hand-Burst Multi-Annotator Queue (${hz.n_bursts} clips). Sign in with an authorized Google account to begin blind labeling.`;
+        }
+      }
+    }
   } catch (err) {
     showAuthError('Unable to load authentication config.');
     return;
@@ -1034,11 +1171,23 @@ function fitLayout() {
   if (currentTab !== 'label') return;
   const bar = document.getElementById('bar');
   const root = document.documentElement.style;
-  root.setProperty('--barh', `${bar.offsetHeight + 14}px`);
+  root.setProperty('--barh', `${bar.offsetHeight + 12}px`);
   const nav = document.getElementById('nav');
   const top = nav.getBoundingClientRect().bottom;
-  const mh = Math.max(180, Math.min(460, window.innerHeight - bar.offsetHeight - top - 72));
+  const isMobile = window.innerWidth <= 680;
+  const pad = isMobile ? 54 : 72;
+  const mh = Math.max(isMobile ? 210 : 180, Math.min(480, window.innerHeight - bar.offsetHeight - top - pad));
   root.setProperty('--mh', `${mh}px`);
+}
+
+function setMoreDrawer(open) {
+  const drawer = document.getElementById('more-drawer');
+  const btn = document.getElementById('btn-more-labels');
+  if (!drawer || !btn) return;
+  drawer.classList.toggle('open', !!open);
+  btn.setAttribute('aria-expanded', String(!!open));
+  btn.innerHTML = open ? 'Less options &#9652;' : 'More labels &amp; note &#9662;';
+  requestAnimationFrame(fitLayout);
 }
 
 function setStageGif(url) {
@@ -1052,8 +1201,12 @@ function setStageGif(url) {
 
 function renderClip(data) {
   cur = data;
-  updateProgress(data.n_done || 0, data.n_total || 144);
+  updateProgress(data.n_done || 0, data.n_total || 160);
   const doneCard = document.getElementById('done-card');
+  const doneSub = document.getElementById('done-sub-txt');
+  if (doneSub && data.n_total) {
+    doneSub.textContent = `You have labeled all ${data.n_total} clips in this active-learning queue. Open the Agreement tab to inspect multi-annotator alignment.`;
+  }
   const legend = document.getElementById('legend');
   const reviewBanner = document.getElementById('review-banner');
   const bar = document.getElementById('bar');
@@ -1062,6 +1215,7 @@ function renderClip(data) {
     btn.classList.toggle('saved', !!(data.review && data.label && btn.dataset.l === data.label));
   });
 
+  const ctxBtn = document.getElementById('btn-match-ctx');
   if (data.done) {
     document.getElementById('meta').textContent = `All ${data.n_total} clips addressed.`;
     setStageGif('');
@@ -1069,8 +1223,25 @@ function renderClip(data) {
     doneCard.style.display = 'block';
     reviewBanner.style.display = 'none';
     bar.classList.add('hidden');
+    if (ctxBtn) {
+      ctxBtn.href = '#';
+      ctxBtn.classList.add('disabled');
+      ctxBtn.setAttribute('aria-disabled', 'true');
+    }
     renderFrames();
     return;
+  }
+
+  if (ctxBtn) {
+    if (data.has_match_context && data.match_context_url) {
+      ctxBtn.href = data.match_context_url;
+      ctxBtn.classList.remove('disabled');
+      ctxBtn.setAttribute('aria-disabled', 'false');
+    } else {
+      ctxBtn.href = '#';
+      ctxBtn.classList.add('disabled');
+      ctxBtn.setAttribute('aria-disabled', 'true');
+    }
   }
 
   bar.classList.remove('hidden');
@@ -1079,9 +1250,9 @@ function renderClip(data) {
   const armTxt = data.arm === 'left' ? 'LEFT arm' : data.arm === 'right' ? 'RIGHT arm' : 'arm unknown';
   document.getElementById('meta').innerHTML =
     `<span class="sid">${esc(data.sample_id)}</span>` +
-    `<span class="pill">Queue #${esc(data.priority_rank)} of ${esc(data.n_total)}</span>` +
-    `<span class="pill">${esc(data.venue)}</span>` +
-    `<span class="pill">Tracked: ${esc(armTxt)}</span>`;
+    `<span class="pill">#${esc(data.priority_rank)} / ${esc(data.n_total)}</span>` +
+    `<span class="pill venue-pill">${esc(data.venue)}</span>` +
+    `<span class="pill">${esc(armTxt)}</span>`;
 
   if (data.review) {
     reviewBanner.style.display = 'block';
@@ -1163,6 +1334,7 @@ async function submitLabel(label) {
       }),
     });
     setFlash(`Saved ${res.sample_id}: ${NAMES[label] || label} / ${HAND_NAMES[hand] || hand}` + (comment ? ` (${comment})` : ''));
+    setMoreDrawer(false);
     if (cur.review && backK > 1) {
       backK -= 1;
       const prev = await apiFetch(`/api/back?k=${backK}`);
@@ -1228,10 +1400,14 @@ function renderDisagreements() {
     else statusTags.push('<span class="vote-chip diff">Label mismatch</span>');
     if (!row.hand_agree) statusTags.push('<div class="vote-meta">Hand differs</div>');
 
+    const ctxLink = row.match_context_url
+      ? `<div style="margin-top:6px;"><a href="${esc(row.match_context_url)}" target="_blank" rel="noopener" style="color:#93C5FD;font-size:12px;font-weight:600;text-decoration:none;">Open match context &#8599;</a></div>`
+      : '';
     return `<tr>
       <td>
         <div class="sid">${esc(row.sample_id)}</div>
         <div class="vote-meta">#${esc(row.priority_rank)} | ${esc(row.venue)}</div>
+        ${ctxLink}
       </td>
       <td>${gifSrc ? `<img class="thumb-gif" src="${esc(gifSrc)}" data-sid="${esc(row.sample_id)}" alt="${esc(row.sample_id)}">` : '-'}</td>
       <td>${votesHtml}</td>
@@ -1324,6 +1500,10 @@ document.getElementById('ftoggle').addEventListener('click', () => {
   showFrames = !showFrames;
   renderFrames();
 });
+document.getElementById('btn-more-labels').addEventListener('click', () => {
+  const drawer = document.getElementById('more-drawer');
+  setMoreDrawer(drawer && !drawer.classList.contains('open'));
+});
 document.querySelectorAll('#bar button[data-l]').forEach(btn => {
   btn.addEventListener('click', () => submitLabel(btn.dataset.l));
 });
@@ -1375,6 +1555,11 @@ document.addEventListener('keydown', (e) => {
   } else if (key === 'b') {
     e.preventDefault();
     stepBack();
+  } else if (key === 'm' || key === 'M') {
+    if (cur && cur.has_match_context && cur.match_context_url) {
+      e.preventDefault();
+      window.open(cur.match_context_url, '_blank', 'noopener');
+    }
   }
 });
 window.addEventListener('resize', fitLayout);

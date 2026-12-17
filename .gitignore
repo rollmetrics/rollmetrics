@@ -46,7 +46,13 @@ benchmarks/scoreboard_v2/dec10_*/cache/
 
 # Local YOLO weights, Playwright test outputs, and untracked cloud run caches/shards
 *.pt
+.impeccable/
+PREREQUISITES.md
 frontend/test-results/
+benchmarks/scoreboard_v2/dec10_*/
+benchmarks/scoreboard_v2/mask_v2/
+benchmarks/scoreboard_v2/*heldout*.json
+benchmarks/scoreboard_v2/*probe_report.json
 benchmarks/scoreboard_v2/cloud_runs/*/shards_*/
 benchmarks/scoreboard_v2/cloud_runs/cache_*/
 benchmarks/scoreboard_v2/cloud_runs/v4_*/

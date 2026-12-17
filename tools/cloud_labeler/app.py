@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
@@ -72,7 +72,102 @@ DEFAULT_GCS_BUCKET = "rollmetrics-media-store"
 DEFAULT_GCS_PREFIX = "hand_labels/active_queue_v1"
 
 _SAFE_GIF_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+\.gif$")
+_SAFE_MATCH_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
+MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MiB cap for Cloud Run HTTP/1.1 & iOS Safari compatibility
 _GCS_CRED_CACHE: dict[str, Any] = {"creds": None}
+
+
+def load_match_context(crops_root: Path) -> dict[str, dict[str, Any]]:
+    """Load optional match_context.json mapping match_id to masked video URI and YouTube start metadata."""
+    ctx_path = crops_root / "match_context.json"
+    if not ctx_path.is_file():
+        return {}
+    try:
+        raw = json.loads(ctx_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def parse_gcs_uri(uri: str) -> tuple[str, str] | None:
+    """Parse gs://bucket/object into (bucket, object_name)."""
+    text = str(uri or "").strip()
+    if not text.startswith("gs://"):
+        return None
+    rest = text[len("gs://") :]
+    if "/" not in rest:
+        return None
+    bucket, obj = rest.split("/", 1)
+    if not bucket or not obj:
+        return None
+    return bucket, obj
+
+
+def parse_bounded_byte_range(
+    range_header: str | None,
+    total_size: int,
+    max_chunk_bytes: int = MAX_RANGE_CHUNK_BYTES,
+) -> tuple[int, int]:
+    """Parse an HTTP Range header and clamp every response to <= max_chunk_bytes."""
+    if total_size <= 0:
+        raise HTTPException(status_code=416, detail="Empty media object.")
+    if not range_header:
+        return 0, min(total_size - 1, max_chunk_bytes - 1)
+    m = _RANGE_RE.match(range_header.strip())
+    if not m:
+        raise HTTPException(
+            status_code=416,
+            detail="Unsupported Range header.",
+            headers={"Content-Range": f"bytes */{total_size}"},
+        )
+    raw_start, raw_end = m.group(1), m.group(2)
+    if raw_start == "" and raw_end == "":
+        raise HTTPException(
+            status_code=416,
+            detail="Empty Range bounds.",
+            headers={"Content-Range": f"bytes */{total_size}"},
+        )
+    if raw_start == "":
+        suffix = int(raw_end)
+        if suffix <= 0:
+            raise HTTPException(
+                status_code=416,
+                detail="Invalid suffix range.",
+                headers={"Content-Range": f"bytes */{total_size}"},
+            )
+        start = max(0, total_size - min(suffix, max_chunk_bytes))
+        end = total_size - 1
+    else:
+        start = int(raw_start)
+        if start >= total_size:
+            raise HTTPException(
+                status_code=416,
+                detail="Requested range start beyond EOF.",
+                headers={"Content-Range": f"bytes */{total_size}"},
+            )
+        req_end = int(raw_end) if raw_end != "" else total_size - 1
+        end = min(total_size - 1, req_end, start + max_chunk_bytes - 1)
+        if end < start:
+            raise HTTPException(
+                status_code=416,
+                detail="Requested range end before start.",
+                headers={"Content-Range": f"bytes */{total_size}"},
+            )
+    return start, end
+
+
+def build_youtube_context_url(ctx: dict[str, Any], lead_in_sec: float) -> str:
+    """Build a direct YouTube URL offset to the match start plus burst lead-in seconds."""
+    vid = str(ctx.get("video_id") or "").strip()
+    if not vid:
+        return ""
+    try:
+        start_sec = float(ctx.get("start_sec") or 0.0)
+    except (TypeError, ValueError):
+        start_sec = 0.0
+    t_abs = max(0, round(start_sec + max(0.0, lead_in_sec)))
+    return f"https://www.youtube.com/watch?v={quote(vid, safe='')}&t={t_abs}s"
 
 
 def sample_id(burst_id: str) -> str:
@@ -292,9 +387,13 @@ def compute_agreement(
         row_payload = {
             "sample_id": b["sample_id"],
             "burst_id": bid,
+            "match_id": b.get("match_id", ""),
             "priority_rank": b.get("priority_rank", 0),
             "venue": b.get("venue", ""),
             "arm": b.get("arm", ""),
+            "t0": b.get("t0"),
+            "t1": b.get("t1"),
+            "match_context_url": f"/match-context?burst_id={quote(bid, safe='')}",
             "has_gif": bool(b.get("has_gif")),
             "gif_url": f"/media/gif/{b['gif_name']}" if b.get("has_gif") else "",
             "exact_agree": is_exact,
@@ -625,6 +724,8 @@ class LabelerState:
         self.store = store
         self.bursts: list[dict[str, Any]] = build_bursts(settings.assets_dir)
         self.by_id: dict[str, dict[str, Any]] = {b["burst_id"]: b for b in self.bursts}
+        self.match_context: dict[str, dict[str, Any]] = load_match_context(settings.assets_dir)
+        self._gcs_size_cache: dict[str, int] = {}
         self.records_by_user: dict[str, list[dict[str, Any]]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._hydrated = False
@@ -678,20 +779,27 @@ class LabelerState:
         existing: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Serialize a burst for blind labeling without exposing HUD or other annotators."""
+        mid = str(burst.get("match_id") or "")
+        ctx = self.match_context.get(mid)
         payload: dict[str, Any] = {
             "done": False,
             "review": review,
             "burst_id": burst["burst_id"],
             "sample_id": burst["sample_id"],
+            "match_id": mid,
             "priority_rank": burst["priority_rank"],
             "venue": burst["venue"],
             "arm": burst["arm"],
+            "t0": burst.get("t0"),
+            "t1": burst.get("t1"),
             "n_frames": burst["n_frames"],
             "n_done": n_done,
             "n_total": len(self.bursts),
             "has_gif": bool(burst["has_gif"]),
             "gif_url": f"/media/gif/{burst['gif_name']}" if burst["has_gif"] else "",
             "frame_urls": [f"/media/frame/{f}" for f in burst["frames"]],
+            "has_match_context": ctx is not None,
+            "match_context_url": f"/match-context?burst_id={quote(burst['burst_id'], safe='')}" if ctx else "",
         }
         if existing is not None:
             payload["label"] = existing.get("label")
@@ -914,6 +1022,7 @@ def create_app(
     resolved_store = store or _default_store_for_settings(cfg)
     state = LabelerState(cfg, resolved_store)
     page_path = Path(__file__).resolve().parent / "index.html"
+    context_page_path = Path(__file__).resolve().parent / "match_context.html"
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -1070,6 +1179,146 @@ def create_app(
             bursts=state.bursts,
             allowlist=cfg.allowlist_emails,
         )
+
+    @app.get("/match-context", response_class=HTMLResponse)
+    def match_context_page() -> Response:
+        if not context_page_path.is_file():
+            raise HTTPException(status_code=500, detail="match_context.html not found.")
+        return HTMLResponse(
+            content=context_page_path.read_text(encoding="utf-8"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/match-context")
+    def get_match_context(
+        _user: CurrentUser,
+        burst_id: str = Query(..., min_length=1),
+    ) -> dict[str, Any]:
+        burst = state.by_id.get(burst_id)
+        if burst is None:
+            raise HTTPException(status_code=404, detail="Unknown burst_id.")
+        mid = str(burst.get("match_id") or "")
+        ctx = state.match_context.get(mid)
+        if ctx is None:
+            raise HTTPException(status_code=404, detail="Match context video not configured for this burst.")
+        t0 = float(burst.get("t0") or 0.0)
+        t1 = float(burst.get("t1") or t0)
+        lead_in_sec = round(max(0.0, t0 - 5.0), 2)
+        return {
+            "sample_id": burst["sample_id"],
+            "burst_id": burst["burst_id"],
+            "match_id": mid,
+            "priority_rank": burst["priority_rank"],
+            "venue": burst["venue"],
+            "tournament_name": str(ctx.get("tournament_name") or burst["venue"]),
+            "age_group": str(ctx.get("age_group") or ""),
+            "belt": str(ctx.get("belt") or ""),
+            "uniform": str(ctx.get("uniform") or ""),
+            "arm": burst["arm"],
+            "t0": round(t0, 2),
+            "t1": round(t1, 2),
+            "lead_in_sec": lead_in_sec,
+            "duration_sec": float(ctx.get("duration_sec") or 0.0),
+            "video_url": f"/media/match-video/{quote(mid, safe='')}",
+            "youtube_url": build_youtube_context_url(ctx, lead_in_sec),
+            "gif_url": f"/media/gif/{burst['gif_name']}" if burst.get("has_gif") else "",
+        }
+
+    @app.api_route("/media/match-video/{match_id}", methods=["GET", "HEAD"])
+    async def stream_match_video(
+        match_id: str,
+        request: Request,
+        _user: CurrentUser,
+    ) -> Response:
+        if not _SAFE_MATCH_ID_RE.match(match_id):
+            raise HTTPException(status_code=404, detail="Match video not found.")
+        ctx = state.match_context.get(match_id)
+        if ctx is None:
+            raise HTTPException(status_code=404, detail="Match video not found.")
+
+        local_path_raw = str(ctx.get("local_masked_path") or "").strip()
+        if local_path_raw:
+            local_path = Path(local_path_raw)
+            if not local_path.is_file():
+                raise HTTPException(status_code=404, detail="Local match video not found.")
+            total_size = local_path.stat().st_size
+            start, end = parse_bounded_byte_range(request.headers.get("range"), total_size)
+            length = end - start + 1
+            headers = {
+                "Content-Range": f"bytes {start}-{end}/{total_size}",
+                "Accept-Ranges": "bytes",
+                "Content-Length": str(length),
+                "Cache-Control": "private, max-age=3600",
+            }
+            if request.method == "HEAD":
+                return Response(status_code=206, media_type="video/mp4", headers=headers)
+
+            def _iter_local() -> Any:
+                with local_path.open("rb") as fh:
+                    fh.seek(start)
+                    rem = length
+                    while rem > 0:
+                        chunk = fh.read(min(262144, rem))
+                        if not chunk:
+                            break
+                        rem -= len(chunk)
+                        yield chunk
+
+            return StreamingResponse(_iter_local(), status_code=206, media_type="video/mp4", headers=headers)
+
+        parsed = parse_gcs_uri(str(ctx.get("gcs_masked_uri") or ""))
+        if parsed is None:
+            raise HTTPException(status_code=404, detail="Masked match video URI missing.")
+        bucket, obj = parsed
+        token = await asyncio.to_thread(_get_gcs_bearer_token)
+        auth_headers = {"Authorization": f"Bearer {token}"}
+        cache_key = f"{bucket}/{obj}"
+        total_size = state._gcs_size_cache.get(cache_key, 0)
+        if total_size <= 0:
+            meta_url = (
+                f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o/"
+                f"{quote(obj, safe='')}?fields=size"
+            )
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                meta_resp = await client.get(meta_url, headers=auth_headers)
+            if meta_resp.status_code == 404:
+                raise HTTPException(status_code=404, detail="Masked video missing in GCS.")
+            if meta_resp.status_code != 200:
+                raise HTTPException(status_code=502, detail=f"GCS metadata error ({meta_resp.status_code}).")
+            total_size = int(meta_resp.json().get("size") or 0)
+            if total_size <= 0:
+                raise HTTPException(status_code=404, detail="Empty masked video in GCS.")
+            state._gcs_size_cache[cache_key] = total_size
+
+        start, end = parse_bounded_byte_range(request.headers.get("range"), total_size)
+        length = end - start + 1
+        out_headers = {
+            "Content-Range": f"bytes {start}-{end}/{total_size}",
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(length),
+            "Cache-Control": "private, max-age=3600",
+        }
+        if request.method == "HEAD":
+            return Response(status_code=206, media_type="video/mp4", headers=out_headers)
+
+        media_url = (
+            f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o/"
+            f"{quote(obj, safe='')}?alt=media"
+        )
+        gcs_headers = {**auth_headers, "Range": f"bytes={start}-{end}"}
+
+        async def _iter_gcs() -> AsyncIterator[bytes]:
+            async with (
+                httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=15.0)) as client,
+                client.stream("GET", media_url, headers=gcs_headers) as upstream,
+            ):
+                if upstream.status_code not in (200, 206):
+                    raise HTTPException(status_code=502, detail=f"GCS stream failed ({upstream.status_code}).")
+                async for chunk in upstream.aiter_bytes(chunk_size=262144):
+                    if chunk:
+                        yield chunk
+
+        return StreamingResponse(_iter_gcs(), status_code=206, media_type="video/mp4", headers=out_headers)
 
     @app.get("/media/gif/{gif_name}")
     def serve_gif(

@@ -41,6 +41,73 @@ async function assertNoHorizontalOverflow(page, label) {
   );
 }
 
+async function assertMobileScrollDownAndBackUp(page, label, nestedSelectors = []) {
+  const scrollInfo = await page.evaluate((selectors) => {
+    const htmlStyle = getComputedStyle(document.documentElement);
+    const bodyStyle = getComputedStyle(document.body);
+    const nested = selectors
+      .map((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const st = getComputedStyle(el);
+        return { sel, overflowY: st.overflowY };
+      })
+      .filter(Boolean);
+    return {
+      htmlOverflowY: htmlStyle.overflowY,
+      bodyOverflowY: bodyStyle.overflowY,
+      bodyHeight: Math.round(document.body.getBoundingClientRect().height),
+      docScrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+      nested,
+    };
+  }, nestedSelectors);
+
+  assert(
+    scrollInfo.htmlOverflowY === "visible" && scrollInfo.bodyOverflowY === "visible",
+    `${label}: html/body must not lock vertical scroll (${JSON.stringify(scrollInfo)})`,
+  );
+  assert(
+    scrollInfo.bodyHeight >= scrollInfo.docScrollHeight - 4,
+    `${label}: body height (${scrollInfo.bodyHeight}) clamped below document scrollHeight (${scrollInfo.docScrollHeight})`,
+  );
+  for (const item of scrollInfo.nested) {
+    assert(
+      item.overflowY === "visible",
+      `${label}: ${item.sel} must not create a nested vertical scroller on mobile (overflowY=${item.overflowY})`,
+    );
+  }
+
+  if (scrollInfo.docScrollHeight > scrollInfo.innerHeight + 120) {
+    // Scroll down via wheel events + verify scrollY increases, then scroll back up to 0
+    await page.mouse.move(195, 420);
+    await page.mouse.wheel(0, 480);
+    await page.waitForTimeout(150);
+    const scrolledDownY = await page.evaluate(() => window.scrollY);
+    assert(
+      scrolledDownY > 100,
+      `${label}: mobile failed to scroll down (scrollY=${scrolledDownY}, docH=${scrollInfo.docScrollHeight})`,
+    );
+
+    await page.mouse.wheel(0, -800);
+    await page.waitForTimeout(250);
+    const scrolledBackY = await page.evaluate(() => window.scrollY);
+    assert(
+      scrolledBackY <= 2,
+      `${label}: mobile scroll-back-up stuck at scrollY=${scrolledBackY}`,
+    );
+
+    const topbarTop = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="brand-home-btn"]');
+      return btn ? Math.round(btn.getBoundingClientRect().top) : 0;
+    });
+    assert(
+      topbarTop >= 0,
+      `${label}: topbar brand button not back in viewport after scrolling up (top=${topbarTop})`,
+    );
+  }
+}
+
 async function saveFailureScreenshot(page, name) {
   if (!page) return;
   try {
@@ -302,6 +369,7 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
         await mob.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
       }
       await assertNoHorizontalOverflow(mob, "Dashboard (mobile)");
+      await assertMobileScrollDownAndBackUp(mob, "Dashboard (mobile)", [".app-shell", ".overview-home"]);
 
       await mob.locator('[data-testid="topbar-add-match-btn"]').click();
       await mob.waitForSelector('[data-testid="upload-match-modal"]', { timeout: 10000 });
@@ -311,10 +379,12 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       await mob.goto(`${BASE_URL}/me`, { waitUntil: "domcontentloaded", timeout: 15000 });
       await mob.waitForSelector('[data-testid="overview-home"]', { timeout: 15000 });
       await assertNoHorizontalOverflow(mob, "/me (mobile)");
+      await assertMobileScrollDownAndBackUp(mob, "/me (mobile)", [".app-shell", ".overview-home"]);
 
       await mob.goto(`${BASE_URL}/curricula`, { waitUntil: "domcontentloaded", timeout: 15000 });
       await mob.waitForSelector('[data-testid="admin-curricula-view"]', { timeout: 15000 });
       await assertNoHorizontalOverflow(mob, "/curricula (mobile)");
+      await assertMobileScrollDownAndBackUp(mob, "/curricula (mobile)", [".app-shell", ".curricula-studio"]);
 
       await mob.goto(`${BASE_URL}/m/${targetMatchId}`, { waitUntil: "domcontentloaded", timeout: 15000 });
       await mob.waitForSelector('[data-testid="row-athlete-a"]', { timeout: 15000 });
@@ -322,6 +392,7 @@ async function verifyAuthenticatedApp(browser, serverIsCloud) {
       const mobVid = await mob.locator(".video-frame video").boundingBox();
       assert(mobSb && mobVid && mobSb.y + mobSb.height <= mobVid.y + 4, "Match Player (mobile): scoreboard must be above <video>");
       await assertNoHorizontalOverflow(mob, "Match Player (mobile)");
+      await assertMobileScrollDownAndBackUp(mob, "Match Player (mobile)", [".app-shell", ".rail-list"]);
     } catch (err) {
       await saveFailureScreenshot(mob, "fail_mobile_app");
       throw err;

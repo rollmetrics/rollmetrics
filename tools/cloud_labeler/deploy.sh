@@ -30,10 +30,14 @@ cp "${SCRIPT_DIR}/.dockerignore" "${STAGE_DIR}/.dockerignore"
 cp "${SCRIPT_DIR}/requirements.txt" "${STAGE_DIR}/requirements.txt"
 cp "${SCRIPT_DIR}/app.py" "${STAGE_DIR}/app.py"
 cp "${SCRIPT_DIR}/index.html" "${STAGE_DIR}/index.html"
+cp "${SCRIPT_DIR}/match_context.html" "${STAGE_DIR}/match_context.html"
 
 mkdir -p "${STAGE_DIR}/assets"
 cp "${ASSETS_SRC}/crops_meta.jsonl" "${STAGE_DIR}/assets/"
 cp "${ASSETS_SRC}/priority.json" "${STAGE_DIR}/assets/"
+if [[ -f "${ASSETS_SRC}/match_context.json" ]]; then
+  cp "${ASSETS_SRC}/match_context.json" "${STAGE_DIR}/assets/"
+fi
 cp -R "${ASSETS_SRC}/gifs" "${STAGE_DIR}/assets/gifs"
 cp -R "${ASSETS_SRC}/raw" "${STAGE_DIR}/assets/raw"
 

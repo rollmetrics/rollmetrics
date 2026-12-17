@@ -399,3 +399,66 @@ def test_local_dev_bypass_and_media_path_traversal_guard(tmp_path: Path) -> None
         assert client.get("/media/gif/..%2Fpriority.json").status_code == 404
         assert client.get("/media/frame/..%2Fpriority.json").status_code == 404
 
+
+def test_match_context_page_api_and_bounded_range_streaming(tmp_path: Path) -> None:
+    assets_dir, priority_order = _make_fixture_assets(tmp_path, n_bursts=2)
+    fake_mp4 = tmp_path / "masked_v2.mp4"
+    payload_bytes = b"0123456789ABCDEF" * 64  # 1024 bytes
+    fake_mp4.write_bytes(payload_bytes)
+
+    ctx_map = {
+        "match_01": {
+            "local_masked_path": str(fake_mp4),
+            "video_id": "dQw4w9WgXcQ",
+            "start_sec": 120.0,
+            "duration_sec": 300.0,
+            "tournament_name": "Test Open",
+        }
+    }
+    (assets_dir / "match_context.json").write_text(json.dumps(ctx_map), encoding="utf-8")
+    store = MockGcsStore()
+    headers = {"Authorization": "Bearer tok-annotator1"}
+
+    with _build_test_client(assets_dir, store, env="cloud") as client:
+        # Context HTML page is reachable; API & video require verified allowlisted auth
+        page = client.get("/match-context")
+        assert page.status_code == 200
+        assert "RollMetrics Match Context" in page.text
+
+        bid = priority_order[0]  # match_01@0@left@15.00
+        assert client.get(f"/api/match-context?burst_id={bid}").status_code == 401
+        assert client.get("/media/match-video/match_01").status_code == 401
+
+        nxt = client.get("/api/next", headers=headers)
+        assert nxt.status_code == 200
+        nxt_json = nxt.json()
+        assert nxt_json["has_match_context"] is True
+        assert nxt_json["match_context_url"].startswith("/match-context?burst_id=")
+
+        ctx = client.get(f"/api/match-context?burst_id={bid}", headers=headers)
+        assert ctx.status_code == 200
+        cj = ctx.json()
+        assert cj["match_id"] == "match_01"
+        assert cj["lead_in_sec"] == 10.0  # t0=15.0 - 5.0
+        assert cj["youtube_url"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=130s"
+        assert cj["video_url"] == "/media/match-video/match_01"
+        assert "hud_value" not in cj and "gt_pts" not in cj
+
+        # HEAD + GET Range streaming via ?token= query auth (for <video src="...">)
+        head_resp = client.head("/media/match-video/match_01?token=tok-annotator1", headers={"Range": "bytes=0-15"})
+        assert head_resp.status_code == 206
+        assert head_resp.headers["accept-ranges"] == "bytes"
+        assert head_resp.headers["content-range"] == "bytes 0-15/1024"
+        assert head_resp.headers["content-length"] == "16"
+
+        get_resp = client.get("/media/match-video/match_01?token=tok-annotator1", headers={"Range": "bytes=16-31"})
+        assert get_resp.status_code == 206
+        assert get_resp.content == payload_bytes[16:32]
+        assert get_resp.headers["content-range"] == "bytes 16-31/1024"
+
+        # Verify bounded 4 MiB clamping helper directly for Cloud Run 32 MiB limit
+        s, e = labeler_app.parse_bounded_byte_range("bytes=0-", 50 * 1024 * 1024)
+        assert (s, e) == (0, labeler_app.MAX_RANGE_CHUNK_BYTES - 1)
+        assert client.get("/media/match-video/unknown_match?token=tok-annotator1").status_code == 404
+
+
