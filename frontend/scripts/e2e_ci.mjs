@@ -233,7 +233,7 @@ async function verifyLandingPage(browser, serverIsCloud) {
         );
       }
 
-      // Moment 1 shows Caio Terra leading 6-4, Moment 3 shows 6-6 tie, and footer displays version
+      // Moment 1 shows Caio Terra leading 6-4, Moment 3 shows 6-6 tie, and footer displays RollMetrics wordmark
       await page.locator('[data-testid="landing-moment-1"]').click();
       const scoreA = ((await page.locator('[data-testid="landing-score-a"]').textContent()) || "").replace(/\s+/g, "");
       const scoreB = ((await page.locator('[data-testid="landing-score-b"]').textContent()) || "").replace(/\s+/g, "");
@@ -242,7 +242,7 @@ async function verifyLandingPage(browser, serverIsCloud) {
       const tieB = ((await page.locator('[data-testid="landing-score-b"]').textContent()) || "").replace(/\s+/g, "");
       assert(tieB.startsWith("6"), `Landing (${vp.name}): expected Malfacine 6 on moment 3, got ${tieB}`);
       const footerVer = ((await page.locator('[data-testid="landing-footer-version"]').textContent()) || "").trim();
-      assert(footerVer.startsWith("RollMetrics v"), `Landing (${vp.name}): missing footer version, got ${footerVer}`);
+      assert(footerVer === "RollMetrics", `Landing (${vp.name}): expected RollMetrics footer wordmark, got ${footerVer}`);
 
       await assertNoHorizontalOverflow(page, `Landing (${vp.name})`);
     } catch (err) {
