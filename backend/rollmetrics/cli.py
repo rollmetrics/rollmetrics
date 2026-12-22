@@ -430,6 +430,117 @@ def _cmd_media_slowmo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_media_reconstruct_3d(args: argparse.Namespace) -> int:
+    """Run Stage 1.5 kinematic ray gating, solved 3D evaluation, or optional v7 3D solve."""
+    if not any((args.rays_npz, args.eval_solved_npz, args.solve)):
+        print(
+            "Error: provide at least one of --rays-npz, --eval-solved-npz, or --solve.",
+            file=sys.stderr,
+        )
+        return 1
+    if args.output_npz and not args.rays_npz:
+        print("Error: --output-npz requires --rays-npz.", file=sys.stderr)
+        return 1
+
+    import zipfile
+
+    import numpy as np
+
+    from rollmetrics.video.reconstruction_3d import (
+        V7_SELF_COLLISION_EXCLUDE_PAIRS,
+        evaluate_3d_reconstruction_metrics,
+        export_3d_summary_payload,
+        gate_2d_landmarks_kinematic,
+        load_solved_3d_trajectory,
+    )
+
+    calib: dict[str, Any] | None = None
+    if args.calib_json:
+        calib_path = Path(args.calib_json)
+        if not calib_path.is_file():
+            print(f"Error: calibration JSON '{calib_path}' does not exist.", file=sys.stderr)
+            return 1
+        try:
+            loaded_calib = json.loads(calib_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            print(f"Error: failed to read calibration JSON '{calib_path}': {exc}", file=sys.stderr)
+            return 1
+        if not isinstance(loaded_calib, dict):
+            print("Error: calibration JSON must be an object.", file=sys.stderr)
+            return 1
+        calib = loaded_calib
+
+    payload: dict[str, Any] = {}
+
+    if args.rays_npz:
+        rays_path = Path(args.rays_npz)
+        if not rays_path.is_file():
+            print(f"Error: input rays file '{rays_path}' does not exist.", file=sys.stderr)
+            return 1
+        try:
+            with np.load(rays_path, allow_pickle=False) as z:
+                if "uv_anat35" not in z.files or "conf_anat35" not in z.files:
+                    print(
+                        "Error: rays .npz must contain 'uv_anat35' and 'conf_anat35' arrays.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                raw_arrays = {k: np.array(z[k]) for k in z.files}
+
+            gated = gate_2d_landmarks_kinematic(
+                raw_arrays["uv_anat35"],
+                raw_arrays["conf_anat35"],
+                athlete_boxes_30=raw_arrays.get("athlete_boxes_30"),
+            )
+            payload["gating"] = gated["diagnostics"]
+
+            if args.output_npz:
+                out_npz = Path(args.output_npz)
+                out_npz.parent.mkdir(parents=True, exist_ok=True)
+                raw_arrays["uv_anat35"] = gated["uv_anat35"]
+                raw_arrays["conf_anat35"] = gated["conf_anat35"]
+                raw_arrays["uv_anat35_v6_raw"] = gated["uv_anat35_raw"]
+                raw_arrays["conf_anat35_v6_raw"] = gated["conf_anat35_raw"]
+                raw_arrays["swap_gated_mask"] = gated["swap_gated_mask"]
+                raw_arrays["outlier_gated_mask"] = gated["outlier_gated_mask"]
+                np.savez_compressed(out_npz, **raw_arrays)
+                payload["output_npz"] = str(out_npz)
+        except (OSError, zipfile.BadZipFile, ValueError, KeyError, EOFError) as exc:
+            print(f"Error: failed to process rays .npz '{rays_path}': {exc}", file=sys.stderr)
+            return 1
+
+    if args.eval_solved_npz:
+        solved_path = Path(args.eval_solved_npz)
+        if not solved_path.is_file():
+            print(f"Error: solved trajectory file '{solved_path}' does not exist.", file=sys.stderr)
+            return 1
+        try:
+            traj = load_solved_3d_trajectory(solved_path)
+            clip_key = str(traj.get("clip_id") or args.clip_id or solved_path.stem)
+            excl_pairs = V7_SELF_COLLISION_EXCLUDE_PAIRS if traj.get("prefix") == "v7" else None
+            metrics = evaluate_3d_reconstruction_metrics(
+                traj,
+                calib=calib,
+                excluded_self_collision_pairs=excl_pairs,
+            )
+            payload["evaluation"] = export_3d_summary_payload({clip_key: metrics})
+        except (OSError, zipfile.BadZipFile, ValueError, KeyError, TypeError, json.JSONDecodeError, EOFError) as exc:
+            print(f"Error: failed to evaluate trajectory '{solved_path}': {exc}", file=sys.stderr)
+            return 1
+
+    if args.solve:
+        from rollmetrics.video.reconstruction_3d_rig import run_v7_3d_reconstruction
+
+        try:
+            payload["solve"] = run_v7_3d_reconstruction(clip_id=str(args.clip_id or ""))
+        except RuntimeError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+    _print_json(payload, args.summary_json)
+    return 0
+
+
 def _encyclopedia_db_path(args: argparse.Namespace) -> Path:
     if getattr(args, "db", None):
         return Path(args.db)
@@ -872,6 +983,47 @@ def build_parser() -> argparse.ArgumentParser:
     p_slow.add_argument("--caption", default="")
     p_slow.add_argument("--output", default="slowmo.mp4", help="Output MP4 path.")
     p_slow.set_defaults(func=_cmd_media_slowmo)
+
+    p_rec3d = med_sub.add_parser(
+        "reconstruct-3d",
+        help="Run Stage 1.5 kinematic ray gating, solved 3D evaluation, or optional v7 3D solve.",
+    )
+    p_rec3d.add_argument(
+        "--rays-npz",
+        default=None,
+        help="Input .npz archive with uv_anat35, conf_anat35, and optional athlete_boxes_30.",
+    )
+    p_rec3d.add_argument(
+        "--output-npz",
+        default=None,
+        help="Optional output .npz path to write kinematically gated rays.",
+    )
+    p_rec3d.add_argument(
+        "--eval-solved-npz",
+        default=None,
+        help="Optional solved trajectory .npz path to evaluate 3D reconstruction metrics.",
+    )
+    p_rec3d.add_argument(
+        "--calib-json",
+        default=None,
+        help="Optional camera calibration JSON file path.",
+    )
+    p_rec3d.add_argument(
+        "--summary-json",
+        default=None,
+        help="Optional path to save the JSON summary output.",
+    )
+    p_rec3d.add_argument(
+        "--clip-id",
+        default="",
+        help="Optional clip identifier for trajectory evaluation or solver execution.",
+    )
+    p_rec3d.add_argument(
+        "--solve",
+        action="store_true",
+        help="Call optional v7 3D reconstruction solver when reconstruct3d extras are installed.",
+    )
+    p_rec3d.set_defaults(func=_cmd_media_reconstruct_3d)
 
     # encyclopedia
     p_enc = sub.add_parser("encyclopedia", help="Harvest, search, and GCS-ingest the IBJJF Match Encyclopedia.")
