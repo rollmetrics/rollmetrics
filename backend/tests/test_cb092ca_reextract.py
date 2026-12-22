@@ -102,6 +102,9 @@ def test_score_metrics_and_event_arm_side_consistency() -> None:
 
 
 def test_runner_script_dry_run_and_isolation_guards() -> None:
+    manifest = REPO / "knowledge_base/evals/scoreboard_v2/snapshots/v2.4/dataset_hd_cal_verified.jsonl"
+    if not manifest.is_file():
+        pytest.skip("Private scoreboard_v2 manifest not tracked in public checkout")
     script = REPO / "scripts/run_reextract_cal216_cb092ca.sh"
     res = subprocess.run(
         ["bash", str(script), "unit_test_tag", "--stage", "all", "--dry-run"],

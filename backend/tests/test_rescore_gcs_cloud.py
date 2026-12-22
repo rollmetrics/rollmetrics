@@ -339,6 +339,8 @@ def test_run_rescore_shard_skips_existing_and_uploads_both_artifacts() -> None:
 
 
 def test_real_988_hd_manifests_and_launcher_dry_run() -> None:
+    if not all(p.is_file() for p in rgc.DEFAULT_DATASETS):
+        pytest.skip("Private scoreboard_v2 manifest not tracked in public checkout")
     bouts = rgc.load_target_bouts(rgc.DEFAULT_DATASETS, min_height=720)
     assert len(bouts) == 988
 

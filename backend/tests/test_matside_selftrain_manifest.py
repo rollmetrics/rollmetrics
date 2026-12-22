@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 from rollmetrics.video.cv_batch_job import load_split_bouts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -191,6 +192,8 @@ def test_disjointness_venue_recovery_and_gcs_fallback(tmp_path: Path) -> None:
 
 def test_real_canonical_corpus_matside_manifest_is_100pct_disjoint() -> None:
     M = _load_builder()
+    if not M.DEFAULT_CANONICAL_DATASET.is_file():
+        pytest.skip("Private scoreboard_v2 manifest not tracked in public checkout")
     canonical_rows = [
         json.loads(line)
         for line in M.DEFAULT_CANONICAL_DATASET.read_text(encoding="utf-8").splitlines()

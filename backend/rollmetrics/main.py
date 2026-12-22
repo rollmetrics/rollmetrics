@@ -83,7 +83,8 @@ from rollmetrics.auth import (
 )
 from rollmetrics.cloud_tasks import (
     dispatch_background_job,
-    pop_registered_task,
+    execute_cloud_task,
+    register_task_handler,
     verify_task_signature,
 )
 from rollmetrics.config import REPO_ROOT, Settings, get_settings
@@ -2447,13 +2448,105 @@ def _attach_latest_highlight_reels(matches: list[dict[str, Any]], app_cfg: Setti
             match["highlight_reel"] = dict(reel)
 
 
+def _execute_auto_reel_task(app_cfg: Settings, payload: dict[str, Any]) -> None:
+    """Render and persist a default 9:16 highlight reel from a serializable task payload."""
+    from rollmetrics.storage import RuntimeStateStore
+    from rollmetrics.video.highlight_reel import (
+        RENDER_PIPELINE_VERSION,
+        render_highlight_reel,
+    )
+
+    match_id = str(payload.get("match_id") or "").strip()
+    match_snapshot = dict(payload.get("match_snapshot") or {})
+    chosen_clips = list(payload.get("chosen_clips") or [])
+    raw_colors = list(payload.get("athlete_gi_colors") or ["", ""])
+    athlete_gi_colors = (
+        str(raw_colors[0] if len(raw_colors) > 0 else ""),
+        str(raw_colors[1] if len(raw_colors) > 1 else ""),
+    )
+    athlete_a_name = str(payload.get("athlete_a_name") or "Athlete A")
+    athlete_b_name = str(payload.get("athlete_b_name") or "Athlete B")
+    cache_key = str(payload.get("cache_key") or "").strip()
+    filename = str(payload.get("filename") or "").strip()
+    reel_url = str(payload.get("reel_url") or "")
+    download_url = str(payload.get("download_url") or "")
+    est_duration = float(payload.get("est_duration") or 0.0)
+    out_path = app_cfg.runtime_dir / "renders" / filename
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        src_video = _try_resolve_local_media_video(
+            match_snapshot.get("video_path"),
+            app_cfg,
+            match_id=match_id,
+        )
+        gcs_obj = str(match_snapshot.get("gcs_object") or "").strip()
+        if src_video is None and app_cfg.gcs_bucket.strip():
+            src_video = _download_gcs_match_to_cache(
+                match_id,
+                app_cfg,
+                gcs_object=gcs_obj,
+            )
+        if src_video is None:
+            return
+        meta_out = render_highlight_reel(
+            video_path=src_video,
+            clips=chosen_clips,
+            output_path=out_path,
+            aspect_ratio="9:16",
+            smart_crop=True,
+            keep_audio=True,
+            show_overlays=False,
+            show_watermark=True,
+            music_track="boom_bap",
+            athlete_gi_colors=athlete_gi_colors,
+            gemini_api_key=app_cfg.gemini_api_key,
+            match_context={
+                "match_id": match_id,
+                "title": str(match_snapshot.get("title") or ""),
+                "belt_label": str(match_snapshot.get("belt_label") or ""),
+                "win_label": str(match_snapshot.get("win_label") or ""),
+                "athlete_a": athlete_a_name,
+                "athlete_b": athlete_b_name,
+            },
+        )
+        if app_cfg.gcs_bucket.strip():
+            _upload_reel_to_gcs(out_path, filename, app_cfg)
+        done_payload = {
+            "job_id": f"auto_{cache_key}",
+            "match_id": match_id,
+            "status": "completed",
+            "progress": 100,
+            "stage": "Ready",
+            "cached": True,
+            "filename": filename,
+            "url": reel_url,
+            "download_url": download_url,
+            "aspect_ratio": "9:16",
+            "clip_count": len(chosen_clips),
+            "duration_sec": meta_out.get("duration_sec", est_duration),
+            "size_bytes": meta_out.get("size_bytes", 0),
+            "soundtrack_source": meta_out.get("soundtrack_source", "bundled"),
+            "renderer_version": RENDER_PIPELINE_VERSION,
+            "created_at": time.time(),
+        }
+        RuntimeStateStore(app_cfg).put_record("highlight_reels", cache_key, done_payload)
+    except Exception:
+        _LOGGER.warning("Background default highlight reel render failed for %s", match_id, exc_info=True)
+    finally:
+        with _AUTO_REEL_LOCK:
+            _AUTO_REEL_INFLIGHT.discard(match_id)
+
+
+register_task_handler("auto_reel", _execute_auto_reel_task)
+
+
 def _schedule_default_highlight_reel(
     app_cfg: Settings,
     match_entry: dict[str, Any],
     *,
     force: bool = False,
 ) -> bool:
-    """Pre-render the default 9:16 highlight reel in a background daemon thread when missing."""
+    """Pre-render the default 9:16 highlight reel in a background task when missing."""
     if not force and (os.environ.get("PYTEST_CURRENT_TEST") or app_cfg.environment == "test"):
         return False
     match_id = str(match_entry.get("id") or "").strip()
@@ -2468,7 +2561,6 @@ def _schedule_default_highlight_reel(
     from rollmetrics.video.highlight_reel import (
         RENDER_PIPELINE_VERSION,
         build_reel_cache_key,
-        render_highlight_reel,
         select_highlight_clips,
     )
 
@@ -2541,76 +2633,35 @@ def _schedule_default_highlight_reel(
             return False
         _AUTO_REEL_INFLIGHT.add(match_id)
 
-    match_snapshot = dict(match_entry)
+    task_payload: dict[str, Any] = {
+        "match_id": match_id,
+        "match_snapshot": {
+            "video_path": match_entry.get("video_path"),
+            "gcs_object": match_entry.get("gcs_object"),
+            "title": match_entry.get("title"),
+            "belt_label": match_entry.get("belt_label"),
+            "win_label": match_entry.get("win_label"),
+        },
+        "chosen_clips": chosen_clips,
+        "athlete_gi_colors": list(athlete_gi_colors),
+        "athlete_a_name": athlete_a_name,
+        "athlete_b_name": athlete_b_name,
+        "cache_key": cache_key,
+        "filename": filename,
+        "reel_url": reel_url,
+        "download_url": download_url,
+        "est_duration": est_duration,
+    }
 
     def _run_auto_reel() -> None:
-        try:
-            src_video = _try_resolve_local_media_video(
-                match_snapshot.get("video_path"),
-                app_cfg,
-                match_id=match_id,
-            )
-            gcs_obj = str(match_snapshot.get("gcs_object") or "").strip()
-            if src_video is None and app_cfg.gcs_bucket.strip():
-                src_video = _download_gcs_match_to_cache(
-                    match_id,
-                    app_cfg,
-                    gcs_object=gcs_obj,
-                )
-            if src_video is None:
-                return
-            meta_out = render_highlight_reel(
-                video_path=src_video,
-                clips=chosen_clips,
-                output_path=out_path,
-                aspect_ratio="9:16",
-                smart_crop=True,
-                keep_audio=True,
-                show_overlays=False,
-                show_watermark=True,
-                music_track="boom_bap",
-                athlete_gi_colors=athlete_gi_colors,
-                gemini_api_key=app_cfg.gemini_api_key,
-                match_context={
-                    "match_id": match_id,
-                    "title": str(match_snapshot.get("title") or ""),
-                    "belt_label": str(match_snapshot.get("belt_label") or ""),
-                    "win_label": str(match_snapshot.get("win_label") or ""),
-                    "athlete_a": athlete_a_name,
-                    "athlete_b": athlete_b_name,
-                },
-            )
-            if app_cfg.gcs_bucket.strip():
-                _upload_reel_to_gcs(out_path, filename, app_cfg)
-            done_payload = {
-                "job_id": f"auto_{cache_key}",
-                "match_id": match_id,
-                "status": "completed",
-                "progress": 100,
-                "stage": "Ready",
-                "cached": True,
-                "filename": filename,
-                "url": reel_url,
-                "download_url": download_url,
-                "aspect_ratio": "9:16",
-                "clip_count": len(chosen_clips),
-                "duration_sec": meta_out.get("duration_sec", est_duration),
-                "size_bytes": meta_out.get("size_bytes", 0),
-                "soundtrack_source": meta_out.get("soundtrack_source", "bundled"),
-                "renderer_version": RENDER_PIPELINE_VERSION,
-                "created_at": time.time(),
-            }
-            RuntimeStateStore(app_cfg).put_record("highlight_reels", cache_key, done_payload)
-        except Exception:
-            _LOGGER.warning("Background default highlight reel render failed for %s", match_id, exc_info=True)
-        finally:
-            with _AUTO_REEL_LOCK:
-                _AUTO_REEL_INFLIGHT.discard(match_id)
+        _execute_auto_reel_task(app_cfg, task_payload)
 
     dispatch_background_job(
         _run_auto_reel,
         name=f"rollmetrics-autoreel-{match_id}",
         app_cfg=app_cfg,
+        task_type="auto_reel",
+        payload=task_payload,
     )
     return True
 
@@ -4258,11 +4309,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sig = request.headers.get("x-rollmetrics-task-sig", "")
         if not verify_task_signature(app_cfg.session_secret, task_id, sig):
             raise HTTPException(status_code=403, detail="Invalid task signature.")
-        fn = pop_registered_task(task_id)
-        if fn is None:
-            return {"status": "noop", "task_id": task_id}
-        await asyncio.to_thread(fn)
-        return {"status": "completed", "task_id": task_id}
+        return await asyncio.to_thread(execute_cloud_task, task_id, app_cfg)
 
     @application.get("/api/auth/config")
     async def auth_config(request: Request, app_cfg: SettingsDep) -> dict[str, Any]:
@@ -6126,7 +6173,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        dispatch_background_job(_run_bg_upload, name=f"rollmetrics-{job_id}", app_cfg=app_cfg)
+        dispatch_background_job(
+            _run_bg_upload,
+            name=f"rollmetrics-{job_id}",
+            app_cfg=app_cfg,
+            job_collection="upload_jobs",
+            job_id=job_id,
+        )
         return initial_job
 
     def _attach_discovery_urls(job_id: str, disc_dict: dict[str, Any]) -> dict[str, Any]:
@@ -6559,6 +6612,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             _run_bg_confirmed_analysis,
             name=f"rollmetrics-confirm-{job_id}",
             app_cfg=app_cfg,
+            job_collection="upload_jobs",
+            job_id=job_id,
         )
         return running_job
 
@@ -6920,6 +6975,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             _run_bg_photos_import,
             name=f"rollmetrics-{job_id}",
             app_cfg=app_cfg,
+            job_collection="upload_jobs",
+            job_id=job_id,
         )
         return initial_job
 
@@ -8528,6 +8585,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             _run_bg_url_analysis,
             name=f"rollmetrics-{job_id}",
             app_cfg=app_cfg,
+            job_collection="upload_jobs",
+            job_id=job_id,
         )
         return initial_job
 
@@ -9005,7 +9064,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        dispatch_background_job(_run_job, name=f"rollmetrics-{job_id}", app_cfg=app_cfg)
+        dispatch_background_job(
+            _run_job,
+            name=f"rollmetrics-{job_id}",
+            app_cfg=app_cfg,
+            job_collection="highlight_reel_jobs",
+            job_id=job_id,
+        )
         return initial_job
 
     @application.get("/api/media/highlight-reel/jobs/{job_id}")

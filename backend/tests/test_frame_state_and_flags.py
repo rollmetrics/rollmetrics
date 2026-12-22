@@ -231,16 +231,16 @@ def test_v21_false_xarms_prematch_point_deduction_and_lanczos_crop() -> None:
         # Real +4 at t=415.6s followed 0.33s later by lowering-phase false point_deduction
         CascadedRefEvent(
             t_start=415.6,
-            t_end=416.3,
-            duration_sec=0.7,
+            t_end=416.55,
+            duration_sec=0.95,
             kind=RefGestureKind.FOUR_FINGERS_VERTICAL.value,
             arm="right",
             votes={"four_fingers_vertical": 6},
             wristband_detected=True,
         ),
         CascadedRefEvent(
-            t_start=416.63,
-            t_end=417.07,
+            t_start=416.88,
+            t_end=417.32,
             duration_sec=0.44,
             kind=RefGestureKind.POINT_DEDUCTION.value,
             arm="right",

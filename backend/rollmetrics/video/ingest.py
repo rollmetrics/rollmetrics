@@ -27,9 +27,12 @@ def resolve_binary(name: str) -> str:
     if found:
         return found
 
-    venv_candidate = Path(sys.executable).resolve().parent / name
+    venv_candidates = [
+        Path(sys.executable).parent / name,
+        Path(sys.executable).resolve().parent / name,
+    ]
     candidates = [
-        venv_candidate,
+        *venv_candidates,
         Path("/opt/homebrew/bin") / name,
         Path("/usr/local/bin") / name,
         Path("/usr/bin") / name,

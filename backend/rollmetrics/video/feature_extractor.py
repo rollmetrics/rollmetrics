@@ -429,7 +429,9 @@ def extract_bout_features(
     dense_stride > 0 adds a second pass over every raise episode at native-frame stride `dense_stride`
     (dr_* arrays), so future hand heads can vote over more frames per raise without re-reading video.
     """
-    import mediapipe as mp
+    mp = None
+    if getattr(models, "mp_hand", None) is not None:
+        import mediapipe as mp
 
     t_wall0 = time.perf_counter()
     models.reset_tracker()

@@ -335,6 +335,7 @@ def test_compare_tallies_detects_differences() -> None:
 
 def test_batched_pose_matches_rtmlib_single_crop(tmp_path: Path) -> None:
     onnx = pytest.importorskip("onnx")
+    pytest.importorskip("rtmlib")
     from onnx import TensorProto, helper
 
     # Tiny model: simcc_x / simcc_y = per-channel spatial means broadcast onto a fixed 1-D ramp

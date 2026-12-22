@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 from rollmetrics.video.cv_batch_job import load_split_bouts
 from rollmetrics.video.feature_extractor import mask_version_for_uri
 
@@ -228,6 +229,8 @@ def test_timeline_enrichment_uri_routing_and_split_loader(tmp_path: Path) -> Non
 
 def test_real_canonical_corpus_yields_183_disjoint_bouts_across_161_venues() -> None:
     B = _load_builder()
+    if not B.DEFAULT_CANONICAL_DATASET.is_file():
+        pytest.skip("Private scoreboard_v2 manifest not tracked in public checkout")
     canonical_rows = [
         json.loads(line)
         for line in B.DEFAULT_CANONICAL_DATASET.read_text(encoding="utf-8").splitlines()

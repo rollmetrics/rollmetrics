@@ -858,21 +858,26 @@ def test_final_95_percent_backend_sprint(
 ) -> None:
     import sys
 
+    # 1. ibjjf_sources _load_or_fetch_rulebook_pdf_bytes online fetch (mocked urllib.request.urlopen)
+    import urllib.request
+
     from rollmetrics import cli as cli_mod
     from rollmetrics.evals import model_bench as mb_mod
     from rollmetrics.knowledge import ibjjf_sources as ib_mod
     from rollmetrics.knowledge import indexer as idx_mod
     from rollmetrics.video import ingest as ingest_mod
 
-    # 1. ibjjf_sources _load_or_fetch_rulebook_pdf_bytes online fetch (mocked httpx.get)
     class _PdfResp:
-        status_code = 200
-        content = b"%PDF-1.4 mocked online rulebook"
+        def __enter__(self) -> Self:
+            return self
 
-        def raise_for_status(self) -> None:
-            return None
+        def __exit__(self, *_a: object) -> bool:
+            return False
 
-    monkeypatch.setattr(httpx, "get", lambda *a, **kw: _PdfResp())
+        def read(self) -> bytes:
+            return b"%PDF-1.4 mocked online rulebook"
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **kw: _PdfResp())
     fetched = ib_mod._load_or_fetch_rulebook_pdf_bytes(
         fetch_online=True, pdf_path=tmp_path / "missing2.pdf"
     )

@@ -492,12 +492,29 @@ def test_cli_and_v2_runner_global_var_branches(
     cfg = Settings(runtime_dir=tmp_path / "rt")
     v2_tmp = tmp_path / "v2_mini"
     v2_tmp.mkdir(parents=True, exist_ok=True)
-    (v2_tmp / "splits.json").write_text(
-        (cfg.knowledge_dir / "evals" / "scoreboard_v2" / "splits.json").read_text(encoding="utf-8"),
-        encoding="utf-8",
+    import hashlib
+
+    from rollmetrics.evals.scoreboard_bench.schema import ScoreboardSplitManifest
+    from rollmetrics.evals.scoreboard_bench.splits import (
+        compute_splits_content_hash,
+        write_splits_manifest,
     )
+
     (v2_tmp / "matches.jsonl").write_text("", encoding="utf-8")
     (v2_tmp / "labels.jsonl").write_text("", encoding="utf-8")
+    empty_sha = hashlib.sha256(b"").hexdigest()
+    sp = ScoreboardSplitManifest(
+        total_matches=0,
+        calibration_count=0,
+        heldout_count=0,
+        calibration_match_ids=[],
+        heldout_match_ids=[],
+        calibration_video_ids=[],
+        heldout_video_ids=[],
+        matches_sha256=empty_sha,
+        splits_content_sha256=compute_splits_content_hash([], []),
+    )
+    write_splits_manifest(v2_tmp / "splits.json", sp)
     out_rep = tmp_path / "v2_rep.json"
 
     r_zoom = v2_runner.run_scoreboard_v2_eval(
