@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_DEMO_MATCH_IDS: tuple[str, ...] = ("malfacine_terra_2019", "caio_vitor_2014")
+DEFAULT_DEMO_MATCH_IDS: tuple[str, ...] = ("malfacine_terra_2019",)
 
 
 def _resolve_ffprobe() -> str:
