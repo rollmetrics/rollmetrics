@@ -81,6 +81,11 @@ from rollmetrics.auth import (
     verify_resend_inbound_signature,
     verify_svix_webhook_signature,
 )
+from rollmetrics.cloud_tasks import (
+    dispatch_background_job,
+    pop_registered_task,
+    verify_task_signature,
+)
 from rollmetrics.config import REPO_ROOT, Settings, get_settings
 from rollmetrics.rules.legality_matrix import FOUL_CATALOG, check_technique_legality
 from rollmetrics.rules.schema import (
@@ -2602,7 +2607,11 @@ def _schedule_default_highlight_reel(
             with _AUTO_REEL_LOCK:
                 _AUTO_REEL_INFLIGHT.discard(match_id)
 
-    threading.Thread(target=_run_auto_reel, daemon=True, name=f"rollmetrics-autoreel-{match_id}").start()
+    dispatch_background_job(
+        _run_auto_reel,
+        name=f"rollmetrics-autoreel-{match_id}",
+        app_cfg=app_cfg,
+    )
     return True
 
 
@@ -4239,6 +4248,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "environment": app_cfg.environment,
             "index_version": app_cfg.active_index_version,
         }
+
+    @application.post("/internal/tasks/run/{task_id}")
+    async def run_internal_cloud_task(
+        task_id: str,
+        request: Request,
+        app_cfg: SettingsDep,
+    ) -> dict[str, Any]:
+        sig = request.headers.get("x-rollmetrics-task-sig", "")
+        if not verify_task_signature(app_cfg.session_secret, task_id, sig):
+            raise HTTPException(status_code=403, detail="Invalid task signature.")
+        fn = pop_registered_task(task_id)
+        if fn is None:
+            return {"status": "noop", "task_id": task_id}
+        await asyncio.to_thread(fn)
+        return {"status": "completed", "task_id": task_id}
 
     @application.get("/api/auth/config")
     async def auth_config(request: Request, app_cfg: SettingsDep) -> dict[str, Any]:
@@ -6102,9 +6126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        import threading
-
-        threading.Thread(target=_run_bg_upload, daemon=True, name=f"rollmetrics-{job_id}").start()
+        dispatch_background_job(_run_bg_upload, name=f"rollmetrics-{job_id}", app_cfg=app_cfg)
         return initial_job
 
     def _attach_discovery_urls(job_id: str, disc_dict: dict[str, Any]) -> dict[str, Any]:
@@ -6533,13 +6555,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        import threading
-
-        threading.Thread(
-            target=_run_bg_confirmed_analysis,
-            daemon=True,
+        dispatch_background_job(
+            _run_bg_confirmed_analysis,
             name=f"rollmetrics-confirm-{job_id}",
-        ).start()
+            app_cfg=app_cfg,
+        )
         return running_job
 
     @application.post("/api/uploads/google-drive")
@@ -6896,13 +6916,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        import threading
-
-        threading.Thread(
-            target=_run_bg_photos_import,
-            daemon=True,
+        dispatch_background_job(
+            _run_bg_photos_import,
             name=f"rollmetrics-{job_id}",
-        ).start()
+            app_cfg=app_cfg,
+        )
         return initial_job
 
     @application.post("/api/matches/{match_id}/share")
@@ -8506,9 +8524,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        import threading
-
-        threading.Thread(target=_run_bg_url_analysis, daemon=True, name=f"rollmetrics-{job_id}").start()
+        dispatch_background_job(
+            _run_bg_url_analysis,
+            name=f"rollmetrics-{job_id}",
+            app_cfg=app_cfg,
+        )
         return initial_job
 
     @application.post("/api/feedback/bug-report")
@@ -8985,9 +9005,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-        import threading
-
-        threading.Thread(target=_run_job, daemon=True, name=f"rollmetrics-{job_id}").start()
+        dispatch_background_job(_run_job, name=f"rollmetrics-{job_id}", app_cfg=app_cfg)
         return initial_job
 
     @application.get("/api/media/highlight-reel/jobs/{job_id}")

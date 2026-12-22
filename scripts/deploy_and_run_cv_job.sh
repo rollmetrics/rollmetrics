@@ -5,9 +5,9 @@ set -euo pipefail
 # Usage:
 #   ./scripts/deploy_and_run_cv_job.sh [PROJECT_ID] [REGION] [TASKS] [SPLIT] [GCS_OUTPUT_PREFIX]
 # Example:
-#   ./scripts/deploy_and_run_cv_job.sh collyder-74093 us-central1 50 calibration gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_cal
+#   ./scripts/deploy_and_run_cv_job.sh rollmetrics us-central1 50 calibration gs://rollmetrics-ibjjf-vault/cv_eval_shards/v2.2_cal
 
-PROJECT_ID="${1:-$(gcloud config get-value project 2>/dev/null)}"
+PROJECT_ID="${1:-rollmetrics}"
 REGION="${2:-us-central1}"
 TASKS="${3:-50}"
 SPLIT="${4:-calibration}"

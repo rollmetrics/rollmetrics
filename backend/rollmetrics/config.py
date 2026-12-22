@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     private_curriculum_bucket: str = ""
     cta_gcs_bucket: str = ""
 
+    # Optional Cloud Tasks self-dispatch for request-scoped background workers on Cloud Run
+    cloud_tasks_project: str = ""
+    cloud_tasks_location: str = "us-central1"
+    cloud_tasks_queue: str = ""
+
     @property
     def resolved_private_curriculum_bucket(self) -> str:
         return (self.private_curriculum_bucket or self.cta_gcs_bucket).strip()
