@@ -341,6 +341,20 @@ export function mapAdjudicatedSnapshotToMatch(
       },
     },
     events,
+    ...(Array.isArray(res.position_segments)
+      ? { position_segments: res.position_segments as ShowcaseMatch["position_segments"] }
+      : {}),
+    ...(res.position_summary && typeof res.position_summary === "object"
+      ? { position_summary: res.position_summary as ShowcaseMatch["position_summary"] }
+      : {}),
+    ...(res.scoring_breakdown && typeof res.scoring_breakdown === "object"
+      ? {
+          scoring_breakdown: res.scoring_breakdown as ShowcaseMatch["scoring_breakdown"],
+          scoring_mode: String(
+            (res.scoring_breakdown as Record<string, unknown>).scoring_mode || "auto",
+          ),
+        }
+      : {}),
   };
 }
 

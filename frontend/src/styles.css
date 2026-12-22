@@ -6642,3 +6642,136 @@ textarea:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 2px;
 }
+
+/* Synchronized BJJ Position Timeline Ribbon & Coach Breakdown Strip */
+.scrubber-position-band {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.position-band-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  opacity: 0.48;
+  transition: opacity 0.16s ease;
+}
+
+.position-band-seg.pos-cat-neutral {
+  background: #334155;
+}
+
+.position-band-seg.pos-cat-guard {
+  background: #2563eb;
+}
+
+.position-band-seg.pos-cat-top {
+  background: #7c3aed;
+}
+
+.position-band-seg.pos-cat-dominant {
+  background: #10b981;
+}
+
+.position-band-seg.pos-cat-submission {
+  background: #ef4444;
+}
+
+.active-position-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 148px;
+  height: 26px;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: #131821;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.active-position-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #64748b;
+}
+
+.active-position-pill.pos-cat-guard .active-position-dot,
+.position-breakdown-chip.pos-cat-guard .active-position-dot {
+  background: #3b82f6;
+}
+
+.active-position-pill.pos-cat-top .active-position-dot,
+.position-breakdown-chip.pos-cat-top .active-position-dot {
+  background: #8b5cf6;
+}
+
+.active-position-pill.pos-cat-dominant .active-position-dot,
+.position-breakdown-chip.pos-cat-dominant .active-position-dot {
+  background: #10b981;
+}
+
+.active-position-pill.pos-cat-submission .active-position-dot,
+.position-breakdown-chip.pos-cat-submission .active-position-dot {
+  background: #ef4444;
+}
+
+.active-position-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.position-breakdown-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+}
+
+.position-breakdown-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  max-width: 100%;
+  padding: 0.22rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: #131821;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.position-breakdown-chip:hover {
+  background: #19202c;
+  border-color: #334155;
+  color: var(--text-primary);
+}
+
+.position-breakdown-pct {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .active-position-pill {
+    max-width: 104px;
+    padding: 0 0.42rem;
+    font-size: 0.64rem;
+  }
+}

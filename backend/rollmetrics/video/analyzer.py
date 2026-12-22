@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from rollmetrics.config import Settings, get_settings
 from rollmetrics.providers.factory import get_vision_provider
@@ -536,13 +536,66 @@ class MatchAnalyzer:
         snap = snap.model_copy(update={"coaching_summary": coaching_summary})
 
         dumped = snap.model_dump(mode="json")
+        meta_dict = source_meta or {}
+        vid_meta = meta_dict.get("video_metadata") if isinstance(meta_dict.get("video_metadata"), dict) else {}
+        max_ev_ts = max((float(ev.timestamp_sec) for ev in enriched_timeline), default=0.0)
+        total_dur = max(
+            float(div.duration_sec or 300.0),
+            float(vid_meta.get("duration_sec") or 0.0),
+            max_ev_ts + 5.0,
+        )
+        pos_frames = meta_dict.get("position_frames")
+        if isinstance(pos_frames, list) and pos_frames:
+            from rollmetrics.video.position_timeline import decode_position_timeline
+
+            pos_res = decode_position_timeline(pos_frames, duration_sec=total_dur)
+            pos_segments = pos_res["position_segments"]
+            pos_summary = pos_res["position_summary"]
+        else:
+            from rollmetrics.rules.transitions import build_match_transition_graph
+            from rollmetrics.video.position_timeline import derive_position_segments_from_events
+
+            t_dicts = list(dumped.get("timeline") or [])
+            graph = build_match_transition_graph(
+                t_dicts,
+                match_id=str(meta_dict.get("match_id") or ""),
+                athlete_a_name=div.athlete_a_name,
+                athlete_b_name=div.athlete_b_name,
+            )
+            segs, summary = derive_position_segments_from_events(
+                t_dicts,
+                duration_sec=total_dur,
+                transition_graph=graph,
+            )
+            pos_segments = [s.model_dump() for s in segs]
+            pos_summary = summary.model_dump()
+
+        scoring_mode_label = str(meta_dict.get("scoring_mode") or meta_dict.get("provider_profile") or "auto")
+        scoring_breakdown = {
+            "scoring_mode": scoring_mode_label,
+            "points_a": snap.athlete_a.points,
+            "points_b": snap.athlete_b.points,
+            "advantages_a": snap.athlete_a.advantages,
+            "advantages_b": snap.athlete_b.advantages,
+            "penalties_a": snap.athlete_a.penalties,
+            "penalties_b": snap.athlete_b.penalties,
+            "submission_detected": any(
+                ev.raw_kind == EventKind.SUBMISSION and ev.ended_match for ev in enriched_timeline
+            )
+            or ("sub" in str(snap.win_method or "").lower()),
+            "win_method": snap.win_method,
+            "winner": snap.winner,
+        }
         return {
             **dumped,
             "ruleset": engine.ruleset_id,
             "scoreboard": dumped,
             "rule_citations": rule_citations_by_event,
             "locked_athlete": locked.value,
-            "source_meta": source_meta or {},
+            "source_meta": meta_dict,
+            "position_segments": pos_segments,
+            "position_summary": pos_summary,
+            "scoring_breakdown": scoring_breakdown,
         }
 
     async def analyze_video(
@@ -553,13 +606,16 @@ class MatchAnalyzer:
         sample_fps: float = 0.5,
         use_agentic_loop: bool = True,
         identity_anchor: Any | None = None,
+        scoring_mode: Literal["auto", "full_var", "fast_hybrid", "pure_cv"] = "auto",
     ) -> dict[str, Any]:
         """Ingests a local file or URL, runs the selected vision provider, and scores the match."""
         div = MatchDivisionConfig.model_validate(division) if isinstance(division, dict) else division
         active_profile = (profile or self.settings.profile or "local").strip().lower()
+        yt_canonical = canonical_youtube_url(source)
+        if scoring_mode == "pure_cv" and not yt_canonical:
+            return self.analyze_video_pure_cv(source, division=div)
         provider = get_vision_provider(profile=active_profile, settings=self.settings)
 
-        yt_canonical = canonical_youtube_url(source)
         yt_fallback_from_403 = False
         if yt_canonical and active_profile == "cloud" and hasattr(provider, "analyze_youtube_url"):
             try:
@@ -571,6 +627,7 @@ class MatchAnalyzer:
                 max_event_ts = max((float(ev.timestamp_sec) for ev in vision_res.events), default=0.0)
                 source_meta: dict[str, Any] = {
                     "provider_profile": active_profile,
+                    "scoring_mode": scoring_mode,
                     "model_used": vision_res.model_used,
                     "model_id": vision_res.model_id,
                     "adjudicator_model_used": vision_res.adjudicator_model_used,
@@ -622,7 +679,7 @@ class MatchAnalyzer:
         elif (
             active_profile == "cloud"
             and hasattr(provider, "analyze_video_global_var")
-            and self.settings.full_video_strategy == "global_var"
+            and (scoring_mode == "full_var" or self.settings.full_video_strategy == "global_var")
             and float(meta.duration_sec or 0.0) >= 40.0
         ):
             vision_res = await provider.analyze_video_global_var(
@@ -650,6 +707,7 @@ class MatchAnalyzer:
 
         source_meta: dict[str, Any] = {
             "provider_profile": active_profile,
+            "scoring_mode": scoring_mode,
             "model_used": vision_res.model_used,
             "model_id": vision_res.model_id,
             "adjudicator_model_used": vision_res.adjudicator_model_used,

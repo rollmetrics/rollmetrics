@@ -64,6 +64,52 @@ describe("RollMetrics API client & snapshot mapper", () => {
       {
         video_url: "/api/media/files/match_1.mp4",
         video_path: "/tmp/match_1.mp4",
+        position_segments: [
+          {
+            t_start: 0,
+            t_end: 45,
+            duration_sec: 45,
+            state: "standing",
+            label: "Standing",
+            category: "neutral",
+            dominant_side: "neutral",
+            confidence: 0.95,
+          },
+          {
+            t_start: 45,
+            t_end: 180,
+            duration_sec: 135,
+            state: "side_control",
+            label: "Side Control",
+            category: "top",
+            dominant_side: "A",
+            confidence: 0.9,
+          },
+        ],
+        position_summary: {
+          total_duration_sec: 180,
+          segment_count: 2,
+          dominant_position: "side_control",
+          dominant_position_label: "Side Control",
+          top_control_pct_a: 75,
+          top_control_pct_b: 0,
+          time_by_position: [
+            { state: "side_control", label: "Side Control", category: "top", duration_sec: 135, pct: 75 },
+            { state: "standing", label: "Standing", category: "neutral", duration_sec: 45, pct: 25 },
+          ],
+        },
+        scoring_breakdown: {
+          scoring_mode: "full_var",
+          points_a: 3,
+          points_b: 0,
+          advantages_a: 0,
+          advantages_b: 2,
+          penalties_a: 1,
+          penalties_b: 0,
+          submission_detected: true,
+          win_method: "submission",
+          winner: "B",
+        },
         snapshot: {
           winner: "B",
           win_method: "submission",
@@ -134,6 +180,10 @@ describe("RollMetrics API client & snapshot mapper", () => {
     expect(mapped.events[2].adv_b).toBe(2);
     expect(mapped.events[3].is_finish).toBe(true);
     expect(mapped.coach_summary?.athlete_a.cta_links[0].label).toBe("Back Control Finishes");
+    expect(mapped.position_segments).toHaveLength(2);
+    expect(mapped.position_summary?.dominant_position).toBe("side_control");
+    expect(mapped.scoring_breakdown?.submission_detected).toBe(true);
+    expect(mapped.scoring_mode).toBe("full_var");
   });
 
   it("calls all REST endpoints with Bearer header and surfaces server error details", async () => {

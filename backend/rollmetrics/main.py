@@ -1244,6 +1244,17 @@ def _apply_curriculum_to_match(
         athlete_b_name=athlete_b_name,
     )
     m["transition_graph"] = graph.model_dump()
+    if not m.get("position_segments"):
+        from rollmetrics.video.position_timeline import derive_position_segments_from_events
+
+        dur_val = float(m.get("video_duration_sec") or m.get("regulation_sec") or 300.0)
+        segs, pos_summary = derive_position_segments_from_events(
+            raw_events,
+            duration_sec=dur_val,
+            transition_graph=graph,
+        )
+        m["position_segments"] = [seg.model_dump() for seg in segs]
+        m["position_summary"] = pos_summary.model_dump()
     edge_by_event_id = {edge.event_id: edge for edge in graph.edges}
 
     for idx, ev in enumerate(raw_events):
@@ -2966,6 +2977,13 @@ def _persist_analyzed_match(
         "gcs_object": gcs_object,
         "events": events,
     }
+    if isinstance(analysis_res.get("position_segments"), list):
+        match_entry["position_segments"] = analysis_res["position_segments"]
+    if isinstance(analysis_res.get("position_summary"), dict):
+        match_entry["position_summary"] = analysis_res["position_summary"]
+    if isinstance(analysis_res.get("scoring_breakdown"), dict):
+        match_entry["scoring_breakdown"] = analysis_res["scoring_breakdown"]
+        match_entry["scoring_mode"] = str(analysis_res["scoring_breakdown"].get("scoring_mode") or "auto")
     matches_dir = app_cfg.runtime_dir / "matches"
     matches_dir.mkdir(parents=True, exist_ok=True)
     (matches_dir / f"{match_id}.json").write_text(json.dumps(match_entry, indent=2), encoding="utf-8")

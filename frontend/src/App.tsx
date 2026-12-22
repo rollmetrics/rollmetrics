@@ -3283,6 +3283,12 @@ export function App() {
     100,
     Math.max(0, (currentTime / effectiveDuration) * 100),
   );
+  const positionSegments = activeMatch?.position_segments || [];
+  const activePositionSegment = positionSegments.find(
+    (seg) => currentTime >= seg.t_start && currentTime < seg.t_end,
+  ) ?? (positionSegments.length > 0 && currentTime >= positionSegments[positionSegments.length - 1].t_start
+    ? positionSegments[positionSegments.length - 1]
+    : null);
 
   return (
     <div className="app-shell">
@@ -4155,6 +4161,24 @@ export function App() {
                 }}
               >
                 <div className="scrubber-rail" ref={scrubberRailRef}>
+                  {positionSegments.length > 0 && (
+                    <div className="scrubber-position-band" data-testid="scrubber-position-band" aria-hidden="true">
+                      {positionSegments.map((seg, idx) => {
+                        const leftPct = Math.min(100, Math.max(0, (seg.t_start / effectiveDuration) * 100));
+                        const rightPct = Math.min(100, Math.max(leftPct, (seg.t_end / effectiveDuration) * 100));
+                        const widthPct = Math.max(0, rightPct - leftPct);
+                        return (
+                          <span
+                            key={`${seg.state}-${seg.t_start}-${idx}`}
+                            data-testid={`position-band-seg-${idx}`}
+                            className={`position-band-seg pos-cat-${seg.category}`}
+                            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                            title={`${seg.label} (${formatCountdown(seg.t_start)} to ${formatCountdown(seg.t_end)})`}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="scrubber-progress" style={{ width: `${progressPct}%` }} />
                   <span className="scrubber-playhead" style={{ left: `${progressPct}%` }} />
                   {displayedEvents.map((ev, idx) => {
@@ -4246,6 +4270,16 @@ export function App() {
                         ›
                       </button>
                     </div>
+                  )}
+                  {activePositionSegment && (
+                    <span
+                      className={`active-position-pill pos-cat-${activePositionSegment.category}`}
+                      data-testid="active-position-pill"
+                      title={`Position: ${activePositionSegment.label}`}
+                    >
+                      <span className="active-position-dot" aria-hidden="true" />
+                      <span className="active-position-text">{activePositionSegment.label}</span>
+                    </span>
                   )}
                 </div>
 
@@ -4497,6 +4531,35 @@ export function App() {
                       data-testid="match-narrative-flow"
                     >
                       {activeMatch.transition_graph.narrative_summary}
+                    </div>
+                  )}
+                  {(activeMatch.position_summary?.time_by_position?.length ?? 0) > 0 && (
+                    <div
+                      className="position-breakdown-strip"
+                      data-testid="position-breakdown-strip"
+                      aria-label="Position time breakdown"
+                    >
+                      {activeMatch.position_summary!.time_by_position.slice(0, 4).map((share) => (
+                        <button
+                          key={share.state}
+                          type="button"
+                          className={`position-breakdown-chip pos-cat-${share.category}`}
+                          data-testid={`position-chip-${share.state}`}
+                          onClick={() => {
+                            const firstSeg = positionSegments.find((seg) => seg.state === share.state);
+                            if (firstSeg) {
+                              setCurrentTime(firstSeg.t_start);
+                              if (videoRef.current) {
+                                videoRef.current.currentTime = firstSeg.t_start;
+                              }
+                            }
+                          }}
+                        >
+                          <span className="active-position-dot" aria-hidden="true" />
+                          <span>{share.label}</span>
+                          <span className="position-breakdown-pct">{Math.round(share.pct)}%</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                   <p className="coach-overview-text">{activeCoachSummary.overview}</p>

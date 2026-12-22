@@ -82,6 +82,48 @@ export interface MatchTransitionGraph {
   narrative_summary: string;
 }
 
+export interface PositionSegment {
+  t_start: number;
+  t_end: number;
+  duration_sec: number;
+  state: string;
+  label: string;
+  category: "neutral" | "guard" | "top" | "dominant" | "submission" | string;
+  dominant_side: "A" | "B" | "neutral";
+  confidence: number;
+}
+
+export interface PositionTimeShare {
+  state: string;
+  label: string;
+  category: string;
+  duration_sec: number;
+  pct: number;
+}
+
+export interface PositionSummary {
+  total_duration_sec: number;
+  segment_count: number;
+  dominant_position: string;
+  dominant_position_label: string;
+  top_control_pct_a: number;
+  top_control_pct_b: number;
+  time_by_position: PositionTimeShare[];
+}
+
+export interface ScoringBreakdown {
+  scoring_mode: string;
+  points_a: number;
+  points_b: number;
+  advantages_a: number;
+  advantages_b: number;
+  penalties_a: number;
+  penalties_b: number;
+  submission_detected: boolean;
+  win_method: string;
+  winner: string;
+}
+
 export interface ShowcaseEvent {
   id: string;
   video_sec: number;
@@ -313,6 +355,10 @@ export interface ShowcaseMatch {
   review_status?: "needs_review" | "reviewed";
   pinned_drills?: PinnedDrill[];
   transition_graph?: MatchTransitionGraph;
+  position_segments?: PositionSegment[];
+  position_summary?: PositionSummary;
+  scoring_breakdown?: ScoringBreakdown;
+  scoring_mode?: string;
   athlete_a_anchor?: AthleteAnchorPoint;
   athlete_b_anchor?: AthleteAnchorPoint;
   trim_start_sec?: number;

@@ -2719,4 +2719,93 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       vi.stubGlobal("fetch", origFetch);
     }
   });
+
+  it("renders synchronized BJJ position ribbon, active pill, and clickable breakdown chips", async () => {
+    const origFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/bootstrap") || url.includes("/api/matches")) {
+          const resp = await origFetch(input, init);
+          if (resp.ok && !url.includes("/share")) {
+            const payload = await resp.json();
+            if (Array.isArray(payload.matches)) {
+              payload.matches = payload.matches.map((m: { id: string }) =>
+                m.id === "caio_vitor_2014"
+                  ? {
+                      ...m,
+                      position_segments: [
+                        {
+                          t_start: 0,
+                          t_end: 60,
+                          duration_sec: 60,
+                          state: "standing",
+                          label: "Standing",
+                          category: "neutral",
+                          dominant_side: "neutral",
+                          confidence: 0.95,
+                        },
+                        {
+                          t_start: 60,
+                          t_end: 300,
+                          duration_sec: 240,
+                          state: "mount",
+                          label: "Mount",
+                          category: "dominant",
+                          dominant_side: "A",
+                          confidence: 0.92,
+                        },
+                      ],
+                      position_summary: {
+                        total_duration_sec: 300,
+                        segment_count: 2,
+                        dominant_position: "mount",
+                        dominant_position_label: "Mount",
+                        top_control_pct_a: 80,
+                        top_control_pct_b: 0,
+                        time_by_position: [
+                          { state: "mount", label: "Mount", category: "dominant", duration_sec: 240, pct: 80 },
+                          { state: "standing", label: "Standing", category: "neutral", duration_sec: 60, pct: 20 },
+                        ],
+                      },
+                    }
+                  : m,
+              );
+            }
+            return new Response(JSON.stringify(payload), { status: 200 });
+          }
+          return resp;
+        }
+        return origFetch(input, init);
+      }),
+    );
+
+    try {
+      window.history.pushState({}, "", "/m/caio_vitor_2014");
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId("scrubber-position-band")).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("position-band-seg-0")).toBeInTheDocument();
+      expect(screen.getByTestId("position-band-seg-1")).toBeInTheDocument();
+      expect(screen.getByTestId("active-position-pill")).toHaveTextContent("Standing");
+
+      fireEvent.click(screen.getByTestId("moments-coach-toggle"));
+      await waitFor(() => {
+        expect(screen.getByTestId("position-breakdown-strip")).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("position-chip-mount")).toHaveTextContent("Mount");
+      expect(screen.getByTestId("position-chip-mount")).toHaveTextContent("80%");
+
+      fireEvent.click(screen.getByTestId("position-chip-mount"));
+      await waitFor(() => {
+        expect(screen.getByTestId("active-position-pill")).toHaveTextContent("Mount");
+      });
+    } finally {
+      window.history.pushState({}, "", "/");
+      vi.stubGlobal("fetch", origFetch);
+    }
+  });
 });
