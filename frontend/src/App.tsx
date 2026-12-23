@@ -804,11 +804,15 @@ export function App() {
     modelId: string;
     framesSent: number;
     position: string;
+    positionCategory: string;
+    cvCascadeActive: boolean;
   }>({
     latencyMs: null,
     modelId: "",
     framesSent: 0,
     position: "Standing",
+    positionCategory: "neutral",
+    cvCascadeActive: false,
   });
 
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
@@ -2812,6 +2816,8 @@ export function App() {
       modelId: profile === "cloud" ? "gemma-4-26b-a4b-it" : ollamaModelInput,
       framesSent: 0,
       position: "Standing",
+      positionCategory: "neutral",
+      cvCascadeActive: false,
     });
 
     const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -2879,7 +2885,16 @@ export function App() {
               : prev.latencyMs,
           modelId: String(msg.model_id || msg.model_used || prev.modelId || ""),
           framesSent: prev.framesSent,
-          position: String(sb.current_position || prev.position || "Standing"),
+          position: String(
+            msg.position_label || sb.current_position || prev.position || "Standing",
+          ),
+          positionCategory: String(
+            msg.position_category || prev.positionCategory || "neutral",
+          ),
+          cvCascadeActive:
+            typeof msg.cv_cascade_active === "boolean"
+              ? msg.cv_cascade_active
+              : prev.cvCascadeActive,
         }));
       } catch {
         // Ignore malformed WS payloads
@@ -4443,9 +4458,16 @@ export function App() {
                 <span>
                   {liveTelemetry.latencyMs !== null && liveTelemetry.latencyMs > 4000
                     ? `Slow connection (${(liveTelemetry.latencyMs / 1000).toFixed(1)}s delay)`
-                    : "Live scoring active"}
+                    : liveTelemetry.cvCascadeActive
+                      ? "Live position tracking active"
+                      : "Live scoring active"}
                 </span>
-                <span>{liveTelemetry.position}</span>
+                <span
+                  className={`active-position-pill pos-cat-${liveTelemetry.positionCategory}`}
+                  data-testid="live-position-pill"
+                >
+                  {liveTelemetry.position}
+                </span>
               </div>
             )}
           </div>

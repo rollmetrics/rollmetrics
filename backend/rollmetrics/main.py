@@ -4825,39 +4825,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"default_match_id": default_id, "matches": matches},
         )
 
-    @application.get("/api/athletes")
-    async def list_athlete_profiles(
-        app_cfg: SettingsDep,
-        user: UserDep,
-    ) -> dict[str, Any]:
-        from rollmetrics.athletes import build_athlete_profiles
+    from rollmetrics.routers.athletes import build_athletes_router
 
-        email = str(user.get("email") or "").strip().lower()
-        matches = _resolve_matches_for_user(
-            app_cfg,
-            email,
-            active_academy_id=str(user.get("academy_id") or ""),
+    application.include_router(
+        build_athletes_router(
+            settings_dep=SettingsDep,
+            user_dep=UserDep,
+            resolve_matches_for_user=_resolve_matches_for_user,
         )
-        return {"athletes": build_athlete_profiles(matches)}
-
-    @application.get("/api/athletes/{athlete_slug}")
-    async def get_single_athlete_profile(
-        athlete_slug: str,
-        app_cfg: SettingsDep,
-        user: UserDep,
-    ) -> dict[str, Any]:
-        from rollmetrics.athletes import get_athlete_profile
-
-        email = str(user.get("email") or "").strip().lower()
-        matches = _resolve_matches_for_user(
-            app_cfg,
-            email,
-            active_academy_id=str(user.get("academy_id") or ""),
-        )
-        profile = get_athlete_profile(matches, athlete_slug)
-        if profile is None:
-            raise HTTPException(status_code=404, detail="Athlete profile not found.")
-        return {"athlete": profile}
+    )
 
     @application.post("/api/matches/{match_id}/bucket")
     async def update_match_bucket(

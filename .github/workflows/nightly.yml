@@ -35,7 +35,8 @@ jobs:
       - name: Install RollMetrics and dev dependencies
         run: |
           uv venv .venv --python 3.12 --clear
-          uv pip install --python .venv/bin/python -e ".[dev]"
+          uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu "torch>=2.5.0"
+          uv pip install --python .venv/bin/python -e ".[dev,cv]"
 
       - name: Audit production media and Range streaming contracts
         run: |
@@ -61,6 +62,7 @@ jobs:
           cov = json.load(open("coverage-branch-full.json", encoding="utf-8"))
           critical = [
               "backend/rollmetrics/auth.py",
+              "backend/rollmetrics/cloud_tasks.py",
               "backend/rollmetrics/storage.py",
               "backend/rollmetrics/video/live_session.py",
               "backend/rollmetrics/rules/state_machine.py",
