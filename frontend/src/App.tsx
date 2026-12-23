@@ -364,6 +364,7 @@ const LazyAdminCurriculaView = lazy(() =>
 const LazyAppAdminView = lazy(() =>
   import("./views/AppAdminView").then((m) => ({ default: m.AppAdminView })),
 );
+const LazyAthleteProfileView = lazy(() => import("./views/AthleteProfileView"));
 
 if (typeof window !== "undefined") {
   if (window.location.pathname === "/admin") {
@@ -372,6 +373,8 @@ if (typeof window !== "undefined") {
     void import("./views/AnnotationStudioView");
   } else if (window.location.pathname === "/curricula") {
     void import("./views/AdminCurriculaView");
+  } else if (window.location.pathname.startsWith("/athletes")) {
+    void import("./views/AthleteProfileView");
   }
 }
 
@@ -701,11 +704,12 @@ export function App() {
   const [demoLoginBusy, setDemoLoginBusy] = useState<boolean>(false);
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<
-    "player" | "home" | "admin" | "annotate" | "curricula" | "privacy" | "terms" | "rulebook"
+    "player" | "home" | "athletes" | "admin" | "annotate" | "curricula" | "privacy" | "terms" | "rulebook"
   >(() => {
     if (typeof window === "undefined") return "player";
     const p = window.location.pathname;
     if (p === "/me" || p === "/home") return "home";
+    if (p === "/athletes" || p.startsWith("/athletes/")) return "athletes";
     if (p === "/admin") return "admin";
     if (p === "/annotate") return "annotate";
     if (p === "/curricula") return "curricula";
@@ -927,7 +931,7 @@ export function App() {
 
   const navigateViewMode = useCallback(
     (
-      next: "player" | "home" | "admin" | "annotate" | "curricula" | "privacy" | "terms",
+      next: "player" | "home" | "athletes" | "admin" | "annotate" | "curricula" | "privacy" | "terms",
       matchIdOverride?: string,
     ) => {
       setViewMode(next);
@@ -935,19 +939,23 @@ export function App() {
         const targetPath =
           next === "home"
             ? "/me"
-            : next === "admin"
-              ? "/admin"
-              : next === "annotate"
-                ? "/annotate"
-                : next === "curricula"
-                  ? "/curricula"
-                  : next === "privacy"
-                    ? "/privacy"
-                    : next === "terms"
-                      ? "/terms"
-                      : next === "player" && matchIdOverride
-                        ? `/m/${encodeURIComponent(matchIdOverride)}`
-                        : "/";
+            : next === "athletes"
+              ? matchIdOverride
+                ? `/athletes/${encodeURIComponent(matchIdOverride)}`
+                : "/athletes"
+              : next === "admin"
+                ? "/admin"
+                : next === "annotate"
+                  ? "/annotate"
+                  : next === "curricula"
+                    ? "/curricula"
+                    : next === "privacy"
+                      ? "/privacy"
+                      : next === "terms"
+                        ? "/terms"
+                        : next === "player" && matchIdOverride
+                          ? `/m/${encodeURIComponent(matchIdOverride)}`
+                          : "/";
         if (window.location.pathname !== targetPath) {
           window.history.pushState({ viewMode: next, matchId: matchIdOverride }, "", targetPath);
         }
@@ -3495,7 +3503,22 @@ export function App() {
         </div>
       </header>
 
-      {!shareToken && viewMode === "home" ? (
+      {!shareToken && viewMode === "athletes" ? (
+        <Suspense fallback={<div className="athlete-profiles-empty">Loading athlete profiles...</div>}>
+          <LazyAthleteProfileView
+            initialSlug={
+              typeof window !== "undefined" && window.location.pathname.startsWith("/athletes/")
+                ? decodeURIComponent(window.location.pathname.slice("/athletes/".length))
+                : ""
+            }
+            onSelectMatch={(matchId) => {
+              setActiveMatchId(matchId);
+              navigateViewMode("player", matchId);
+            }}
+            onBackHome={() => navigateViewMode("home")}
+          />
+        </Suspense>
+      ) : !shareToken && viewMode === "home" ? (
         <main className="overview-home" data-testid="overview-home">
           {(() => {
             const myMatches = matches.filter((m) => m.bucket === "my_matches");
@@ -3552,6 +3575,15 @@ export function App() {
                           onClick={() => void handleOpenSettings()}
                         >
                           Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="telemetry-edit-btn"
+                          data-testid="open-athletes-from-home-btn"
+                          aria-label="Athlete Profiles"
+                          onClick={() => navigateViewMode("athletes")}
+                        >
+                          Athletes
                         </button>
                       </div>
                     </div>

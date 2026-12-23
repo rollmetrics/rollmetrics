@@ -1221,4 +1221,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getAthletes: () =>
+    apiFetch<{ athletes: import("./types").AthleteProfile[] }>("/api/athletes"),
+  getAthleteProfile: (slug: string) =>
+    apiFetch<{ athlete: import("./types").AthleteProfile }>(
+      `/api/athletes/${encodeURIComponent(slug)}`,
+    ),
 };
+

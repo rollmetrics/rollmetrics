@@ -653,3 +653,46 @@ export interface EncyclopediaMatchRow {
   has_annotation: boolean;
   annotation_summary: string;
 }
+
+export interface AthleteProfileMatchRow {
+  id: string;
+  title: string;
+  opponent_name: string;
+  result: "W" | "L" | "D";
+  ended_by_submission: boolean;
+  points_for: number;
+  points_against: number;
+  advantages_for: number;
+  advantages_against: number;
+  belt_label: string;
+  ruleset: string;
+  created_at: string;
+}
+
+export interface AthleteScoringCount {
+  label: string;
+  count: number;
+}
+
+export interface AthleteProfile {
+  slug: string;
+  name: string;
+  belt_label: string;
+  avatar_url: string;
+  match_count: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  points_scored: number;
+  points_conceded: number;
+  advantages_scored: number;
+  advantages_conceded: number;
+  penalties_received: number;
+  submissions_won: number;
+  submissions_lost: number;
+  top_control_pct: number;
+  position_time_shares: PositionTimeShare[];
+  scoring_breakdown: AthleteScoringCount[];
+  recent_matches: AthleteProfileMatchRow[];
+}
+
