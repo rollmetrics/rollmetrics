@@ -696,3 +696,55 @@ export interface AthleteProfile {
   recent_matches: AthleteProfileMatchRow[];
 }
 
+export interface LiveHudAthleteScore {
+  points: number;
+  advantages: number;
+  penalties: number;
+}
+
+export interface LiveHudStabilization {
+  actor?: string;
+  kind?: string;
+  held_sec?: number;
+  target_sec?: number;
+  awarded_points?: number;
+}
+
+export interface LiveHudTelemetry {
+  latency_ms?: number;
+  model_id?: string;
+  frames_sent?: number;
+  [key: string]: unknown;
+}
+
+export interface LiveHudScoreboard {
+  current_position?: string;
+  athlete_a?: LiveHudAthleteScore;
+  athlete_b?: LiveHudAthleteScore;
+  ended?: boolean;
+  timeline?: Array<Record<string, unknown>>;
+  active_stabilization?: LiveHudStabilization | null;
+  stalling_watch_sec?: Record<string, number>;
+}
+
+export interface LiveHudState {
+  type?: "hud" | "pong" | "error" | string;
+  ruleset?: string;
+  profile?: ModelProfile | string;
+  model_id?: string;
+  model_used?: string;
+  latency_ms?: number;
+  scoreboard?: LiveHudScoreboard;
+  current_position?: string;
+  active_stabilization?: LiveHudStabilization | null;
+  stalling_watch_sec?: Record<string, number>;
+  telemetry?: LiveHudTelemetry;
+  cv_cascade_active?: boolean;
+  position_label?: string;
+  position_category?: string;
+  position_segments?: PositionSegment[];
+  position_summary?: PositionSummary;
+  needs_review_count?: number;
+  vision_throttled?: boolean;
+  detail?: string;
+}

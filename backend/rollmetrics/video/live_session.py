@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import numpy as np
+
 from rollmetrics.config import Settings, get_settings
 from rollmetrics.providers.base import FrameObservation, VisionProvider
 from rollmetrics.providers.factory import get_vision_provider
@@ -24,6 +26,15 @@ from rollmetrics.video.analyzer import (
     load_optional_retriever,
     lookup_cta_recommendations,
 )
+from rollmetrics.video.position_timeline import (
+    N_STATES,
+    POSITION_TO_IDX,
+    build_position_segments,
+    normalize_canonical_position,
+    position_category,
+    position_label,
+    summarize_position_segments,
+)
 from rollmetrics.video.streaming_state_cascade import (
     CoupledMatchStateMachine,
     PoseObservables,
@@ -31,6 +42,12 @@ from rollmetrics.video.streaming_state_cascade import (
 
 STALLING_THRESHOLD_SEC = 20.0
 ADVANTAGE_MIN_HOLD_SEC = 0.8
+
+_FSM_POSITION_ALIASES: dict[str, str] = {
+    "guard": "open_guard",
+    "double_guard_pull": "open_guard",
+    "submission_locked": "submission_attempt",
+}
 
 _POSITION_SCORING_RULES: tuple[tuple[tuple[str, ...], EventKind], ...] = (
     (("back control", "back mount", "rear mount"), EventKind.BACK_CONTROL),
@@ -44,6 +61,11 @@ _POSITION_SCORING_RULES: tuple[tuple[tuple[str, ...], EventKind], ...] = (
 
 def _normalize_position_key(position: str) -> str:
     return " ".join((position or "").strip().lower().replace("_", " ").replace("-", " ").split())
+
+
+def _canonicalize_position(position: str) -> str:
+    key = (position or "").strip().lower().replace(" ", "_").replace("-", "_")
+    return normalize_canonical_position(_FSM_POSITION_ALIASES.get(key, key))
 
 
 def _infer_scoring_kind_from_position(position: str) -> EventKind | None:
@@ -103,6 +125,12 @@ class LiveRefereeSession:
         self._recent_events: list[dict[str, Any]] = []
         self._audio_alerts: list[str] = []
         self._streaming_fsm = CoupledMatchStateMachine()
+        self._position_frames: list[tuple[float, str, str]] = []
+        self._cv_cascade_active: bool = False
+        self._match_paused: bool = False
+        self._pause_reason: str = ""
+        self._position_segments: list[dict[str, Any]] = []
+        self._position_summary: dict[str, Any] = {}
 
     @property
     def retriever(self) -> Any | None:
@@ -457,11 +485,29 @@ class LiveRefereeSession:
         self._active_stab = None
         return self.current_hud_state()
 
+    def _build_cv_position_timeline(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        frames = [{"t_sec": ts} for ts, _state, _dom in self._position_frames]
+        pos_path = [POSITION_TO_IDX[state] for _ts, state, _dom in self._position_frames]
+        dom_path = [dom for _ts, _state, dom in self._position_frames]
+        probs = np.zeros((len(self._position_frames), N_STATES), dtype=np.float64)
+        for idx, state_idx in enumerate(pos_path):
+            probs[idx, state_idx] = 1.0
+        duration_sec = max(float(self.engine.elapsed_sec), float(self._position_frames[-1][0]))
+        segments = build_position_segments(frames, pos_path, dom_path, probs, duration_sec)
+        summary = summarize_position_segments(segments, total_duration_sec=duration_sec)
+        return [seg.model_dump() for seg in segments], summary.model_dump()
+
     def finalize(self) -> dict[str, Any]:
         """Ends regulation time and resolves winner per active ruleset."""
         self.engine.finalize_regulation()
         self._active_stab = None
-        return self.current_hud_state()
+        if self._position_frames:
+            self._position_segments, self._position_summary = self._build_cv_position_timeline()
+        hud = self.current_hud_state()
+        if self._position_segments:
+            hud["position_segments"] = list(self._position_segments)
+            hud["position_summary"] = dict(self._position_summary)
+        return hud
 
     def _build_live_corner_cues(self) -> list[dict[str, Any]]:
         locked = self.division.locked_athlete or AthleteId.ATHLETE_A
@@ -517,6 +563,29 @@ class LiveRefereeSession:
             )
         return cues
 
+    def _emit_cv_event(
+        self,
+        *,
+        timestamp_sec: float,
+        actor: AthleteId,
+        kind: EventKind,
+        confidence: float,
+        position_after: str,
+        summary: str = "",
+        hold_duration_sec: float = 3.0,
+    ) -> None:
+        raw = RawObservedEvent(
+            timestamp_sec=float(timestamp_sec),
+            actor=actor,
+            kind=kind,
+            hold_duration_sec=hold_duration_sec,
+            confidence=confidence,
+            position_after=position_after,
+            summary=summary,
+        )
+        adj = self._enrich_adjudicated(self.engine.ingest_event(raw), position_after)
+        self._recent_events.append(adj.model_dump(mode="json"))
+
     def ingest_streaming_cv_step(
         self,
         timestamp_sec: float,
@@ -526,12 +595,24 @@ class LiveRefereeSession:
         ref_arm: str = "right",
     ) -> dict[str, Any]:
         """Feeds one low-latency local CV frame directly into the coupled IBJJF state machine and live HUD."""
+        self._recent_events = []
         self.engine.elapsed_sec = max(self.engine.elapsed_sec, float(timestamp_sec))
+        prev_fsm_events = len(self._streaming_fsm.events)
+        prev_parou_count = self._streaming_fsm.parou_count
+        prev_lifecycle = self._streaming_fsm.lifecycle
+
         tr = self._streaming_fsm.step(timestamp_sec, obs, ref_signal, ref_conf, ref_arm)
-        self.engine.current_position = self._streaming_fsm.position.lower()
+        pos_lower = self._streaming_fsm.position.lower()
+        canonical_pos = _canonicalize_position(self._streaming_fsm.position)
+        self.engine.current_position = pos_lower
         self.stalling_watch_sec["A"] = self._streaming_fsm.stalling_watch_sec["right"]
         self.stalling_watch_sec["B"] = self._streaming_fsm.stalling_watch_sec["left"]
         self._latest_model_used = "streaming_cv_cascade"
+        self._cv_cascade_active = True
+
+        top_athlete = self._streaming_fsm.top_athlete
+        dom_side = "A" if top_athlete == "athlete_a" else ("B" if top_athlete == "athlete_b" else "neutral")
+        self._position_frames.append((max(0.0, float(timestamp_sec)), canonical_pos, dom_side))
 
         if tr is not None:
             ev_map = {
@@ -543,28 +624,82 @@ class LiveRefereeSession:
                 "BACK_CONTROL": EventKind.BACK_CONTROL,
             }
             ev_name = str(tr.get("event", ""))
-            actor = AthleteId.ATHLETE_A if tr.get("arm") == "right" else AthleteId.ATHLETE_B
+            to_state = str(tr.get("to_state", ""))
+            actor = AthleteId.ATHLETE_A if tr.get("arm", ref_arm) == "right" else AthleteId.ATHLETE_B
+            conf = float(tr.get("confidence", 0.85))
             if ev_name in ev_map:
-                raw = RawObservedEvent(
-                    timestamp_sec=float(timestamp_sec),
+                self._emit_cv_event(
+                    timestamp_sec=timestamp_sec,
                     actor=actor,
                     kind=ev_map[ev_name],
-                    stabilization_sec=3.0,
-                    confidence=float(tr.get("confidence", 0.85)),
-                    position_after=self._streaming_fsm.position.lower(),
+                    confidence=conf,
+                    position_after=pos_lower,
                 )
-                adj = self._enrich_adjudicated(self.engine.ingest_event(raw), self._streaming_fsm.position.lower())
-                self._recent_events.append(adj.model_dump(mode="json"))
+            elif ev_name == "ADVANTAGE" or ev_name.endswith("_ADVANTAGE"):
+                self._emit_cv_event(
+                    timestamp_sec=timestamp_sec,
+                    actor=actor,
+                    kind=EventKind.ADVANTAGE,
+                    confidence=conf,
+                    position_after=pos_lower,
+                    summary="Referee signaled advantage.",
+                )
             elif ev_name.startswith("PENALTY_"):
-                raw = RawObservedEvent(
-                    timestamp_sec=float(timestamp_sec),
+                self._emit_cv_event(
+                    timestamp_sec=timestamp_sec,
                     actor=actor,
                     kind=EventKind.MINOR_FOUL,
                     confidence=0.9,
-                    position_after=self._streaming_fsm.position.lower(),
+                    position_after=pos_lower,
                 )
-                adj = self._enrich_adjudicated(self.engine.ingest_event(raw), self._streaming_fsm.position.lower())
-                self._recent_events.append(adj.model_dump(mode="json"))
+            elif ev_name == "PAUSED_PAROU" or to_state == "PAUSED_PAROU":
+                self._match_paused = True
+                self._pause_reason = "PAUSED_PAROU"
+                self._audio_alerts.append(f"[{float(timestamp_sec):.1f}s] Referee signaled PAROU (match paused).")
+            elif ev_name in ("RESUME", "RESUMED", "ACTIVE") or (to_state == "ACTIVE" and self._match_paused):
+                self._match_paused = False
+                self._pause_reason = ""
+                self._audio_alerts.append(f"[{float(timestamp_sec):.1f}s] Match resumed.")
+            elif ev_name == "ENDED_SUBMISSION" or to_state == "ENDED_SUBMISSION":
+                self._emit_cv_event(
+                    timestamp_sec=timestamp_sec,
+                    actor=actor,
+                    kind=EventKind.SUBMISSION,
+                    confidence=conf,
+                    position_after=pos_lower,
+                    summary="Submission finish detected by streaming CV cascade.",
+                )
+                self._active_stab = None
+            elif ev_name in ("ENDED_POINTS", "ENDED_DECISION") or to_state in ("ENDED_POINTS", "ENDED_DECISION"):
+                self.engine.finalize_regulation()
+                self._active_stab = None
+        else:
+            for fsm_ev in self._streaming_fsm.events[prev_fsm_events:]:
+                if getattr(fsm_ev, "kind", "") == "arm_horizontal_advantage":
+                    adv_actor = AthleteId.ATHLETE_A if fsm_ev.arm == "right" else AthleteId.ATHLETE_B
+                    self._emit_cv_event(
+                        timestamp_sec=timestamp_sec,
+                        actor=adv_actor,
+                        kind=EventKind.ADVANTAGE,
+                        confidence=float(fsm_ev.confidence),
+                        position_after=pos_lower,
+                        summary="Referee signaled advantage.",
+                    )
+            if self._streaming_fsm.parou_count > prev_parou_count:
+                self._match_paused = True
+                self._pause_reason = "PAUSED_PAROU"
+                self._audio_alerts.append(f"[{float(timestamp_sec):.1f}s] Referee signaled PAROU (match paused).")
+            if self._streaming_fsm.lifecycle != prev_lifecycle and self._streaming_fsm.lifecycle == "ENDED_DQ":
+                dq_actor = AthleteId.ATHLETE_A if ref_arm == "right" else AthleteId.ATHLETE_B
+                self._emit_cv_event(
+                    timestamp_sec=timestamp_sec,
+                    actor=dq_actor,
+                    kind=EventKind.SERIOUS_FOUL,
+                    confidence=max(0.65, float(ref_conf)),
+                    position_after=pos_lower,
+                    summary="Referee signaled disqualification.",
+                )
+                self._active_stab = None
         return self.current_hud_state()
 
     def current_hud_state(self) -> dict[str, Any]:
@@ -586,6 +721,7 @@ class LiveRefereeSession:
             if hasattr(self.engine, "is_points_period") and callable(self.engine.is_points_period)
             else True
         )
+        canonical_pos = _canonicalize_position(self.engine.current_position)
         return {
             **dumped,
             "ruleset": self.engine.ruleset_id,
@@ -601,4 +737,7 @@ class LiveRefereeSession:
             "recent_events": list(self._recent_events),
             "audio_alerts": list(self._audio_alerts[-5:]),
             "vision_throttled": False,
+            "position_label": position_label(canonical_pos),
+            "position_category": position_category(canonical_pos),
+            "cv_cascade_active": self._cv_cascade_active,
         }

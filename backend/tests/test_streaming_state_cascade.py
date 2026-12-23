@@ -171,3 +171,107 @@ def test_point_deduction_before_any_score_is_ignored() -> None:
     fsm.position = "GUARD"
     assert fsm.step(10.0, PoseObservables(), "POINT_DEDUCTION", 0.9, "right") is None
     assert (fsm.pts_right, fsm.pts_left, fsm.deduction_count) == (0, 0, 0)
+
+
+def test_live_session_cv_hud_metadata_advantage_and_finalize_segments() -> None:
+    from rollmetrics.rules.schema import AthleteId, EventKind
+
+    session = LiveRefereeSession(profile="local", retriever=False)
+    pre_hud = session.current_hud_state()
+    assert pre_hud["cv_cascade_active"] is False
+    assert pre_hud["position_label"] == "Standing"
+    assert pre_hud["position_category"] == "neutral"
+
+    standing = PoseObservables(both_upright=True, top_athlete="none")
+    hud0 = session.ingest_streaming_cv_step(2.0, standing, "NONE", 0.0, "right")
+    assert hud0["cv_cascade_active"] is True
+    assert hud0["position_label"] == "Standing"
+    assert hud0["position_category"] == "neutral"
+
+    ground_a = PoseObservables(both_upright=False, top_athlete="athlete_a")
+    hud1 = session.ingest_streaming_cv_step(6.0, ground_a, "2_PTS", 0.85, "right")
+    assert hud1["cv_cascade_active"] is True
+    assert hud1["position_label"] == "Open Guard"
+    assert hud1["position_category"] == "guard"
+    assert session.engine.scores[AthleteId.ATHLETE_A].points == 2
+    assert len(hud1["recent_events"]) == 1
+
+    # Real CoupledMatchStateMachine returns None on ADVANTAGE while recording an event
+    hud2 = session.ingest_streaming_cv_step(10.0, ground_a, "ADVANTAGE", 0.72, "left")
+    assert session.engine.scores[AthleteId.ATHLETE_B].advantages == 1
+    assert len(hud2["recent_events"]) == 1
+    assert hud2["recent_events"][0]["raw_kind"] == EventKind.ADVANTAGE.value
+    assert session.engine.timeline[-1].raw_kind == EventKind.ADVANTAGE
+
+    hud3 = session.ingest_streaming_cv_step(14.0, ground_a, "4_PTS", 0.90, "right")
+    assert hud3["position_label"] == "Mount"
+    assert hud3["position_category"] == "dominant"
+    assert session.engine.scores[AthleteId.ATHLETE_A].points == 6
+
+    # PAROU from real CoupledMatchStateMachine marks paused alert
+    hud_parou = session.ingest_streaming_cv_step(18.0, ground_a, "PAROU", 0.80, "right")
+    assert session._match_paused is True
+    assert any("PAROU" in alert for alert in hud_parou["audio_alerts"])
+
+    # Finalize computes position_segments and position_summary from recorded frames
+    fin = session.finalize()
+    assert "position_segments" in fin
+    assert "position_summary" in fin
+    assert len(fin["position_segments"]) >= 2
+    assert fin["position_summary"]["segment_count"] == len(fin["position_segments"])
+    assert fin["position_summary"]["dominant_position"] in {"mount", "standing", "open_guard"}
+    assert fin["winner"] == "A"
+
+
+def test_live_session_cv_step_handles_fsm_transition_dicts_and_dq(monkeypatch: pytest.MonkeyPatch) -> None:
+    from rollmetrics.rules.schema import AthleteId, EventKind
+
+    session = LiveRefereeSession(profile="local", retriever=False)
+    obs = PoseObservables(both_upright=False, top_athlete="athlete_b")
+
+    # Exercise transition dict branches: ADVANTAGE, PENALTY_, PAUSED_PAROU, RESUME, ENDED_POINTS
+    scripted = [
+        {"event": "NEAR_MOUNT_ADVANTAGE", "to_state": "SCRAMBLE", "arm": "right", "confidence": 0.77},
+        {"event": "PENALTY_1_WARNING", "to_state": "GUARD", "arm": "left", "confidence": 0.9},
+        {"event": "PAUSED_PAROU", "to_state": "PAUSED_PAROU", "arm": "right"},
+        {"event": "RESUME", "to_state": "ACTIVE", "arm": "right"},
+        {"event": "ENDED_POINTS", "to_state": "ENDED_POINTS", "arm": "right"},
+    ]
+    it = iter(scripted)
+    monkeypatch.setattr(session._streaming_fsm, "step", lambda *_args, **_kw: next(it))
+
+    session.ingest_streaming_cv_step(1.0, obs, "NONE", 0.0, "right")
+    assert session.engine.scores[AthleteId.ATHLETE_A].advantages == 1
+    assert session.engine.timeline[-1].raw_kind == EventKind.ADVANTAGE
+
+    session.ingest_streaming_cv_step(2.0, obs, "NONE", 0.0, "left")
+    assert session.engine.scores[AthleteId.ATHLETE_B].penalties == 1
+
+    hud_pause = session.ingest_streaming_cv_step(3.0, obs, "NONE", 0.0, "right")
+    assert session._match_paused is True
+    assert any("paused" in a.lower() for a in hud_pause["audio_alerts"])
+
+    hud_resume = session.ingest_streaming_cv_step(4.0, obs, "NONE", 0.0, "right")
+    assert session._match_paused is False
+    assert any("resumed" in a.lower() for a in hud_resume["audio_alerts"])
+
+    session.ingest_streaming_cv_step(5.0, obs, "NONE", 0.0, "right")
+    assert session.engine.ended is True
+
+    # Exercise ENDED_SUBMISSION transition dict
+    sub_session = LiveRefereeSession(profile="local", retriever=False)
+    monkeypatch.setattr(
+        sub_session._streaming_fsm,
+        "step",
+        lambda *_args, **_kw: {"event": "ENDED_SUBMISSION", "to_state": "ENDED_SUBMISSION", "arm": "left", "confidence": 0.95},
+    )
+    sub_session.ingest_streaming_cv_step(8.0, obs, "NONE", 0.0, "left")
+    assert sub_session.engine.ended is True
+    assert sub_session.engine.winner == "B"
+
+    # Exercise DQ_X from real CoupledMatchStateMachine
+    dq_session = LiveRefereeSession(profile="local", retriever=False)
+    dq_session.ingest_streaming_cv_step(12.0, obs, "DQ_X", 0.90, "right")
+    assert dq_session.engine.ended is True
+    assert dq_session.engine.scores[AthleteId.ATHLETE_A].disqualified is True
+

@@ -10105,6 +10105,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     await websocket.send_json(hud_out)
                     continue
 
+                if mtype == "cv_step":
+                    from rollmetrics.video.streaming_state_cascade import PoseObservables
+
+                    timestamp_sec = float(msg.get("timestamp_sec") or 0.0)
+                    ref_signal = str(msg.get("ref_signal") or "NONE")
+                    ref_conf = float(msg.get("ref_conf") or 0.0)
+                    ref_arm = str(msg.get("ref_arm") or "right")
+                    obs_raw = msg.get("observables") if isinstance(msg.get("observables"), dict) else {}
+                    obs = PoseObservables(
+                        both_upright=bool(obs_raw.get("both_upright", False)),
+                        both_seated=bool(obs_raw.get("both_seated", False)),
+                        top_athlete=str(obs_raw.get("top_athlete") or "none"),
+                        facing_same_dir=bool(obs_raw.get("facing_same_dir", False)),
+                        bottom_turtled=bool(obs_raw.get("bottom_turtled", False)),
+                        submission_locked=bool(obs_raw.get("submission_locked", False)),
+                        stalling_side=str(obs_raw.get("stalling_side") or "none"),
+                    )
+                    step_t0 = time.perf_counter()
+                    if hasattr(session, "ingest_streaming_cv_step") and callable(
+                        session.ingest_streaming_cv_step
+                    ):
+                        state = session.ingest_streaming_cv_step(
+                            timestamp_sec, obs, ref_signal, ref_conf, ref_arm
+                        )
+                    else:
+                        state = session.current_hud_state()
+                    hud_out = _normalize_hud_payload(state, current_division)
+                    hud_out["latency_ms"] = round((time.perf_counter() - step_t0) * 1000.0, 1)
+                    hud_out["model_id"] = "streaming_cv_cascade"
+                    await websocket.send_json(hud_out)
+                    continue
+
                 if mtype == "overtime":
                     ot_sec = float(msg.get("overtime_sec") or 300.0)
                     if hasattr(session, "enter_overtime") and callable(session.enter_overtime):
