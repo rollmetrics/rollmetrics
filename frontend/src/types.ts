@@ -748,3 +748,30 @@ export interface LiveHudState {
   vision_throttled?: boolean;
   detail?: string;
 }
+
+export type FunnelEventName =
+  | "demo_view"
+  | "position_chip_click"
+  | "upload_trim_used"
+  | "reel_shared"
+  | "athletes_view"
+  | "match_uploaded";
+
+export interface FunnelMetricRow {
+  event: FunnelEventName | string;
+  label: string;
+  total: number;
+  today: number;
+}
+
+export interface FunnelSummaryResponse {
+  metrics: FunnelMetricRow[];
+  rates: {
+    demo_activation_pct: number;
+    trim_adoption_pct: number;
+    reel_share_rate_pct: number;
+  };
+  recent_days: string[];
+  updated_at: string;
+}
+

@@ -1227,5 +1227,16 @@ export const api = {
     apiFetch<{ athlete: import("./types").AthleteProfile }>(
       `/api/athletes/${encodeURIComponent(slug)}`,
     ),
+  trackFunnelEvent: (event: import("./types").FunnelEventName, matchId?: string) =>
+    apiFetch<{ ok: boolean; event: string; totals: Record<string, number> }>(
+      "/api/funnel/event",
+      {
+        method: "POST",
+        body: JSON.stringify(matchId ? { event, match_id: matchId } : { event }),
+      },
+    ).catch(() => ({ ok: false, event, totals: {} })),
+  getAdminFunnel: () =>
+    apiFetch<import("./types").FunnelSummaryResponse>("/api/admin/funnel"),
 };
+
 

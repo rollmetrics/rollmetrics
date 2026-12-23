@@ -772,6 +772,7 @@ export function HighlightReelModal({
                   setShareStatus("sharing");
                   try {
                     const res = await api.createShareLink(match.id);
+                    void api.trackFunnelEvent("reel_shared", match.id);
                     const origin = typeof window !== "undefined" ? window.location.origin : "";
                     const base = origin.startsWith("http") ? `${origin}${res.share_path}` : res.share_url;
                     const reelShareUrl = `${base}?tab=reel`;

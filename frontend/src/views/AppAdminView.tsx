@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
 import { EncyclopediaVaultPanel } from "../components/EncyclopediaVaultPanel";
-import type { AdminOverviewResponse, AuthConfig } from "../types";
+import type { AdminOverviewResponse, AuthConfig, FunnelSummaryResponse } from "../types";
 
 interface AppAdminViewProps {
   adminOverview: AdminOverviewResponse | null;
@@ -19,10 +21,24 @@ export function AppAdminView({
   onOpenCurricula,
   onBackToApp,
 }: AppAdminViewProps) {
+  const [funnel, setFunnel] = useState<FunnelSummaryResponse | null>(null);
   const athletes = adminOverview?.athletes || adminOverview?.users_and_usage || [];
   const teams = adminOverview?.teams || [];
   const curricula = adminOverview?.curricula || [];
   const rulesets = (adminOverview?.rulesets || []).filter((r) => r.id !== "sparring");
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getAdminFunnel()
+      .then((res) => {
+        if (!cancelled) setFunnel(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <main className="admin-dashboard" data-testid="admin-dashboard">
@@ -59,6 +75,33 @@ export function AppAdminView({
         <div className="admin-section">Loading workspace administration data...</div>
       ) : (
         <>
+          {funnel && Array.isArray(funnel.metrics) && funnel.rates && (
+            <section className="admin-section" aria-label="Product Funnel" data-testid="admin-funnel-section">
+              <div className="overview-library-head">
+                <h2>Product Funnel</h2>
+                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                  Demo activation {funnel.rates.demo_activation_pct ?? 0}% · Trim adoption{" "}
+                  {funnel.rates.trim_adoption_pct ?? 0}% · Reel share {funnel.rates.reel_share_rate_pct ?? 0}%
+                </span>
+              </div>
+              <div className="athlete-stat-grid">
+                {funnel.metrics.map((m) => (
+                  <div
+                    key={m.event}
+                    className="athlete-stat-box"
+                    data-testid={`admin-funnel-metric-${m.event}`}
+                  >
+                    <span className="athlete-stat-label">{m.label}</span>
+                    <strong className="athlete-stat-val">{m.total}</strong>
+                    <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                      {m.today} today
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="admin-section" aria-label="Athletes and Roles">
             <div className="overview-library-head">
               <h2>Athletes &amp; Members</h2>

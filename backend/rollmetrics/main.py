@@ -4826,12 +4826,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     from rollmetrics.routers.athletes import build_athletes_router
+    from rollmetrics.routers.funnel import build_funnel_router
 
     application.include_router(
         build_athletes_router(
             settings_dep=SettingsDep,
             user_dep=UserDep,
             resolve_matches_for_user=_resolve_matches_for_user,
+        )
+    )
+    application.include_router(
+        build_funnel_router(
+            settings_dep=SettingsDep,
+            user_dep=UserDep,
         )
     )
 

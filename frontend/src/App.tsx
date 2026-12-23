@@ -939,6 +939,9 @@ export function App() {
       matchIdOverride?: string,
     ) => {
       setViewMode(next);
+      if (next === "athletes") {
+        void api.trackFunnelEvent("athletes_view");
+      }
       if (typeof window !== "undefined" && typeof window.history?.pushState === "function") {
         const targetPath =
           next === "home"
@@ -1920,6 +1923,7 @@ export function App() {
       params.get("demo") === "1";
     if (wantsPublicDemo) {
       autoDemoTriggeredRef.current = true;
+      void api.trackFunnelEvent("demo_view");
       void handleDemoLogin("player");
     }
   }, [authBooting, authConfig?.auth_required, demoLoginBusy, shareToken, user]);
@@ -2143,6 +2147,10 @@ export function App() {
       const athB = uploadAthleteB.trim() || "Opponent";
       const trimStartSec = parseTrimTimeToSec(uploadTrimStart);
       const trimEndSec = parseTrimTimeToSec(uploadTrimEnd);
+      void api.trackFunnelEvent("match_uploaded");
+      if (trimStartSec !== undefined || trimEndSec !== undefined) {
+        void api.trackFunnelEvent("upload_trim_used");
+      }
       const init = await api.initUpload({
         filename: file.name,
         content_type: file.type || "video/mp4",
@@ -4647,6 +4655,7 @@ export function App() {
                           className={`position-breakdown-chip pos-cat-${share.category}`}
                           data-testid={`position-chip-${share.state}`}
                           onClick={() => {
+                            void api.trackFunnelEvent("position_chip_click", activeMatch.id);
                             const firstSeg = positionSegments.find((seg) => seg.state === share.state);
                             if (firstSeg) {
                               setCurrentTime(firstSeg.t_start);
