@@ -565,6 +565,21 @@ export function App() {
   const [uploadGiA] = useState<"white" | "blue" | "black">("white");
   const [uploadGiB] = useState<"white" | "blue" | "black">("blue");
   const [uploadTitle, setUploadTitle] = useState<string>("");
+  const [uploadTrimStart, setUploadTrimStart] = useState<string>("");
+  const [uploadTrimEnd, setUploadTrimEnd] = useState<string>("");
+  const parseTrimTimeToSec = (raw: string): number | undefined => {
+    const cleaned = raw.trim();
+    if (!cleaned) return undefined;
+    if (cleaned.includes(":")) {
+      const parts = cleaned.split(":").map((p) => Number(p.trim()));
+      if (parts.some((n) => !Number.isFinite(n) || n < 0)) return undefined;
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      return undefined;
+    }
+    const sec = Number(cleaned);
+    return Number.isFinite(sec) && sec >= 0 ? sec : undefined;
+  };
   const [uploadRuleset] = useState<RulesetId>("ibjjf_v6");
   const [liveRuleset, setLiveRuleset] = useState<RulesetId>("ibjjf_v6");
   const [driveUrlInput, setDriveUrlInput] = useState<string>("");
@@ -1860,7 +1875,9 @@ export function App() {
     }
   };
 
-  const handleDemoLogin = async () => {
+  const autoDemoTriggeredRef = useRef<boolean>(false);
+
+  const handleDemoLogin = async (targetView: "player" | "home" = "home") => {
     setDemoLoginBusy(true);
     setAuthError("");
     try {
@@ -1871,13 +1888,29 @@ export function App() {
       setUser(res.user);
       setPreviewAsUser(false);
       await loadWorkspace(res.user);
-      navigateViewMode("home");
+      navigateViewMode(targetView);
     } catch (err) {
       setAuthError((err as Error).message || "Demo sign-in failed.");
     } finally {
       setDemoLoginBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (shareToken || user || authBooting || !authConfig?.auth_required) return;
+    if (autoDemoTriggeredRef.current || demoLoginBusy) return;
+    const p = window.location.pathname;
+    const params = new URLSearchParams(window.location.search);
+    const wantsPublicDemo =
+      p === "/demo" ||
+      p === "/m/malfacine_terra_2019" ||
+      params.get("demo") === "1";
+    if (wantsPublicDemo) {
+      autoDemoTriggeredRef.current = true;
+      void handleDemoLogin("player");
+    }
+  }, [authBooting, authConfig?.auth_required, demoLoginBusy, shareToken, user]);
 
   const handleShareMatch = async () => {
     try {
@@ -2096,6 +2129,8 @@ export function App() {
     try {
       const athA = uploadAthleteA.trim() || user?.name || "Athlete A";
       const athB = uploadAthleteB.trim() || "Opponent";
+      const trimStartSec = parseTrimTimeToSec(uploadTrimStart);
+      const trimEndSec = parseTrimTimeToSec(uploadTrimEnd);
       const init = await api.initUpload({
         filename: file.name,
         content_type: file.type || "video/mp4",
@@ -2109,6 +2144,10 @@ export function App() {
         athlete_b_gi: uploadGiB,
         title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
         ruleset: uploadRuleset,
+        ...(trimStartSec !== undefined ? { trim_start_sec: trimStartSec } : {}),
+        ...(trimEndSec !== undefined && (trimStartSec === undefined || trimEndSec > trimStartSec)
+          ? { trim_end_sec: trimEndSec }
+          : {}),
       });
       uploadDiagRef.current.uploadId = init.upload_id;
       uploadDiagRef.current.uploadStrategy = init.upload_strategy;
@@ -2225,6 +2264,8 @@ export function App() {
     try {
       const athA = uploadAthleteA.trim() || user?.name || "Athlete A";
       const athB = uploadAthleteB.trim() || "Opponent";
+      const trimStartSec = parseTrimTimeToSec(uploadTrimStart);
+      const trimEndSec = parseTrimTimeToSec(uploadTrimEnd);
       const done = await api.uploadGoogleDrive({
         drive_url: driveUrlInput.trim(),
         title: uploadTitle.trim() || `${athA} vs. ${athB}`,
@@ -2237,6 +2278,10 @@ export function App() {
         athlete_b_gi: uploadGiB,
         profile,
         ruleset: uploadRuleset,
+        ...(trimStartSec !== undefined ? { trim_start_sec: trimStartSec } : {}),
+        ...(trimEndSec !== undefined && (trimStartSec === undefined || trimEndSec > trimStartSec)
+          ? { trim_end_sec: trimEndSec }
+          : {}),
       });
       const finalMatch = await applyPendingUploadMetadata(done.match);
       setUploadProgress(100);
@@ -2247,6 +2292,8 @@ export function App() {
       setUploadModalOpen(false);
       setDriveUrlInput("");
       setUploadTitle("");
+      setUploadTrimStart("");
+      setUploadTrimEnd("");
     } catch (err) {
       const typed = err as Error & { errorId?: string };
       setUploadError(typed.message || "Google Drive import failed.");
@@ -5697,6 +5744,31 @@ export function App() {
                     </div>
                   </div>
                 )}
+
+                <div className="upload-trim-row" data-testid="upload-trim-row">
+                  <span className="upload-dest-label">Trim (optional)</span>
+                  <div className="upload-trim-inputs">
+                    <input
+                      className="input-clean upload-trim-input"
+                      aria-label="Trim start time"
+                      data-testid="upload-trim-start"
+                      placeholder="Start (0:00)"
+                      disabled={ingestBusy}
+                      value={uploadTrimStart}
+                      onChange={(e) => setUploadTrimStart(e.target.value)}
+                    />
+                    <span className="upload-trim-sep" aria-hidden="true">to</span>
+                    <input
+                      className="input-clean upload-trim-input"
+                      aria-label="Trim end time"
+                      data-testid="upload-trim-end"
+                      placeholder="End (e.g. 5:00)"
+                      disabled={ingestBusy}
+                      value={uploadTrimEnd}
+                      onChange={(e) => setUploadTrimEnd(e.target.value)}
+                    />
+                  </div>
+                </div>
 
                 {ingestBusy && (
                   <div className="upload-bg-banner" data-testid="upload-bg-banner">

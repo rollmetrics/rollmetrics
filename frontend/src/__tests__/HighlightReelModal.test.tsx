@@ -1291,4 +1291,73 @@ describe("googlePhotos helper", () => {
       },
     });
   });
+
+  it("shares a rendered highlight reel via 1-tap Share button with clipboard fallback", async () => {
+    vi.spyOn(api, "planHighlightReel").mockResolvedValue({
+      match_id: "mc9_semifinal",
+      athlete_a_name: "Alex",
+      athlete_b_name: "Rival",
+      total_duration_sec: 12.0,
+      video_source: "local",
+      clips: [
+        {
+          event_id: "e1",
+          start_sec: 10,
+          end_sec: 22,
+          duration_sec: 12,
+          actor: "A",
+          actor_name: "Alex",
+          call: "+2 PTS",
+          detail: "Takedown",
+          score_label: "2 - 0",
+          priority: 80,
+          selected: true,
+        },
+      ],
+    });
+    vi.spyOn(api, "createHighlightReel").mockResolvedValue({
+      job_id: "job_ready",
+      match_id: "mc9_semifinal",
+      status: "completed",
+      cached: false,
+      progress: 100,
+      stage: "Ready",
+      filename: "reel_9x16.mp4",
+      aspect_ratio: "9:16",
+      clip_count: 1,
+      duration_sec: 12,
+      url: "/api/matches/mc9_semifinal/media/reel_9x16.mp4",
+      download_url: "/api/matches/mc9_semifinal/media/reel_9x16.mp4?download=1",
+    });
+    const createShareSpy = vi.spyOn(api, "createShareLink").mockResolvedValue({
+      token: "tok123",
+      match_id: "mc9_semifinal",
+      share_path: "/share/tok123",
+      share_url: "https://rollmetrics.ca/share/tok123",
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<HighlightReelModal match={SAMPLE_MATCH} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-generate-btn")).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId("reel-generate-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reel-share-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("reel-share-btn"));
+    await waitFor(() => {
+      expect(createShareSpy).toHaveBeenCalledWith("mc9_semifinal");
+      expect(screen.getByTestId("reel-share-btn")).toHaveTextContent("Link Copied");
+    });
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/share/tok123?tab=reel"));
+  });
 });
+

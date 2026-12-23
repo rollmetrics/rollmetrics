@@ -78,6 +78,7 @@ export function HighlightReelModal({
   const [attachProgress, setAttachProgress] = useState<number>(0);
   const [attachStage, setAttachStage] = useState<string>("");
   const [attachedNotice, setAttachedNotice] = useState<string>("");
+  const [shareStatus, setShareStatus] = useState<string>("");
   const [attachedVideoPath, setAttachedVideoPath] = useState<string | null>(null);
   const [resolvedGoogleClientId, setResolvedGoogleClientId] = useState<string>(
     googleClientId?.trim() || "",
@@ -762,6 +763,47 @@ export function HighlightReelModal({
                 </svg>
                 <span>Download</span>
               </a>
+              <button
+                type="button"
+                className="inline-reel-edit-btn"
+                data-testid="reel-share-btn"
+                disabled={shareStatus === "sharing"}
+                onClick={async () => {
+                  setShareStatus("sharing");
+                  try {
+                    const res = await api.createShareLink(match.id);
+                    const origin = typeof window !== "undefined" ? window.location.origin : "";
+                    const base = origin.startsWith("http") ? `${origin}${res.share_path}` : res.share_url;
+                    const reelShareUrl = `${base}?tab=reel`;
+                    const shareTitle = `${match.athlete_a.name} vs. ${match.athlete_b.name} | RollMetrics`;
+                    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+                      await navigator.share({
+                        title: shareTitle,
+                        text: `Watch the RollMetrics match highlight reel: ${match.athlete_a.name} vs. ${match.athlete_b.name}`,
+                        url: reelShareUrl,
+                      });
+                      setShareStatus("shared");
+                    } else {
+                      await navigator.clipboard?.writeText?.(reelShareUrl).catch(() => {});
+                      setShareStatus("copied");
+                    }
+                  } catch {
+                    setShareStatus("error");
+                  } finally {
+                    window.setTimeout(() => {
+                      if (mountedRef.current) setShareStatus("");
+                    }, 2400);
+                  }
+                }}
+              >
+                {shareStatus === "copied"
+                  ? "Link Copied"
+                  : shareStatus === "shared"
+                    ? "Shared"
+                    : shareStatus === "sharing"
+                      ? "Sharing..."
+                      : "Share"}
+              </button>
               <button
                 type="button"
                 className="inline-reel-edit-btn"

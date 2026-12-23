@@ -2808,4 +2808,22 @@ describe("RollMetrics Single-Screen Video Telemetry MVP", () => {
       vi.stubGlobal("fetch", origFetch);
     }
   });
+
+  it("renders optional pre-upload Trim Start/End inputs inside Add Match modal", async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Analyze or Live Camera/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Analyze or Live Camera/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-trim-row")).toBeInTheDocument();
+    });
+    const startInput = screen.getByTestId("upload-trim-start") as HTMLInputElement;
+    const endInput = screen.getByTestId("upload-trim-end") as HTMLInputElement;
+    fireEvent.change(startInput, { target: { value: "0:45" } });
+    fireEvent.change(endInput, { target: { value: "5:30" } });
+    expect(startInput.value).toBe("0:45");
+    expect(endInput.value).toBe("5:30");
+  });
 });
+
