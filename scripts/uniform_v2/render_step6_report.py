@@ -155,7 +155,7 @@ def render_chart(s5: dict[str, Any], s6a: dict[str, Any], s6b: dict[str, Any]) -
     # -------------------------------------------------------------------------
     s1 = s6b["stage1_burst_benchmark"]
     dv12 = s1["cold_dev_val_12_aggregate_only"]
-    mob34 = s1["train322_kory_hard_mobile_34"]
+    mob34 = s1["train322_hard_mobile_34"]
 
     metrics_b = [
         ("Cold Dev-Val\nSignal Acc\n(n=12)", dv12["gemini_decision_1"]["signal_acc"] * 100, dv12["hand_student_v4"]["signal_acc"] * 100, dv12["gemini_decision_2"]["signal_acc"] * 100),

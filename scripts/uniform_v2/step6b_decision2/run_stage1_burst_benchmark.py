@@ -559,7 +559,7 @@ def main() -> int:
         },
         "train322_stratified_100": _subset_baselines(tr_100_recs),
         "train322_full_overlap_159": _subset_baselines(tr_humans),
-        "train322_kory_hard_mobile_34": _subset_baselines(tr_34_recs),
+        "train322_hard_mobile_34": _subset_baselines(tr_34_recs),
         "cold_dev_val_12_aggregate_only": cold_dev12_cmp,
         "train322_only_d2_confusions": {
             "signal_confusion": dict(sorted(sig_conf.items())),
@@ -573,7 +573,7 @@ def main() -> int:
     for slice_name in (
         "train322_stratified_100",
         "train322_full_overlap_159",
-        "train322_kory_hard_mobile_34",
+        "train322_hard_mobile_34",
         "cold_dev_val_12_aggregate_only",
     ):
         print(f"\n--- {slice_name} ---", flush=True)

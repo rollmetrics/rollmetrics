@@ -1706,7 +1706,7 @@ def load_and_link_hand_burst_labels(
             elif raw.get("annotator"):
                 annotators = [str(raw["annotator"])]
             elif default_source == "hand_burst_labels_v1":
-                annotators = ["kory_local"]
+                annotators = ["annotator1_local"]
             else:
                 annotators = ["cloud_annotator"]
 

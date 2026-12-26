@@ -209,13 +209,13 @@ def test_per_user_isolated_save_undo_and_reload_persistence(tmp_path: Path) -> N
     store = MockGcsStore()
 
     with _build_test_client(assets_dir, store) as client:
-        kory_h = {"Authorization": "Bearer tok-annotator1"}
-        thomas_h = {"Authorization": "Bearer tok-annotator2"}
+        ann1_h = {"Authorization": "Bearer tok-annotator1"}
+        ann2_h = {"Authorization": "Bearer tok-annotator2"}
 
         # Annotator 1 labels burst 0 and burst 1
         r0 = client.post(
             "/api/label",
-            headers=kory_h,
+            headers=ann1_h,
             json={"burst_id": priority_order[0], "label": "two", "hand": "armband", "comment": "clear"},
         )
         assert r0.status_code == 200
@@ -223,42 +223,42 @@ def test_per_user_isolated_save_undo_and_reload_persistence(tmp_path: Path) -> N
 
         r1 = client.post(
             "/api/label",
-            headers=kory_h,
+            headers=ann1_h,
             json={"burst_id": priority_order[1], "label": "advantage", "hand": "no_armband"},
         )
         assert r1.status_code == 200
         assert r1.json()["n_done"] == 2
 
         # Annotator 2 is completely blind and still starts at priority_order[0]
-        thomas_next = client.get("/api/next", headers=thomas_h)
-        assert thomas_next.status_code == 200
-        assert thomas_next.json()["burst_id"] == priority_order[0]
-        assert thomas_next.json()["n_done"] == 0
+        ann2_next = client.get("/api/next", headers=ann2_h)
+        assert ann2_next.status_code == 200
+        assert ann2_next.json()["burst_id"] == priority_order[0]
+        assert ann2_next.json()["n_done"] == 0
 
         # Annotator 2 labels burst 0 differently
         t0 = client.post(
             "/api/label",
-            headers=thomas_h,
+            headers=ann2_h,
             json={"burst_id": priority_order[0], "label": "three", "hand": "armband"},
         )
         assert t0.status_code == 200
         assert t0.json()["n_done"] == 1
 
         # Annotator 1 undoes burst 1 -> next returns burst 1 again; Annotator 2's label untouched
-        undo = client.post("/api/undo", headers=kory_h)
+        undo = client.post("/api/undo", headers=ann1_h)
         assert undo.status_code == 200
         assert undo.json()["undone_burst_id"] == priority_order[1]
         assert undo.json()["n_done"] == 1
 
-        kory_next = client.get("/api/next", headers=kory_h)
-        assert kory_next.json()["burst_id"] == priority_order[1]
+        ann1_next = client.get("/api/next", headers=ann1_h)
+        assert ann1_next.json()["burst_id"] == priority_order[1]
 
     # Simulate Cloud Run cold restart hydrating from the same mock GCS store
     with _build_test_client(assets_dir, store) as reloaded_client:
-        me_kory = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-annotator1"}).json()
-        me_thomas = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-annotator2"}).json()
-        assert me_kory["n_done"] == 1
-        assert me_thomas["n_done"] == 1
+        me_ann1 = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-annotator1"}).json()
+        me_ann2 = reloaded_client.get("/api/me", headers={"Authorization": "Bearer tok-annotator2"}).json()
+        assert me_ann1["n_done"] == 1
+        assert me_ann2["n_done"] == 1
 
         # Confirm next burst after reload is burst 1 for both
         assert (
@@ -306,30 +306,30 @@ def test_cohens_kappa_and_multi_annotator_agreement(tmp_path: Path) -> None:
     store = MockGcsStore()
 
     with _build_test_client(assets_dir, store) as client:
-        kh = {"Authorization": "Bearer tok-annotator1"}
-        th = {"Authorization": "Bearer tok-annotator2"}
+        ann1_hdr = {"Authorization": "Bearer tok-annotator1"}
+        ann2_hdr = {"Authorization": "Bearer tok-annotator2"}
 
         # Burst 0: exact + hand match ("two", "armband")
         # Burst 1: core match only ("penalty" vs "deduction" -> both core "penalty"), hand match
         # Burst 2: full label disagreement ("three" vs "four"), hand differs
         # Burst 3: only Annotator 1 labeled (not overlapping)
-        kory_votes = [
+        ann1_votes = [
             (priority_order[0], "two", "armband"),
             (priority_order[1], "penalty", "no_armband"),
             (priority_order[2], "three", "armband"),
             (priority_order[3], "advantage", "unknown"),
         ]
-        thomas_votes = [
+        ann2_votes = [
             (priority_order[0], "two", "armband"),
             (priority_order[1], "deduction", "no_armband"),
             (priority_order[2], "four", "no_armband"),
         ]
-        for bid, lbl, hnd in kory_votes:
-            assert client.post("/api/label", headers=kh, json={"burst_id": bid, "label": lbl, "hand": hnd}).status_code == 200
-        for bid, lbl, hnd in thomas_votes:
-            assert client.post("/api/label", headers=th, json={"burst_id": bid, "label": lbl, "hand": hnd}).status_code == 200
+        for bid, lbl, hnd in ann1_votes:
+            assert client.post("/api/label", headers=ann1_hdr, json={"burst_id": bid, "label": lbl, "hand": hnd}).status_code == 200
+        for bid, lbl, hnd in ann2_votes:
+            assert client.post("/api/label", headers=ann2_hdr, json={"burst_id": bid, "label": lbl, "hand": hnd}).status_code == 200
 
-        ag = client.get("/api/agreement", headers=kh)
+        ag = client.get("/api/agreement", headers=ann1_hdr)
         assert ag.status_code == 200
         data = ag.json()
 
