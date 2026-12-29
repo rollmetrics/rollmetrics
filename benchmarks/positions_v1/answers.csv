@@ -1,0 +1,893 @@
+clip,video_id,start_sec,end_sec,kind,label,label_group,hydrogen,hydrogen_second,hydrogen_confidence,neon,neon_second,neon_confidence
+c0000,-IwhFijvZP8,422.7,439.7,position,back_control,Back,mount,side_control,0.95,back_control,body_triangle,0.95
+c0001,Lorr3RBNwFw,10590.0,10607.0,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,leg_entry,0.95
+c0002,MyUe7tIEWHc,3278.9,3295.9,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.98
+c0003,pwGbW5GZgfc,8861.2,8878.2,position,half_guard,Half guard,side_control,open_guard,0.75,half_guard,open_guard,0.85
+c0004,MyUe7tIEWHc,3287.3,3304.3,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0005,9Bmb-ReK3AY,6753.6,6770.6,position,body_triangle,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.95
+c0006,l3meC5NHMOA,5657.0,5674.0,position,standing,On the feet,half_guard,side_control,0.85,knee_shield,half_guard,0.85
+c0007,9Bmb-ReK3AY,3876.1,3893.1,transition,mount_take,Mount takes,sweep,pin_escape,0.9,mount_take,guard_pass,0.85
+c0008,l3meC5NHMOA,2527.1,2544.1,position,de_la_riva,Guard,open_guard,de_la_riva,0.9,open_guard,de_la_riva,0.9
+c0009,n_dkNnfjx4s,8300.8,8322.8,submission,armbar,Arm locks,armbar,kimura,0.99,armbar,kimura,0.99
+c0010,MyUe7tIEWHc,6345.0,6362.0,transition,takedown,Takedowns,throw,takedown,0.9,takedown,throw,0.85
+c0011,n_dkNnfjx4s,11791.9,11808.9,transition,guard_pull,Guard pulls,guard_pull,takedown,0.85,throw,takedown,0.85
+c0012,l3meC5NHMOA,9844.9,9866.9,submission,heel_hook,Leg locks,heel_hook,inside_heel_hook,0.9,heel_hook,inside_heel_hook,0.9
+c0013,k8qSNnnKpaA,6663.3,6680.3,transition,guard_pull,Guard pulls,guard_pull,guard_recovery,0.9,guard_pull,guard_pass,0.75
+c0014,pcBWxxfW9Rs,1225.1,1242.1,position,closed_guard,Guard,clinch,half_guard,0.75,clinch,side_control,0.65
+c0015,l3meC5NHMOA,6927.0,6944.0,position,half_guard,Half guard,half_guard,closed_guard,0.9,half_guard,closed_guard,0.85
+c0016,RvCLumyXs_E,11096.9,11113.9,transition,takedown,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.85
+c0017,gxWFUMaOLw0,5868.8,5885.8,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0018,47xVOTlVwS8,2508.0,2525.0,transition,double_leg,Takedowns,takedown,single_leg,0.9,takedown,trip_foot_sweep,0.85
+c0019,IyneYOMCvI0,6347.6,6364.6,position,side_control,Side pins,half_guard,closed_guard,0.75,side_control,open_guard,0.85
+c0020,gxWFUMaOLw0,2499.7,2516.7,transition,single_leg,Takedowns,guard_recovery,sweep,0.25,guard_recovery,guard_pass,0.35
+c0021,3MRaaDvngwM,6043.8,6060.8,transition,takedown,Takedowns,guard_pass,knee_cut,0.35,mount_take,guard_pass,0.75
+c0022,47xVOTlVwS8,1399.2,1416.2,transition,mount_take,Mount takes,guard_pass,smash_pass,0.9,mount_take,guard_pass,0.85
+c0023,k8qSNnnKpaA,6763.7,6780.7,position,side_control,Side pins,half_guard,side_control,0.9,half_guard,side_control,0.92
+c0024,GuHISh5Y5NQ,6599.3,6616.3,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,snap_down,0.98
+c0025,l3meC5NHMOA,4772.2,4789.2,position,side_control,Side pins,back_control,body_triangle,0.85,side_control,half_guard,0.92
+c0026,l3meC5NHMOA,924.7,941.7,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.9,stand_up,pin_escape,0.9
+c0027,tWV913ShwCM,8148.4,8165.4,position,fifty_fifty,Leg entanglements,open_guard,x_guard,0.85,leg_entanglement,x_guard,0.8
+c0028,iJtV-kUVKLY,2278.4,2295.4,transition,single_leg,Takedowns,double_leg,takedown,0.9,single_leg,double_leg,0.8
+c0029,VdqAAG4IukA,3502.2,3519.2,position,north_south,Side pins,open_guard,side_control,0.85,open_guard,side_control,0.85
+c0030,tWV913ShwCM,1891.6,1908.6,position,fifty_fifty,Leg entanglements,half_guard,leg_entanglement,0.85,half_guard,leg_entanglement,0.85
+c0031,IyneYOMCvI0,26713.7,26730.7,position,back_control,Back,back_control,body_triangle,0.9,back_control,turtle,0.95
+c0032,iJtV-kUVKLY,505.5,522.5,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.9
+c0033,pcBWxxfW9Rs,7238.0,7255.0,position,k_guard,Guard,open_guard,k_guard,0.9,open_guard,k_guard,0.85
+c0034,pwGbW5GZgfc,8988.4,9005.4,position,back_control,Back,turtle,front_headlock,0.85,back_control,turtle,0.85
+c0035,Lorr3RBNwFw,11945.3,11962.3,transition,guard_pass,Guard passes,guard_recovery,pin_escape,0.85,mount_take,guard_pass,0.9
+c0036,p8yMZbiRnkw,8107.8,8124.8,position,saddle,Leg entanglements,x_guard,open_guard,0.85,x_guard,leg_entanglement,0.75
+c0037,RvCLumyXs_E,26398.0,26415.0,position,back_control,Back,front_headlock,turtle,0.9,turtle,back_control,0.92
+c0038,RvCLumyXs_E,6377.9,6394.9,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0039,9Bmb-ReK3AY,1239.6,1256.6,position,back_control,Back,turtle,back_control,0.75,back_control,turtle,0.9
+c0040,k8qSNnnKpaA,11386.4,11403.4,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0041,n_dkNnfjx4s,4080.2,4097.2,transition,stand_up,Sweeps and stand-ups,sweep,stand_up,0.78,single_leg,sweep,0.75
+c0042,pwGbW5GZgfc,4112.6,4129.6,position,half_guard,Half guard,half_guard,side_control,0.9,half_guard,side_control,0.95
+c0043,pwGbW5GZgfc,5826.3,5843.3,position,half_guard,Half guard,side_control,half_guard,0.85,mount,side_control,0.92
+c0044,47xVOTlVwS8,7375.8,7392.8,position,half_guard,Half guard,half_guard,knee_shield,0.85,knee_shield,half_guard,0.85
+c0045,MyUe7tIEWHc,2268.3,2285.3,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,takedown,0.95
+c0046,47xVOTlVwS8,10679.7,10696.7,transition,leg_entry,Leg entries and inversions,leg_entry,guard_pull,0.9,leg_entry,guard_pull,0.85
+c0047,47xVOTlVwS8,12106.0,12123.0,position,half_guard,Half guard,half_guard,side_control,0.9,half_guard,open_guard,0.75
+c0048,RvCLumyXs_E,6336.8,6353.8,position,side_control,Side pins,side_control,north_south,0.95,half_guard,mount,0.9
+c0049,tWV913ShwCM,1772.0,1789.0,position,half_guard,Half guard,half_guard,knee_shield,0.85,open_guard,half_guard,0.9
+c0050,RvCLumyXs_E,15632.9,15649.9,transition,throw,Takedowns,guard_recovery,pin_escape,0.85,guard_recovery,pin_escape,0.85
+c0051,RvCLumyXs_E,10887.6,10904.6,position,leg_entanglement,Leg entanglements,open_guard,half_guard,0.85,half_guard,knee_shield,0.78
+c0052,3MRaaDvngwM,1399.6,1416.6,position,butterfly_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.95
+c0053,GuHISh5Y5NQ,10452.4,10469.4,position,back_control,Back,side_control,half_guard,0.9,back_control,body_triangle,0.95
+c0054,n_dkNnfjx4s,8202.1,8219.1,position,mount,Mount,half_guard,open_guard,0.7,mount,half_guard,0.92
+c0055,tWV913ShwCM,3573.2,3590.2,position,false_reap,Leg entanglements,half_guard,open_guard,0.85,half_guard,knee_shield,0.92
+c0056,MyUe7tIEWHc,2042.0,2059.0,position,back_control,Back,back_control,body_triangle,0.85,back_control,body_triangle,0.9
+c0057,RvCLumyXs_E,16734.7,16751.7,transition,guard_pull,Guard pulls,cartwheel_pass,guard_pass,0.9,cartwheel_pass,guard_pass,0.9
+c0058,k8qSNnnKpaA,3410.8,3427.8,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.9,front_headlock,turtle,0.9
+c0059,GuHISh5Y5NQ,7622.1,7639.1,transition,throw,Takedowns,takedown,throw,0.78,throw,takedown,0.9
+c0060,wLwtBQaVIdU,2734.3,2751.3,position,back_control,Back,front_headlock,turtle,0.85,turtle,back_control,0.85
+c0061,Lorr3RBNwFw,7294.3,7311.3,transition,double_leg,Takedowns,double_leg,takedown,0.9,double_leg,stand_up,0.75
+c0062,Lorr3RBNwFw,2604.3,2621.3,position,seated_guard,Guard,seated_guard,open_guard,0.75,seated_guard,butterfly_guard,0.85
+c0063,IyneYOMCvI0,6903.0,6920.0,transition,double_leg,Takedowns,takedown,double_leg,0.9,takedown,double_leg,0.85
+c0064,YiLD_I8NFmo,684.0,706.0,submission,inside_heel_hook,Leg locks,heel_hook,inside_heel_hook,0.85,inside_heel_hook,heel_hook,0.95
+c0065,-IwhFijvZP8,2129.3,2146.3,position,half_guard,Half guard,closed_guard,half_guard,0.95,mount,half_guard,0.85
+c0066,n_dkNnfjx4s,8824.7,8841.7,position,back_control,Back,turtle,front_headlock,0.95,turtle,back_control,0.92
+c0067,pwGbW5GZgfc,26491.1,26508.1,position,leg_entanglement,Leg entanglements,open_guard,x_guard,0.7,open_guard,k_guard,0.7
+c0068,IyneYOMCvI0,6355.4,6372.4,transition,guard_pass,Guard passes,pin_escape,stand_up,0.85,pin_escape,stack_pass,0.78
+c0069,GuHISh5Y5NQ,2618.4,2635.4,position,saddle,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,fifty_fifty,0.85
+c0070,VdqAAG4IukA,8554.1,8571.1,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0071,pcBWxxfW9Rs,3089.7,3106.7,transition,takedown,Takedowns,single_leg,double_leg,0.85,double_leg,single_leg,0.85
+c0072,p8yMZbiRnkw,5738.1,5755.1,transition,trip_foot_sweep,Takedowns,guard_pull,takedown,0.75,guard_pull,takedown,0.8
+c0073,mvxE73j-Njc,764.2,786.2,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.95,rear_naked_choke,neck_crank_smother,0.95
+c0074,pwGbW5GZgfc,11033.7,11050.7,position,fifty_fifty,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.85
+c0075,iJtV-kUVKLY,7964.0,7981.0,transition,leg_entry,Leg entries and inversions,guard_pass,knee_cut,0.85,cartwheel_pass,guard_pass,0.95
+c0076,pcBWxxfW9Rs,9689.9,9706.9,position,mount,Mount,half_guard,side_control,0.9,mount,half_guard,0.95
+c0077,47xVOTlVwS8,14317.8,14334.8,position,closed_guard,Guard,closed_guard,rubber_guard,0.95,closed_guard,rubber_guard,0.95
+c0078,pwGbW5GZgfc,14565.1,14582.1,transition,guard_pull,Guard pulls,sweep,guard_pass,0.85,sweep,back_take,0.65
+c0079,IyneYOMCvI0,32379.5,32396.5,position,open_guard,Guard,open_guard,butterfly_guard,0.9,knee_shield,open_guard,0.85
+c0080,pwGbW5GZgfc,24207.4,24224.4,transition,trip_foot_sweep,Takedowns,trip_foot_sweep,takedown,0.85,trip_foot_sweep,throw,0.75
+c0081,47xVOTlVwS8,8517.5,8534.5,transition,guard_pass,Guard passes,mount_take,guard_pass,0.9,guard_pass,cartwheel_pass,0.9
+c0082,Lorr3RBNwFw,4740.8,4757.8,position,knee_shield,Half guard,open_guard,knee_shield,0.9,knee_shield,half_guard,0.9
+c0083,MyUe7tIEWHc,1511.2,1528.2,position,back_control,Back,closed_guard,open_guard,0.75,back_control,leg_entanglement,0.9
+c0084,k8qSNnnKpaA,2170.6,2187.6,position,k_guard,Guard,open_guard,leg_entanglement,0.85,open_guard,leg_entanglement,0.85
+c0085,n_dkNnfjx4s,12634.7,12651.7,position,back_control,Back,turtle,side_control,0.75,side_control,half_guard,0.75
+c0086,GuHISh5Y5NQ,11996.0,12013.0,transition,stand_up,Sweeps and stand-ups,pin_escape,stand_up,0.9,pin_escape,stand_up,0.85
+c0087,n_dkNnfjx4s,1040.4,1057.4,transition,back_take,Back takes,takedown,double_leg,0.75,takedown,double_leg,0.85
+c0088,GuHISh5Y5NQ,2043.5,2060.5,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.9,front_headlock,turtle,0.9
+c0089,YiLD_I8NFmo,4651.4,4668.4,position,butterfly_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.95
+c0090,VdqAAG4IukA,1307.6,1324.6,transition,stand_up,Sweeps and stand-ups,takedown,sweep,0.9,takedown,sweep,0.8
+c0091,p8yMZbiRnkw,7995.3,8012.3,transition,single_leg,Takedowns,double_leg,takedown,0.85,double_leg,takedown,0.85
+c0092,pwGbW5GZgfc,12535.1,12557.1,submission,guillotine,Arm chokes,guillotine,anaconda,0.75,guillotine,anaconda,0.95
+c0093,Lorr3RBNwFw,6049.6,6066.6,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,go_behind,0.95
+c0094,3MRaaDvngwM,8368.6,8390.6,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0095,gxWFUMaOLw0,9399.3,9416.3,transition,double_leg,Takedowns,guard_pull,takedown,0.95,double_leg,guard_pull,0.75
+c0096,iJtV-kUVKLY,5358.1,5375.1,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0097,n_dkNnfjx4s,3550.2,3567.2,transition,sweep,Sweeps and stand-ups,guard_pass,stack_pass,0.85,guard_pass,stack_pass,0.9
+c0098,RvCLumyXs_E,26201.8,26218.8,position,rubber_guard,Guard,rubber_guard,closed_guard,0.92,closed_guard,rubber_guard,0.95
+c0099,tWV913ShwCM,10062.2,10079.2,position,half_guard,Half guard,half_guard,side_control,0.95,half_guard,mount,0.9
+c0100,IyneYOMCvI0,18251.2,18268.2,transition,leg_entry,Leg entries and inversions,leg_entry,inversion,0.9,leg_entry,inversion,0.9
+c0101,gxWFUMaOLw0,4326.7,4343.7,position,mount,Mount,half_guard,side_control,0.9,mount,side_control,0.92
+c0102,pcBWxxfW9Rs,8717.3,8734.3,transition,guard_pull,Guard pulls,guard_pull,single_leg,0.9,guard_pull,single_leg,0.85
+c0103,pwGbW5GZgfc,24572.4,24589.4,position,turtle,Front headlock and turtle,side_control,north_south,0.9,side_control,north_south,0.9
+c0104,MyUe7tIEWHc,12472.3,12489.3,position,body_triangle,Back,body_triangle,back_control,0.95,body_triangle,back_control,0.95
+c0105,l3meC5NHMOA,6568.0,6585.0,position,back_control,Back,open_guard,closed_guard,0.7,back_control,body_triangle,0.92
+c0106,n_dkNnfjx4s,9124.4,9141.4,position,back_control,Back,turtle,back_control,0.9,back_control,turtle,0.9
+c0107,gxWFUMaOLw0,9163.3,9180.3,transition,takedown,Takedowns,trip_foot_sweep,takedown,0.85,trip_foot_sweep,takedown,0.85
+c0108,iJtV-kUVKLY,5407.2,5424.2,position,saddle,Leg entanglements,open_guard,leg_entanglement,0.85,open_guard,leg_entanglement,0.78
+c0109,n_dkNnfjx4s,7107.5,7124.5,position,saddle,Leg entanglements,leg_entanglement,fifty_fifty,0.85,leg_entanglement,fifty_fifty,0.85
+c0110,pwGbW5GZgfc,21328.8,21345.8,transition,back_take,Back takes,sweep,single_leg,0.9,sweep,single_leg,0.85
+c0111,gxWFUMaOLw0,6321.6,6343.6,submission,triangle,Leg chokes,arm_triangle,neck_crank_smother,0.55,triangle,omoplata,0.95
+c0112,GuHISh5Y5NQ,9289.1,9311.1,submission,straight_foot_lock,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.95
+c0113,pwGbW5GZgfc,8981.8,9003.8,submission,rear_naked_choke,Arm chokes,anaconda,darce,0.75,rear_naked_choke,neck_crank_smother,0.95
+c0114,RvCLumyXs_E,7621.6,7638.6,position,side_control,Side pins,side_control,mount,0.9,north_south,side_control,0.9
+c0115,RvCLumyXs_E,5693.6,5710.6,position,knee_shield,Half guard,half_guard,knee_shield,0.92,half_guard,knee_shield,0.9
+c0116,MyUe7tIEWHc,6456.2,6473.2,transition,guard_pull,Guard pulls,guard_recovery,stand_up,0.35,guard_recovery,pin_escape,0.9
+c0117,l3meC5NHMOA,446.5,463.5,position,fifty_fifty,Leg entanglements,open_guard,half_guard,0.85,open_guard,k_guard,0.85
+c0118,n_dkNnfjx4s,9774.4,9791.4,position,clinch,On the feet,standing,clinch,0.9,standing,clinch,0.9
+c0119,gxWFUMaOLw0,5428.8,5445.8,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,leg_entry,0.98
+c0120,l3meC5NHMOA,1392.3,1409.3,position,back_control,Back,back_control,turtle,0.85,back_control,turtle,0.92
+c0121,p8yMZbiRnkw,6810.9,6827.9,position,x_guard,Guard,open_guard,knee_shield,0.9,de_la_riva,open_guard,0.78
+c0122,pcBWxxfW9Rs,1055.7,1072.7,transition,takedown,Takedowns,takedown,double_leg,0.9,takedown,go_behind,0.75
+c0123,GuHISh5Y5NQ,1877.3,1894.3,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,leg_entry,0.95
+c0124,iJtV-kUVKLY,5671.1,5688.1,position,clinch,On the feet,standing,clinch,0.9,standing,clinch,0.9
+c0125,mvxE73j-Njc,545.0,562.0,position,seated_guard,Guard,seated_guard,open_guard,0.9,seated_guard,open_guard,0.92
+c0126,47xVOTlVwS8,2273.2,2290.2,transition,trip_foot_sweep,Takedowns,takedown,trip_foot_sweep,0.85,trip_foot_sweep,takedown,0.85
+c0127,pwGbW5GZgfc,4223.0,4245.0,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.95,inside_heel_hook,heel_hook,0.92
+c0128,l3meC5NHMOA,4772.2,4789.2,transition,takedown,Takedowns,single_leg,takedown,0.85,double_leg,single_leg,0.85
+c0129,pwGbW5GZgfc,3335.4,3352.4,transition,guard_pass,Guard passes,mount_take,guard_pass,0.9,mount_take,guard_pass,0.95
+c0130,IyneYOMCvI0,10867.9,10884.9,transition,sweep,Sweeps and stand-ups,mount_take,guard_pass,0.9,mount_take,guard_pass,0.95
+c0131,GuHISh5Y5NQ,11723.1,11740.1,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.85,pin_escape,stand_up,0.85
+c0132,p8yMZbiRnkw,569.9,586.9,transition,ankle_pick,Takedowns,single_leg,takedown,0.95,takedown,trip_foot_sweep,0.8
+c0133,RvCLumyXs_E,26070.6,26087.6,position,north_south,Side pins,side_control,north_south,0.95,side_control,north_south,0.95
+c0134,YiLD_I8NFmo,5282.2,5299.2,position,closed_guard,Guard,closed_guard,open_guard,0.9,closed_guard,open_guard,0.92
+c0135,52Rfzce4fKk,7169.3,7186.3,transition,arm_drag,Set-ups,back_take,guard_pass,0.95,back_take,guard_pass,0.95
+c0136,47xVOTlVwS8,7663.8,7680.8,transition,stand_up,Sweeps and stand-ups,sweep,stand_up,0.9,sweep,stand_up,0.85
+c0137,IyneYOMCvI0,5309.8,5326.8,position,side_control,Side pins,half_guard,side_control,0.9,side_control,half_guard,0.9
+c0138,GuHISh5Y5NQ,6681.1,6698.1,transition,mount_take,Mount takes,mount_take,guard_pass,0.92,mount_take,guard_pass,0.8
+c0139,Lorr3RBNwFw,6653.6,6670.6,position,back_control,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.95
+c0140,p8yMZbiRnkw,8671.4,8688.4,position,back_control,Back,back_control,side_control,0.75,back_control,turtle,0.92
+c0141,IyneYOMCvI0,14147.4,14164.4,position,back_control,Back,turtle,front_headlock,0.9,back_control,turtle,0.9
+c0142,47xVOTlVwS8,8416.7,8433.7,transition,guard_pass,Guard passes,guard_pass,smash_pass,0.85,guard_pass,smash_pass,0.9
+c0143,GuHISh5Y5NQ,7827.3,7844.3,position,side_control,Side pins,side_control,knee_on_belly,0.95,side_control,mount,0.95
+c0144,n_dkNnfjx4s,5956.4,5973.4,position,back_control,Back,mount,half_guard,0.9,mount,side_control,0.98
+c0145,mvxE73j-Njc,3383.2,3400.2,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,fifty_fifty,0.85
+c0146,p8yMZbiRnkw,4669.2,4686.2,position,saddle,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,saddle,0.9
+c0147,IyneYOMCvI0,3553.3,3570.3,position,closed_guard,Guard,closed_guard,half_guard,0.95,closed_guard,open_guard,0.95
+c0148,MyUe7tIEWHc,1282.8,1299.8,transition,takedown,Takedowns,takedown,trip_foot_sweep,0.85,sweep,throw,0.85
+c0149,Lorr3RBNwFw,5310.8,5327.8,position,standing,On the feet,clinch,standing,0.95,clinch,standing,0.9
+c0150,VdqAAG4IukA,742.6,764.6,submission,armbar,Arm locks,armbar,triangle,0.95,armbar,triangle,0.92
+c0151,p8yMZbiRnkw,7537.9,7554.9,transition,body_lock_pass,Guard passes,guard_recovery,guard_pass,0.45,mount_take,guard_pass,0.85
+c0152,wLwtBQaVIdU,820.5,837.5,position,front_headlock,Front headlock and turtle,clinch,standing,0.95,clinch,front_headlock,0.95
+c0153,p8yMZbiRnkw,4204.8,4226.8,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.85,inside_heel_hook,heel_hook,0.95
+c0154,VdqAAG4IukA,7680.3,7697.3,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0155,MyUe7tIEWHc,9407.5,9424.5,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.78,leg_entanglement,fifty_fifty,0.75
+c0156,RvCLumyXs_E,17603.8,17620.8,position,turtle,Front headlock and turtle,side_control,half_guard,0.95,half_guard,open_guard,0.8
+c0157,n_dkNnfjx4s,4311.9,4328.9,position,mount,Mount,half_guard,side_control,0.95,mount,half_guard,0.95
+c0158,p8yMZbiRnkw,6788.8,6805.8,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,ankle_pick,0.9
+c0159,gxWFUMaOLw0,9311.4,9328.4,position,leg_entanglement,Leg entanglements,open_guard,seated_guard,0.85,fifty_fifty,leg_entanglement,0.85
+c0160,GuHISh5Y5NQ,9841.1,9858.1,transition,leg_entry,Leg entries and inversions,leg_entry,sweep,0.85,guard_pass,mount_take,0.55
+c0161,n_dkNnfjx4s,8726.6,8743.6,position,rubber_guard,Guard,closed_guard,rubber_guard,0.9,rubber_guard,closed_guard,0.92
+c0162,mvxE73j-Njc,10337.9,10354.9,transition,double_leg,Takedowns,single_leg,takedown,0.9,single_leg,takedown,0.95
+c0163,k8qSNnnKpaA,1160.1,1177.1,position,fifty_fifty,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.92
+c0164,k8qSNnnKpaA,7569.9,7586.9,transition,takedown,Takedowns,double_leg,takedown,0.92,double_leg,takedown,0.95
+c0165,iJtV-kUVKLY,9070.5,9087.5,position,closed_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.95
+c0166,gxWFUMaOLw0,6842.4,6859.4,transition,snap_down,Set-ups,takedown,single_leg,0.78,snap_down,takedown,0.9
+c0167,RvCLumyXs_E,21683.2,21700.2,transition,guard_pull,Guard pulls,leg_entry,inversion,0.85,leg_entry,inversion,0.9
+c0168,pcBWxxfW9Rs,6432.9,6449.9,transition,double_leg,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.95
+c0169,GuHISh5Y5NQ,9686.4,9703.4,position,half_guard,Half guard,closed_guard,side_control,0.9,closed_guard,side_control,0.9
+c0170,9Bmb-ReK3AY,6309.3,6326.3,transition,back_take,Back takes,single_leg,takedown,0.65,takedown,double_leg,0.6
+c0171,MyUe7tIEWHc,4675.3,4692.3,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,takedown,0.95
+c0172,pwGbW5GZgfc,25794.9,25811.9,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.95,stand_up,guard_recovery,0.9
+c0173,tWV913ShwCM,10129.6,10146.6,position,mount,Mount,half_guard,side_control,0.9,mount,side_control,0.9
+c0174,GuHISh5Y5NQ,8098.3,8115.3,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.85,front_headlock,turtle,0.85
+c0175,MyUe7tIEWHc,11408.4,11430.4,submission,toe_hold,Leg locks,heel_hook,inside_heel_hook,0.15,heel_hook,inside_heel_hook,0.35
+c0176,IyneYOMCvI0,14787.1,14804.1,position,front_headlock,Front headlock and turtle,front_headlock,clinch,0.85,front_headlock,turtle,0.9
+c0177,l3meC5NHMOA,6110.6,6127.6,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0178,pwGbW5GZgfc,10289.3,10311.3,submission,rear_naked_choke,Arm chokes,armbar,choi_bar,0.9,rear_naked_choke,neck_crank_smother,0.95
+c0179,9Bmb-ReK3AY,1658.3,1675.3,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0180,YiLD_I8NFmo,6642.8,6664.8,submission,armbar,Arm locks,armbar,choi_bar,0.95,armbar,choi_bar,0.92
+c0181,IyneYOMCvI0,18029.2,18046.2,position,leg_entanglement,Leg entanglements,open_guard,half_guard,0.75,open_guard,half_guard,0.8
+c0182,IyneYOMCvI0,16134.4,16151.4,position,turtle,Front headlock and turtle,turtle,back_control,0.85,back_control,turtle,0.95
+c0183,3MRaaDvngwM,723.9,740.9,position,closed_guard,Guard,open_guard,closed_guard,0.85,open_guard,closed_guard,0.9
+c0184,Lorr3RBNwFw,7154.0,7171.0,position,half_guard,Half guard,half_guard,side_control,0.95,half_guard,mount,0.85
+c0185,pwGbW5GZgfc,13113.1,13130.1,position,mount,Mount,side_control,mount,0.85,mount,side_control,0.85
+c0186,47xVOTlVwS8,9930.0,9947.0,transition,guard_pass,Guard passes,mount_take,back_take,0.85,mount_take,guard_pass,0.9
+c0187,47xVOTlVwS8,14221.6,14238.6,position,standing,On the feet,standing,clinch,0.8,standing,clinch,0.75
+c0188,IyneYOMCvI0,9355.4,9372.4,position,back_control,Back,turtle,back_control,0.9,turtle,back_control,0.85
+c0189,gxWFUMaOLw0,9359.0,9376.0,transition,stand_up,Sweeps and stand-ups,stand_up,single_leg,0.9,stand_up,single_leg,0.9
+c0190,pwGbW5GZgfc,24611.9,24628.9,transition,guard_recovery,Escapes,back_take,guard_pass,0.9,guard_recovery,mount_take,0.8
+c0191,IyneYOMCvI0,6709.2,6726.2,transition,takedown,Takedowns,guard_pull,takedown,0.75,guard_pull,stand_up,0.9
+c0192,RvCLumyXs_E,17184.1,17201.1,transition,leg_entry,Leg entries and inversions,leg_entry,inversion,0.55,leg_entry,inversion,0.85
+c0193,pwGbW5GZgfc,12933.9,12950.9,transition,takedown,Takedowns,single_leg,takedown,0.95,double_leg,takedown,0.9
+c0194,-IwhFijvZP8,3856.2,3873.2,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.95
+c0195,n_dkNnfjx4s,7142.0,7159.0,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,leg_entanglement,fifty_fifty,0.9
+c0196,pwGbW5GZgfc,5122.0,5139.0,position,turtle,Front headlock and turtle,turtle,back_control,0.9,turtle,back_control,0.9
+c0197,pwGbW5GZgfc,10814.1,10831.1,position,standing,On the feet,clinch,standing,0.8,clinch,standing,0.7
+c0198,k8qSNnnKpaA,716.8,733.8,position,fifty_fifty,Leg entanglements,fifty_fifty,leg_entanglement,0.85,fifty_fifty,leg_entanglement,0.95
+c0199,p8yMZbiRnkw,10257.8,10274.8,position,back_control,Back,back_control,turtle,0.9,turtle,back_control,0.9
+c0200,VdqAAG4IukA,6335.3,6357.3,submission,armbar,Arm locks,armbar,choi_bar,0.99,armbar,kimura,0.99
+c0201,n_dkNnfjx4s,3553.0,3570.0,position,mount,Mount,side_control,north_south,0.95,mount,side_control,0.9
+c0202,iJtV-kUVKLY,7975.7,7997.7,submission,heel_hook,Leg locks,triangle,armbar,0.98,triangle,armbar,0.95
+c0203,YiLD_I8NFmo,2544.5,2561.5,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.9
+c0204,3MRaaDvngwM,3344.0,3361.0,position,k_guard,Guard,open_guard,half_guard,0.65,half_guard,leg_entanglement,0.8
+c0205,GuHISh5Y5NQ,2832.8,2849.8,position,saddle,Leg entanglements,standing,seated_guard,0.9,leg_entanglement,standing,0.75
+c0206,n_dkNnfjx4s,11452.8,11469.8,transition,takedown,Takedowns,guard_pull,takedown,0.95,guard_pull,takedown,0.92
+c0207,RvCLumyXs_E,17803.1,17820.1,position,rubber_guard,Guard,closed_guard,rubber_guard,0.9,closed_guard,rubber_guard,0.9
+c0208,pwGbW5GZgfc,8775.6,8792.6,transition,takedown,Takedowns,takedown,go_behind,0.85,takedown,go_behind,0.78
+c0209,wLwtBQaVIdU,3134.8,3151.8,transition,takedown,Takedowns,single_leg,double_leg,0.85,single_leg,takedown,0.85
+c0210,IyneYOMCvI0,2179.8,2196.8,position,half_guard,Half guard,half_guard,side_control,0.9,mount,half_guard,0.85
+c0211,pwGbW5GZgfc,3231.2,3248.2,position,mount,Mount,half_guard,side_control,0.9,mount,side_control,0.95
+c0212,l3meC5NHMOA,9380.7,9397.7,position,clinch,On the feet,closed_guard,open_guard,0.95,closed_guard,clinch,0.9
+c0213,gxWFUMaOLw0,4325.7,4342.7,transition,sweep,Sweeps and stand-ups,guard_recovery,pin_escape,0.2,mount_take,guard_pass,0.8
+c0214,l3meC5NHMOA,3892.9,3909.9,position,mount,Mount,side_control,back_control,0.55,half_guard,open_guard,0.65
+c0215,9Bmb-ReK3AY,590.8,612.8,submission,arm_triangle,Arm chokes,arm_triangle,darce,0.75,neck_crank_smother,arm_triangle,0.85
+c0216,RvCLumyXs_E,21243.4,21260.4,position,standing,On the feet,standing,clinch,0.7,standing,seated_guard,0.65
+c0217,47xVOTlVwS8,14113.0,14130.0,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,double_leg,takedown,0.8
+c0218,RvCLumyXs_E,15726.0,15743.0,transition,smash_pass,Guard passes,knee_cut,guard_pass,0.9,guard_pass,knee_cut,0.85
+c0219,wLwtBQaVIdU,4371.7,4388.7,position,back_control,Back,turtle,open_guard,0.8,back_control,turtle,0.65
+c0220,pwGbW5GZgfc,25720.0,25737.0,position,side_control,Side pins,side_control,clinch,0.95,side_control,clinch,0.95
+c0221,mvxE73j-Njc,3108.2,3125.2,transition,back_take,Back takes,back_take,go_behind,0.9,go_behind,snap_down,0.75
+c0222,IyneYOMCvI0,31608.0,31625.0,position,back_control,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.95
+c0223,GuHISh5Y5NQ,5674.3,5691.3,position,side_control,Side pins,side_control,north_south,0.95,side_control,north_south,0.95
+c0224,mvxE73j-Njc,3108.2,3125.2,position,back_control,Back,side_control,front_headlock,0.85,turtle,front_headlock,0.8
+c0225,gxWFUMaOLw0,8800.4,8822.4,submission,heel_hook,Leg locks,heel_hook,toe_hold,0.45,inside_heel_hook,heel_hook,0.45
+c0226,p8yMZbiRnkw,7548.5,7565.5,position,mount,Mount,mount,side_control,0.95,mount,side_control,0.98
+c0227,Lorr3RBNwFw,1073.4,1095.4,submission,kimura,Arm locks,armbar,kimura,0.98,armbar,kimura,0.98
+c0228,IyneYOMCvI0,16096.4,16113.4,transition,berimbolo,Back takes,sweep,leg_entry,0.9,leg_entry,sweep,0.85
+c0229,n_dkNnfjx4s,1636.8,1653.8,position,back_control,Back,body_triangle,back_control,0.95,back_control,body_triangle,0.98
+c0230,Lorr3RBNwFw,5891.6,5908.6,position,turtle,Front headlock and turtle,back_control,turtle,0.85,back_control,turtle,0.9
+c0231,Lorr3RBNwFw,2290.8,2307.8,position,false_reap,Leg entanglements,knee_shield,half_guard,0.9,knee_shield,half_guard,0.9
+c0232,Lorr3RBNwFw,10088.5,10105.5,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0233,pwGbW5GZgfc,22501.5,22518.5,transition,takedown,Takedowns,takedown,throw,0.85,double_leg,takedown,0.95
+c0234,p8yMZbiRnkw,10549.4,10571.4,submission,kneebar,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.95
+c0235,p8yMZbiRnkw,3755.8,3777.8,submission,triangle,Leg chokes,triangle,armbar,0.95,triangle,armbar,0.99
+c0236,MyUe7tIEWHc,2675.3,2692.3,position,body_triangle,Back,body_triangle,back_control,0.95,back_control,body_triangle,0.9
+c0237,47xVOTlVwS8,4184.4,4201.4,transition,guard_pass,Guard passes,guard_pass,smash_pass,0.9,stack_pass,guard_pass,0.85
+c0238,p8yMZbiRnkw,6120.3,6137.3,position,k_guard,Guard,open_guard,rubber_guard,0.85,open_guard,knee_shield,0.85
+c0239,wLwtBQaVIdU,4507.0,4524.0,position,butterfly_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.9
+c0240,RvCLumyXs_E,10884.0,10901.0,transition,leg_entry,Leg entries and inversions,guard_pull,leg_entry,0.95,guard_pull,knee_cut,0.92
+c0241,IyneYOMCvI0,28328.5,28345.5,transition,back_take,Back takes,back_take,mount_take,0.95,back_take,mount_take,0.92
+c0242,tWV913ShwCM,7207.1,7224.1,position,fifty_fifty,Leg entanglements,open_guard,x_guard,0.8,half_guard,fifty_fifty,0.6
+c0243,IyneYOMCvI0,10883.1,10900.1,position,mount,Mount,half_guard,side_control,0.95,mount,half_guard,0.96
+c0244,IyneYOMCvI0,34900.9,34917.9,transition,mount_take,Mount takes,mount_take,guard_pass,0.92,mount_take,guard_pass,0.95
+c0245,p8yMZbiRnkw,10474.8,10491.8,transition,leg_entry,Leg entries and inversions,takedown,snap_down,0.85,takedown,snap_down,0.85
+c0246,n_dkNnfjx4s,6995.8,7017.8,submission,guillotine,Arm chokes,guillotine,anaconda,0.75,triangle,armbar,0.95
+c0247,n_dkNnfjx4s,9523.0,9540.0,position,clinch,On the feet,standing,clinch,0.85,standing,clinch,0.85
+c0248,iJtV-kUVKLY,5452.0,5469.0,position,half_guard,Half guard,open_guard,knee_shield,0.85,open_guard,half_guard,0.9
+c0249,n_dkNnfjx4s,8189.9,8206.9,transition,mount_take,Mount takes,mount_take,back_take,0.85,mount_take,guard_pass,0.9
+c0250,-IwhFijvZP8,388.0,405.0,position,mount,Mount,half_guard,side_control,0.85,mount,half_guard,0.95
+c0251,IyneYOMCvI0,31517.1,31534.1,position,standing,On the feet,standing,clinch,0.9,standing,clinch,0.9
+c0252,pwGbW5GZgfc,14115.2,14132.2,position,leg_entanglement,Leg entanglements,x_guard,open_guard,0.8,half_guard,x_guard,0.7
+c0253,RvCLumyXs_E,10726.3,10743.3,position,clinch,On the feet,standing,clinch,0.85,standing,clinch,0.75
+c0254,gxWFUMaOLw0,6228.5,6245.5,position,north_south,Side pins,side_control,open_guard,0.9,side_control,north_south,0.9
+c0255,p8yMZbiRnkw,624.4,641.4,position,standing,On the feet,standing,clinch,0.75,standing,clinch,0.75
+c0256,MyUe7tIEWHc,2612.4,2629.4,position,turtle,Front headlock and turtle,turtle,back_control,0.85,turtle,back_control,0.9
+c0257,k8qSNnnKpaA,8435.6,8452.6,transition,leg_entry,Leg entries and inversions,leg_entry,backstep,0.9,leg_entry,mount_take,0.9
+c0258,l3meC5NHMOA,692.4,714.4,submission,armbar,Arm locks,rear_naked_choke,neck_crank_smother,0.95,omoplata,kimura,0.92
+c0259,pcBWxxfW9Rs,4504.9,4521.9,transition,guard_pull,Guard pulls,guard_pass,guard_pull,0.9,guard_pull,takedown,0.9
+c0260,l3meC5NHMOA,4.4,21.4,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.98,guard_pull,guard_pass,0.95
+c0261,Lorr3RBNwFw,9694.9,9711.9,position,closed_guard,Guard,open_guard,closed_guard,0.65,open_guard,closed_guard,0.75
+c0262,n_dkNnfjx4s,1041.8,1058.8,position,back_control,Back,side_control,half_guard,0.9,side_control,half_guard,0.92
+c0263,pwGbW5GZgfc,11945.5,11962.5,position,clinch,On the feet,standing,clinch,0.85,standing,clinch,0.9
+c0264,Lorr3RBNwFw,9048.4,9065.4,transition,double_leg,Takedowns,double_leg,single_leg,0.95,double_leg,takedown,0.95
+c0265,gxWFUMaOLw0,3030.7,3047.7,transition,go_behind,Takedowns,snap_down,takedown,0.9,snap_down,takedown,0.9
+c0266,n_dkNnfjx4s,11530.7,11547.7,position,rubber_guard,Guard,rubber_guard,closed_guard,0.9,closed_guard,rubber_guard,0.9
+c0267,wLwtBQaVIdU,6612.6,6629.6,position,fifty_fifty,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,saddle,0.9
+c0268,gxWFUMaOLw0,12028.7,12045.7,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.96
+c0269,RvCLumyXs_E,7585.2,7602.2,transition,guard_pass,Guard passes,guard_pass,mount_take,0.4,guard_pass,stack_pass,0.65
+c0270,Lorr3RBNwFw,7733.7,7750.7,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0271,tWV913ShwCM,8819.7,8836.7,transition,trip_foot_sweep,Takedowns,throw,takedown,0.92,throw,trip_foot_sweep,0.9
+c0272,l3meC5NHMOA,2621.2,2643.2,submission,straight_foot_lock,Leg locks,straight_foot_lock,heel_hook,0.9,straight_foot_lock,heel_hook,0.95
+c0273,47xVOTlVwS8,2971.9,2988.9,position,front_headlock,Front headlock and turtle,front_headlock,seated_guard,0.85,front_headlock,seated_guard,0.8
+c0274,RvCLumyXs_E,5885.3,5902.3,transition,single_leg,Takedowns,single_leg,takedown,0.9,single_leg,takedown,0.95
+c0275,tWV913ShwCM,169.6,186.6,transition,single_leg,Takedowns,takedown,go_behind,0.9,takedown,go_behind,0.85
+c0276,IyneYOMCvI0,18052.3,18069.3,transition,back_take,Back takes,sweep,back_take,0.95,sweep,back_take,0.9
+c0277,MyUe7tIEWHc,5669.2,5686.2,position,body_triangle,Back,closed_guard,half_guard,0.95,back_control,body_triangle,0.95
+c0278,pcBWxxfW9Rs,11374.5,11391.5,position,back_control,Back,back_control,turtle,0.85,back_control,body_triangle,0.9
+c0279,tWV913ShwCM,8452.6,8474.6,submission,kneebar,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.9
+c0280,52Rfzce4fKk,3914.1,3931.1,position,leg_entanglement,Leg entanglements,half_guard,open_guard,0.8,half_guard,open_guard,0.75
+c0281,47xVOTlVwS8,696.8,713.8,position,half_guard,Half guard,side_control,half_guard,0.9,side_control,half_guard,0.92
+c0282,VdqAAG4IukA,2057.1,2074.1,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,fifty_fifty,0.75
+c0283,mvxE73j-Njc,3699.7,3721.7,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0284,pwGbW5GZgfc,26435.7,26452.7,position,half_guard,Half guard,half_guard,side_control,0.95,mount,half_guard,0.85
+c0285,gxWFUMaOLw0,6991.6,7008.6,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.85
+c0286,pcBWxxfW9Rs,3169.9,3186.9,position,butterfly_guard,Guard,butterfly_guard,seated_guard,0.85,butterfly_guard,seated_guard,0.9
+c0287,l3meC5NHMOA,483.9,505.9,submission,armbar,Arm locks,heel_hook,inside_heel_hook,0.95,armbar,triangle,0.98
+c0288,Lorr3RBNwFw,9895.9,9912.9,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0289,k8qSNnnKpaA,849.7,866.7,position,standing,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0290,gxWFUMaOLw0,8649.6,8666.6,position,false_reap,Leg entanglements,half_guard,leg_entanglement,0.8,leg_entanglement,fifty_fifty,0.75
+c0291,pwGbW5GZgfc,11703.7,11720.7,transition,stand_up,Sweeps and stand-ups,pin_escape,stand_up,0.85,pin_escape,stand_up,0.85
+c0292,k8qSNnnKpaA,11551.8,11568.8,transition,takedown,Takedowns,double_leg,guard_pull,0.7,double_leg,single_leg,0.7
+c0293,MyUe7tIEWHc,12215.9,12232.9,transition,double_leg,Takedowns,single_leg,takedown,0.9,single_leg,double_leg,0.85
+c0294,-IwhFijvZP8,5192.4,5209.4,position,clinch,On the feet,standing,clinch,0.9,clinch,standing,0.85
+c0295,p8yMZbiRnkw,2562.0,2579.0,transition,leg_entry,Leg entries and inversions,leg_entry,backstep,0.9,leg_entry,backstep,0.9
+c0296,iJtV-kUVKLY,636.4,653.4,transition,back_take,Back takes,back_take,mount_take,0.95,back_take,guard_pass,0.95
+c0297,gxWFUMaOLw0,6706.7,6723.7,position,standing,On the feet,clinch,standing,0.75,clinch,standing,0.9
+c0298,47xVOTlVwS8,3694.5,3711.5,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.9,guard_pull,guard_pass,0.95
+c0299,iJtV-kUVKLY,4111.1,4128.1,position,half_guard,Half guard,knee_shield,half_guard,0.75,open_guard,closed_guard,0.75
+c0300,pwGbW5GZgfc,13511.8,13528.8,transition,throw,Takedowns,throw,takedown,0.95,throw,takedown,0.95
+c0301,VdqAAG4IukA,3341.9,3358.9,transition,trip_foot_sweep,Takedowns,leg_entry,guard_pull,0.8,leg_entry,guard_pull,0.8
+c0302,IyneYOMCvI0,4476.0,4493.0,transition,leg_entry,Leg entries and inversions,guard_pull,guard_pass,0.95,guard_pull,guard_pass,0.95
+c0303,MyUe7tIEWHc,3947.0,3964.0,position,leg_entanglement,Leg entanglements,half_guard,leg_entanglement,0.7,leg_entanglement,fifty_fifty,0.85
+c0304,pcBWxxfW9Rs,2652.4,2669.4,position,leg_entanglement,Leg entanglements,half_guard,knee_shield,0.9,open_guard,knee_shield,0.8
+c0305,pwGbW5GZgfc,13741.3,13758.3,transition,back_take,Back takes,back_take,takedown,0.9,back_take,takedown,0.9
+c0306,tWV913ShwCM,5177.6,5194.6,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.85,front_headlock,turtle,0.85
+c0307,p8yMZbiRnkw,11273.2,11290.2,position,front_headlock,Front headlock and turtle,standing,front_headlock,0.7,front_headlock,turtle,0.9
+c0308,GuHISh5Y5NQ,993.9,1010.9,position,rubber_guard,Guard,rubber_guard,closed_guard,0.85,closed_guard,rubber_guard,0.75
+c0309,p8yMZbiRnkw,3078.8,3095.8,position,half_guard,Half guard,closed_guard,front_headlock,0.85,open_guard,half_guard,0.75
+c0310,-IwhFijvZP8,4874.7,4891.7,position,body_triangle,Back,body_triangle,back_control,0.95,body_triangle,back_control,0.9
+c0311,gxWFUMaOLw0,8158.0,8175.0,position,back_control,Back,clinch,standing,0.9,clinch,standing,0.85
+c0312,gxWFUMaOLw0,8711.2,8728.2,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.78
+c0313,gxWFUMaOLw0,5863.3,5880.3,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0314,n_dkNnfjx4s,2664.5,2681.5,position,knee_on_belly,Side pins,mount,side_control,0.95,mount,side_control,0.95
+c0315,pwGbW5GZgfc,25976.9,25993.9,position,body_triangle,Back,half_guard,side_control,0.9,half_guard,mount,0.85
+c0316,Lorr3RBNwFw,509.5,526.5,transition,mount_take,Mount takes,mount_take,guard_pass,0.8,mount_take,guard_pass,0.8
+c0317,Lorr3RBNwFw,11972.4,11989.4,position,knee_on_belly,Side pins,half_guard,side_control,0.95,mount,half_guard,0.95
+c0318,gxWFUMaOLw0,2085.6,2102.6,transition,takedown,Takedowns,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0319,l3meC5NHMOA,3018.6,3035.6,position,knee_shield,Half guard,half_guard,side_control,0.9,closed_guard,half_guard,0.95
+c0320,3MRaaDvngwM,5446.7,5468.7,submission,straight_foot_lock,Leg locks,heel_hook,inside_heel_hook,0.95,inside_heel_hook,heel_hook,0.92
+c0321,RvCLumyXs_E,15573.6,15590.6,transition,back_escape,Escapes,stand_up,pin_escape,0.85,stand_up,pin_escape,0.75
+c0322,GuHISh5Y5NQ,11889.7,11906.7,position,fifty_fifty,Leg entanglements,x_guard,leg_entanglement,0.85,x_guard,leg_entanglement,0.85
+c0323,gxWFUMaOLw0,8346.8,8363.8,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.9
+c0324,IyneYOMCvI0,5296.8,5313.8,transition,sweep,Sweeps and stand-ups,sweep,guard_pull,0.95,sweep,guard_pull,0.95
+c0325,IyneYOMCvI0,26037.7,26054.7,position,side_control,Side pins,half_guard,side_control,0.85,half_guard,side_control,0.9
+c0326,GuHISh5Y5NQ,8187.6,8204.6,position,closed_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.95
+c0327,IyneYOMCvI0,33653.4,33670.4,position,back_control,Back,turtle,back_control,0.75,back_control,turtle,0.9
+c0328,pcBWxxfW9Rs,2661.8,2683.8,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.9
+c0329,3MRaaDvngwM,3733.4,3750.4,transition,guard_pass,Guard passes,cartwheel_pass,guard_pass,0.85,guard_pass,cartwheel_pass,0.85
+c0330,IyneYOMCvI0,25144.8,25161.8,position,side_control,Side pins,half_guard,side_control,0.85,half_guard,side_control,0.9
+c0331,tWV913ShwCM,4993.9,5010.9,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0332,MyUe7tIEWHc,10095.3,10112.3,position,back_control,Back,turtle,back_control,0.75,back_control,turtle,0.85
+c0333,9Bmb-ReK3AY,3640.9,3662.9,submission,armbar,Arm locks,heel_hook,rear_naked_choke,0.05,rear_naked_choke,heel_hook,0.05
+c0334,Lorr3RBNwFw,6494.7,6516.7,submission,guillotine,Arm chokes,guillotine,darce,0.95,guillotine,neck_crank_smother,0.95
+c0335,gxWFUMaOLw0,6870.1,6887.1,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.85,front_headlock,turtle,0.95
+c0336,47xVOTlVwS8,2114.0,2131.0,position,knee_on_belly,Side pins,open_guard,knee_shield,0.9,open_guard,knee_shield,0.85
+c0337,RvCLumyXs_E,6933.6,6955.6,submission,heel_hook,Leg locks,heel_hook,inside_heel_hook,0.85,inside_heel_hook,heel_hook,0.92
+c0338,mvxE73j-Njc,4895,4917,submission,armbar,Arm locks,guillotine,darce,0.8,guillotine,darce,0.25
+c0339,wLwtBQaVIdU,9870.4,9887.4,transition,guard_pass,Guard passes,cartwheel_pass,guard_pass,0.85,cartwheel_pass,guard_pass,0.8
+c0340,47xVOTlVwS8,4286.1,4303.1,transition,guard_recovery,Escapes,guard_recovery,pin_escape,0.85,guard_recovery,pin_escape,0.85
+c0341,gxWFUMaOLw0,4875.3,4892.3,position,front_headlock,Front headlock and turtle,front_headlock,seated_guard,0.85,front_headlock,seated_guard,0.85
+c0342,tWV913ShwCM,7974.3,7991.3,position,leg_entanglement,Leg entanglements,open_guard,k_guard,0.85,closed_guard,rubber_guard,0.92
+c0343,gxWFUMaOLw0,4378.4,4400.4,submission,armbar,Arm locks,kimura,armbar,0.9,armbar,choi_bar,0.98
+c0344,YiLD_I8NFmo,11466.6,11483.6,transition,guard_pass,Guard passes,guard_pass,knee_cut,0.9,guard_pass,smash_pass,0.9
+c0345,52Rfzce4fKk,2921.8,2938.8,position,half_guard,Half guard,half_guard,side_control,0.95,side_control,half_guard,0.95
+c0346,gxWFUMaOLw0,3163.4,3180.4,position,back_control,Back,open_guard,closed_guard,0.65,body_triangle,back_control,0.95
+c0347,tWV913ShwCM,3289.4,3306.4,position,saddle,Leg entanglements,open_guard,leg_entanglement,0.8,leg_entanglement,open_guard,0.8
+c0348,RvCLumyXs_E,20132.5,20149.5,position,leg_entanglement,Leg entanglements,open_guard,leg_entanglement,0.75,open_guard,leg_entanglement,0.65
+c0349,Lorr3RBNwFw,11481.8,11498.8,transition,guard_pull,Guard pulls,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0350,47xVOTlVwS8,2391.5,2408.5,position,north_south,Side pins,side_control,front_headlock,0.9,north_south,side_control,0.95
+c0351,gxWFUMaOLw0,7447.5,7464.5,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.9
+c0352,9Bmb-ReK3AY,10158.0,10175.0,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.9,stand_up,pin_escape,0.9
+c0353,gxWFUMaOLw0,6917.6,6934.6,transition,guard_pull,Guard pulls,guard_pull,takedown,0.65,takedown,snap_down,0.7
+c0354,GuHISh5Y5NQ,9715.2,9732.2,position,side_control,Side pins,side_control,north_south,0.95,side_control,half_guard,0.95
+c0355,p8yMZbiRnkw,10217.6,10234.6,position,back_control,Back,turtle,front_headlock,0.95,back_control,turtle,0.92
+c0356,mvxE73j-Njc,8636.0,8653.0,transition,takedown,Takedowns,trip_foot_sweep,takedown,0.85,throw,takedown,0.85
+c0357,3MRaaDvngwM,1200.0,1217.0,transition,stand_up,Sweeps and stand-ups,stand_up,single_leg,0.9,stand_up,sweep,0.85
+c0358,iJtV-kUVKLY,6315.5,6337.5,submission,armbar,Arm locks,armbar,kimura,0.98,armbar,kimura,0.99
+c0359,tWV913ShwCM,2835.4,2852.4,position,body_triangle,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.92
+c0360,pwGbW5GZgfc,15203.2,15220.2,transition,single_leg,Takedowns,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0361,RvCLumyXs_E,26538.8,26555.8,position,side_control,Side pins,side_control,half_guard,0.9,side_control,mount,0.7
+c0362,3MRaaDvngwM,7156.1,7178.1,submission,heel_hook,Leg locks,heel_hook,inside_heel_hook,0.95,inside_heel_hook,heel_hook,0.95
+c0363,gxWFUMaOLw0,5935.0,5957.0,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.99,rear_naked_choke,neck_crank_smother,0.98
+c0364,GuHISh5Y5NQ,8927.4,8944.4,transition,guard_pass,Guard passes,guard_pass,smash_pass,0.9,guard_pass,cartwheel_pass,0.85
+c0365,RvCLumyXs_E,16871.4,16893.4,submission,straight_foot_lock,Leg locks,inside_heel_hook,heel_hook,0.85,kimura,armbar,0.78
+c0366,l3meC5NHMOA,4179.1,4196.1,transition,single_leg,Takedowns,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0367,pwGbW5GZgfc,12975.4,12992.4,position,half_guard,Half guard,half_guard,side_control,0.95,half_guard,side_control,0.95
+c0368,MyUe7tIEWHc,12468.8,12485.8,transition,back_take,Back takes,back_take,snap_down,0.95,back_take,go_behind,0.95
+c0369,n_dkNnfjx4s,4711.5,4733.5,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.99,rear_naked_choke,neck_crank_smother,0.98
+c0370,pwGbW5GZgfc,3359.3,3381.3,submission,neck_crank_smother,Neck cranks and twisters,arm_triangle,darce,0.95,arm_triangle,neck_crank_smother,0.95
+c0371,MyUe7tIEWHc,1551.0,1568.0,transition,back_escape,Escapes,snap_down,single_leg,0.25,snap_down,arm_drag,0.65
+c0372,tWV913ShwCM,6296.4,6313.4,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.85
+c0373,mvxE73j-Njc,11137.4,11154.4,transition,single_leg,Takedowns,guard_pull,stand_up,0.25,guard_pass,guard_pull,0.3
+c0374,MyUe7tIEWHc,6794.4,6816.4,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.95,inside_heel_hook,heel_hook,0.95
+c0375,3MRaaDvngwM,6102.5,6119.5,position,back_control,Back,back_control,turtle,0.75,back_control,body_triangle,0.9
+c0376,Lorr3RBNwFw,754.7,771.7,transition,arm_drag,Set-ups,throw,takedown,0.95,throw,takedown,0.95
+c0377,iJtV-kUVKLY,3719,3741,submission,kneebar,Leg locks,heel_hook,inside_heel_hook,0.9,armbar,kimura,0.95
+c0378,mvxE73j-Njc,7932.9,7949.9,position,leg_entanglement,Leg entanglements,half_guard,knee_shield,0.9,half_guard,open_guard,0.7
+c0379,mvxE73j-Njc,485.3,502.3,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,guard_recovery,0.98
+c0380,47xVOTlVwS8,3188.0,3205.0,position,side_control,Side pins,side_control,half_guard,0.9,side_control,half_guard,0.9
+c0381,GuHISh5Y5NQ,9105.1,9122.1,position,seated_guard,Guard,seated_guard,open_guard,0.85,seated_guard,open_guard,0.9
+c0382,IyneYOMCvI0,18004.7,18021.7,transition,throw,Takedowns,throw,takedown,0.8,takedown,throw,0.8
+c0383,47xVOTlVwS8,12136.2,12158.2,submission,rear_naked_choke,Arm chokes,anaconda,darce,0.75,anaconda,darce,0.85
+c0384,gxWFUMaOLw0,10883.6,10900.6,transition,back_take,Back takes,back_take,sweep,0.9,back_take,back_escape,0.8
+c0385,IyneYOMCvI0,28527.0,28544.0,transition,single_leg,Takedowns,single_leg,takedown,0.9,single_leg,guard_pass,0.85
+c0386,wLwtBQaVIdU,6401.6,6418.6,position,closed_guard,Guard,open_guard,x_guard,0.8,open_guard,de_la_riva,0.85
+c0387,n_dkNnfjx4s,3106.6,3123.6,transition,guard_pull,Guard pulls,guard_pull,takedown,0.99,guard_pull,throw,0.95
+c0388,l3meC5NHMOA,4239.3,4256.3,transition,back_take,Back takes,back_take,takedown,0.95,back_take,takedown,0.95
+c0389,p8yMZbiRnkw,6886.3,6903.3,position,butterfly_guard,Guard,half_guard,knee_shield,0.9,half_guard,open_guard,0.85
+c0390,MyUe7tIEWHc,4677.9,4694.9,position,rubber_guard,Guard,open_guard,closed_guard,0.85,open_guard,knee_shield,0.85
+c0391,pwGbW5GZgfc,16060.4,16077.4,transition,single_leg,Takedowns,single_leg,takedown,0.95,single_leg,double_leg,0.9
+c0392,n_dkNnfjx4s,6815.7,6832.7,position,open_guard,Guard,closed_guard,open_guard,0.9,closed_guard,open_guard,0.9
+c0393,RvCLumyXs_E,11640.8,11657.8,position,knee_shield,Half guard,side_control,half_guard,0.95,north_south,side_control,0.95
+c0394,l3meC5NHMOA,2230.2,2247.2,position,de_la_riva,Guard,open_guard,half_guard,0.9,open_guard,half_guard,0.85
+c0395,mvxE73j-Njc,2360.9,2377.9,position,back_control,Back,body_triangle,back_control,0.95,body_triangle,back_control,0.95
+c0396,pwGbW5GZgfc,25361.4,25383.4,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.92,inside_heel_hook,heel_hook,0.95
+c0397,pwGbW5GZgfc,21955.2,21972.2,position,leg_entanglement,Leg entanglements,front_headlock,turtle,0.85,turtle,back_control,0.92
+c0398,Lorr3RBNwFw,669.4,691.4,submission,armbar,Arm locks,armbar,choi_bar,0.85,choi_bar,armbar,0.9
+c0399,9Bmb-ReK3AY,5632.2,5649.2,transition,back_take,Back takes,sweep,leg_entry,0.9,back_take,guard_pass,0.9
+c0400,gxWFUMaOLw0,2750.2,2767.2,position,half_guard,Half guard,mount,half_guard,0.9,mount,half_guard,0.92
+c0401,wLwtBQaVIdU,10197.0,10214.0,transition,back_take,Back takes,back_take,back_escape,0.45,back_take,back_escape,0.4
+c0402,mvxE73j-Njc,7654.9,7671.9,position,standing,On the feet,clinch,standing,0.85,standing,clinch,0.85
+c0403,GuHISh5Y5NQ,8359.6,8376.6,transition,back_take,Back takes,mount_take,guard_pass,0.95,mount_take,guard_pass,0.95
+c0404,MyUe7tIEWHc,2331.6,2348.6,transition,leg_entry,Leg entries and inversions,leg_entry,guard_recovery,0.9,leg_entry,sweep,0.9
+c0405,p8yMZbiRnkw,9265.6,9282.6,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.85
+c0406,Lorr3RBNwFw,1412.5,1429.5,position,butterfly_guard,Guard,seated_guard,open_guard,0.95,seated_guard,open_guard,0.9
+c0407,VdqAAG4IukA,4884.4,4901.4,position,back_control,Back,side_control,north_south,0.95,mount,side_control,0.95
+c0408,Lorr3RBNwFw,8212.2,8229.2,position,butterfly_guard,Guard,closed_guard,open_guard,0.95,butterfly_guard,seated_guard,0.9
+c0409,IyneYOMCvI0,21304.8,21326.8,submission,inside_heel_hook,Leg locks,heel_hook,inside_heel_hook,0.9,inside_heel_hook,heel_hook,0.92
+c0410,3MRaaDvngwM,2592.0,2609.0,transition,back_take,Back takes,guard_pass,mount_take,0.85,guard_pass,mount_take,0.85
+c0411,GuHISh5Y5NQ,9017.7,9034.7,position,clinch,On the feet,standing,clinch,0.85,standing,clinch,0.85
+c0412,RvCLumyXs_E,6928.2,6945.2,position,false_reap,Leg entanglements,half_guard,open_guard,0.8,open_guard,half_guard,0.7
+c0413,pwGbW5GZgfc,3823.9,3840.9,position,leg_entanglement,Leg entanglements,leg_entanglement,half_guard,0.85,north_south,leg_entanglement,0.55
+c0414,n_dkNnfjx4s,2749.9,2771.9,submission,rear_naked_choke,Arm chokes,arm_triangle,darce,0.95,rear_naked_choke,neck_crank_smother,0.98
+c0415,tWV913ShwCM,1107.4,1124.4,position,turtle,Front headlock and turtle,turtle,back_control,0.92,turtle,back_control,0.92
+c0416,iJtV-kUVKLY,9241.2,9258.2,position,leg_entanglement,Leg entanglements,x_guard,leg_entanglement,0.8,leg_entanglement,x_guard,0.85
+c0417,RvCLumyXs_E,8378.5,8395.5,transition,guard_pull,Guard pulls,guard_pull,stand_up,0.85,guard_pull,stand_up,0.85
+c0418,3MRaaDvngwM,1543.5,1560.5,transition,guard_pull,Guard pulls,guard_pass,guard_pull,0.8,knee_cut,guard_pass,0.75
+c0419,wLwtBQaVIdU,2117.4,2134.4,transition,back_take,Back takes,back_take,sweep,0.95,back_take,sweep,0.95
+c0420,3MRaaDvngwM,3256.7,3273.7,transition,single_leg,Takedowns,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0421,RvCLumyXs_E,14760.1,14777.1,transition,leg_entry,Leg entries and inversions,leg_entry,guard_recovery,0.7,leg_entry,inversion,0.85
+c0422,iJtV-kUVKLY,8374.4,8391.4,position,half_guard,Half guard,closed_guard,rubber_guard,0.85,half_guard,mount,0.9
+c0423,IyneYOMCvI0,22030.7,22047.7,transition,takedown,Takedowns,guard_recovery,knee_cut,0.8,guard_recovery,knee_cut,0.7
+c0424,RvCLumyXs_E,7326.5,7343.5,transition,guard_pull,Guard pulls,guard_pull,guard_pass,0.95,guard_pull,takedown,0.9
+c0425,MyUe7tIEWHc,935.0,952.0,transition,back_take,Back takes,guard_recovery,inversion,0.85,back_take,go_behind,0.92
+c0426,IyneYOMCvI0,23573.8,23590.8,position,side_control,Side pins,side_control,north_south,0.95,side_control,north_south,0.95
+c0427,IyneYOMCvI0,26632.6,26649.6,transition,takedown,Takedowns,sweep,takedown,0.75,takedown,single_leg,0.75
+c0428,IyneYOMCvI0,22147.1,22164.1,transition,takedown,Takedowns,single_leg,takedown,0.9,single_leg,takedown,0.8
+c0429,mvxE73j-Njc,2257.9,2274.9,position,mount,Mount,mount,half_guard,0.98,mount,knee_on_belly,0.98
+c0430,pwGbW5GZgfc,4186.6,4203.6,position,closed_guard,Guard,closed_guard,half_guard,0.98,closed_guard,open_guard,0.98
+c0431,IyneYOMCvI0,2219.4,2236.4,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.9,pin_escape,stand_up,0.8
+c0432,Lorr3RBNwFw,7292.2,7309.2,transition,stand_up,Sweeps and stand-ups,double_leg,takedown,0.95,double_leg,takedown,0.9
+c0433,MyUe7tIEWHc,7465.8,7487.8,submission,triangle,Leg chokes,triangle,armbar,0.95,triangle,armbar,0.98
+c0434,IyneYOMCvI0,3355.3,3372.3,position,half_guard,Half guard,half_guard,side_control,0.9,half_guard,closed_guard,0.85
+c0435,pwGbW5GZgfc,12623.2,12640.2,position,clinch,On the feet,standing,clinch,0.85,standing,clinch,0.75
+c0436,47xVOTlVwS8,4234.6,4251.6,position,knee_on_belly,Side pins,half_guard,side_control,0.9,mount,half_guard,0.95
+c0437,RvCLumyXs_E,6372.0,6389.0,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,mount_take,0.95
+c0438,pcBWxxfW9Rs,4026.8,4043.8,transition,back_take,Back takes,go_behind,pin_escape,0.3,back_take,go_behind,0.85
+c0439,gxWFUMaOLw0,9285.3,9302.3,transition,single_leg,Takedowns,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0440,tWV913ShwCM,6915.2,6932.2,transition,double_leg,Takedowns,double_leg,takedown,0.92,double_leg,takedown,0.95
+c0441,47xVOTlVwS8,765.0,782.0,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0442,l3meC5NHMOA,3498.4,3515.4,transition,takedown,Takedowns,sweep,takedown,0.8,takedown,trip_foot_sweep,0.8
+c0443,MyUe7tIEWHc,7385.3,7402.3,transition,takedown,Takedowns,trip_foot_sweep,takedown,0.9,trip_foot_sweep,takedown,0.9
+c0444,VdqAAG4IukA,7080.6,7102.6,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.99,rear_naked_choke,neck_crank_smother,0.99
+c0445,3MRaaDvngwM,2318.0,2335.0,position,mount,Mount,side_control,open_guard,0.9,mount,open_guard,0.75
+c0446,Lorr3RBNwFw,9857.0,9874.0,transition,stand_up,Sweeps and stand-ups,stand_up,single_leg,0.9,stand_up,single_leg,0.9
+c0447,VdqAAG4IukA,8657.0,8674.0,position,body_triangle,Back,turtle,back_control,0.85,back_control,turtle,0.9
+c0448,pcBWxxfW9Rs,9080.3,9097.3,transition,guard_pull,Guard pulls,guard_pull,guard_recovery,0.95,guard_pull,guard_recovery,0.95
+c0449,-IwhFijvZP8,7341.6,7358.6,position,fifty_fifty,Leg entanglements,closed_guard,open_guard,0.95,closed_guard,open_guard,0.92
+c0450,n_dkNnfjx4s,2503.9,2520.9,position,knee_shield,Half guard,half_guard,knee_shield,0.9,half_guard,knee_shield,0.9
+c0451,9Bmb-ReK3AY,1864.4,1881.4,position,mount,Mount,mount,side_control,0.95,mount,side_control,0.95
+c0452,pwGbW5GZgfc,26721.3,26738.3,position,back_control,Back,half_guard,side_control,0.75,mount,half_guard,0.9
+c0453,MyUe7tIEWHc,2675.3,2692.3,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,mount_take,0.95
+c0454,GuHISh5Y5NQ,8341.5,8358.5,position,side_control,Side pins,clinch,side_control,0.75,clinch,side_control,0.75
+c0455,wLwtBQaVIdU,4635.5,4652.5,transition,back_take,Back takes,back_take,guard_pass,0.9,back_take,guard_pass,0.92
+c0456,-IwhFijvZP8,2789.5,2811.5,submission,heel_hook,Leg locks,heel_hook,inside_heel_hook,0.9,armbar,choi_bar,0.98
+c0457,tWV913ShwCM,2647.2,2664.2,position,turtle,Front headlock and turtle,turtle,front_headlock,0.95,turtle,back_control,0.95
+c0458,IyneYOMCvI0,33002.1,33019.1,position,closed_guard,Guard,closed_guard,rubber_guard,0.98,closed_guard,open_guard,0.98
+c0459,Lorr3RBNwFw,6845.5,6862.5,position,butterfly_guard,Guard,half_guard,seated_guard,0.85,half_guard,butterfly_guard,0.85
+c0460,GuHISh5Y5NQ,7067.4,7084.4,transition,mount_take,Mount takes,guard_pass,smash_pass,0.85,guard_pass,mount_take,0.8
+c0461,MyUe7tIEWHc,8965.6,8982.6,transition,stand_up,Sweeps and stand-ups,snap_down,takedown,0.15,snap_down,arm_drag,0.25
+c0462,RvCLumyXs_E,6424.2,6446.2,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0463,47xVOTlVwS8,10783.3,10800.3,transition,ankle_pick,Takedowns,single_leg,sweep,0.85,single_leg,ankle_pick,0.75
+c0464,52Rfzce4fKk,6343.8,6360.8,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,leg_entanglement,saddle,0.85
+c0465,Lorr3RBNwFw,1259.9,1276.9,position,knee_shield,Half guard,open_guard,knee_shield,0.9,closed_guard,open_guard,0.92
+c0466,k8qSNnnKpaA,2403.8,2420.8,transition,guard_pass,Guard passes,guard_pass,smash_pass,0.85,guard_pass,mount_take,0.8
+c0467,pwGbW5GZgfc,13635.9,13652.9,transition,back_take,Back takes,back_take,takedown,0.95,back_take,takedown,0.95
+c0468,l3meC5NHMOA,6133.4,6150.4,position,side_control,Side pins,side_control,turtle,0.78,side_control,turtle,0.8
+c0469,mvxE73j-Njc,765.9,782.9,transition,back_take,Back takes,takedown,go_behind,0.9,back_take,takedown,0.9
+c0470,52Rfzce4fKk,8569.5,8591.5,submission,arm_triangle,Arm chokes,arm_triangle,darce,0.98,arm_triangle,darce,0.98
+c0471,IyneYOMCvI0,22259.8,22276.8,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0472,IyneYOMCvI0,27835.5,27852.5,position,leg_entanglement,Leg entanglements,open_guard,standing,0.85,open_guard,standing,0.85
+c0473,pwGbW5GZgfc,25278.7,25295.7,transition,body_lock_pass,Guard passes,takedown,throw,0.85,guard_pass,smash_pass,0.85
+c0474,GuHISh5Y5NQ,3542.2,3559.2,position,leg_entanglement,Leg entanglements,seated_guard,open_guard,0.85,seated_guard,open_guard,0.8
+c0475,IyneYOMCvI0,8246.4,8268.4,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.9
+c0476,9Bmb-ReK3AY,2563.8,2580.8,position,standing,On the feet,standing,clinch,0.9,standing,clinch,0.85
+c0477,VdqAAG4IukA,8653.5,8670.5,transition,go_behind,Takedowns,snap_down,takedown,0.9,go_behind,takedown,0.85
+c0478,k8qSNnnKpaA,2406.5,2423.5,position,side_control,Side pins,half_guard,side_control,0.95,half_guard,side_control,0.95
+c0479,-IwhFijvZP8,5648.4,5665.4,position,turtle,Front headlock and turtle,turtle,back_control,0.75,turtle,seated_guard,0.85
+c0480,iJtV-kUVKLY,9119.7,9136.7,position,half_guard,Half guard,standing,half_guard,0.65,open_guard,standing,0.6
+c0481,p8yMZbiRnkw,8050.0,8067.0,position,back_control,Back,body_triangle,back_control,0.9,body_triangle,back_control,0.85
+c0482,gxWFUMaOLw0,3040.3,3057.3,position,back_control,Back,turtle,back_control,0.85,turtle,back_control,0.85
+c0483,l3meC5NHMOA,4589.9,4606.9,transition,takedown,Takedowns,double_leg,takedown,0.9,double_leg,single_leg,0.85
+c0484,gxWFUMaOLw0,4526.4,4543.4,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,leg_entanglement,fifty_fifty,0.75
+c0485,p8yMZbiRnkw,10344.0,10361.0,position,turtle,Front headlock and turtle,front_headlock,turtle,0.85,turtle,side_control,0.85
+c0486,MyUe7tIEWHc,5639.0,5656.0,transition,double_leg,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.95
+c0487,gxWFUMaOLw0,10500.4,10517.4,transition,single_leg,Takedowns,single_leg,takedown,0.95,single_leg,takedown,0.95
+c0488,GuHISh5Y5NQ,6948.1,6965.1,position,leg_entanglement,Leg entanglements,open_guard,knee_shield,0.9,open_guard,butterfly_guard,0.85
+c0489,n_dkNnfjx4s,2652.6,2669.6,position,mount,Mount,side_control,north_south,0.95,mount,side_control,0.98
+c0490,Lorr3RBNwFw,760.8,777.8,position,back_control,Back,side_control,half_guard,0.9,back_control,body_triangle,0.9
+c0491,52Rfzce4fKk,7193.0,7210.0,position,back_control,Back,back_control,body_triangle,0.95,body_triangle,back_control,0.95
+c0492,IyneYOMCvI0,31670.9,31687.9,position,open_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.95
+c0493,mvxE73j-Njc,3411.1,3433.1,submission,heel_hook,Leg locks,rear_naked_choke,armbar,0.05,rear_naked_choke,armbar,0.05
+c0494,IyneYOMCvI0,11171.5,11188.5,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,stack_pass,0.92
+c0495,9Bmb-ReK3AY,2849.6,2866.6,position,back_control,Back,half_guard,side_control,0.9,body_triangle,back_control,0.9
+c0496,IyneYOMCvI0,28227.6,28244.6,transition,mount_take,Mount takes,mount_take,guard_pass,0.85,stack_pass,mount_take,0.9
+c0497,GuHISh5Y5NQ,8930.4,8947.4,position,side_control,Side pins,side_control,north_south,0.95,side_control,north_south,0.95
+c0498,MyUe7tIEWHc,704.6,721.6,transition,double_leg,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.95
+c0499,RvCLumyXs_E,8228.8,8245.8,position,butterfly_guard,Guard,half_guard,side_control,0.92,closed_guard,open_guard,0.9
+c0500,MyUe7tIEWHc,5121.5,5138.5,transition,single_leg,Takedowns,guard_pull,takedown,0.92,guard_pull,takedown,0.9
+c0501,p8yMZbiRnkw,7433.5,7450.5,transition,guard_pass,Guard passes,guard_pass,mount_take,0.85,body_lock_pass,guard_pass,0.95
+c0502,3MRaaDvngwM,5068.4,5085.4,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,fifty_fifty,leg_entanglement,0.95
+c0503,l3meC5NHMOA,6161.2,6183.2,submission,heel_hook,Leg locks,heel_hook,inside_heel_hook,0.9,inside_heel_hook,heel_hook,0.9
+c0504,wLwtBQaVIdU,5857.0,5874.0,position,closed_guard,Guard,closed_guard,open_guard,0.98,closed_guard,rubber_guard,0.99
+c0505,RvCLumyXs_E,4732.1,4749.1,transition,guard_pull,Guard pulls,guard_pass,guard_pull,0.1,guard_pull,guard_pass,0.75
+c0506,47xVOTlVwS8,8318.1,8335.1,transition,takedown,Takedowns,trip_foot_sweep,takedown,0.85,takedown,throw,0.8
+c0507,52Rfzce4fKk,5719.2,5736.2,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,saddle,0.85
+c0508,iJtV-kUVKLY,5827.9,5844.9,position,false_reap,Leg entanglements,half_guard,leg_entanglement,0.75,half_guard,knee_shield,0.75
+c0509,p8yMZbiRnkw,2571.6,2588.6,position,saddle,Leg entanglements,seated_guard,leg_entanglement,0.9,seated_guard,leg_entanglement,0.85
+c0510,l3meC5NHMOA,3629,3651,submission,rear_naked_choke,Arm chokes,rear_naked_choke,guillotine,0.05,rear_naked_choke,guillotine,0.1
+c0511,RvCLumyXs_E,6786.8,6803.8,position,false_reap,Leg entanglements,half_guard,turtle,0.85,half_guard,open_guard,0.65
+c0512,k8qSNnnKpaA,6850.9,6872.9,submission,armbar,Arm locks,armbar,kimura,0.98,armbar,kimura,0.99
+c0513,9Bmb-ReK3AY,3233.6,3250.6,position,de_la_riva,Guard,open_guard,de_la_riva,0.9,open_guard,de_la_riva,0.9
+c0514,tWV913ShwCM,2835.4,2852.4,transition,back_take,Back takes,back_take,go_behind,0.95,back_take,back_escape,0.9
+c0515,VdqAAG4IukA,8654.9,8676.9,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0516,wLwtBQaVIdU,3233.5,3250.5,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,fifty_fifty,0.9
+c0517,n_dkNnfjx4s,11746.4,11763.4,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.98
+c0518,47xVOTlVwS8,7883.1,7900.1,position,mount,Mount,half_guard,side_control,0.92,side_control,half_guard,0.75
+c0519,IyneYOMCvI0,3350.4,3367.4,transition,guard_pull,Guard pulls,guard_pull,takedown,0.9,guard_pull,takedown,0.8
+c0520,MyUe7tIEWHc,6768.1,6785.1,position,false_reap,Leg entanglements,seated_guard,open_guard,0.8,seated_guard,open_guard,0.85
+c0521,RvCLumyXs_E,20745.3,20767.3,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0522,iJtV-kUVKLY,9380.4,9397.4,position,closed_guard,Guard,closed_guard,half_guard,0.9,closed_guard,open_guard,0.95
+c0523,IyneYOMCvI0,8912.7,8929.7,transition,single_leg,Takedowns,double_leg,takedown,0.92,double_leg,takedown,0.9
+c0524,l3meC5NHMOA,4114.2,4131.2,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0525,MyUe7tIEWHc,5355.6,5372.6,position,half_guard,Half guard,half_guard,side_control,0.95,half_guard,side_control,0.95
+c0526,l3meC5NHMOA,6164.8,6181.8,transition,leg_entry,Leg entries and inversions,leg_entry,sweep,0.92,leg_entry,sweep,0.95
+c0527,Lorr3RBNwFw,3535.2,3552.2,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.9
+c0528,n_dkNnfjx4s,8093.8,8110.8,transition,guard_pass,Guard passes,guard_pass,guard_recovery,0.35,stack_pass,guard_pass,0.85
+c0529,mvxE73j-Njc,980.6,997.6,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0530,p8yMZbiRnkw,12365.8,12387.8,submission,kneebar,Leg locks,armbar,triangle,0.98,inside_heel_hook,heel_hook,0.85
+c0531,pwGbW5GZgfc,16742.0,16759.0,position,back_control,Back,front_headlock,turtle,0.85,back_control,turtle,0.85
+c0532,MyUe7tIEWHc,1920.2,1937.2,transition,back_take,Back takes,back_take,back_escape,0.65,back_take,berimbolo,0.9
+c0533,p8yMZbiRnkw,9450.4,9467.4,transition,takedown,Takedowns,single_leg,takedown,0.85,single_leg,takedown,0.92
+c0534,MyUe7tIEWHc,5652.2,5669.2,position,back_control,Back,turtle,back_control,0.85,back_control,turtle,0.92
+c0535,Lorr3RBNwFw,9070.5,9087.5,transition,stand_up,Sweeps and stand-ups,stand_up,guard_recovery,0.95,stand_up,guard_recovery,0.92
+c0536,VdqAAG4IukA,5561.2,5583.2,submission,armbar,Arm locks,armbar,triangle,0.99,armbar,kimura,0.98
+c0537,wLwtBQaVIdU,1632.4,1654.4,submission,kneebar,Leg locks,straight_foot_lock,heel_hook,0.92,heel_hook,straight_foot_lock,0.85
+c0538,pwGbW5GZgfc,5830.4,5847.4,transition,guard_recovery,Escapes,guard_pass,smash_pass,0.8,guard_pass,smash_pass,0.85
+c0539,mvxE73j-Njc,5792.2,5809.2,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.95,front_headlock,turtle,0.95
+c0540,52Rfzce4fKk,3997.2,4014.2,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,guard_pass,0.95
+c0541,pwGbW5GZgfc,8913.7,8930.7,transition,takedown,Takedowns,throw,takedown,0.85,throw,takedown,0.85
+c0542,MyUe7tIEWHc,6238.4,6255.4,transition,knee_cut,Guard passes,guard_pass,knee_cut,0.85,knee_cut,guard_pass,0.85
+c0543,tWV913ShwCM,2923.2,2940.2,transition,back_escape,Escapes,guard_recovery,pin_escape,0.9,guard_pass,guard_recovery,0.75
+c0544,n_dkNnfjx4s,1594.3,1611.3,position,half_guard,Half guard,closed_guard,open_guard,0.95,half_guard,mount,0.85
+c0545,pwGbW5GZgfc,10891.8,10908.8,position,back_control,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.9
+c0546,3MRaaDvngwM,9273.0,9295.0,submission,heel_hook,Leg locks,straight_foot_lock,heel_hook,0.9,straight_foot_lock,heel_hook,0.85
+c0547,IyneYOMCvI0,12786.2,12803.2,transition,mount_take,Mount takes,mount_take,guard_pass,0.95,mount_take,guard_pass,0.95
+c0548,47xVOTlVwS8,2017.5,2034.5,transition,single_leg,Takedowns,back_take,snap_down,0.8,back_take,go_behind,0.65
+c0549,RvCLumyXs_E,20969.0,20986.0,transition,trip_foot_sweep,Takedowns,snap_down,stand_up,0.7,snap_down,takedown,0.8
+c0550,pwGbW5GZgfc,4551.7,4568.7,transition,takedown,Takedowns,double_leg,takedown,0.95,double_leg,single_leg,0.9
+c0551,iJtV-kUVKLY,5363.4,5380.4,transition,leg_entry,Leg entries and inversions,guard_pull,throw,0.95,guard_pull,leg_entry,0.85
+c0552,mvxE73j-Njc,11925.4,11942.4,position,back_control,Back,body_triangle,back_control,0.95,back_control,body_triangle,0.95
+c0553,gxWFUMaOLw0,11731.6,11748.6,position,closed_guard,Guard,closed_guard,open_guard,0.85,closed_guard,open_guard,0.75
+c0554,n_dkNnfjx4s,7571.9,7588.9,position,mount,Mount,half_guard,side_control,0.95,mount,half_guard,0.96
+c0555,pwGbW5GZgfc,13809.8,13826.8,transition,guard_pull,Guard pulls,takedown,trip_foot_sweep,0.9,takedown,trip_foot_sweep,0.85
+c0556,pwGbW5GZgfc,22545.9,22562.9,position,closed_guard,Guard,closed_guard,rubber_guard,0.95,closed_guard,rubber_guard,0.95
+c0557,gxWFUMaOLw0,6747.3,6764.3,position,turtle,Front headlock and turtle,side_control,clinch,0.85,turtle,side_control,0.7
+c0558,IyneYOMCvI0,20310.0,20327.0,position,back_control,Back,front_headlock,turtle,0.9,front_headlock,turtle,0.95
+c0559,GuHISh5Y5NQ,10375.8,10392.8,position,back_control,Back,half_guard,side_control,0.95,mount,side_control,0.95
+c0560,tWV913ShwCM,5554.2,5571.2,position,back_control,Back,back_control,turtle,0.9,back_control,turtle,0.8
+c0561,IyneYOMCvI0,22069.7,22086.7,position,closed_guard,Guard,closed_guard,half_guard,0.75,closed_guard,half_guard,0.85
+c0562,pwGbW5GZgfc,15428.7,15445.7,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,knee_shield,half_guard,0.9
+c0563,9Bmb-ReK3AY,9638.3,9655.3,transition,takedown,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.85
+c0564,IyneYOMCvI0,23760.1,23777.1,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,throw,0.9
+c0565,pcBWxxfW9Rs,1543.6,1565.6,submission,kimura,Arm locks,armbar,triangle,0.95,armbar,triangle,0.95
+c0566,52Rfzce4fKk,6486.4,6508.4,submission,straight_foot_lock,Leg locks,inside_heel_hook,heel_hook,0.95,inside_heel_hook,heel_hook,0.9
+c0567,p8yMZbiRnkw,2857.6,2874.6,position,closed_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.95
+c0568,MyUe7tIEWHc,6464.4,6481.4,position,seated_guard,Guard,seated_guard,open_guard,0.95,seated_guard,open_guard,0.95
+c0569,52Rfzce4fKk,9491.9,9508.9,transition,back_take,Back takes,sweep,pin_escape,0.95,back_take,guard_pass,0.95
+c0570,RvCLumyXs_E,20720.4,20737.4,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0571,RvCLumyXs_E,21022.8,21039.8,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.95,front_headlock,turtle,0.95
+c0572,l3meC5NHMOA,174.2,191.2,position,fifty_fifty,Leg entanglements,open_guard,half_guard,0.85,open_guard,knee_shield,0.85
+c0573,IyneYOMCvI0,33680.6,33697.6,transition,sweep,Sweeps and stand-ups,back_escape,sweep,0.95,back_escape,sweep,0.95
+c0574,RvCLumyXs_E,21743.6,21760.6,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,fifty_fifty,leg_entanglement,0.75
+c0575,IyneYOMCvI0,33277.7,33294.7,position,open_guard,Guard,open_guard,seated_guard,0.95,open_guard,closed_guard,0.92
+c0576,l3meC5NHMOA,4245.6,4262.6,position,back_control,Back,body_triangle,back_control,0.9,back_control,body_triangle,0.9
+c0577,GuHISh5Y5NQ,6635.8,6652.8,transition,sweep,Sweeps and stand-ups,back_escape,sweep,0.9,back_escape,sweep,0.92
+c0578,pwGbW5GZgfc,13944.4,13961.4,position,clinch,On the feet,clinch,standing,0.75,standing,clinch,0.7
+c0579,n_dkNnfjx4s,12083.2,12100.2,transition,throw,Takedowns,guard_pull,takedown,0.75,trip_foot_sweep,takedown,0.75
+c0580,GuHISh5Y5NQ,3127.7,3144.7,transition,guard_pull,Guard pulls,guard_recovery,leg_entry,0.85,guard_recovery,leg_entry,0.65
+c0581,Lorr3RBNwFw,5731.7,5748.7,transition,sweep,Sweeps and stand-ups,single_leg,sweep,0.9,single_leg,sweep,0.9
+c0582,47xVOTlVwS8,9325.5,9342.5,transition,guard_pull,Guard pulls,guard_pull,guard_pass,0.95,guard_pull,guard_pass,0.95
+c0583,MyUe7tIEWHc,9476.5,9498.5,submission,toe_hold,Leg locks,heel_hook,inside_heel_hook,0.95,toe_hold,heel_hook,0.85
+c0584,l3meC5NHMOA,3585.6,3602.6,position,back_control,Back,rubber_guard,closed_guard,0.9,back_control,body_triangle,0.95
+c0585,9Bmb-ReK3AY,1292.2,1314.2,submission,arm_triangle,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0586,tWV913ShwCM,7811.9,7828.9,position,leg_entanglement,Leg entanglements,leg_entanglement,seated_guard,0.85,leg_entanglement,butterfly_guard,0.75
+c0587,p8yMZbiRnkw,6075.2,6092.2,transition,guard_pull,Guard pulls,guard_pull,guard_pass,0.95,guard_pull,guard_recovery,0.95
+c0588,n_dkNnfjx4s,4162.9,4179.9,position,body_triangle,Back,back_control,turtle,0.95,back_control,body_triangle,0.98
+c0589,IyneYOMCvI0,35192.4,35209.4,transition,guard_pass,Guard passes,cartwheel_pass,guard_pass,0.95,cartwheel_pass,guard_pass,0.95
+c0590,n_dkNnfjx4s,5972.6,5989.6,position,body_triangle,Back,side_control,mount,0.8,back_control,mount,0.9
+c0591,GuHISh5Y5NQ,8434.6,8451.6,position,half_guard,Half guard,half_guard,side_control,0.9,side_control,half_guard,0.95
+c0592,wLwtBQaVIdU,2751.2,2773.2,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0593,l3meC5NHMOA,1376.6,1393.6,transition,takedown,Takedowns,double_leg,takedown,0.95,double_leg,single_leg,0.85
+c0594,Lorr3RBNwFw,9775.7,9792.7,position,closed_guard,Guard,closed_guard,open_guard,0.9,closed_guard,open_guard,0.9
+c0595,52Rfzce4fKk,9512.4,9534.4,submission,neck_crank_smother,Neck cranks and twisters,rear_naked_choke,neck_crank_smother,0.99,rear_naked_choke,neck_crank_smother,0.98
+c0596,RvCLumyXs_E,16382.7,16399.7,transition,stand_up,Sweeps and stand-ups,pin_escape,guard_pull,0.85,guard_pull,pin_escape,0.9
+c0597,IyneYOMCvI0,12748.2,12765.2,transition,trip_foot_sweep,Takedowns,takedown,throw,0.9,takedown,throw,0.9
+c0598,RvCLumyXs_E,5721.6,5738.6,transition,stand_up,Sweeps and stand-ups,stand_up,guard_recovery,0.95,stand_up,guard_recovery,0.9
+c0599,IyneYOMCvI0,32947.0,32964.0,transition,takedown,Takedowns,double_leg,takedown,0.85,takedown,double_leg,0.85
+c0600,47xVOTlVwS8,3242.5,3264.5,submission,armbar,Arm locks,armbar,kimura,0.95,armbar,triangle,0.95
+c0601,k8qSNnnKpaA,3407.6,3424.6,transition,snap_down,Set-ups,snap_down,takedown,0.92,snap_down,takedown,0.85
+c0602,pwGbW5GZgfc,25304.9,25321.9,position,north_south,Side pins,north_south,side_control,0.95,north_south,side_control,0.95
+c0603,Lorr3RBNwFw,5512.1,5529.1,position,knee_shield,Half guard,half_guard,knee_shield,0.9,closed_guard,open_guard,0.95
+c0604,pwGbW5GZgfc,13212.5,13229.5,position,half_guard,Half guard,open_guard,half_guard,0.7,knee_shield,side_control,0.65
+c0605,pwGbW5GZgfc,21048.1,21065.1,transition,takedown,Takedowns,guard_recovery,guard_pass,0.75,guard_pass,stack_pass,0.85
+c0606,Lorr3RBNwFw,4157.4,4174.4,transition,guard_pull,Guard pulls,guard_pull,guard_pass,0.95,guard_pull,guard_pass,0.95
+c0607,tWV913ShwCM,10747.8,10769.8,submission,arm_triangle,Arm chokes,rear_naked_choke,armbar,0.05,rear_naked_choke,armbar,0.05
+c0608,MyUe7tIEWHc,12610.0,12632.0,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.99,rear_naked_choke,neck_crank_smother,0.99
+c0609,IyneYOMCvI0,33489.2,33506.2,position,body_triangle,Back,back_control,turtle,0.95,back_control,body_triangle,0.92
+c0610,9Bmb-ReK3AY,8390.2,8407.2,transition,guard_pull,Guard pulls,guard_pull,snap_down,0.9,guard_pull,guard_pass,0.9
+c0611,tWV913ShwCM,834.6,851.6,transition,takedown,Takedowns,takedown,go_behind,0.85,trip_foot_sweep,takedown,0.85
+c0612,pwGbW5GZgfc,25877.6,25894.6,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0613,Lorr3RBNwFw,9411.8,9428.8,position,false_reap,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.85
+c0614,IyneYOMCvI0,25365,25387,submission,straight_foot_lock,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.92
+c0615,GuHISh5Y5NQ,10349.0,10366.0,position,mount,Mount,half_guard,side_control,0.85,half_guard,side_control,0.95
+c0616,RvCLumyXs_E,24611.7,24628.7,position,knee_shield,Half guard,open_guard,half_guard,0.85,open_guard,half_guard,0.75
+c0617,tWV913ShwCM,240.7,262.7,submission,darce,Arm chokes,darce,arm_triangle,0.9,arm_triangle,darce,0.92
+c0618,3MRaaDvngwM,4756.7,4773.7,transition,guard_pass,Guard passes,guard_pass,body_lock_pass,0.85,body_lock_pass,guard_pass,0.85
+c0619,pwGbW5GZgfc,24568.0,24585.0,transition,knee_cut,Guard passes,cartwheel_pass,guard_pass,0.9,guard_pass,cartwheel_pass,0.9
+c0620,n_dkNnfjx4s,1642.2,1664.2,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0621,IyneYOMCvI0,28070.0,28087.0,position,north_south,Side pins,side_control,north_south,0.95,north_south,side_control,0.98
+c0622,gxWFUMaOLw0,12024.5,12041.5,transition,arm_drag,Set-ups,back_take,double_leg,0.9,back_take,takedown,0.95
+c0623,47xVOTlVwS8,11111.7,11128.7,position,leg_entanglement,Leg entanglements,leg_entanglement,x_guard,0.7,x_guard,leg_entanglement,0.8
+c0624,tWV913ShwCM,374.4,391.4,position,open_guard,Guard,x_guard,open_guard,0.85,x_guard,leg_entanglement,0.85
+c0625,pcBWxxfW9Rs,11328.7,11345.7,transition,back_take,Back takes,sweep,double_leg,0.75,throw,sweep,0.75
+c0626,-IwhFijvZP8,2681.4,2698.4,position,closed_guard,Guard,closed_guard,open_guard,0.99,closed_guard,rubber_guard,0.99
+c0627,n_dkNnfjx4s,160.4,177.4,position,seated_guard,Guard,seated_guard,open_guard,0.92,seated_guard,open_guard,0.92
+c0628,MyUe7tIEWHc,8257.5,8274.5,position,clinch,On the feet,standing,clinch,0.85,standing,clinch,0.85
+c0629,n_dkNnfjx4s,9227.4,9244.4,position,mount,Mount,half_guard,closed_guard,0.75,mount,closed_guard,0.9
+c0630,p8yMZbiRnkw,745.4,762.4,position,saddle,Leg entanglements,half_guard,knee_shield,0.9,mount,side_control,0.95
+c0631,IyneYOMCvI0,27349.3,27371.3,submission,heel_hook,Leg locks,kimura,armbar,0.9,toe_hold,heel_hook,0.9
+c0632,p8yMZbiRnkw,10214.8,10231.8,position,turtle,Front headlock and turtle,turtle,back_control,0.95,turtle,back_control,0.85
+c0633,iJtV-kUVKLY,4587.4,4604.4,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0634,IyneYOMCvI0,10359.2,10376.2,position,closed_guard,Guard,closed_guard,rubber_guard,0.98,closed_guard,open_guard,0.99
+c0635,gxWFUMaOLw0,9435.9,9452.9,position,knee_shield,Half guard,half_guard,knee_shield,0.9,knee_shield,half_guard,0.9
+c0636,IyneYOMCvI0,14154.8,14176.8,submission,rear_naked_choke,Arm chokes,darce,arm_triangle,0.9,rear_naked_choke,neck_crank_smother,0.95
+c0637,wLwtBQaVIdU,8046.8,8063.8,transition,guard_pull,Guard pulls,guard_pull,guard_pass,0.9,guard_pull,guard_pass,0.92
+c0638,pcBWxxfW9Rs,4012.1,4029.1,transition,guard_pass,Guard passes,mount_take,guard_pass,0.85,guard_pass,mount_take,0.85
+c0639,47xVOTlVwS8,2325.6,2342.6,position,fifty_fifty,Leg entanglements,half_guard,leg_entanglement,0.75,half_guard,leg_entanglement,0.8
+c0640,52Rfzce4fKk,7383.5,7405.5,submission,armbar,Arm locks,armbar,rear_naked_choke,0.95,armbar,rear_naked_choke,0.98
+c0641,Lorr3RBNwFw,5734.4,5751.4,position,turtle,Front headlock and turtle,turtle,open_guard,0.85,turtle,front_headlock,0.85
+c0642,pwGbW5GZgfc,12252.4,12269.4,position,half_guard,Half guard,standing,open_guard,0.75,standing,open_guard,0.75
+c0643,iJtV-kUVKLY,9199.1,9216.1,position,half_guard,Half guard,half_guard,knee_shield,0.9,half_guard,butterfly_guard,0.9
+c0644,IyneYOMCvI0,20683,20705,submission,kneebar,Leg locks,armbar,choi_bar,0.95,armbar,choi_bar,0.95
+c0645,-IwhFijvZP8,639.7,656.7,position,half_guard,Half guard,side_control,half_guard,0.85,half_guard,open_guard,0.8
+c0646,k8qSNnnKpaA,6749.4,6766.4,transition,guard_pass,Guard passes,guard_pass,leg_drag,0.9,guard_pass,leg_drag,0.92
+c0647,47xVOTlVwS8,13824.8,13841.8,position,clinch,On the feet,clinch,standing,0.8,clinch,standing,0.85
+c0648,mvxE73j-Njc,10402.6,10424.6,submission,guillotine,Arm chokes,arm_triangle,darce,0.85,guillotine,anaconda,0.95
+c0649,iJtV-kUVKLY,7967.6,7984.6,position,leg_entanglement,Leg entanglements,half_guard,side_control,0.9,half_guard,mount,0.85
+c0650,pcBWxxfW9Rs,9300.9,9317.9,position,side_control,Side pins,side_control,half_guard,0.9,open_guard,side_control,0.7
+c0651,MyUe7tIEWHc,4256.9,4273.9,transition,back_take,Back takes,back_take,takedown,0.9,back_take,takedown,0.9
+c0652,n_dkNnfjx4s,1505.6,1522.6,transition,trip_foot_sweep,Takedowns,takedown,guard_pull,0.4,guard_pass,mount_take,0.7
+c0653,pwGbW5GZgfc,21376.4,21393.4,position,back_control,Back,side_control,half_guard,0.85,back_control,body_triangle,0.9
+c0654,RvCLumyXs_E,6633.3,6650.3,transition,leg_entry,Leg entries and inversions,leg_entry,sweep,0.85,leg_entry,sweep,0.9
+c0655,gxWFUMaOLw0,5854.7,5871.7,transition,back_take,Back takes,back_take,go_behind,0.95,back_take,guard_pass,0.92
+c0656,Lorr3RBNwFw,5962.0,5979.0,transition,guard_pull,Guard pulls,takedown,snap_down,0.05,takedown,snap_down,0.05
+c0657,n_dkNnfjx4s,5375.8,5392.8,position,closed_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.98
+c0658,p8yMZbiRnkw,9303.8,9320.8,transition,single_leg,Takedowns,single_leg,takedown,0.92,single_leg,takedown,0.92
+c0659,-IwhFijvZP8,4869.2,4886.2,transition,back_take,Back takes,back_take,sweep,0.95,guard_recovery,stack_pass,0.65
+c0660,n_dkNnfjx4s,3756.1,3773.1,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,leg_entry,0.98
+c0661,pwGbW5GZgfc,24619.2,24636.2,position,half_guard,Half guard,half_guard,side_control,0.9,half_guard,side_control,0.9
+c0662,9Bmb-ReK3AY,10558.2,10575.2,transition,single_leg,Takedowns,single_leg,takedown,0.85,snap_down,single_leg,0.65
+c0663,9Bmb-ReK3AY,6947.3,6964.3,transition,takedown,Takedowns,double_leg,single_leg,0.85,double_leg,takedown,0.85
+c0664,tWV913ShwCM,8092.3,8109.3,position,fifty_fifty,Leg entanglements,leg_entanglement,fifty_fifty,0.9,fifty_fifty,leg_entanglement,0.9
+c0665,-IwhFijvZP8,3498.1,3515.1,position,standing,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0666,pcBWxxfW9Rs,8807.1,8824.1,position,rubber_guard,Guard,half_guard,side_control,0.9,half_guard,side_control,0.85
+c0667,pcBWxxfW9Rs,1490.5,1507.5,position,closed_guard,Guard,closed_guard,rubber_guard,0.98,closed_guard,rubber_guard,0.95
+c0668,MyUe7tIEWHc,749.3,766.3,position,back_control,Back,closed_guard,half_guard,0.95,front_headlock,turtle,0.95
+c0669,p8yMZbiRnkw,2848.2,2865.2,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.98,guard_pull,leg_entry,0.98
+c0670,pwGbW5GZgfc,10147.0,10164.0,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0671,pcBWxxfW9Rs,8894.1,8911.1,position,back_control,Back,turtle,back_control,0.9,turtle,back_control,0.85
+c0672,l3meC5NHMOA,1536.4,1553.4,transition,single_leg,Takedowns,guard_pull,stand_up,0.9,single_leg,takedown,0.8
+c0673,pwGbW5GZgfc,3821.1,3843.1,submission,heel_hook,Leg locks,armbar,omoplata,0.9,kimura,armbar,0.85
+c0674,n_dkNnfjx4s,9933.2,9950.2,transition,takedown,Takedowns,trip_foot_sweep,takedown,0.8,trip_foot_sweep,takedown,0.85
+c0675,3MRaaDvngwM,9167.8,9184.8,transition,leg_entry,Leg entries and inversions,leg_entry,inversion,0.9,leg_entry,sweep,0.85
+c0676,iJtV-kUVKLY,5557.0,5574.0,position,knee_shield,Half guard,half_guard,side_control,0.92,half_guard,side_control,0.9
+c0677,n_dkNnfjx4s,6883.7,6900.7,position,knee_on_belly,Side pins,side_control,closed_guard,0.95,side_control,north_south,0.92
+c0678,tWV913ShwCM,4262.4,4279.4,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,guard_pass,0.95
+c0679,gxWFUMaOLw0,11599.6,11616.6,transition,arm_drag,Set-ups,back_take,guard_pull,0.92,back_take,go_behind,0.95
+c0680,RvCLumyXs_E,20029.6,20046.6,transition,backstep,Guard passes,guard_pass,smash_pass,0.9,mount_take,guard_pass,0.85
+c0681,RvCLumyXs_E,20037.9,20054.9,position,mount,Mount,mount,half_guard,0.98,mount,side_control,0.95
+c0682,YiLD_I8NFmo,4129.1,4146.1,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,throw,0.9
+c0683,GuHISh5Y5NQ,5828.6,5845.6,transition,single_leg,Takedowns,takedown,single_leg,0.75,trip_foot_sweep,takedown,0.8
+c0684,GuHISh5Y5NQ,3702.8,3719.8,position,turtle,Front headlock and turtle,front_headlock,side_control,0.85,back_control,body_triangle,0.95
+c0685,n_dkNnfjx4s,4605.2,4622.2,transition,back_take,Back takes,takedown,back_take,0.85,back_take,takedown,0.75
+c0686,VdqAAG4IukA,4185.0,4207.0,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.95
+c0687,-IwhFijvZP8,33.2,50.2,transition,guard_pull,Guard pulls,guard_pull,takedown,0.98,guard_pull,leg_entry,0.98
+c0688,l3meC5NHMOA,2163.3,2180.3,position,closed_guard,Guard,closed_guard,rubber_guard,0.95,closed_guard,open_guard,0.95
+c0689,tWV913ShwCM,2822.4,2839.4,position,turtle,Front headlock and turtle,turtle,back_control,0.95,turtle,back_control,0.9
+c0690,3MRaaDvngwM,2599.6,2621.6,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0691,9Bmb-ReK3AY,1071.0,1088.0,position,turtle,Front headlock and turtle,turtle,clinch,0.9,turtle,back_control,0.9
+c0692,l3meC5NHMOA,3386.6,3403.6,transition,takedown,Takedowns,double_leg,takedown,0.95,double_leg,takedown,0.92
+c0693,gxWFUMaOLw0,10813.9,10830.9,position,closed_guard,Guard,closed_guard,rubber_guard,0.98,closed_guard,open_guard,0.95
+c0694,l3meC5NHMOA,8215.3,8237.3,submission,armbar,Arm locks,darce,anaconda,0.9,armbar,choi_bar,0.95
+c0695,p8yMZbiRnkw,3078.0,3095.0,transition,guard_recovery,Escapes,guard_recovery,guard_pass,0.85,guard_recovery,pin_escape,0.9
+c0696,pwGbW5GZgfc,11594.6,11611.6,position,turtle,Front headlock and turtle,front_headlock,turtle,0.95,front_headlock,turtle,0.95
+c0697,IyneYOMCvI0,14073.2,14090.2,transition,single_leg,Takedowns,takedown,double_leg,0.9,single_leg,takedown,0.92
+c0698,IyneYOMCvI0,20262.7,20279.7,transition,double_leg,Takedowns,double_leg,takedown,0.95,double_leg,takedown,0.95
+c0699,iJtV-kUVKLY,2600.5,2617.5,transition,guard_pull,Guard pulls,guard_recovery,guard_pull,0.55,takedown,guard_pull,0.55
+c0700,RvCLumyXs_E,11542.4,11559.4,position,knee_shield,Half guard,side_control,open_guard,0.85,side_control,mount,0.9
+c0701,tWV913ShwCM,2374.3,2391.3,position,saddle,Leg entanglements,half_guard,side_control,0.95,half_guard,side_control,0.95
+c0702,iJtV-kUVKLY,4295.2,4312.2,transition,leg_entry,Leg entries and inversions,leg_entry,inversion,0.9,leg_entry,inversion,0.9
+c0703,gxWFUMaOLw0,4756.7,4773.7,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.85
+c0704,l3meC5NHMOA,7167.4,7184.4,transition,takedown,Takedowns,sweep,guard_recovery,0.4,sweep,guard_recovery,0.65
+c0705,9Bmb-ReK3AY,12005.2,12022.2,transition,guard_pull,Guard pulls,guard_recovery,pin_escape,0.85,guard_recovery,knee_cut,0.7
+c0706,Lorr3RBNwFw,6641.4,6658.4,position,seated_guard,Guard,half_guard,seated_guard,0.8,knee_shield,half_guard,0.78
+c0707,pwGbW5GZgfc,4223.4,4240.4,transition,leg_entry,Leg entries and inversions,leg_entry,inversion,0.9,leg_entry,inversion,0.9
+c0708,tWV913ShwCM,7238.7,7255.7,position,saddle,Leg entanglements,half_guard,open_guard,0.9,north_south,side_control,0.8
+c0709,IyneYOMCvI0,4486.6,4503.6,position,leg_entanglement,Leg entanglements,open_guard,half_guard,0.8,open_guard,half_guard,0.85
+c0710,pwGbW5GZgfc,12398.4,12415.4,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0711,l3meC5NHMOA,1382.3,1399.3,position,turtle,Front headlock and turtle,side_control,open_guard,0.7,turtle,open_guard,0.65
+c0712,IyneYOMCvI0,3022.2,3039.2,position,turtle,Front headlock and turtle,turtle,clinch,0.9,turtle,back_control,0.95
+c0713,MyUe7tIEWHc,5186.3,5203.3,position,closed_guard,Guard,closed_guard,half_guard,0.92,closed_guard,half_guard,0.85
+c0714,n_dkNnfjx4s,7339.6,7356.6,position,north_south,Side pins,open_guard,side_control,0.85,open_guard,side_control,0.9
+c0715,mvxE73j-Njc,2240.4,2257.4,transition,backstep,Guard passes,guard_pass,smash_pass,0.85,mount_take,guard_pass,0.8
+c0716,iJtV-kUVKLY,4333.9,4350.9,position,half_guard,Half guard,leg_entanglement,fifty_fifty,0.85,open_guard,leg_entanglement,0.8
+c0717,IyneYOMCvI0,22167.7,22184.7,position,back_control,Back,back_control,clinch,0.75,back_control,clinch,0.75
+c0718,Lorr3RBNwFw,11954.8,11971.8,position,mount,Mount,half_guard,side_control,0.9,mount,side_control,0.98
+c0719,pwGbW5GZgfc,12487.0,12504.0,position,turtle,Front headlock and turtle,front_headlock,turtle,0.85,half_guard,side_control,0.8
+c0720,l3meC5NHMOA,8777.4,8799.4,submission,armbar,Arm locks,rear_naked_choke,heel_hook,0.05,rear_naked_choke,guillotine,0.05
+c0721,n_dkNnfjx4s,4608.9,4625.9,position,back_control,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.92
+c0722,VdqAAG4IukA,651.1,668.1,position,leg_entanglement,Leg entanglements,half_guard,leg_entanglement,0.85,leg_entanglement,fifty_fifty,0.85
+c0723,IyneYOMCvI0,16129.1,16146.1,position,back_control,Back,side_control,front_headlock,0.85,back_control,turtle,0.9
+c0724,pwGbW5GZgfc,22743.2,22760.2,position,closed_guard,Guard,closed_guard,open_guard,0.85,open_guard,closed_guard,0.85
+c0725,mvxE73j-Njc,2731.7,2748.7,position,closed_guard,Guard,closed_guard,rubber_guard,0.95,closed_guard,open_guard,0.98
+c0726,MyUe7tIEWHc,4966.2,4988.2,submission,guillotine,Arm chokes,guillotine,darce,0.95,guillotine,anaconda,0.95
+c0727,p8yMZbiRnkw,7508.4,7525.4,transition,guard_recovery,Escapes,guard_recovery,pin_escape,0.95,guard_recovery,pin_escape,0.92
+c0728,k8qSNnnKpaA,10196.4,10213.4,transition,takedown,Takedowns,takedown,trip_foot_sweep,0.85,throw,takedown,0.9
+c0729,52Rfzce4fKk,5726.2,5748.2,submission,heel_hook,Leg locks,inside_heel_hook,heel_hook,0.9,inside_heel_hook,heel_hook,0.9
+c0730,IyneYOMCvI0,32326.3,32343.3,transition,go_behind,Takedowns,double_leg,takedown,0.9,back_take,double_leg,0.75
+c0731,tWV913ShwCM,6489.6,6506.6,transition,back_take,Back takes,throw,guard_pass,0.85,throw,takedown,0.85
+c0732,9Bmb-ReK3AY,4487.5,4504.5,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.9,fifty_fifty,leg_entanglement,0.9
+c0733,n_dkNnfjx4s,6395.0,6412.0,position,back_control,Back,front_headlock,turtle,0.85,turtle,back_control,0.85
+c0734,-IwhFijvZP8,3994.8,4011.8,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0735,tWV913ShwCM,5153.1,5170.1,transition,takedown,Takedowns,takedown,double_leg,0.9,snap_down,takedown,0.8
+c0736,YiLD_I8NFmo,8278.0,8295.0,position,mount,Mount,half_guard,mount,0.85,mount,half_guard,0.98
+c0737,47xVOTlVwS8,11359.8,11376.8,transition,guard_pull,Guard pulls,guard_pull,stand_up,0.95,guard_pull,stand_up,0.92
+c0738,MyUe7tIEWHc,3150.8,3167.8,transition,double_leg,Takedowns,double_leg,takedown,0.95,double_leg,takedown,0.95
+c0739,wLwtBQaVIdU,8412.6,8429.6,transition,stand_up,Sweeps and stand-ups,stand_up,guard_recovery,0.95,stand_up,pin_escape,0.9
+c0740,pwGbW5GZgfc,10685.0,10707.0,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.95,rear_naked_choke,neck_crank_smother,0.95
+c0741,RvCLumyXs_E,16346.2,16363.2,position,knee_shield,Half guard,half_guard,knee_shield,0.9,half_guard,knee_shield,0.92
+c0742,iJtV-kUVKLY,5744.9,5761.9,position,saddle,Leg entanglements,half_guard,open_guard,0.75,open_guard,half_guard,0.7
+c0743,n_dkNnfjx4s,8108.2,8125.2,position,side_control,Side pins,closed_guard,rubber_guard,0.75,north_south,side_control,0.95
+c0744,9Bmb-ReK3AY,8676.1,8693.1,transition,back_take,Back takes,sweep,back_take,0.9,sweep,back_take,0.85
+c0745,YiLD_I8NFmo,7904.7,7921.7,position,back_control,Back,back_control,body_triangle,0.9,body_triangle,back_control,0.85
+c0746,n_dkNnfjx4s,6764.2,6781.2,position,closed_guard,Guard,closed_guard,open_guard,0.95,closed_guard,open_guard,0.98
+c0747,n_dkNnfjx4s,4121.6,4138.6,transition,throw,Takedowns,single_leg,takedown,0.9,throw,takedown,0.95
+c0748,Lorr3RBNwFw,8197.6,8214.6,transition,double_leg,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.92
+c0749,Lorr3RBNwFw,7131.6,7148.6,transition,takedown,Takedowns,pin_escape,stand_up,0.85,stand_up,pin_escape,0.1
+c0750,IyneYOMCvI0,34761.4,34778.4,transition,guard_pass,Guard passes,guard_pass,mount_take,0.85,guard_pass,cartwheel_pass,0.85
+c0751,GuHISh5Y5NQ,6854.1,6871.1,transition,mount_take,Mount takes,guard_pass,smash_pass,0.9,guard_pass,mount_take,0.75
+c0752,3MRaaDvngwM,6150.6,6172.6,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.99,rear_naked_choke,neck_crank_smother,0.98
+c0753,tWV913ShwCM,9558.1,9575.1,position,leg_entanglement,Leg entanglements,leg_entanglement,saddle,0.9,saddle,leg_entanglement,0.9
+c0754,pcBWxxfW9Rs,6510.6,6532.6,submission,darce,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0755,VdqAAG4IukA,1400.2,1417.2,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,mount_take,0.95
+c0756,l3meC5NHMOA,1399.6,1416.6,transition,back_take,Back takes,back_take,back_escape,0.9,back_take,back_escape,0.9
+c0757,9Bmb-ReK3AY,4005.7,4022.7,position,back_control,Back,half_guard,open_guard,0.75,side_control,north_south,0.92
+c0758,n_dkNnfjx4s,600.4,617.4,transition,stand_up,Sweeps and stand-ups,stand_up,sweep,0.95,stand_up,guard_recovery,0.9
+c0759,n_dkNnfjx4s,4001.0,4018.0,position,de_la_riva,Guard,open_guard,seated_guard,0.85,open_guard,seated_guard,0.85
+c0760,gxWFUMaOLw0,3503.4,3525.4,submission,straight_foot_lock,Leg locks,inside_heel_hook,heel_hook,0.85,inside_heel_hook,heel_hook,0.85
+c0761,9Bmb-ReK3AY,8587.2,8604.2,position,fifty_fifty,Leg entanglements,leg_entanglement,x_guard,0.85,closed_guard,open_guard,0.9
+c0762,IyneYOMCvI0,2087.0,2104.0,transition,guard_pull,Guard pulls,guard_pull,double_leg,0.85,guard_pull,snap_down,0.65
+c0763,l3meC5NHMOA,2830.1,2847.1,position,de_la_riva,Guard,half_guard,knee_shield,0.9,closed_guard,open_guard,0.95
+c0764,MyUe7tIEWHc,8591.1,8608.1,position,standing,On the feet,standing,clinch,0.99,standing,clinch,0.95
+c0765,p8yMZbiRnkw,3585.5,3602.5,position,open_guard,Guard,seated_guard,open_guard,0.9,seated_guard,open_guard,0.9
+c0766,l3meC5NHMOA,8153.5,8170.5,position,back_control,Back,back_control,turtle,0.95,back_control,turtle,0.95
+c0767,pwGbW5GZgfc,22169.1,22186.1,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.85,pin_escape,stand_up,0.85
+c0768,MyUe7tIEWHc,4916.2,4933.2,transition,trip_foot_sweep,Takedowns,guard_pull,takedown,0.9,snap_down,takedown,0.7
+c0769,l3meC5NHMOA,7327.9,7344.9,transition,stand_up,Sweeps and stand-ups,stand_up,sweep,0.95,pin_escape,stand_up,0.9
+c0770,9Bmb-ReK3AY,3083.5,3100.5,position,closed_guard,Guard,closed_guard,knee_shield,0.85,closed_guard,open_guard,0.85
+c0771,tWV913ShwCM,2087.4,2104.4,position,back_control,Back,open_guard,half_guard,0.7,back_control,open_guard,0.85
+c0772,iJtV-kUVKLY,8528.4,8545.4,position,body_triangle,Back,front_headlock,turtle,0.85,mount,back_control,0.95
+c0773,mvxE73j-Njc,10305.2,10322.2,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0774,MyUe7tIEWHc,2300.8,2317.8,position,butterfly_guard,Guard,closed_guard,open_guard,0.85,closed_guard,open_guard,0.9
+c0775,IyneYOMCvI0,22686.5,22703.5,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,takedown,0.85
+c0776,9Bmb-ReK3AY,3023.2,3040.2,transition,guard_pull,Guard pulls,guard_pull,guard_pass,0.95,guard_pull,knee_cut,0.95
+c0777,p8yMZbiRnkw,5768.2,5785.2,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.95,stand_up,pin_escape,0.9
+c0778,pwGbW5GZgfc,4659.0,4676.0,position,butterfly_guard,Guard,open_guard,seated_guard,0.85,seated_guard,open_guard,0.78
+c0779,l3meC5NHMOA,3136.6,3153.6,transition,stand_up,Sweeps and stand-ups,stand_up,sweep,0.9,stand_up,guard_recovery,0.9
+c0780,gxWFUMaOLw0,10898.4,10915.4,position,back_control,Back,turtle,back_control,0.9,turtle,back_control,0.85
+c0781,mvxE73j-Njc,767.3,784.3,position,back_control,Back,back_control,clinch,0.9,back_control,clinch,0.85
+c0782,tWV913ShwCM,1100.9,1117.9,transition,double_leg,Takedowns,single_leg,takedown,0.95,double_leg,single_leg,0.85
+c0783,p8yMZbiRnkw,4126.3,4143.3,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.98,guard_pull,guard_pass,0.95
+c0784,RvCLumyXs_E,16173.3,16190.3,position,back_control,Back,back_control,body_triangle,0.95,back_control,turtle,0.95
+c0785,Lorr3RBNwFw,952.7,969.7,transition,trip_foot_sweep,Takedowns,guard_pass,takedown,0.75,snap_down,takedown,0.7
+c0786,pwGbW5GZgfc,24229.0,24246.0,position,north_south,Side pins,side_control,open_guard,0.95,side_control,north_south,0.92
+c0787,p8yMZbiRnkw,1985.6,2002.6,position,side_control,Side pins,half_guard,side_control,0.9,half_guard,side_control,0.92
+c0788,mvxE73j-Njc,11243.4,11260.4,position,knee_shield,Half guard,knee_shield,half_guard,0.85,half_guard,side_control,0.92
+c0789,pcBWxxfW9Rs,6494.8,6511.8,transition,guard_pass,Guard passes,guard_pass,knee_cut,0.85,mount_take,cartwheel_pass,0.85
+c0790,Lorr3RBNwFw,6720.6,6737.6,position,knee_shield,Half guard,closed_guard,open_guard,0.9,butterfly_guard,open_guard,0.9
+c0791,9Bmb-ReK3AY,7170.4,7187.4,position,clinch,On the feet,standing,clinch,0.9,standing,clinch,0.9
+c0792,p8yMZbiRnkw,8463.2,8480.2,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.92,front_headlock,turtle,0.92
+c0793,9Bmb-ReK3AY,8842.4,8859.4,transition,trip_foot_sweep,Takedowns,takedown,trip_foot_sweep,0.85,trip_foot_sweep,takedown,0.85
+c0794,IyneYOMCvI0,28549.0,28566.0,transition,back_take,Back takes,back_take,guard_pass,0.95,back_take,mount_take,0.95
+c0795,tWV913ShwCM,6492.9,6509.9,position,turtle,Front headlock and turtle,turtle,back_control,0.95,turtle,back_control,0.92
+c0796,l3meC5NHMOA,3154.7,3171.7,position,back_control,Back,back_control,turtle,0.9,closed_guard,back_control,0.8
+c0797,tWV913ShwCM,5531.5,5548.5,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.9
+c0798,MyUe7tIEWHc,4752.4,4769.4,transition,throw,Takedowns,takedown,throw,0.8,throw,takedown,0.85
+c0799,tWV913ShwCM,982.0,999.0,transition,trip_foot_sweep,Takedowns,guard_pull,stand_up,0.75,trip_foot_sweep,stand_up,0.8
+c0800,gxWFUMaOLw0,11607.8,11624.8,position,back_control,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0801,MyUe7tIEWHc,7093.8,7110.8,transition,trip_foot_sweep,Takedowns,trip_foot_sweep,takedown,0.9,trip_foot_sweep,takedown,0.85
+c0802,IyneYOMCvI0,30323.5,30340.5,position,open_guard,Guard,open_guard,seated_guard,0.85,open_guard,seated_guard,0.85
+c0803,RvCLumyXs_E,17936.7,17953.7,transition,trip_foot_sweep,Takedowns,guard_recovery,pin_escape,0.9,guard_recovery,pin_escape,0.65
+c0804,IyneYOMCvI0,2094.2,2111.2,transition,single_leg,Takedowns,single_leg,sweep,0.9,single_leg,sweep,0.9
+c0805,IyneYOMCvI0,9750.7,9767.7,position,back_control,Back,front_headlock,turtle,0.9,front_headlock,turtle,0.7
+c0806,MyUe7tIEWHc,7982.9,7999.9,position,side_control,Side pins,half_guard,side_control,0.85,half_guard,side_control,0.85
+c0807,-IwhFijvZP8,6457.6,6474.6,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0808,IyneYOMCvI0,4880.5,4897.5,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.98,guard_pull,throw,0.9
+c0809,3MRaaDvngwM,2246.2,2263.2,transition,mount_take,Mount takes,guard_recovery,pin_escape,0.9,guard_pass,smash_pass,0.85
+c0810,pwGbW5GZgfc,3714.2,3731.2,position,open_guard,Guard,seated_guard,open_guard,0.95,seated_guard,butterfly_guard,0.9
+c0811,3MRaaDvngwM,704.6,721.6,transition,single_leg,Takedowns,double_leg,takedown,0.95,single_leg,double_leg,0.9
+c0812,VdqAAG4IukA,7696.0,7718.0,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.98,rear_naked_choke,neck_crank_smother,0.98
+c0813,k8qSNnnKpaA,6807.8,6824.8,position,north_south,Side pins,side_control,north_south,0.9,north_south,side_control,0.85
+c0814,n_dkNnfjx4s,12349.9,12366.9,transition,sweep,Sweeps and stand-ups,sweep,pin_escape,0.9,sweep,back_take,0.95
+c0815,l3meC5NHMOA,2478.6,2495.6,position,leg_entanglement,Leg entanglements,open_guard,knee_shield,0.85,open_guard,knee_shield,0.85
+c0816,RvCLumyXs_E,5539.0,5556.0,transition,guard_pull,Guard pulls,guard_recovery,pin_escape,0.8,guard_recovery,pin_escape,0.75
+c0817,YiLD_I8NFmo,11067.3,11084.3,transition,guard_pull,Guard pulls,knee_cut,guard_pass,0.85,knee_cut,guard_pass,0.8
+c0818,IyneYOMCvI0,2278.8,2295.8,position,body_triangle,Back,back_control,mount,0.75,back_control,mount,0.85
+c0819,p8yMZbiRnkw,1007.9,1024.9,position,closed_guard,Guard,closed_guard,rubber_guard,0.95,closed_guard,rubber_guard,0.98
+c0820,9Bmb-ReK3AY,6013.6,6030.6,transition,trip_foot_sweep,Takedowns,takedown,trip_foot_sweep,0.9,trip_foot_sweep,takedown,0.75
+c0821,k8qSNnnKpaA,9628.4,9645.4,transition,double_leg,Takedowns,single_leg,double_leg,0.85,single_leg,double_leg,0.9
+c0822,9Bmb-ReK3AY,2137.9,2154.9,position,clinch,On the feet,clinch,standing,0.95,clinch,standing,0.95
+c0823,k8qSNnnKpaA,3573.2,3590.2,transition,guard_recovery,Escapes,guard_recovery,sweep,0.7,guard_recovery,pin_escape,0.9
+c0824,3MRaaDvngwM,8363.8,8380.8,transition,single_leg,Takedowns,back_take,takedown,0.9,back_take,takedown,0.85
+c0825,l3meC5NHMOA,365.6,382.6,position,fifty_fifty,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.92
+c0826,9Bmb-ReK3AY,962.9,979.9,position,front_headlock,Front headlock and turtle,clinch,standing,0.85,clinch,standing,0.85
+c0827,IyneYOMCvI0,34442.3,34459.3,position,side_control,Side pins,side_control,half_guard,0.95,side_control,north_south,0.98
+c0828,l3meC5NHMOA,1987.8,2004.8,position,back_control,Back,turtle,front_headlock,0.95,turtle,back_control,0.95
+c0829,VdqAAG4IukA,3601.4,3623.4,submission,triangle,Leg chokes,darce,arm_triangle,0.85,arm_triangle,armbar,0.9
+c0830,RvCLumyXs_E,15466.4,15483.4,transition,guard_pass,Guard passes,guard_pass,smash_pass,0.85,guard_pass,cartwheel_pass,0.85
+c0831,gxWFUMaOLw0,1312.8,1329.8,position,de_la_riva,Guard,open_guard,x_guard,0.75,open_guard,de_la_riva,0.85
+c0832,YiLD_I8NFmo,4156.4,4173.4,position,butterfly_guard,Guard,closed_guard,half_guard,0.95,rubber_guard,closed_guard,0.95
+c0833,RvCLumyXs_E,17240,17262,submission,heel_hook,Leg locks,heel_hook,inside_heel_hook,0.9,inside_heel_hook,heel_hook,0.95
+c0834,gxWFUMaOLw0,10282.4,10299.4,position,closed_guard,Guard,closed_guard,seated_guard,0.95,closed_guard,seated_guard,0.95
+c0835,MyUe7tIEWHc,7338.7,7355.7,position,back_control,Back,back_control,turtle,0.95,back_control,turtle,0.95
+c0836,Lorr3RBNwFw,1668.1,1685.1,transition,stand_up,Sweeps and stand-ups,stand_up,guard_recovery,0.95,stand_up,guard_recovery,0.95
+c0837,Lorr3RBNwFw,5459.5,5476.5,transition,guard_pull,Guard pulls,guard_pull,leg_entry,0.95,guard_pull,leg_entry,0.95
+c0838,9Bmb-ReK3AY,10657.2,10674.2,position,back_control,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.95
+c0839,mvxE73j-Njc,2864.7,2886.7,submission,armbar,Arm locks,,,,,,
+c0840,52Rfzce4fKk,8215.4,8232.4,position,leg_entanglement,Leg entanglements,mount,half_guard,0.85,mount,side_control,0.95
+c0841,p8yMZbiRnkw,4902.4,4919.4,transition,trip_foot_sweep,Takedowns,guard_pull,takedown,0.75,trip_foot_sweep,takedown,0.85
+c0842,MyUe7tIEWHc,5295.8,5312.8,position,half_guard,Half guard,side_control,half_guard,0.98,mount,half_guard,0.9
+c0843,n_dkNnfjx4s,5372.3,5389.3,transition,sweep,Sweeps and stand-ups,sweep,stand_up,0.95,sweep,stand_up,0.9
+c0844,wLwtBQaVIdU,1316.1,1333.1,transition,guard_recovery,Escapes,guard_pass,knee_cut,0.45,knee_cut,guard_pass,0.75
+c0845,wLwtBQaVIdU,2694.2,2711.2,position,leg_entanglement,Leg entanglements,leg_entanglement,open_guard,0.9,leg_entanglement,open_guard,0.9
+c0846,pwGbW5GZgfc,12669.8,12686.8,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.85,fifty_fifty,leg_entanglement,0.9
+c0847,n_dkNnfjx4s,2526.4,2543.4,transition,guard_recovery,Escapes,guard_recovery,pin_escape,0.95,guard_recovery,pin_escape,0.95
+c0848,Lorr3RBNwFw,9004.7,9021.7,position,clinch,On the feet,clinch,standing,0.9,clinch,standing,0.95
+c0849,MyUe7tIEWHc,4307.4,4324.4,position,leg_entanglement,Leg entanglements,open_guard,seated_guard,0.75,open_guard,seated_guard,0.85
+c0850,gxWFUMaOLw0,3145.9,3162.9,transition,back_take,Back takes,sweep,single_leg,0.9,sweep,pin_escape,0.85
+c0851,pwGbW5GZgfc,25278.7,25295.7,position,side_control,Side pins,side_control,half_guard,0.95,side_control,north_south,0.95
+c0852,9Bmb-ReK3AY,10366.6,10383.6,transition,single_leg,Takedowns,guard_pull,single_leg,0.85,single_leg,takedown,0.85
+c0853,n_dkNnfjx4s,6884.3,6901.3,transition,guard_pass,Guard passes,guard_pass,smash_pass,0.92,guard_pass,knee_cut,0.9
+c0854,iJtV-kUVKLY,655.7,677.7,submission,arm_triangle,Arm chokes,arm_triangle,darce,0.95,arm_triangle,darce,0.98
+c0855,3MRaaDvngwM,3642.2,3659.2,position,side_control,Side pins,side_control,north_south,0.95,north_south,side_control,0.95
+c0856,Lorr3RBNwFw,6356.4,6373.4,transition,stand_up,Sweeps and stand-ups,stand_up,single_leg,0.9,stand_up,single_leg,0.9
+c0857,n_dkNnfjx4s,6820.2,6837.2,position,closed_guard,Guard,closed_guard,half_guard,0.95,closed_guard,open_guard,0.95
+c0858,3MRaaDvngwM,8363.8,8380.8,transition,back_take,Back takes,back_take,takedown,0.95,back_take,takedown,0.9
+c0859,IyneYOMCvI0,32987.4,33004.4,transition,guard_pull,Guard pulls,takedown,throw,0.9,takedown,trip_foot_sweep,0.9
+c0860,IyneYOMCvI0,28294.0,28311.0,transition,guard_pass,Guard passes,guard_pass,knee_cut,0.9,knee_cut,guard_pass,0.85
+c0861,l3meC5NHMOA,5749.3,5766.3,position,body_triangle,Back,back_control,body_triangle,0.95,back_control,body_triangle,0.95
+c0862,9Bmb-ReK3AY,9949.6,9966.6,transition,throw,Takedowns,throw,takedown,0.95,throw,takedown,0.95
+c0863,l3meC5NHMOA,8194.0,8211.0,position,turtle,Front headlock and turtle,open_guard,turtle,0.7,open_guard,turtle,0.65
+c0864,3MRaaDvngwM,7957.5,7974.5,transition,throw,Takedowns,stand_up,sweep,0.65,sweep,takedown,0.75
+c0865,pwGbW5GZgfc,10679.8,10696.8,position,back_control,Back,turtle,front_headlock,0.9,turtle,side_control,0.7
+c0866,Lorr3RBNwFw,9048.4,9065.4,position,turtle,Front headlock and turtle,half_guard,standing,0.75,half_guard,standing,0.65
+c0867,Lorr3RBNwFw,11983.0,12000.0,transition,mount_take,Mount takes,mount_take,guard_pass,0.95,mount_take,guard_pass,0.9
+c0868,mvxE73j-Njc,5568.6,5585.6,position,front_headlock,Front headlock and turtle,front_headlock,turtle,0.9,front_headlock,turtle,0.9
+c0869,l3meC5NHMOA,5827.6,5844.6,position,back_control,Back,back_control,body_triangle,0.95,body_triangle,back_control,0.95
+c0870,Lorr3RBNwFw,6050.7,6072.7,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.95,rear_naked_choke,neck_crank_smother,0.98
+c0871,gxWFUMaOLw0,4660.1,4677.1,position,saddle,Leg entanglements,leg_entanglement,fifty_fifty,0.9,leg_entanglement,saddle,0.85
+c0872,k8qSNnnKpaA,9375.8,9392.8,transition,takedown,Takedowns,double_leg,takedown,0.9,double_leg,takedown,0.9
+c0873,l3meC5NHMOA,6323.4,6345.4,submission,armbar,Arm locks,armbar,choi_bar,0.95,armbar,choi_bar,0.95
+c0874,gxWFUMaOLw0,4818.5,4835.5,position,seated_guard,Guard,seated_guard,open_guard,0.9,seated_guard,open_guard,0.9
+c0875,IyneYOMCvI0,2294.5,2316.5,submission,rear_naked_choke,Arm chokes,rear_naked_choke,neck_crank_smother,0.95,rear_naked_choke,neck_crank_smother,0.95
+c0876,tWV913ShwCM,2564.3,2581.3,position,turtle,Front headlock and turtle,turtle,front_headlock,0.9,turtle,back_control,0.92
+c0877,RvCLumyXs_E,15564.4,15581.4,position,back_control,Back,side_control,turtle,0.9,side_control,turtle,0.9
+c0878,MyUe7tIEWHc,4889.4,4906.4,position,seated_guard,Guard,standing,clinch,0.7,seated_guard,clinch,0.65
+c0879,GuHISh5Y5NQ,9268.9,9285.9,position,fifty_fifty,Leg entanglements,leg_entanglement,open_guard,0.85,leg_entanglement,fifty_fifty,0.85
+c0880,mvxE73j-Njc,3619.3,3636.3,position,body_triangle,Back,back_control,body_triangle,0.9,back_control,body_triangle,0.9
+c0881,wLwtBQaVIdU,4178.9,4195.9,transition,guard_pull,Guard pulls,guard_pull,takedown,0.95,guard_pull,takedown,0.95
+c0882,mvxE73j-Njc,2241.0,2258.0,transition,mount_take,Mount takes,guard_pass,smash_pass,0.9,mount_take,guard_pass,0.9
+c0883,gxWFUMaOLw0,6763.8,6780.8,position,back_control,Back,open_guard,half_guard,0.8,back_control,body_triangle,0.92
+c0884,GuHISh5Y5NQ,9845.4,9867.4,submission,heel_hook,Leg locks,straight_foot_lock,heel_hook,0.9,inside_heel_hook,heel_hook,0.9
+c0885,pwGbW5GZgfc,26366.8,26383.8,transition,guard_pull,Guard pulls,takedown,single_leg,0.45,guard_pull,takedown,0.6
+c0886,IyneYOMCvI0,25327.4,25344.4,position,saddle,Leg entanglements,half_guard,knee_shield,0.85,half_guard,knee_shield,0.9
+c0887,tWV913ShwCM,7114.4,7131.4,transition,guard_pull,Guard pulls,guard_pull,snap_down,0.99,guard_pull,snap_down,0.98
+c0888,IyneYOMCvI0,27283.2,27300.2,position,leg_entanglement,Leg entanglements,leg_entanglement,fifty_fifty,0.65,leg_entanglement,half_guard,0.7
+c0889,l3meC5NHMOA,3200.6,3217.6,position,body_triangle,Back,body_triangle,back_control,0.9,back_control,body_triangle,0.92
+c0890,l3meC5NHMOA,4625.8,4642.8,transition,stand_up,Sweeps and stand-ups,stand_up,pin_escape,0.95,stand_up,pin_escape,0.95
+c0891,tWV913ShwCM,2240.5,2257.5,position,back_control,Back,side_control,half_guard,0.9,side_control,north_south,0.7
