@@ -8,6 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 WINDOW = 15.0
 SYSTEMS = ["referee_reader", "rollmetrics_visible", "rollmetrics_hidden", "improved_visible", "improved_hidden"]
+NEON = ["improved_neon_visible", "improved_neon_hidden"]  # run on the locked matches only
 
 
 def rows(name):
@@ -58,15 +59,16 @@ split = {int(r["match"]): r["split"] for r in rows("matches.csv")}
 truth, calls = truth_units(), defaultdict(list)
 for r in rows("calls.csv"):
     calls[r["system"], int(r["match"])] += [(float(r["t_sec"]), r["athlete"])] * int(r["points"])
-score = {s: {n: count(truth[n], calls[s, n]) for n in split} for s in SYSTEMS}
+score = {s: {n: count(truth[n], calls[s, n]) for n in split} for s in SYSTEMS + NEON}
 sets = {"all": list(split), "locked": [n for n in split if split[n] == "locked"], "tune": [n for n in split if split[n] == "tune"]}
 
 for name, ns in sets.items():
     print(f"\n{name}: {len(ns)} matches, {sum(len(truth[n]) for n in ns)} points")
-    for s in SYSTEMS:
+    neon = name == "locked"
+    for s in SYSTEMS + NEON * neon:
         c = [score[s][n] for n in ns]
-        print(f"  {s:20} F1 {f1(c):.3f}  found {sum(x[0] for x in c)}  invented {sum(x[2] for x in c)}")
-    for s in ("rollmetrics", "improved"):
+        print(f"  {s:21} F1 {f1(c):.3f}  found {sum(x[0] for x in c)}  invented {sum(x[2] for x in c)}")
+    for s in ["rollmetrics", "improved"] + ["improved_neon"] * neon:
         a, b, rng = score[f"{s}_visible"], score[f"{s}_hidden"], random.Random(0)
         d = sorted(f1([a[n] for n in k]) - f1([b[n] for n in k]) for k in (rng.choices(ns, k=len(ns)) for _ in range(5000)))
         print(f"  {s} visible minus hidden, 95% range {d[125]:+.2f} to {d[4874]:+.2f}")

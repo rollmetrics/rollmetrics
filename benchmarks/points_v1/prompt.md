@@ -1,6 +1,7 @@
 # The improved scorer
 
-One Gemini 4 Hydrogen call per match, then the RollMetrics IBJJF rules engine.
+One Gemini 4 Hydrogen call per match, then the RollMetrics IBJJF rules engine. The Neon run uses Gemini 4 Neon with the same
+prompt and settings.
 
 | Setting | RollMetrics scorer, as run here | Improved scorer |
 |---|---|---|
