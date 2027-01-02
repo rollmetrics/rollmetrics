@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Literal
@@ -10,6 +11,24 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_runtime_secrets_file(default_path: str = "/run/secrets/runtime.json") -> None:
+    """Populate os.environ from a mounted JSON secret bundle when present."""
+    secret_path = os.environ.get("RUNTIME_SECRETS_FILE", default_path)
+    if not secret_path or not os.path.isfile(secret_path):
+        return
+    try:
+        data = json.loads(Path(secret_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(data, dict):
+        for key, val in data.items():
+            if isinstance(key, str) and isinstance(val, str) and key not in os.environ:
+                os.environ[key] = val
+
+
+_load_runtime_secrets_file()
 
 
 class Settings(BaseSettings):
